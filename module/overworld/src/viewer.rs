@@ -1170,6 +1170,8 @@ pub struct Viewer {
     newmap_cell: (usize, usize),
     /// The new map uses the block that is open (the same ground, shared), not its own copy.
     newmap_share: bool,
+    /// Copy one block only, not all the blocks of the map.
+    newmap_one_block: bool,
     /// The place name that the new map gets (empty: the one of the map that it copies).
     newmap_name: String,
     /// The map whose settings and scripts the new map copies (a place in the list of the maps of the open block).
@@ -1279,6 +1281,27 @@ struct HistoryEntry {
     after: Option<(MapEvents, Vec<crate::edit::Prop>)>,
     /// For what gives the block a new editor (a turn, a cut): the other editor, which the undo and the redo swap with.
     block: Option<Box<Editor>>,
+}
+
+/// Where the blocks of a map go in a grid: the first one (top, then left) goes to the chosen cell, and the others keep their
+/// places around it. `cells` is in this order. Returns (column, row, block) for each, or why they do not fit.
+fn place_blocks(cells: &[(usize, usize, u16)], to: (usize, usize), width: usize, height: usize, ids: &[u16]) -> Result<Vec<(usize, usize, u16)>, String> {
+    let Some(&(column, row, _)) = cells.first() else { return Err("the map has no block".into()) };
+    cells
+        .iter()
+        .map(|&(c, r, block)| {
+            let x = to.0 as isize + c as isize - column as isize;
+            let y = to.1 as isize + r as isize - row as isize;
+            if x < 0 || y < 0 || x as usize >= width || y as usize >= height {
+                return Err(format!("the cell ({x}, {y}) is out of the grid"));
+            }
+            let (x, y) = (x as usize, y as usize);
+            if ids.get(y * width + x).copied() != Some(0xFFFF) {
+                return Err(format!("the cell ({x}, {y}) has a block"));
+            }
+            Ok((x, y, block))
+        })
+        .collect()
 }
 
 /// The state of the panel of the catalogue.
@@ -1479,6 +1502,7 @@ impl Viewer {
             plugin_folder_text: plugin_folder.to_string_lossy().to_string(),
             newmap_cell: (0, 0),
             newmap_share: false,
+            newmap_one_block: false,
             newmap_name: String::new(),
             newmap_template: None,
             keep_world: None,
@@ -2169,6 +2193,26 @@ impl Viewer {
             ui.add(egui::TextEdit::singleline(&mut self.newmap_name).desired_width(260.0).char_limit(30).hint_text("The name of the copied map"));
             ui.label("Name of the place");
         });
+        let cells = self.blocks_of_template(template, here.1, &matrix);
+        let mut fits = true;
+        if cells.len() > 1 {
+            let mut all = !self.newmap_one_block;
+            let numbers = cells.iter().map(|b| b.2.to_string()).collect::<Vec<_>>().join(", ");
+            sango_ui::widget::checkbox(ui, &mut all, &format!("All the blocks of the map ({numbers})"));
+            self.newmap_one_block = !all;
+            if all {
+                match place_blocks(&cells, (c, r), matrix.width, matrix.height, &matrix.ids) {
+                    Ok(places) => {
+                        let places = places.iter().map(|p| format!("({}, {})", p.0, p.1)).collect::<Vec<_>>().join(" ");
+                        ui.label(egui::RichText::new(format!("They fill the cells {places}.")).weak());
+                    }
+                    Err(why) => {
+                        fits = false;
+                        ui.colored_label(ui.visuals().warn_fg_color, format!("They do not fit here: {why}."));
+                    }
+                }
+            }
+        }
         egui::CollapsingHeader::new("Ground and options").default_open(false).show(ui, |ui| {
             // The ground can come from any world: the blocks are the same files for all of them.
             if self.worlds.is_empty() {
@@ -2218,7 +2262,28 @@ impl Viewer {
             }
             ui.checkbox(&mut self.newmap_share, "Share the ground of this block (no copy)").on_hover_text("The new map uses the same block: a change of the ground shows in both places. Else the block has its own copy.");
         });
-        ui.button("Make the map here").on_hover_text("Makes the block, the grid of the world and the events of the new map").clicked()
+        ui.add_enabled(fits, egui::Button::new("Make the map here")).on_hover_text("Makes the blocks, the grid of the world and the events of the new map").clicked()
+    }
+
+    /// The blocks that the copy of a map takes, with their places in the world of the map. One block or none when only one is
+    /// asked, or when the ground comes from another world than the one of the map.
+    fn blocks_of_template(&self, template: usize, here: usize, current: &events::MatrixLayout) -> Vec<(usize, usize, u16)> {
+        let world = self.worlds.iter().find(|w| w.maps.contains(&template)).map_or(here, |w| w.matrix);
+        if self.newmap_world.unwrap_or(here) != world {
+            return Vec::new();
+        }
+        let layout = match &self.newmap_other {
+            Some((other, layout)) if *other == world && world != here => layout,
+            _ if world == here => current,
+            _ => return Vec::new(),
+        };
+        (0..layout.height)
+            .flat_map(|row| (0..layout.width).map(move |column| (column, row)))
+            .filter_map(|(column, row)| {
+                let id = layout.ids.get(row * layout.width + column).copied()?;
+                (events::is_block(usize::from(id)) && events_view::map_of_cell(layout, column, row) == Some(template)).then_some((column, row, id))
+            })
+            .collect()
     }
 
     /// The ground follows the map that is copied: its world and the first block that it has most of.
@@ -2242,8 +2307,7 @@ impl Viewer {
             let at = self.ev.at().cloned().ok_or("no map is open")?;
             let mut layout = self.ev.matrix.clone().ok_or("the grid of the world is not read")?;
             let (c, r) = self.newmap_cell;
-            let slot = r * layout.width + c;
-            if layout.ids.get(slot).copied() != Some(0xFFFF) {
+            if layout.ids.get(r * layout.width + c).copied() != Some(0xFFFF) {
                 return Err("this cell has a block".into());
             }
             if layout.zones.len() != layout.width * 4 * layout.height * 4 {
@@ -2254,40 +2318,64 @@ impl Viewer {
                 .into_iter()
                 .find(|z| !layout.zones.contains(&(*z as u16)))
                 .ok_or("no number of map is free")?;
-            let source = self.newmap_block.filter(|b| events::is_block(*b)).unwrap_or(self.editor.block_id());
-            let block = if self.newmap_share {
-                source
-            } else {
-                events::new_block_numbers(&sd)
-                    .into_iter()
-                    .find(|b| !layout.ids.contains(&(*b as u16)))
-                    .ok_or("no number of block is free: tick \"Share the ground of this block\"")?
-            };
             let template = self.newmap_template.unwrap_or(at.map);
-            // 1. The ground: a copy of the open block, with the number of the free block (or the same block).
+            // All the blocks of the map that is copied, else the one that is chosen.
+            let mut cells = self.blocks_of_template(template, at.matrix, &layout);
+            if self.newmap_one_block || cells.len() < 2 {
+                let source = self.newmap_block.filter(|b| events::is_block(*b)).unwrap_or(self.editor.block_id());
+                cells = vec![(c, r, source as u16)];
+            }
+            let places = place_blocks(&cells, (c, r), layout.width, layout.height, &layout.ids)?;
+            // 1. The ground: each block has its copy, under the number of a free block (or the same block when shared).
+            let mut sources: Vec<usize> = cells.iter().map(|cell| usize::from(cell.2)).collect();
+            sources.sort_unstable();
+            sources.dedup();
+            let copies: Vec<usize> = if self.newmap_share {
+                sources.clone()
+            } else {
+                events::new_block_numbers(&sd).into_iter().filter(|b| !layout.ids.contains(&(*b as u16))).take(sources.len()).collect()
+            };
+            if copies.len() < sources.len() {
+                return Err("no number of block is free: tick \"Share the ground of this block\"".into());
+            }
+            // The blocks to copy are read before the first copy takes the place of a block of the window.
             if !self.newmap_share {
-                if source == self.editor.block_id() {
-                    self.editor.export_as(&sd, block)?;
-                } else if let Some(editor) = self.world.get(&source) {
-                    editor.export_as(&sd, block)?;
-                } else {
-                    Editor::new(&self.arc_dir, source)?.export_as(&sd, block)?;
+                for (&source, &block) in sources.iter().zip(&copies) {
+                    if source == self.editor.block_id() {
+                        self.editor.export_as(&sd, block)?;
+                    } else if let Some(editor) = self.world.get(&source) {
+                        editor.export_as(&sd, block)?;
+                    } else {
+                        Editor::new(&self.arc_dir, source)?.export_as(&sd, block)?;
+                    }
                 }
-                // A block of this number that was open before (the empty block of the test world) is not the new one: it
-                // would be drawn in its place, and a change of it would write over the copy.
-                self.world.remove(&block);
-                self.neigh_heights.remove(&block);
-                if block != source && block == self.editor.block_id() {
-                    self.editor = Editor::new(&self.arc_dir, block)?;
+                for &block in &copies {
+                    // A block of this number that was open before (the empty block of the test world) is not the new one: it
+                    // would be drawn in its place, and a change of it would write over the copy.
+                    self.world.remove(&block);
+                    self.neigh_heights.remove(&block);
+                    if !sources.contains(&block) && block == self.editor.block_id() {
+                        self.editor = Editor::new(&self.arc_dir, block)?;
+                    }
                 }
             }
-            // The pictures of the block that this world does not have.
-            let pictures = self.bring_pictures(source, at.map)?;
-            // 2. The grid: the block, and the 4 x 4 cells of the block belong to the new map.
-            layout.ids[slot] = block as u16;
-            for dz in 0..4 {
-                for dx in 0..4 {
-                    layout.zones[(r * 4 + dz) * layout.width * 4 + c * 4 + dx] = zone as u16;
+            // The pictures of the blocks that this world does not have.
+            let mut pictures = Vec::new();
+            for &source in &sources {
+                let said = self.bring_pictures(source, at.map)?;
+                if !pictures.contains(&said) {
+                    pictures.push(said);
+                }
+            }
+            let pictures = pictures.join(" ");
+            // 2. The grid: the blocks, and the 4 x 4 cells of each block belong to the new map.
+            for &(x, y, source) in &places {
+                let of = sources.iter().position(|&s| s == usize::from(source)).ok_or("a block is missing")?;
+                layout.ids[y * layout.width + x] = copies[of] as u16;
+                for dz in 0..4 {
+                    for dx in 0..4 {
+                        layout.zones[(y * 4 + dz) * layout.width * 4 + x * 4 + dx] = zone as u16;
+                    }
                 }
             }
             events::write_matrix_override(&self.arc_dir, &sd, at.matrix, &layout)?;
@@ -2300,7 +2388,9 @@ impl Viewer {
             }
             // 5. Its settings in the table of all the maps, which the game reads.
             events::write_zone_table(&self.arc_dir, &sd, zone)?;
-            Ok(format!("The map {zone} is made in the cell ({c}, {r}) of the world {}, with the block {block}{}. {} {pictures} Start the game again.", at.matrix, if self.newmap_share { format!(" (shared with the block {source})") } else { format!(", a copy of the block {source}") }, if name.is_empty() { "Its place name is the one of the copied map.".to_string() } else { format!("Its place name is {name}.") }))
+            let numbers = |list: &[usize]| list.iter().map(usize::to_string).collect::<Vec<_>>().join(", ");
+            let ground = if self.newmap_share { format!("with the block {} (shared)", numbers(&sources)) } else { format!("with the block {}, a copy of the block {}", numbers(&copies), numbers(&sources)) };
+            Ok(format!("The map {zone} is made in the cell ({c}, {r}) of the world {}, {ground}. {} {pictures} Start the game again.", at.matrix, if name.is_empty() { "Its place name is the one of the copied map.".to_string() } else { format!("Its place name is {name}.") }))
         })();
         match result {
             Ok(message) => {
@@ -4223,5 +4313,20 @@ mod test_tiles {
         heights[21 * 41 + 7] = 90.0;
         assert_eq!(tile_under(grid, &heights, down(7, 21), Vec3::NEG_Y), Some((7, 21)));
         assert_eq!(tile_under(grid, &heights, Vec3::new(BLOCK_HALF + 5.0, 500.0, 0.0), Vec3::NEG_Y), None);
+    }
+}
+
+#[cfg(test)]
+mod place_tests {
+    #[test]
+    fn the_blocks_of_a_map_keep_their_places() {
+        let mut ids = [0xFFFFu16; 8];
+        ids[2] = 4;
+        let two = [(5, 3, 9), (6, 3, 10)];
+        assert_eq!(super::place_blocks(&two, (0, 1), 4, 2, &ids), Ok(vec![(0, 1, 9), (1, 1, 10)]));
+        assert!(super::place_blocks(&two, (1, 0), 4, 2, &ids).is_err(), "over a block");
+        assert!(super::place_blocks(&two, (3, 1), 4, 2, &ids).is_err(), "out of the grid");
+        // The second block can be at the left of the first one.
+        assert_eq!(super::place_blocks(&[(5, 3, 9), (4, 4, 10)], (1, 0), 4, 2, &ids), Ok(vec![(1, 0, 9), (0, 1, 10)]));
     }
 }
