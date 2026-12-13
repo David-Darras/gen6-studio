@@ -42,6 +42,11 @@ fn base() -> Option<PathBuf> {
     std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
 }
 
+/// The folder of Sango Studio in the application data of the user: what belongs to the computer, not to the game.
+pub fn own_folder() -> Option<PathBuf> {
+    Some(base()?.join("SangoStudio"))
+}
+
 /// The folder where Sango Studio keeps the copies of the save before it writes it.
 pub fn save_copies_folder() -> PathBuf {
     base().unwrap_or_else(std::env::temp_dir).join("SangoStudio").join("save_backups")

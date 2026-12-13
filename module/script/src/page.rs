@@ -19,9 +19,15 @@
 //! name, so the user can add and remove instructions), checks the text, builds the file again and writes it on the SD card (`script/<kind>/<n>.bin`,
 //! compressed as in the archive). The plugin reads that file instead of the file of the game. The page also lists the scripts that the file holds, the
 //! native functions that it calls, and the whole list of the native functions with what each one does and what it takes.
+//!
+//! The scripts of the maps are in the files of the maps (see [`crate::zone`]).
+//!
+//! In the Pawn text, a click on a name then the key N renames it everywhere (see [`crate::symbols`]). Ctrl+F searches the code.
 
 use crate::amx::{self, Amx};
 use crate::highlight::{self, Mode};
+use crate::symbols::{self, Renames};
+use crate::zone::{self, Part};
 use crate::{assembly, decompile, files, natives};
 use sango_core::{Dump, Garc, SdCard};
 use sango_ui::picker::{picker, Group};
@@ -29,14 +35,55 @@ use sango_ui::theme::color;
 use sango_ui::{egui, widget, Module, Session};
 use std::collections::HashMap;
 
-/// The kinds of script files: the archive, the folder of the SD card and the name.
-const KINDS: [(usize, &str, &str); 3] = [(29, "field", "Field scripts"), (7, "ai", "Trainer battle AI"), (89, "amie", "Pokémon-Amie")];
+/// The kinds of script files: the archive, the folder of the SD card and the name. The two last kinds are in the files of the maps.
+const KINDS: [(usize, &str, &str); 5] = [(29, "field", "Field scripts"), (7, "ai", "Trainer battle AI"), (89, "amie", "Pokémon-Amie"), (zone::ARCHIVE, "map", "Map scripts"), (zone::ARCHIVE, "map_entry", "Map entry scripts")];
+
+/// The part of the file of a map that a kind is, None for a kind that has its own files.
+fn map_part(kind: usize) -> Option<Part> {
+    match kind {
+        3 => Some(Part::Map),
+        4 => Some(Part::Entry),
+        _ => None,
+    }
+}
 
 /// The tabs of the page.
-const TABS: [&str; 4] = ["Code", "Scripts", "Native functions", "Create a script"];
+const TABS: [&str; 3] = ["Code", "Native functions", "Create a script"];
 
 /// The place of the tab that makes scripts from blocks.
-const CREATE_TAB: usize = 3;
+const CREATE_TAB: usize = 2;
+
+/// The search in the code (Ctrl+F).
+#[derive(Default)]
+struct Find {
+    query: String,
+    /// The side that is searched: the assembly, or the Pawn text.
+    assembly: bool,
+    /// The place that is shown, among the places that were found.
+    at: usize,
+    /// True when the field of the search takes the keys at the next frame.
+    focus: bool,
+    /// True when the views must go to the place at this frame.
+    jump: bool,
+}
+
+/// The window that renames a name of the Pawn text (the key N).
+struct Renaming {
+    key: (String, String),
+    text: String,
+    error: Option<String>,
+    focus: bool,
+}
+
+/// The color behind the places of the search and of the chosen word.
+const FOUND: egui::Color32 = egui::Color32::from_rgba_premultiplied(90, 70, 0, 90);
+/// The color behind the place of the search that is shown.
+const FOUND_NOW: egui::Color32 = egui::Color32::from_rgba_premultiplied(130, 70, 0, 130);
+
+/// The rectangle of some characters of a row of a text. `origin` is where the text is drawn.
+fn text_rect(row: &egui::epaint::text::Row, origin: egui::Vec2, from: usize, length: usize) -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(row.x_offset(from), row.rect.top()), egui::pos2(row.x_offset(from + length), row.rect.bottom())).translate(origin)
+}
 
 /// A script file that the user can open.
 struct Item {
@@ -53,6 +100,8 @@ pub struct ScriptPage {
     /// The window of the button Reset.
     reset_open: bool,
     root: Option<std::path::PathBuf>,
+    /// The SD card that the list of the maps was made with: it holds the maps that the studio made.
+    card: Option<std::path::PathBuf>,
     error: Option<String>,
     garcs: Vec<Option<Garc>>,
     items: Vec<Item>,
@@ -74,6 +123,21 @@ pub struct ScriptPage {
     pawn_error: Option<String>,
     /// The address of the instruction that the user chose (a click in the assembly or in the Pawn text): the two sides show it.
     selected: Option<usize>,
+    /// The numbers of the scripts of the text, with the address of each one.
+    scripts: Vec<(u16, usize)>,
+    /// What starts each script of the open map, by its number.
+    starters: HashMap<u16, Vec<String>>,
+    /// The script that the user chose in the list.
+    script: Option<u16>,
+    /// The Pawn text with the names that are made up: `pawn` has the names of the user.
+    plain: Vec<String>,
+    /// The names of the user for the open script, and the folder of their files.
+    renames: Renames,
+    names_folder: Option<std::path::PathBuf>,
+    /// The word that was clicked in the Pawn text, with its line.
+    word: Option<(usize, String)>,
+    renaming: Option<Renaming>,
+    find: Option<Find>,
     /// The side that must scroll to the choice at the next frame.
     scroll_pawn: bool,
     scroll_assembly: bool,
@@ -88,7 +152,7 @@ pub struct ScriptPage {
 
 impl Default for ScriptPage {
     fn default() -> Self {
-        ScriptPage { history: Default::default(), reset_open: false, root: None, error: None, garcs: Vec::new(), items: Vec::new(), chosen: 0, tab: 0, text: String::new(), baseline: String::new(), built: None, status: None, search: String::new(), names: HashMap::new(), pawn: Vec::new(), assembly_lines: Vec::new(), pawn_from: String::new(), pawn_error: None, selected: None, scroll_pawn: false, scroll_assembly: false, cursor_line: None, creator: Default::default(), #[cfg(test)] pawn_visible: false }
+        ScriptPage { history: Default::default(), reset_open: false, root: None, card: None, error: None, garcs: Vec::new(), items: Vec::new(), chosen: 0, tab: 0, text: String::new(), baseline: String::new(), built: None, status: None, search: String::new(), names: HashMap::new(), pawn: Vec::new(), assembly_lines: Vec::new(), pawn_from: String::new(), pawn_error: None, selected: None, scripts: Vec::new(), starters: HashMap::new(), script: None, plain: Vec::new(), renames: Renames::new(), names_folder: sango_core::setting::own_folder().map(|folder| folder.join("script_names")), word: None, renaming: None, find: None, scroll_pawn: false, scroll_assembly: false, cursor_line: None, creator: Default::default(), #[cfg(test)] pawn_visible: false }
     }
 }
 
@@ -97,7 +161,7 @@ fn path(kind: usize, index: usize) -> String {
 }
 
 /// True for the bytes of a script.
-fn is_script(bytes: &[u8]) -> bool {
+pub(crate) fn is_script(bytes: &[u8]) -> bool {
     bytes.len() > 8 && u16::from_le_bytes([bytes[4], bytes[5]]) == amx::MAGIC
 }
 
@@ -225,7 +289,7 @@ fn function_help(response: &egui::Response, galley: &egui::Galley, at: egui::Pos
 }
 
 impl ScriptPage {
-    fn open(&mut self, dump: &Dump) {
+    fn open(&mut self, dump: &Dump, sd: Option<&SdCard>) {
         self.error = None;
         self.garcs = KINDS.iter().map(|(archive, _, _)| Garc::open(&dump.archive(*archive)).ok()).collect();
         self.names = natives::display_names();
@@ -237,6 +301,16 @@ impl ScriptPage {
         }
         for (kind, (_, _, group)) in KINDS.iter().enumerate().skip(1) {
             let Some(garc) = self.garcs[kind].as_ref() else { continue };
+            if let Some(part) = map_part(kind) {
+                // The maps of the game (the two last files of the archive are not maps), then those of the studio.
+                let made = sd.map_or_else(Vec::new, |sd| sango_overworld::names::made_maps(&sd.overworld_folder().join("zone")));
+                for map in (0..garc.file_count().saturating_sub(2)).chain(made) {
+                    if zone::script(garc, sd, map, part).is_some() {
+                        self.items.push(Item { kind, index: map, label: format!("{} (map {map})", sango_overworld::names::map_name(map)), group });
+                    }
+                }
+                continue;
+            }
             for index in 0..garc.file_count() {
                 if garc.first_file(index).and_then(|b| plain(b.to_vec())).is_some_and(|b| is_script(&b)) {
                     self.items.push(Item { kind, index, label: format!("{group} {}", index + 1), group });
@@ -253,7 +327,17 @@ impl ScriptPage {
     fn load(&mut self, sd: Option<&SdCard>) {
         let Some(item) = self.items.get(self.chosen) else { return };
         let (kind, index) = (item.kind, item.index);
-        let bytes = sd.and_then(|sd| sd.read(&path(kind, index))).or_else(|| self.garcs[kind].as_ref().and_then(|g| g.first_file(index)).map(<[u8]>::to_vec)).and_then(plain);
+        let bytes = match map_part(kind) {
+            Some(part) => self.garcs[kind].as_ref().and_then(|g| zone::script(g, sd, index, part)),
+            None => sd.and_then(|sd| sd.read(&path(kind, index))).or_else(|| self.garcs[kind].as_ref().and_then(|g| g.first_file(index)).map(<[u8]>::to_vec)).and_then(plain),
+        };
+        self.starters = match (map_part(kind), self.garcs[kind].as_ref()) {
+            (Some(Part::Map), Some(garc)) => zone::starters(garc, sd, index),
+            _ => HashMap::new(),
+        };
+        (self.script, self.selected, self.word, self.renaming) = (None, None, None, None);
+        self.renames = self.names_file().map_or_else(Renames::new, |file| symbols::load(&file));
+        self.pawn_from.clear();
         let names = &self.names;
         match bytes.map(|b| Amx::parse(&b)) {
             // The assembly has the names of the Pawn-like text: the functions and the variables.
@@ -269,6 +353,12 @@ impl ScriptPage {
             Some(Err(message)) => self.fail(message),
             None => self.fail("This script is not in the archive.".to_string()),
         }
+    }
+
+    /// The file of the names of the user for the open script.
+    fn names_file(&self) -> Option<std::path::PathBuf> {
+        let item = self.items.get(self.chosen)?;
+        Some(self.names_folder.as_ref()?.join(format!("{}_{}.csv", KINDS[item.kind].1, item.index)))
     }
 
     fn fail(&mut self, message: String) {
@@ -303,8 +393,12 @@ impl ScriptPage {
         let Some(amx) = self.check() else { return };
         let bytes = amx.to_bytes();
         // The files of the game are not compressed, and the plugin gives the file of the card to the game as it is.
-        match sd.write(&path(kind, index), &bytes) {
-            Ok(_) => {
+        let written = match (map_part(kind), self.garcs[kind].as_ref()) {
+            (Some(part), Some(garc)) => zone::save(garc, sd, index, part, &bytes).map(|_| ()),
+            _ => sd.write(&path(kind, index), &bytes).map(|_| ()),
+        };
+        match written {
+            Ok(()) => {
                 self.baseline = self.text.clone();
                 self.status = Some((true, format!("Saved ({} bytes).", bytes.len())));
             }
@@ -314,8 +408,12 @@ impl ScriptPage {
 
     fn reset(&mut self, sd: &SdCard) {
         let Some(item) = self.items.get(self.chosen) else { return };
-        match sd.remove(&path(item.kind, item.index)) {
-            Ok(_) => {
+        let removed = match (map_part(item.kind), self.garcs[item.kind].as_ref()) {
+            (Some(part), Some(garc)) => zone::reset(garc, sd, item.index, part),
+            _ => sd.remove(&path(item.kind, item.index)).map(|_| ()),
+        };
+        match removed {
+            Ok(()) => {
                 self.load(Some(sd));
                 self.status = Some((true, "The script of the game is back.".to_string()));
             }
@@ -347,7 +445,14 @@ impl ScriptPage {
 
     fn tool_bar(&mut self, ui: &mut egui::Ui, session: &Session) {
         let dirty = self.dirty();
-        let from_card = self.items.get(self.chosen).is_some_and(|i| session.sd.as_ref().is_some_and(|sd| sd.read(&path(i.kind, i.index)).is_some()));
+        // The scripts of a map that the studio made are only on the SD card: there is nothing to reset them to.
+        let made = self.items.get(self.chosen).is_some_and(|i| map_part(i.kind).is_some() && self.garcs[i.kind].as_ref().is_some_and(|g| i.index >= g.file_count()));
+        let from_card = made || self.items.get(self.chosen).is_some_and(|i| {
+            session.sd.as_ref().is_some_and(|sd| match (map_part(i.kind), self.garcs[i.kind].as_ref()) {
+                (Some(part), Some(garc)) => zone::changed(garc, sd, i.index, part),
+                _ => sd.read(&path(i.kind, i.index)).is_some(),
+            })
+        });
         widget::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 let shown = self.items.get(self.chosen).map_or("(none)".to_string(), |i| i.label.clone());
@@ -367,7 +472,7 @@ impl ScriptPage {
                     self.load(session.sd.as_ref());
                 }
                 let has_card = session.sd.is_some();
-                let clicks = widget::action_bar(ui, widget::ActionBar { export: Some(true), import: Some(true), reset: Some(has_card && from_card), ..Default::default() });
+                let clicks = widget::action_bar(ui, widget::ActionBar { export: Some(true), import: Some(true), reset: Some(has_card && from_card && !made), ..Default::default() });
                 self.history.buttons(ui, !self.text.is_empty());
                 if widget::button(ui, "Check") {
                     self.check();
@@ -388,6 +493,11 @@ impl ScriptPage {
                 }
             });
             if let Some(item) = self.items.get(self.chosen) {
+                match map_part(item.kind) {
+                    Some(Part::Map) => drop(ui.label(widget::hint("The scripts that the characters, the signs and the squares of this map start."))),
+                    Some(Part::Entry) => drop(ui.label(widget::hint("The script that runs each time the player enters this map."))),
+                    None => {}
+                }
                 if item.kind == 0 {
                     if let Some(file) = files::FILES.iter().find(|f| f.index == item.index) {
                         ui.label(widget::hint(&format!("Holds the scripts {} to {}. {}", file.first, file.last, file.help)));
@@ -417,14 +527,18 @@ impl ScriptPage {
         self.pawn_from = self.text.clone();
         let names = &self.names;
         // The assembly of the text, as it is now (the text may have a mistake).
-        match assembly::from_text_with_lines(&self.text).and_then(|(amx, lines)| decompile::to_pawn_lines(&amx, &|h| names.get(&h).cloned()).map(|pawn| (pawn, lines))) {
-            Ok((pawn, lines)) => {
-                self.pawn = pawn;
+        match assembly::from_text_with_lines(&self.text).and_then(|(amx, lines)| decompile::to_pawn_lines(&amx, &|h| names.get(&h).cloned()).map(|pawn| (amx, pawn, lines))) {
+            Ok((amx, pawn, lines)) => {
+                self.scripts = decompile::scripts(&amx);
+                self.plain = pawn.iter().map(|line| line.0.clone()).collect();
+                self.pawn = symbols::renamed(&self.plain, &self.renames).into_iter().zip(pawn).map(|(text, line)| (text, line.1)).collect();
                 self.assembly_lines = lines;
                 self.pawn_error = None;
             }
             Err(message) => {
+                self.scripts.clear();
                 self.pawn.clear();
+                self.plain.clear();
                 self.assembly_lines.clear();
                 self.pawn_error = Some(message);
             }
@@ -436,10 +550,168 @@ impl ScriptPage {
         chosen_range(self.selected?, &self.pawn)
     }
 
+    /// The list of the scripts of the file: a choice shows the code of the script on both sides.
+    fn script_list(&mut self, ui: &mut egui::Ui) {
+        if self.scripts.is_empty() {
+            return;
+        }
+        let label = |number: u16| match self.starters.get(&number) {
+            Some(by) => format!("Script {number}: {}", by.join("; ")),
+            None => format!("Script {number}"),
+        };
+        ui.horizontal(|ui| {
+            ui.label(widget::hint("Script")).on_hover_text("The game starts a script by its number: the characters, the signs and the squares of a map have the number of theirs.");
+            let shown = self.script.map_or_else(|| format!("Go to a script ({})", self.scripts.len()), label);
+            let mut value = self.script.unwrap_or(self.scripts[0].0);
+            let chosen = picker(ui, "script_number", &shown, 560.0, &mut value, None, || vec![Group { title: String::new(), entries: self.scripts.iter().map(|&(number, _)| (number, label(number))).collect() }]);
+            if chosen {
+                if let Some(&(number, at)) = self.scripts.iter().find(|s| s.0 == value) {
+                    self.script = Some(number);
+                    self.selected = Some(at);
+                    (self.scroll_pawn, self.scroll_assembly) = (true, true);
+                }
+            }
+        });
+    }
+
+    /// Ctrl+F opens the search, Escape closes it, and N renames the word that was clicked.
+    fn code_keys(&mut self, ui: &mut egui::Ui) {
+        let in_assembly = ui.memory(|m| m.has_focus(egui::Id::new("script_assembly_editor")));
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::F)) {
+            let word = self.word.as_ref().map(|w| w.1.clone());
+            let find = self.find.get_or_insert_with(Find::default);
+            find.query = word.unwrap_or_else(|| find.query.clone());
+            (find.assembly, find.focus, find.jump) = (in_assembly, true, true);
+        }
+        if self.renaming.is_none() && self.find.is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.find = None;
+        }
+        // N is a letter: it renames only while no text takes the keys.
+        if self.renaming.is_none() && !ui.ctx().wants_keyboard_input() && self.word.is_some() && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::N)) {
+            // The letter must not go in the field of the window.
+            ui.input_mut(|i| i.events.retain(|event| !matches!(event, egui::Event::Text(_))));
+            let (row, word) = self.word.clone().unwrap_or_default();
+            match symbols::key_of(&self.plain, &self.renames, row, &word) {
+                Some(key) => self.renaming = Some(Renaming { key, text: word, error: None, focus: true }),
+                None => self.status = Some((false, format!("{word} cannot be renamed: it is a function of the game, or not a name."))),
+            }
+        }
+    }
+
+    /// The window of a new name. Enter takes it, Escape closes the window.
+    fn rename_window(&mut self, ctx: &egui::Context) {
+        let Some(mut renaming) = self.renaming.take() else { return };
+        let (mut apply, mut close) = (false, false);
+        egui::Window::new("Rename").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).show(ctx, |ui| {
+            let what = if renaming.key.0.is_empty() { "In the whole file".to_string() } else { format!("In the function {}", renaming.key.0) };
+            ui.label(widget::hint(&format!("{what}. An empty name gives {} back.", renaming.key.1)));
+            let field = ui.add(egui::TextEdit::singleline(&mut renaming.text).desired_width(320.0).font(egui::TextStyle::Monospace));
+            if renaming.focus {
+                renaming.focus = false;
+                field.request_focus();
+            }
+            apply = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if let Some(message) = &renaming.error {
+                ui.label(egui::RichText::new(message).color(color::ROSE));
+            }
+            ui.horizontal(|ui| {
+                apply |= widget::button(ui, "Rename");
+                close = widget::button(ui, "Cancel");
+            });
+        });
+        close |= ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+        if apply {
+            match symbols::rename(&self.plain, &mut self.renames, &renaming.key, &renaming.text) {
+                Ok(()) => {
+                    if let Some(Err(message)) = self.names_file().map(|file| symbols::save(&file, &self.renames)) {
+                        self.status = Some((false, message));
+                    }
+                    let new = self.renames.get(&renaming.key).unwrap_or(&renaming.key.1).clone();
+                    if let Some(word) = self.word.as_mut() {
+                        word.1 = new;
+                    }
+                    // The Pawn text is made again, with the new name.
+                    self.pawn_from.clear();
+                    close = true;
+                }
+                Err(message) => (renaming.error, renaming.focus) = (Some(message), true),
+            }
+        }
+        if !close {
+            self.renaming = Some(renaming);
+        }
+        ctx.request_repaint();
+    }
+
+    /// The bar of the search, and the places that it finds (line, first character).
+    fn find_bar(&mut self, ui: &mut egui::Ui) -> Vec<(usize, usize)> {
+        let Some(mut find) = self.find.take() else { return Vec::new() };
+        let places = |find: &Find, page: &Self| {
+            if find.assembly {
+                symbols::search(page.text.split('\n'), &find.query)
+            } else {
+                symbols::search(page.pawn.iter().map(|line| line.0.as_str()), &find.query)
+            }
+        };
+        let (mut step, mut close) = (0isize, false);
+        ui.horizontal(|ui| {
+            ui.label(widget::hint("🔍"));
+            let field = ui.add(egui::TextEdit::singleline(&mut find.query).id(egui::Id::new("script_find")).hint_text("Search the code").desired_width(300.0));
+            if find.focus {
+                find.focus = false;
+                field.request_focus();
+                // The word that is there is selected: a new one takes its place.
+                let mut state = egui::text_edit::TextEditState::load(ui.ctx(), field.id).unwrap_or_default();
+                state.cursor.set_char_range(Some(egui::text::CCursorRange::two(egui::text::CCursor::new(0), egui::text::CCursor::new(find.query.chars().count()))));
+                state.store(ui.ctx(), field.id);
+            }
+            if field.changed() {
+                (find.at, find.jump) = (0, true);
+            }
+            if field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                step = if ui.input(|i| i.modifiers.shift) { -1 } else { 1 };
+                field.request_focus();
+            }
+            let count = places(&find, self).len();
+            ui.label(widget::hint(&if count == 0 { "Nothing found".to_string() } else { format!("{} of {count}", find.at.min(count - 1) + 1) }));
+            if widget::button(ui, "Previous") {
+                step = -1;
+            }
+            if widget::button(ui, "Next") {
+                step = 1;
+            }
+            for (assembly, name) in [(false, "Pawn"), (true, "Assembly")] {
+                if ui.selectable_label(find.assembly == assembly, name).clicked() {
+                    (find.assembly, find.at, find.jump) = (assembly, 0, true);
+                }
+            }
+            close = widget::button(ui, "Close");
+        });
+        let found = places(&find, self);
+        if step != 0 && !found.is_empty() {
+            find.at = (find.at.min(found.len() - 1) as isize + step).rem_euclid(found.len() as isize) as usize;
+            find.jump = true;
+        }
+        if !close {
+            self.find = Some(find);
+        }
+        found
+    }
+
     /// The Code tab: the assembly on the left (it can be changed) and the Pawn-like text on the right (to read). A click on a line of one side
     /// chooses its instruction: the other side shows it, and both mark it.
     fn code_tab(&mut self, ui: &mut egui::Ui) {
         self.refresh_pawn();
+        self.code_keys(ui);
+        self.rename_window(ui.ctx());
+        self.refresh_pawn();
+        self.script_list(ui);
+        let found = self.find_bar(ui);
+        // The search: its side, the place that is shown, its length, and whether the view goes there.
+        let (in_assembly, now, length, jump) = self.find.as_mut().map_or((false, None, 0, false), |find| {
+            let jump = std::mem::take(&mut find.jump);
+            (find.assembly, found.get(find.at).copied(), find.query.chars().count(), jump)
+        });
         let range = self.selected_range();
         let mark = ui.visuals().selection.bg_fill.gamma_multiply(0.45);
         ui.columns(2, |columns| {
@@ -474,6 +746,18 @@ impl ScriptPage {
                         }
                     }
                 }
+                if in_assembly {
+                    for &(row, column) in &found {
+                        let Some(galley_row) = output.galley.rows.get(row) else { continue };
+                        let rect = text_rect(galley_row, output.galley_pos.to_vec2(), column, length);
+                        let shown = now == Some((row, column));
+                        ui.painter().rect_filled(rect, 2.0, if shown { FOUND_NOW } else { FOUND });
+                        if shown && jump {
+                            let line = egui::Rect::from_x_y_ranges(ui.clip_rect().x_range(), rect.y_range());
+                            ui.scroll_to_rect(line, Some(egui::Align::Center));
+                        }
+                    }
+                }
                 // The lines of the choice: a color behind them.
                 if let Some(chosen) = range {
                     let mut target = None;
@@ -491,6 +775,8 @@ impl ScriptPage {
                     }
                     if self.scroll_assembly {
                         if let Some(rect) = target {
+                            // Only up and down: the line is as wide as the text, and the view must stay at the left.
+                            let rect = egui::Rect::from_x_y_ranges(ui.clip_rect().x_range(), rect.y_range());
                             ui.scroll_to_rect(rect, Some(egui::Align::Center));
                         }
                         self.scroll_assembly = false;
@@ -504,7 +790,7 @@ impl ScriptPage {
                 ui.label(egui::RichText::new(format!("The assembly has a mistake, so the Pawn text cannot be made: {message}")).color(color::ROSE));
                 return;
             }
-            ui.label(widget::hint("Pawn (read only)"));
+            ui.label(widget::hint("Pawn (read only): click a name, then N renames it")).on_hover_text("A function takes its new name in the whole file, a variable in its function. The names are kept on this computer and change nothing in the script.");
             // The choice can come from the click of this frame in the assembly: the one of the start of the frame is old.
             let range = self.selected_range();
             let height = ui.text_style_height(&egui::TextStyle::Monospace);
@@ -522,6 +808,17 @@ impl ScriptPage {
                     }
                 }
             }
+            if let Some((row, _)) = now.filter(|_| jump && !in_assembly) {
+                let step = height + ui.spacing().item_spacing.y;
+                area = area.vertical_scroll_offset((row as f32 * step - (ui.available_height() - step) / 2.0).max(0.0));
+            }
+            // The chosen word is marked where it is: in the whole file for a function, else in its function.
+            let marked = self.word.as_ref().and_then(|(row, word)| {
+                let key = symbols::key_of(&self.plain, &self.renames, *row, word)?;
+                Some((key.0, word.clone()))
+            });
+            let scopes = symbols::scopes(&self.plain);
+            let mut picked = None;
             let mut clicked = None;
             #[cfg(test)]
             {
@@ -544,12 +841,36 @@ impl ScriptPage {
                             self.pawn_visible |= ui.clip_rect().y_range().contains(response.rect.center().y);
                         }
                     }
+                    if let Some(galley_row) = galley.rows.first() {
+                        let origin = response.rect.min.to_vec2();
+                        if let Some((function, word)) = &marked {
+                            if function.is_empty() || scopes.get(row) == Some(function) {
+                                for column in symbols::word_places(line, word) {
+                                    ui.painter().rect_filled(text_rect(galley_row, origin, column, word.len()), 2.0, FOUND);
+                                }
+                            }
+                        }
+                        if !in_assembly {
+                            for &(_, column) in found.iter().filter(|place| place.0 == row) {
+                                ui.painter().rect_filled(text_rect(galley_row, origin, column, length), 2.0, if now == Some((row, column)) { FOUND_NOW } else { FOUND });
+                            }
+                        }
+                    }
                     if response.clicked() {
+                        if let Some(at) = response.interact_pointer_pos() {
+                            let index = galley.cursor_from_pos(at - response.rect.min).ccursor.index;
+                            let word = word_at(line, index);
+                            picked = Some((!word.is_empty()).then(|| (row, word.to_string())));
+                        }
                         // A line without instruction (a brace) chooses the line above it that has one.
                         clicked = self.pawn[..=row].iter().rev().find_map(|(_, a)| *a);
                     }
                 }
             });
+            if let Some(word) = picked {
+                self.word = word;
+                ui.ctx().request_repaint();
+            }
             if let Some(at) = clicked {
                 self.selected = Some(at);
                 self.scroll_assembly = true;
@@ -565,29 +886,6 @@ impl ScriptPage {
                 }
             }
         });
-    }
-
-    fn scripts_tab(&mut self, ui: &mut egui::Ui) {
-        let Some(amx) = self.built.as_ref() else { return };
-        let mut open = None;
-        widget::card(ui, |ui| {
-            ui.label(widget::title("Scripts of the file")).on_hover_text("The public functions of the file: the game starts a script by one of them. A click shows its code.");
-            ui.add_space(4.0);
-            if amx.publics.is_empty() {
-                ui.label(widget::hint("This file has no public function."));
-            }
-            for entry in &amx.publics {
-                if widget::button(ui, &format!("public_{:08X}   at the address {:04X}", entry.name, entry.address)) {
-                    open = Some(entry.address as usize);
-                }
-            }
-        });
-        if let Some(at) = open {
-            self.selected = Some(at);
-            self.scroll_pawn = true;
-            self.scroll_assembly = true;
-            self.tab = 0;
-        }
     }
 
     fn api_tab(&mut self, ui: &mut egui::Ui) {
@@ -650,9 +948,10 @@ impl Module for ScriptPage {
             return;
         };
         let root = dump.root().to_path_buf();
-        if self.root.as_deref() != Some(root.as_path()) {
-            self.root = Some(root);
-            self.open(dump);
+        let card = session.sd.as_ref().map(|sd| sd.overworld_folder());
+        if self.root.as_deref() != Some(root.as_path()) || self.card != card {
+            (self.root, self.card) = (Some(root), card);
+            self.open(dump, session.sd.as_ref());
         }
         if let Some(message) = &self.error {
             ui.label(egui::RichText::new(message).color(color::ROSE));
@@ -673,9 +972,6 @@ impl Module for ScriptPage {
         }
         match self.tab {
             0 => self.code_tab(ui),
-            1 => {
-                egui::ScrollArea::vertical().id_salt("script_publics").auto_shrink([false, false]).show(ui, |ui| self.scripts_tab(ui));
-            }
             _ => self.api_tab(ui),
         }
         // Ctrl+Z, Ctrl+Y and the buttons on the text (the editor keeps the keys while it has them).

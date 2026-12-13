@@ -940,6 +940,17 @@ pub fn read_map_override(sd_dir: &str, map: usize) -> Option<MapEvents> {
     MapEvents::parse(parts.get(1)?).ok()
 }
 
+/// The events with the script that runs at the entry of the map as the file has it now: the Script page edits it, and a change of the
+/// events keeps it.
+fn with_entry_script_of(events: &MapEvents, pack: &[u8]) -> MapEvents {
+    let mut events = events.clone();
+    let now = sango_core::bundle::split(pack).ok().and_then(|(_, parts)| parts.get(1).and_then(|part| MapEvents::parse(part).ok()));
+    if let Some(now) = now {
+        (events.tail, events.head) = (now.tail, now.head);
+    }
+    events
+}
+
 /// Writes the pack of a map with new events in the folder `map` of the SD
 /// card (the plugin gives it to the game in place of the pack of the archive).
 pub fn write_map_override(arc_dir: &str, sd_dir: &str, map: usize, events: &MapEvents) -> Result<String, String> {
@@ -947,7 +958,7 @@ pub fn write_map_override(arc_dir: &str, sd_dir: &str, map: usize, events: &MapE
     let raw = zone_bytes(&maps, map).ok_or("no such map")?;
     let compressed = raw.first() == Some(&0x11);
     let pack_bytes = unpack(&raw)?;
-    let pack_new = sango_core::bundle::replace_part_with(&pack_bytes, 1, &events.to_bytes(), 4)?;
+    let pack_new = sango_core::bundle::replace_part_with(&pack_bytes, 1, &with_entry_script_of(events, &pack_bytes).to_bytes(), 4)?;
     let bytes = if compressed { sango_core::lz::compress_lz11(&pack_new) } else { pack_new };
     let folder = crate::plugin_dir::maps(sd_dir, "zone");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -968,6 +979,7 @@ fn restore_game_events(arc_dir: &str, sd_dir: &str, map: usize) -> Result<bool, 
     let game = maps.get(map).and_then(|f| f.first()).ok_or("no such map")?;
     let events = map_parts(game)?.get(1).cloned().ok_or("the map has no events")?;
     let current = unpack(&raw)?;
+    let events = with_entry_script_of(&MapEvents::parse(&events)?, &current).to_bytes();
     let restored = sango_core::bundle::replace_part_with(&current, 1, &events, 4)?;
     if restored == unpack(game)? {
         std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;

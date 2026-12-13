@@ -284,4 +284,5 @@ mod test {
 }
 
 // The name of a new map in the list of the plugin: the page Map Data changes it too.
+pub use edit::{remove_index, write_index};
 pub use events::rename_map;

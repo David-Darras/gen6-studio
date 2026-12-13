@@ -700,6 +700,31 @@ pub fn names(amx: &Amx, native_name: &dyn Fn(u32) -> Option<String>) -> Result<N
     Ok(out)
 }
 
+/// The numbers of the scripts of a file, each with the address of the code that it starts. The game starts a script by its number:
+/// the function where the file starts chooses the code with a table of cases. Empty for a file without such a table.
+pub fn scripts(amx: &Amx) -> Vec<(u16, usize)> {
+    let Ok(list) = decode(&amx.code) else { return Vec::new() };
+    let entry = amx.entry.max(0) as usize;
+    let name = |at: &Instruction| opcode(at.number).map_or("", |(name, _)| name);
+    let Some(start) = list.iter().position(|at| at.at >= entry) else { return Vec::new() };
+    // The table of the first function: it ends where the next one starts.
+    let Some(table) = list[start..].iter().enumerate().take_while(|(k, at)| *k == 0 || name(at) != "proc").map(|(_, at)| at).find(|at| name(at) == "casetbl") else { return Vec::new() };
+    let c = &table.cells;
+    let count = c.first().map_or(0, |&n| n as usize);
+    let mut found: Vec<(u16, usize)> = (0..count)
+        .filter_map(|k| {
+            let number = u16::try_from(*c.get(2 + 2 * k)?).ok()?;
+            let block = target_of(table.at + 16 + 8 * k, *c.get(3 + 2 * k)?) as usize;
+            // The case only calls the function of the script: that function is the script.
+            let from = list.iter().position(|at| at.at == block)?;
+            let call = list[from..].iter().take_while(|at| name(at) != "jump").find(|at| name(at) == "call");
+            Some((number, call.and_then(|at| Some(target_of(at.at + 4, *at.cells.first()?) as usize)).unwrap_or(block)))
+        })
+        .collect();
+    found.sort_unstable();
+    found
+}
+
 /// The code of a script as Pawn-like text. `native_name` gives the name of a native from its number in the table of the file.
 #[cfg(test)]
 pub fn to_pawn(amx: &Amx, native_name: &dyn Fn(u32) -> Option<String>) -> Result<String, String> {

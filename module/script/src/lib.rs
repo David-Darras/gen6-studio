@@ -27,5 +27,7 @@ mod highlight;
 mod natives;
 mod opcodes;
 mod page;
+mod symbols;
+mod zone;
 
 pub use page::ScriptPage;
