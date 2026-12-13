@@ -1185,10 +1185,6 @@ pub struct Viewer {
     newmap_block: Option<usize>,
     /// The cell of the grid that opens at the end of the frame (after its block).
     pending_cell: Option<(usize, usize)>,
-    /// The scripts of Sango (the file scripts.txt), the one that is shown, and whether they were changed.
-    scripts: crate::scripts::DataScripts,
-    script_sel: usize,
-    scripts_dirty: bool,
     /// The events changed since they were written: they are written when the mouse is up.
     events_dirty: bool,
     /// The move, turn or resize that the pointer is making.
@@ -1522,9 +1518,6 @@ impl Viewer {
             newmap_other: None,
             newmap_block: None,
             pending_cell: None,
-            scripts: Default::default(),
-            script_sel: 0,
-            scripts_dirty: false,
             placing_imported: false,
             pending_extra: None,
             ground_mode: false,
@@ -1852,7 +1845,7 @@ impl Viewer {
         self.history.clear();
         self.future.clear();
         self.history_base = None;
-        (self.events_dirty, self.matrix_dirty, self.scripts_dirty) = (false, false, false);
+        (self.events_dirty, self.matrix_dirty) = (false, false);
         // The open block, or one of the game when it was made after the version.
         let open = self.editor.block_id();
         let others = self.ev.matrix.iter().flat_map(|m| m.ids.iter().map(|&b| b as usize)).filter(|&b| b < 857);
@@ -2804,7 +2797,7 @@ impl Viewer {
 
     /// True when the page has changes that are not written.
     pub(crate) fn unsaved(&self) -> bool {
-        self.events_dirty || self.scripts_dirty || self.editor.pending() || self.world.values().any(Editor::pending)
+        self.events_dirty || self.editor.pending() || self.world.values().any(Editor::pending)
     }
 
     /// Writes the blocks that have changes. A block that cannot be written keeps its changes. The text is what the user must
@@ -2833,10 +2826,6 @@ impl Viewer {
         if self.events_dirty {
             self.events_dirty = false;
             self.events_save_with(false);
-        }
-        if self.scripts_dirty {
-            crate::scripts::write(&self.export_dir, &self.scripts).map_err(|message| format!("cannot write the scripts: {message}"))?;
-            self.scripts_dirty = false;
         }
         Ok(())
     }
@@ -3760,8 +3749,6 @@ impl Viewer {
                     self.switch_map(place);
                 }
             }
-            self.scripts = crate::scripts::read(&self.export_dir);
-            crate::scripts::set_data_labels(&self.scripts);
             crate::config::save(&self.arc_dir, self.editor.block_id());
             // The marks of the events and of the objects, and the models of the characters.
             self.refresh(frame);
