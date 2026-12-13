@@ -2695,7 +2695,7 @@ impl Module for Species {
                     let place = self.pokedex.as_ref().map_or(self.species, |pokedex| pokedex.place(self.species, self.form));
                     general_tab(ui, &mut data, &mut shape, |ui, card| match card {
                         0 => self.text.compact_ui(ui, session, self.species, self.form, place),
-                        1 => self.icon_tab.ui(ui, session, self.species, asset_form),
+                        1 => self.icon_tab.ui(ui, session, &self.model_tab, self.species, asset_form),
                         2 => self.cry_tab.ui(ui, session, self.species, self.form),
                         _ => self.picture_tab.ui(ui, session, &self.model_tab, self.species, asset_form),
                     });

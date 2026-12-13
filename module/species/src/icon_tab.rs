@@ -24,6 +24,7 @@
 
 use crate::icon_files::{FEMALE, FORMS};
 use crate::icons::{ICON_ARCHIVE, ICON_FILES};
+use crate::model_tab::ModelTab;
 use sango_core::{lz, Clim, Dump, Garc, SdCard};
 use sango_ui::pixel_editor::{Outcome as EditOutcome, PixelEditor};
 use sango_ui::task::{Outcome, Progress};
@@ -34,6 +35,74 @@ use std::collections::{HashMap, HashSet};
 /// The size of an icon, in pixels.
 const WIDTH: usize = 40;
 const HEIGHT: usize = 30;
+
+/// The side of the picture of a model that an icon is made from.
+const MODEL_SIDE: usize = 480;
+
+/// Makes an icon from a square picture (RGBA) of a model on a clear background: the model is cut out, made as large as the icon
+/// allows, set at its bottom, and gets a dark line of one pixel around it. The pixels are fully there or fully clear.
+fn icon_of(picture: &[u8], side: usize) -> Vec<u8> {
+    let alpha = |x: usize, y: usize| picture[(y * side + x) * 4 + 3];
+    let (mut left, mut top, mut right, mut bottom) = (side, side, 0, 0);
+    for y in 0..side {
+        for x in 0..side {
+            if alpha(x, y) >= 128 {
+                (left, top, right, bottom) = (left.min(x), top.min(y), right.max(x + 1), bottom.max(y + 1));
+            }
+        }
+    }
+    let mut icon = vec![0u8; WIDTH * HEIGHT * 4];
+    if left >= right {
+        return icon;
+    }
+    // One pixel stays free on each side for the line.
+    let scale = ((WIDTH - 2) as f32 / (right - left) as f32).min((HEIGHT - 2) as f32 / (bottom - top) as f32);
+    let size = |length: usize, most: usize| ((length as f32 * scale).round() as usize).clamp(1, most);
+    let (width, height) = (size(right - left, WIDTH - 2), size(bottom - top, HEIGHT - 2));
+    let (at_x, at_y) = ((WIDTH - width) / 2, HEIGHT - 1 - height);
+    for y in 0..height {
+        for x in 0..width {
+            // The mean of the pixels of the picture that fall on this pixel. The colors count with their opacity.
+            let span = |i: usize, count: usize, start: usize, end: usize| (start + i * (end - start) / count, start + ((i + 1) * (end - start)).div_ceil(count));
+            let ((x0, x1), (y0, y1)) = (span(x, width, left, right), span(y, height, top, bottom));
+            let (mut color, mut opacity) = ([0u32; 3], 0u32);
+            for from_y in y0..y1 {
+                for from_x in x0..x1 {
+                    let a = u32::from(alpha(from_x, from_y));
+                    opacity += a;
+                    for (c, sum) in color.iter_mut().enumerate() {
+                        *sum += u32::from(picture[(from_y * side + from_x) * 4 + c]) * a;
+                    }
+                }
+            }
+            if opacity >= 115 * ((x1 - x0) * (y1 - y0)) as u32 {
+                let at = ((at_y + y) * WIDTH + at_x + x) * 4;
+                for c in 0..3 {
+                    icon[at + c] = (color[c] / opacity) as u8;
+                }
+                icon[at + 3] = 255;
+            }
+        }
+    }
+    // The line: each clear pixel that touches the model takes a dark shade of its neighbor.
+    let body = icon.clone();
+    for y in 0..HEIGHT {
+        for x in 0..WIDTH {
+            let at = (y * WIDTH + x) * 4;
+            if body[at + 3] != 0 {
+                continue;
+            }
+            let near = [(x > 0).then(|| at - 4), (x + 1 < WIDTH).then(|| at + 4), (y > 0).then(|| at - WIDTH * 4), (y + 1 < HEIGHT).then(|| at + WIDTH * 4)];
+            if let Some(from) = near.into_iter().flatten().find(|&from| body[from + 3] != 0) {
+                for c in 0..3 {
+                    icon[at + c] = body[from + c] / 4;
+                }
+                icon[at + 3] = 255;
+            }
+        }
+    }
+    icon
+}
 
 /// The file of the archive of the icons for a species, a form and a gender.
 ///
@@ -366,8 +435,14 @@ impl IconTab {
         }
     }
 
+    /// Makes the icon of a file from the model of a species.
+    fn from_model(&mut self, models: &ModelTab, species: usize, form: usize, file: usize, owner: Option<&Owner>) -> Result<(), String> {
+        let picture = models.picture_of(species, form, self.female, false, false, MODEL_SIDE)?;
+        self.use_edited(&icon_of(&picture, MODEL_SIDE), file, owner)
+    }
+
     /// Draws the tab.
-    pub fn ui(&mut self, ui: &mut egui::Ui, session: &Session, species: usize, form: usize) {
+    pub fn ui(&mut self, ui: &mut egui::Ui, session: &Session, models: &ModelTab, species: usize, form: usize) {
         self.retired.tick(ui.ctx());
         let sd = session.sd.as_ref();
         // The pixel editor takes the keys first.
@@ -466,6 +541,9 @@ impl IconTab {
                                 });
                             }
                         });
+                        if widget::button(ui, "From the model") {
+                            self.status = self.from_model(models, species, form, file, owner.as_ref()).err().map(|message| (false, message));
+                        }
                     });
                 });
                 ui.add_space(12.0);
@@ -647,7 +725,7 @@ mod test {
 
         use egui::Key::{ArrowDown, Enter};
         let mut tab = IconTab { pick: Some(pick_form_picture), ..IconTab::default() };
-        press(&[ArrowDown, Enter], |ui| tab.ui(ui, &session, 25, 8));
+        press(&[ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 25, 8));
         assert!(tab.changed(), "{:?}", tab.status);
         let own = sd_path(usize::from(sango_pack::library::FIRST_FORM_ICON));
         assert_eq!(tab.save(&sd).unwrap(), [own.clone()]);
@@ -657,7 +735,7 @@ mod test {
         let map = sd.read(sango_pack::library::ICON_MAP_PATH).unwrap();
         assert_eq!(map, [b"SICM".as_slice(), &1u32.to_le_bytes(), &25u16.to_le_bytes(), &8u16.to_le_bytes(), &7000u16.to_le_bytes()].concat());
         // Reset: the button under Edit.
-        press(&[ArrowDown, ArrowDown, ArrowDown, Enter], |ui| tab.ui(ui, &session, 25, 8));
+        press(&[ArrowDown, ArrowDown, ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 25, 8));
         assert!(sd.read(&own).is_none(), "{:?}", tab.status);
         let _ = std::fs::remove_dir_all(form_test_folder());
     }
@@ -681,7 +759,7 @@ mod test {
         use egui::Key::{ArrowDown, Enter};
         let mut tab = IconTab { pick: Some(pick_picture), ..IconTab::default() };
         // Import: the button under Export.
-        press(&[ArrowDown, Enter], |ui| tab.ui(ui, &session, 724, 0));
+        press(&[ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 724, 0));
         assert!(tab.changed(), "{:?}", tab.status);
         assert_eq!(tab.save(&sd).unwrap(), [sd_path(5000)]);
         let written = sd.read(&sd_path(5000)).unwrap();
@@ -697,7 +775,7 @@ mod test {
         assert_eq!(sd.read(&sd_path(5000)), Some(written));
 
         // Reset: the button under Edit.
-        press(&[ArrowDown, ArrowDown, ArrowDown, Enter], |ui| tab.ui(ui, &session, 724, 0));
+        press(&[ArrowDown, ArrowDown, ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 724, 0));
         assert!(sd.read(&sd_path(5000)).is_none(), "{:?}", tab.status);
         assert_eq!(sd.read(sango_pack::library::ICON_MAP_PATH).unwrap().len(), 8, "no icon in the table");
         let _ = std::fs::remove_dir_all(test_folder());
@@ -717,7 +795,7 @@ mod test {
         use egui::Key::{ArrowDown, ArrowRight, Enter, Space};
         let mut tab = IconTab::default();
         // Edit: the third button (Export, Import, Edit). Then: a pixel, one to the right, a pixel, keep the picture.
-        press(&[ArrowDown, ArrowDown, Enter, Space, ArrowRight, Space, Enter], |ui| tab.ui(ui, &session, 724, 0));
+        press(&[ArrowDown, ArrowDown, Enter, Space, ArrowRight, Space, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 724, 0));
         assert!(tab.changed(), "{:?}", tab.status);
         assert!(tab.editor.is_none(), "the editor is closed");
         assert_eq!(tab.save(&sd).unwrap(), [sd_path(5000)]);
@@ -768,7 +846,7 @@ mod test {
             let mut input = egui::RawInput::default();
             input.screen_rect = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 1000.0)));
             let _ = ctx.run(input, |ctx| {
-                egui::CentralPanel::default().show(ctx, |ui| tab.ui(ui, &session, species, form));
+                egui::CentralPanel::default().show(ctx, |ui| tab.ui(ui, &session, &ModelTab::default(), species, form));
             });
         }
         assert!(tab.texture.is_some());

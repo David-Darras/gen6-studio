@@ -1390,16 +1390,20 @@ impl ModelTab {
     /// The picture that the Pokédex shows for a model: 120 × 120 pixels of RGBA, the model turned a little to the left on a clear
     /// background, with the colors of a shiny Pokémon when `shiny` is true. `form` is the form of the menu at the top of the page.
     pub fn pokedex_picture(&self, species: usize, form: usize, female: bool, shiny: bool) -> Result<Vec<u8>, String> {
+        self.picture_of(species, form, female, shiny, true, crate::picture_tab::SIZE)
+    }
+
+    /// The same view of a model in `size` × `size` pixels, with or without the dark line around it.
+    pub fn picture_of(&self, species: usize, form: usize, female: bool, shiny: bool, outline: bool, size: usize) -> Result<Vec<u8>, String> {
         let variants = self.models_of(species);
         let has_female = variants.iter().any(|v| v.slot == 1 && v.label == "Female");
         let wanted = wanted_slot(form, has_female, female);
         let variant = variants.iter().find(|v| usize::from(v.slot) == wanted).or(variants.first()).ok_or("This species has no model.")?;
         let files = self.files_of(variant.sd).ok_or("The model files are not there.")?;
         let (loaded, idle) = read_loaded(files, variant.file, shiny, species, variant.slot)?;
-        // The model stands in its first motion, as the Pokédex shows it, without the dark line around it.
+        // The model stands in its first motion, as the Pokédex shows it.
         let moved = idle.and_then(|playing| loaded.at(&playing, 0.0, 0.0));
-        let camera = Camera { outline: false, yaw: std::f32::consts::PI - PICTURE_TURN, ..Camera::default() };
-        let size = crate::picture_tab::SIZE;
+        let camera = Camera { outline, yaw: std::f32::consts::PI - PICTURE_TURN, ..Camera::default() };
         Ok(match moved {
             Some(moved) => render_framed_at(&moved, &loaded.by_name, &camera, frame_of(std::slice::from_ref(&moved)), size, size, 2),
             None => render(&loaded.model, &loaded.by_name, &camera, size, size),
@@ -1418,7 +1422,7 @@ impl ModelTab {
         let memory = InMemory(files);
         let (loaded, idle) = read_loaded(&memory, 0, shiny, species, 0)?;
         let moved = idle.and_then(|playing| loaded.at(&playing, 0.0, 0.0));
-        let camera = Camera { outline: false, yaw: std::f32::consts::PI - PICTURE_TURN, ..Camera::default() };
+        let camera = Camera { outline: true, yaw: std::f32::consts::PI - PICTURE_TURN, ..Camera::default() };
         let size = crate::picture_tab::SIZE;
         Ok(match moved {
             Some(moved) => render_framed_at(&moved, &loaded.by_name, &camera, frame_of(std::slice::from_ref(&moved)), size, size, 2),
