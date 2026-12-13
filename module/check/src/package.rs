@@ -44,7 +44,7 @@ fn collect(folder: &Path, relative: &str, found: &mut Vec<(PathBuf, String)>) {
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         let inner = if relative.is_empty() { name.clone() } else { format!("{relative}/{name}") };
-        if relative.is_empty() && (name == "reload.bin" || name == "saves" || name == ".sango_write_test") {
+        if relative.is_empty() && (name == "reload.bin" || name == "saves" || name == sango_core::PLUGIN_FOLDER || name == ".sango_write_test") {
             continue;
         }
         match entry.file_type() {

@@ -105,7 +105,7 @@ fn all_files(sd: &SdCard) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(sd.local()) else { return files };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == "reload.bin" || name == "saves" {
+        if name == "reload.bin" || name == "saves" || name == sango_core::PLUGIN_FOLDER {
             continue;
         }
         match entry.file_type() {

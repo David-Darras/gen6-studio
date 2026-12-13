@@ -86,7 +86,11 @@ const PUBLISHED: [&str; 50] = [
 
 /// The files that stay on the SD card only: the 3D models of the packs (some hundreds of megabytes, made again from the packs) and the maps of
 /// the World page (the editor of the maps writes them there).
-const CARD_ONLY: [&str; 4] = ["species/model/", "overworld/", "music/", "save/"];
+const CARD_ONLY: [&str; 5] = ["species/model/", "overworld/", "music/", "save/", "plugin/"];
+
+/// The folder of the files of the plugin (the settings of its menu, what its editors write, its logs) in the folder of the studio of the SD
+/// card. The studio does not read, move or remove them.
+pub const PLUGIN_FOLDER: &str = "plugin";
 
 /// The folder of the maps in the folder of the studio of the SD card.
 pub const OVERWORLD_FOLDER: &str = "overworld";
@@ -255,7 +259,10 @@ impl SdCard {
             let bytes = found.iter().map(|file| std::fs::metadata(folder.join(file.trim_start_matches('/'))).map_or(0, |m| m.len())).sum();
             (found.len(), bytes)
         };
-        Erased { computer: if self.is_split() { count(&self.local) } else { (0, 0) }, card: count(&self.root) }
+        let mut card = count(&self.root);
+        let plugin = count(&self.root.join(PLUGIN_FOLDER));
+        card = (card.0 - plugin.0, card.1 - plugin.1);
+        Erased { computer: if self.is_split() { count(&self.local) } else { (0, 0) }, card }
     }
 
     /// The copy of the sound archive that the studio writes for the sound effects: `music/sango_sound.bcsar`.
@@ -277,6 +284,9 @@ impl SdCard {
             let Ok(entries) = std::fs::read_dir(&folder) else { continue };
             for entry in entries.flatten() {
                 let path = entry.path();
+                if entry.file_name() == PLUGIN_FOLDER {
+                    continue;
+                }
                 let result = if entry.file_type().is_ok_and(|kind| kind.is_dir()) { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
                 result.map_err(|e| format!("{}: {e}", path.display()))?;
             }
@@ -873,13 +883,19 @@ mod test {
         fs::write(card.join("sango-studio/species/model/0.raw"), b"models").unwrap();
         fs::create_dir_all(card.join("sango/maker")).unwrap();
         fs::write(card.join("sango/maker/names.bin"), b"names").unwrap();
+        fs::create_dir_all(card.join("sango-studio/plugin")).unwrap();
+        fs::write(card.join("sango-studio/plugin/menu.ini"), b"menu").unwrap();
+        // A new opening of the card leaves the files of the plugin where they are.
+        let sd = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
+        assert!(card.join("sango-studio/plugin/menu.ini").exists() && !work.join("plugin").exists());
         let before = erase_count();
         let counted = sd.count_everything();
         assert_eq!((counted.computer.0, counted.card.0), (2, 3));
         assert_eq!(sd.erase_everything().unwrap(), counted);
         assert!(sd.files_in("species").is_empty() && !card.join("sango-studio/species/model").exists());
         assert!(!sd.overworld_folder().join("land/0.bin").exists(), "the maps go too");
-        assert!(card.join("sango/maker/names.bin").exists(), "the other files of the plugin stay");
+        assert!(card.join("sango/maker/names.bin").exists(), "the other files of the card stay");
+        assert!(card.join("sango-studio/plugin/menu.ini").exists(), "the files of the plugin stay");
         assert!(sd.root().is_dir() && work.is_dir(), "the folders stay");
         assert!(erase_count() > before, "the counter moved (another test may erase at the same time)");
     }
