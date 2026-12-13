@@ -100,7 +100,7 @@ pub fn picker(ui: &mut egui::Ui, id: &str, shown: &str, width: f32, value: &mut 
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             ui.memory_mut(|m| m.close_popup());
         }
-        egui::ScrollArea::vertical().max_height(340.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(340.0).min_scrolled_height(340.0).show(ui, |ui| {
             if let Some(none) = none {
                 if needle.is_empty() {
                     let row = ui.selectable_label(*value == 0, none);

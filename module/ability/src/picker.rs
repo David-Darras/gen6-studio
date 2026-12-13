@@ -171,7 +171,7 @@ pub fn ability_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, width: 
         // The list shows the highlighted ability at the middle after a key, and at the opening.
         let centre = place.filter(|_| up || down || (query.is_empty() && !state.shown));
         ui.spacing_mut().item_spacing.y = 0.0;
-        let mut area = egui::ScrollArea::vertical().id_salt(id.with("list")).max_height(380.0);
+        let mut area = egui::ScrollArea::vertical().id_salt(id.with("list")).max_height(380.0).min_scrolled_height(380.0);
         if let Some(place) = centre {
             area = area.vertical_scroll_offset(((place as f32 + 0.5) * ROW_HEIGHT - 190.0).max(0.0));
         }

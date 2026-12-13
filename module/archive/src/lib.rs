@@ -314,7 +314,7 @@ impl Archive {
                     if typed {
                         self.cursor = cursor;
                     }
-                    let mut rows = egui::ScrollArea::vertical().id_salt("archive_found").max_height(390.0).auto_shrink([false, false]).animated(false);
+                    let mut rows = egui::ScrollArea::vertical().id_salt("archive_found").max_height(390.0).min_scrolled_height(390.0).auto_shrink([false, false]).animated(false);
                     if typed {
                         rows = rows.vertical_scroll_offset(0.0);
                     }

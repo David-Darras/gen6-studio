@@ -1003,7 +1003,7 @@ impl Species {
                             let centre = Some(highlighted_place).filter(|_| nav_key || (query.is_empty() && (self.scroll_list || !self.list_shown)));
 
                             ui.spacing_mut().item_spacing.y = 0.0;
-                            let mut area = egui::ScrollArea::vertical().max_height(360.0);
+                            let mut area = egui::ScrollArea::vertical().max_height(360.0).min_scrolled_height(360.0);
                             if let Some(place) = centre {
                                 area = area.vertical_scroll_offset(((place as f32 + 0.5) * LIST_ROW_HEIGHT - 180.0).max(0.0));
                             }

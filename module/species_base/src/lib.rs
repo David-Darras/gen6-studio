@@ -617,7 +617,7 @@ pub fn searchable_picker_marked<T>(
                 let scroll_key = picker_id.with("scrolled");
                 let has_scrolled: bool = ui.data_mut(|d| d.get_temp(scroll_key).unwrap_or(false));
 
-                egui::ScrollArea::vertical().max_height(260.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(260.0).min_scrolled_height(260.0).show(ui, |ui| {
                     for &id in &matches {
                         let chosen = current_id == id;
                         let text = if id == 0 {

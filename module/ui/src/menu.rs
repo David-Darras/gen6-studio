@@ -216,8 +216,9 @@ impl ComboBox {
             (search.count, search.chosen) = (0, None);
             ui.separator();
             ui.data_mut(|d| d.insert_temp(current(), search));
+            // The popup keeps the size of its last frame, which a search made small: the list asks for its full height again.
             let inner = egui::ScrollArea::vertical()
-                .max_height(height)
+                .max_height(height).min_scrolled_height(height)
                 .show(ui, |ui| {
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                     rows(ui)

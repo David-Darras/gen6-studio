@@ -33,7 +33,8 @@ pub mod color {
     pub const ACCENT: Color32 = Color32::from_rgb(79, 70, 229);
     pub const ACCENT_SOFT: Color32 = Color32::from_rgb(238, 236, 254);
     pub const TEAL: Color32 = Color32::from_rgb(20, 184, 166);
-    pub const AMBER: Color32 = Color32::from_rgb(245, 158, 11);
+    /// The color of a warning. It is dark enough to be read as a text on white.
+    pub const AMBER: Color32 = Color32::from_rgb(180, 83, 9);
     pub const ROSE: Color32 = Color32::from_rgb(244, 63, 94);
     pub const GREEN: Color32 = Color32::from_rgb(34, 197, 94);
 }

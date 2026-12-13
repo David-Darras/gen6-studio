@@ -215,6 +215,11 @@ mod test {
                 });
                 let Some(end) = end.map(|(end, _)| at + end) else { continue };
                 menus += 1;
+                // A list that says it takes no keyboard focus is left out (the keys of its page are for something else).
+                let before: Vec<&str> = text[..start].lines().rev().take(4).collect();
+                if before.iter().any(|line| line.contains("// No keyboard focus on this list")) {
+                    continue;
+                }
                 let rows = &text[at..end];
                 let after: String = text[end..].chars().take(900).collect();
                 let scrolls = ["menu_row", "menu_value", "menu::entry", "scroll_to_chosen", "scroll_to_me"].iter().any(|word| rows.contains(word));

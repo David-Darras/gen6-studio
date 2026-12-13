@@ -218,7 +218,7 @@ pub fn pokemon_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usi
                 }
             }
         }
-        let mut area = egui::ScrollArea::vertical().id_salt(id.with("rows")).max_height(360.0);
+        let mut area = egui::ScrollArea::vertical().id_salt(id.with("rows")).max_height(360.0).min_scrolled_height(360.0);
         if up || down || (current.is_some() && catalog.search.is_empty() && !open) {
             area = area.vertical_scroll_offset(((highlighted as f32 + 0.5) * LIST_ROW_HEIGHT - 180.0).max(0.0));
         }

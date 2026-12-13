@@ -1666,7 +1666,7 @@ impl Viewer {
                 if search.changed() {
                     place = 0;
                 }
-                egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                egui::ScrollArea::vertical().max_height(360.0).min_scrolled_height(360.0).show(ui, |ui| {
                     for (at, (matrix, label)) in shown.iter().enumerate() {
                         let row = ui.selectable_label(at == place, label);
                         if at == place && step != 0 {
