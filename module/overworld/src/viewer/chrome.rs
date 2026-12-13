@@ -446,7 +446,7 @@ impl Viewer {
     /// The question before a reset. Returns the answer when it is yes.
     pub(super) fn confirm_dialog(&mut self, ctx: &egui::Context) -> Option<Confirm> {
         let question = self.confirm?;
-        // A turn of the block needs no question: turning it back undoes it.
+        // A turn and a cut need no question: they can be undone.
         if matches!(question, Confirm::RotateRight | Confirm::RotateLeft | Confirm::CutOutside) {
             self.confirm = None;
             return Some(question);

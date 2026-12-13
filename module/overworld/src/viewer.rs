@@ -1277,6 +1277,8 @@ struct HistoryEntry {
     editor_steps: usize,
     before: Option<(MapEvents, Vec<crate::edit::Prop>)>,
     after: Option<(MapEvents, Vec<crate::edit::Prop>)>,
+    /// For what gives the block a new editor (a turn, a cut): the other editor, which the undo and the redo swap with.
+    block: Option<Box<Editor>>,
 }
 
 /// The state of the panel of the catalogue.
@@ -1949,6 +1951,7 @@ impl Viewer {
                         editor_steps: steps,
                         before: events_changed.then(|| (events, props)),
                         after: events_changed.then(|| current.clone()),
+                        block: None,
                     });
                     self.future.clear();
                     if self.history.len() > 200 {
@@ -2548,36 +2551,54 @@ impl Viewer {
         Ok(Some(free))
     }
 
-    /// Cuts what goes out of the square of the block. Like a turn, it cannot be undone with Ctrl+Z.
-    fn cut_outside(&mut self, frame: &Frame) {
+    /// Shows the open block again after its editor was replaced by another one.
+    fn reload_block(&mut self, frame: &Frame) {
         let id = self.editor.block_id();
+        self.world.remove(&id);
+        self.neigh_heights.remove(&id);
+        // The next frame takes the events as they are now: no step of the undo comes from this change.
+        self.history_base = None;
+        self.rows.clear();
+        self.visible.clear();
+        self.selected.clear();
+        self.placing = false;
+        self.heights = None;
+        self.ev.neigh_key = None;
+        self.refresh(frame);
+        self.refresh_neighbours(frame);
+        if self.tile_mode {
+            self.heights = Some(self.ground_heights());
+            self.refresh(frame);
+        }
+    }
+
+    /// Makes one step of the undo of a change that gave the block a new editor.
+    fn keep_for_undo(&mut self, before: Editor, frame: &Frame) {
+        self.history.push(HistoryEntry { editor_steps: 0, before: None, after: None, block: Some(Box::new(before)) });
+        self.future.clear();
+        self.reload_block(frame);
+    }
+
+    /// Puts the other editor of the block in place (undo or redo of a turn or a cut). Returns the one that was there.
+    fn swap_block(&mut self, mut other: Box<Editor>, frame: &Frame) -> Box<Editor> {
+        other.write_again();
+        std::mem::swap(&mut self.editor, &mut *other);
+        self.reload_block(frame);
+        other
+    }
+
+    /// Cuts what goes out of the square of the block.
+    fn cut_outside(&mut self, frame: &Frame) {
         match self.editor.cut_outside() {
-            Ok(removed) => {
-                self.world.remove(&id);
-                self.neigh_heights.remove(&id);
-                self.history.clear();
-                self.future.clear();
-                self.history_base = None;
-                self.rows.clear();
-                self.visible.clear();
-                self.selected.clear();
-                self.placing = false;
-                        self.heights = None;
-                self.ev.neigh_key = None;
-                self.refresh(frame);
-                self.refresh_neighbours(frame);
-                if self.tile_mode {
-                    self.heights = Some(self.ground_heights());
-                    self.refresh(frame);
-                }
-                self.status = format!("What went out of the block is cut ({removed} triangles, and the objects outside). Restore the original block to go back.");
+            Ok((removed, before)) => {
+                self.keep_for_undo(before, frame);
+                self.status = format!("What went out of the block is cut ({removed} triangles, and the objects outside). Ctrl+Z to go back.");
             }
             Err(message) => self.status = format!("Cannot cut the block: {message}"),
         }
     }
 
-    /// Turns the open block by quarter turns around its centre. The window keeps the result as the
-    /// new block; turn it back to undo.
+    /// Turns the open block by quarter turns around its centre.
     fn rotate_block(&mut self, quarters: usize, frame: &Frame) {
         let cell = self.ev.at().map_or((0, 0), |a| (a.column, a.row));
         // A block that other cells use too would turn there as well: this cell gets its own copy first.
@@ -2588,27 +2609,10 @@ impl Viewer {
                 return;
             }
         };
-        let id = self.editor.block_id();
         match self.editor.rotate_block(quarters, cell) {
-            Ok(()) => {
-                self.world.remove(&id);
-                self.neigh_heights.remove(&id);
-                self.history.clear();
-                self.future.clear();
-                self.history_base = None;
-                self.rows.clear();
-                self.visible.clear();
-                self.selected.clear();
-                self.placing = false;
-                        self.heights = None;
-                self.ev.neigh_key = None;
-                self.refresh(frame);
-                self.refresh_neighbours(frame);
-                if self.tile_mode {
-                    self.heights = Some(self.ground_heights());
-                    self.refresh(frame);
-                }
-                self.status = format!("{}The block is turned (ground, objects, grass, collision, tiles, door models). The events (characters, signs, warps, triggers) did not turn. Turn it the other way to go back.", shared.map_or(String::new(), |b| format!("This cell has its own block now ({b}); the other cells keep theirs. ")));
+            Ok(before) => {
+                self.keep_for_undo(before, frame);
+                self.status = format!("{}The block is turned (ground, objects, grass, collision, tiles, door models). The events (characters, signs, warps, triggers) did not turn. Ctrl+Z to go back.", shared.map_or(String::new(), |b| format!("This cell has its own block now ({b}); the other cells keep theirs. ")));
             }
             Err(message) => self.status = format!("Cannot turn the block: {message}"),
         }
@@ -3041,7 +3045,13 @@ impl Viewer {
             Action::Change(change) => return self.make_change(change, frame),
             Action::Build(what) => return self.set_build(Some(what), frame),
             Action::Undo => {
-                if let Some(entry) = self.history.pop() {
+                if let Some(mut entry) = self.history.pop() {
+                    if let Some(other) = entry.block.take() {
+                        entry.block = Some(self.swap_block(other, frame));
+                        self.future.push(entry);
+                        self.status = "Undone.".into();
+                        return;
+                    }
                     let mut result = Ok(());
                     for _ in 0..entry.editor_steps {
                         result = result.and(self.editor.undo());
@@ -3061,7 +3071,13 @@ impl Viewer {
                 self.selected.clear();
             }
             Action::Redo => {
-                if let Some(entry) = self.future.pop() {
+                if let Some(mut entry) = self.future.pop() {
+                    if let Some(other) = entry.block.take() {
+                        entry.block = Some(self.swap_block(other, frame));
+                        self.history.push(entry);
+                        self.status = "Redone.".into();
+                        return;
+                    }
                     let mut result = Ok(());
                     for _ in 0..entry.editor_steps {
                         result = result.and(self.editor.redo());

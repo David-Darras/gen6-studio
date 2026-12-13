@@ -1163,15 +1163,15 @@ impl Editor {
     /// How many changes can be undone.
     /// Turns the whole block by quarter turns (see `EditableBlock::rotate_quarters`). The result is
     /// the new starting point of the block: the steps of undo are lost (turn the block back to undo).
-    pub fn rotate_block(&mut self, quarters: usize, cell: (usize, usize)) -> Result<(), String> {
+    pub fn rotate_block(&mut self, quarters: usize, cell: (usize, usize)) -> Result<Editor, String> {
         let mut block = self.built.clone();
         block.rotate_quarters(quarters, cell)?;
         let mut fresh = Editor::from_block(block, &self.arc_dir, false)?;
         fresh.tileset = self.tileset;
-        fresh.pictures = std::mem::take(&mut self.pictures);
+        fresh.pictures = self.pictures.clone();
         fresh.force_export = true;
-        *self = fresh;
-        Ok(())
+        let before = std::mem::replace(self, fresh);
+        Ok(before)
     }
 
     /// Gives the block another number (the cell of the world that it is in gets its own copy). The
@@ -1184,22 +1184,27 @@ impl Editor {
     }
 
     /// Cuts what goes out of the square of the block (see `EditableBlock::cut_outside`). Like a turn,
-    /// the result is the new starting point of the block. Returns the number of triangles cut.
-    pub fn cut_outside(&mut self) -> Result<usize, String> {
+    /// the result is a new editor. Returns the number of triangles cut, and the editor as it was (for the undo).
+    pub fn cut_outside(&mut self) -> Result<(usize, Editor), String> {
         let mut block = self.built.clone();
         let removed = block.cut_outside(360.0)?;
         let mut fresh = Editor::from_block(block, &self.arc_dir, false)?;
         fresh.tileset = self.tileset;
-        fresh.pictures = std::mem::take(&mut self.pictures);
+        fresh.pictures = self.pictures.clone();
         fresh.force_export = true;
-        *self = fresh;
-        Ok(removed)
+        let before = std::mem::replace(self, fresh);
+        Ok((removed, before))
     }
 
     /// True when the block has changes that are not written (an edit, an undo, a turn).
     pub fn pending(&self) -> bool {
         let (instances, tiles) = &self.written.0;
         self.force_export || self.instances != *instances || self.tiles != *tiles || self.props != self.written.1
+    }
+
+    /// The block is written at the next save, even without a change: it takes the place of another editor of the same block.
+    pub fn write_again(&mut self) {
+        self.force_export = true;
     }
 
     /// The block is written as it is now.
