@@ -1304,6 +1304,17 @@ fn place_blocks(cells: &[(usize, usize, u16)], to: (usize, usize), width: usize,
         .collect()
 }
 
+/// The blocks (column, row) that a map has most of, top row first.
+fn map_cells(layout: &events::MatrixLayout, map: usize) -> Vec<(usize, usize, u16)> {
+    (0..layout.height)
+        .flat_map(|row| (0..layout.width).map(move |column| (column, row)))
+        .filter_map(|(column, row)| {
+            let id = layout.ids.get(row * layout.width + column).copied()?;
+            (events::is_block(usize::from(id)) && events_view::map_of_cell(layout, column, row) == Some(map)).then_some((column, row, id))
+        })
+        .collect()
+}
+
 /// The state of the panel of the catalogue.
 #[derive(Default)]
 struct CatalogPanel {
@@ -2161,6 +2172,10 @@ impl Viewer {
                     };
                 }
             });
+            // A map that the Studio made: it can take the camera zones of the map that it copies.
+            if zone >= 536 {
+                self.camera_zones_ui(ui, usize::from(zone), &matrix);
+            }
             return false;
         }
         // An empty cell: choose the map to put in it.
@@ -2277,13 +2292,7 @@ impl Viewer {
             _ if world == here => current,
             _ => return Vec::new(),
         };
-        (0..layout.height)
-            .flat_map(|row| (0..layout.width).map(move |column| (column, row)))
-            .filter_map(|(column, row)| {
-                let id = layout.ids.get(row * layout.width + column).copied()?;
-                (events::is_block(usize::from(id)) && events_view::map_of_cell(layout, column, row) == Some(template)).then_some((column, row, id))
-            })
-            .collect()
+        map_cells(layout, template)
     }
 
     /// The ground follows the map that is copied: its world and the first block that it has most of.
@@ -2379,6 +2388,15 @@ impl Viewer {
                 }
             }
             events::write_matrix_override(&self.arc_dir, &sd, at.matrix, &layout)?;
+            // The views of the camera that the copied map has at some places.
+            let mut from = self.cells_of_map(template);
+            if cells.len() == 1 {
+                from.retain(|cell| cell.2 == cells[0].2);
+                from.truncate(1);
+            }
+            let from: Vec<(usize, usize)> = from.iter().map(|cell| (cell.0, cell.1)).collect();
+            let camera = if from.is_empty() { String::new() } else { self.bring_camera_zones(template, at.map, &from, (places[0].0, places[0].1))? };
+            let pictures = format!("{pictures} {camera}");
             // 3. The file of the map: a copy of the file of the chosen map, in this world, with no event.
             events::write_zone_pack(&self.arc_dir, &sd, zone, template, at.map, &MapEvents::default())?;
             // 4. Its name, when the user gave one.
@@ -2563,6 +2581,82 @@ impl Viewer {
         self.ev.neigh_key = None;
         self.refresh(frame);
         self.refresh_neighbours(frame);
+    }
+
+    /// The row that gives a new map the camera zones of a map of the game.
+    fn camera_zones_ui(&mut self, ui: &mut egui::Ui, map: usize, matrix: &events::MatrixLayout) {
+        if self.worlds.is_empty() {
+            self.worlds = crate::events::list_worlds(&self.arc_dir).unwrap_or_default();
+        }
+        let mut template = self.newmap_template.unwrap_or(map) as u16;
+        let mut copy = false;
+        ui.horizontal(|ui| {
+            sango_ui::picker::picker(ui, "camera_zones_of", &events_view::map_name(template), 200.0, &mut template, None, || {
+                self.worlds
+                    .iter()
+                    .map(|w| sango_ui::picker::Group {
+                        title: format!("{} [{}]", Self::world_label(w), w.matrix),
+                        entries: w.maps.iter().map(|&map| (map as u16, events_view::map_name(map as u16))).collect(),
+                    })
+                    .collect()
+            });
+            copy = ui.button("Copy its camera zones").on_hover_text("The places where the camera takes another view. Choose the map that this one copies").clicked();
+        });
+        self.newmap_template = Some(usize::from(template));
+        if !copy {
+            return;
+        }
+        let from: Vec<(usize, usize)> = self.cells_of_map(usize::from(template)).iter().map(|cell| (cell.0, cell.1)).collect();
+        let Some(first) = map_cells(matrix, map).first().copied() else { return };
+        let Some(here) = self.ev.at().map(|a| a.map) else { return };
+        self.status = match self.bring_camera_zones(usize::from(template), here, &from, (first.0, first.1)) {
+            Ok(message) => format!("{message} Start the game again."),
+            Err(message) => format!("Cannot copy the camera zones: {message}"),
+        };
+    }
+
+    /// The blocks (column, row) of a map in the world that has it.
+    fn cells_of_map(&mut self, map: usize) -> Vec<(usize, usize, u16)> {
+        if self.worlds.is_empty() {
+            self.worlds = crate::events::list_worlds(&self.arc_dir).unwrap_or_default();
+        }
+        let here = self.ev.at().map(|a| a.matrix);
+        let Some(world) = self.worlds.iter().find(|w| w.maps.contains(&map)).map(|w| w.matrix).or(here) else { return Vec::new() };
+        let layout = match &self.ev.matrix {
+            Some(layout) if here == Some(world) => layout.clone(),
+            _ => match events::read_matrix(&self.arc_dir, &self.export_dir, world) {
+                Ok(layout) => layout,
+                Err(_) => return Vec::new(),
+            },
+        };
+        map_cells(&layout, map)
+    }
+
+    /// Gives a map the camera zones of the map that it copies: the blocks `from` of that map are now at `to` and after.
+    /// `dest_map` is a map of the world that gets them. Returns what it did.
+    fn bring_camera_zones(&self, template: usize, dest_map: usize, from: &[(usize, usize)], to: (usize, usize)) -> Result<String, String> {
+        const PART: usize = 3;
+        let source = events::map_tileset(&self.arc_dir, template).ok_or("the tileset of the map is not found")?;
+        let dest = events::map_tileset(&self.arc_dir, dest_map).ok_or("the tileset of the world is not found")?;
+        let (source_pack, _) = crate::data::tileset_pack(&self.arc_dir, source)?;
+        let (_, source_parts) = sango_core::bundle::split(&source_pack)?;
+        let folder = crate::plugin_dir::maps(&self.export_dir, "area");
+        let file = folder.join(format!("{dest}.bin"));
+        let (pack, compressed) = match std::fs::read(&file) {
+            Ok(bytes) if !bytes.is_empty() => {
+                if bytes.first() == Some(&0x11) { (sango_core::lz::decompress(&bytes)?, true) } else { (bytes, false) }
+            }
+            _ => crate::data::tileset_pack(&self.arc_dir, dest)?,
+        };
+        let (_, parts) = sango_core::bundle::split(&pack)?;
+        let (Some(from_part), Some(to_part)) = (source_parts.get(PART), parts.get(PART)) else { return Ok("The map has no camera zone.".into()) };
+        let Some((part, came)) = crate::camera_zones::copy(from_part, to_part, from, to) else { return Ok("The map has no camera zone.".into()) };
+        let made = sango_core::bundle::replace_part(&pack, PART, &part)?;
+        let bytes = if compressed { sango_core::lz::compress_lz11(&made) } else { made };
+        std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        sango_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        crate::edit::write_index(&folder, dest, bytes.len())?;
+        Ok(format!("{came} camera zones came with the map."))
     }
 
     /// Puts in the tileset of a world the pictures that a block needs and the tileset does not have

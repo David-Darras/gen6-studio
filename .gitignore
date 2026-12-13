@@ -42,3 +42,6 @@ desktop.ini
 # Species packs made by tools (content to share, not source)
 /packs/
 *.sangopack
+
+# The work files of the 3D maps (Studio writes them in the folder where it starts).
+*.msproj

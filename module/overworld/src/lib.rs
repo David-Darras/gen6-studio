@@ -18,6 +18,7 @@
 
 mod bch;
 mod bch_edit;
+mod camera_zones;
 mod catalog;
 mod config;
 mod data;
