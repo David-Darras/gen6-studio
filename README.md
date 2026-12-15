@@ -13,6 +13,19 @@
 
 ---
 
+## Use of AI
+
+I did all the reverse engineering myself, with IDA Pro: how the game works, and the formats of its archives and of its files. I understood and documented them by hand.
+
+I use an AI coding assistant (Claude, by Anthropic) a lot on this project:
+
+- for the refactors;
+- to write the visual part of the application and to make something nice with egui.
+
+I do the code reviews, and I test the changes in the game. I can debug and reverse alone, and I do not need the AI for that.
+
+---
+
 ## How it works
 
 Sango Studio never changes the files of the game. It works with two folders:
