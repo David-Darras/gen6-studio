@@ -261,7 +261,7 @@ pub(super) fn text(ui: &mut egui::Ui, open: &mut Open, b: usize) {
     let room = open.layout.text_capacity(b);
     ui.horizontal(|ui| {
         ui.label("Text");
-        if ui.add(egui::TextEdit::singleline(&mut text).desired_width(200.0)).changed() {
+        if sango_ui::game_text::edit_plain(ui, ("layout_text", b), &mut text, 200.0, Some(room)) {
             open.layout.set_text(b, &text);
         }
     });

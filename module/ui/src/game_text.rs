@@ -193,6 +193,36 @@ pub fn edit_line(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut St
     edit_with(ui, id_salt, text, 1, width, false)
 }
 
+/// A text field for a name that is kept as plain characters (the codes of the font of the game are characters of the text, not marks): the
+/// box of the game, with its keyboard and its colors. A mark that is not finished (`[char E0`) stays in the box until it is whole, and
+/// `limit` is the most characters that the name keeps (a name that is too long stays as it was). Gives true when `plain` changed.
+pub fn edit_plain(ui: &mut egui::Ui, id_salt: impl std::hash::Hash + Copy, plain: &mut String, width: f32, limit: Option<usize>) -> bool {
+    let key = ui.make_persistent_id(("game_text_plain", id_salt));
+    let units: Vec<u16> = plain.encode_utf16().collect();
+    let saved = sango_core::text::chars_to_text(&units);
+    let mut text = ui.data(|data| data.get_temp::<(String, String)>(key)).filter(|(of, _)| *of == saved).map_or_else(|| saved.clone(), |(_, typed)| typed);
+    let response = edit_with(ui, id_salt, &mut text, 1, width, false);
+    if !response.changed() {
+        return false;
+    }
+    match sango_core::text::text_to_chars(&text) {
+        Ok(units) => {
+            ui.data_mut(|data| data.remove::<(String, String)>(key));
+            if limit.is_some_and(|limit| units.len() > limit) {
+                return false;
+            }
+            let name = String::from_utf16_lossy(&units);
+            let changed = name != *plain;
+            *plain = name;
+            changed
+        }
+        Err(_) => {
+            ui.data_mut(|data| data.insert_temp(key, (saved, text)));
+            false
+        }
+    }
+}
+
 fn edit_with(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut String, rows: usize, width: f32, bar: bool) -> egui::Response {
     let id = ui.make_persistent_id(("game_text", id_salt));
     let ctx = ui.ctx().clone();
@@ -249,7 +279,7 @@ fn edit_with(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut String
             set_shared(&ctx, state.clone());
         } else {
             state.keyboard_frame = frame;
-            changed |= keyboard_window(&ctx, id, text, field, anchor, &mut state);
+            changed |= keyboard_window(&ctx, id, text, field, anchor, &mut state, !bar);
         }
     }
     if changed {
@@ -354,6 +384,21 @@ fn paint_keyboard_icon(ui: &egui::Ui, rect: egui::Rect, strong: bool) {
     painter.line_segment([egui::pos2(body.left() + 5.0, body.bottom() - 2.4), egui::pos2(body.right() - 5.0, body.bottom() - 2.4)], egui::Stroke::new(1.4_f32, ink));
 }
 
+/// The colors of one character: a square for each color of the palette. A click puts the color around the selection.
+fn color_swatches(ui: &mut egui::Ui, id: egui::Id, text: &mut String) {
+    let ctx = ui.ctx().clone();
+    for (name, rgb) in text_tags::PALETTE {
+        let (rect, swatch) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
+        ui.painter().rect_filled(rect, egui::Rounding::same(4.0), rgb32(rgb));
+        if swatch.hovered() {
+            ui.painter().rect_stroke(rect.expand(1.5), egui::Rounding::same(5.0), egui::Stroke::new(1.5_f32, color::TEXT));
+        }
+        if swatch.on_hover_text(format!("Color: {name}. Needs the plugin.")).clicked() {
+            wrap_selection(&ctx, id, text, &format!("[{name}]"), "[normal]");
+        }
+    }
+}
+
 /// The bar of the buttons that put tags around the selection. Gives true when the text changed, and the place of the bar.
 fn format_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, dialogue: bool, state: &mut Shared) -> (bool, egui::Rect) {
     let ctx = ui.ctx().clone();
@@ -361,16 +406,7 @@ fn format_bar(ui: &mut egui::Ui, id: egui::Id, text: &mut String, dialogue: bool
     let shown = ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
         // The colors of one character.
-        for (name, rgb) in text_tags::PALETTE {
-            let (rect, swatch) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
-            ui.painter().rect_filled(rect, egui::Rounding::same(4.0), rgb32(rgb));
-            if swatch.hovered() {
-                ui.painter().rect_stroke(rect.expand(1.5), egui::Rounding::same(5.0), egui::Stroke::new(1.5_f32, color::TEXT));
-            }
-            if swatch.on_hover_text(format!("Color: {name}. Needs the plugin.")).clicked() {
-                wrap_selection(&ctx, id, text, &format!("[{name}]"), "[normal]");
-            }
-        }
+        color_swatches(ui, id, text);
         ui.separator();
         // A color of the plugin.
         crate::widget::color_edit(ui, "game_text_color", &mut state.rgb);
@@ -462,7 +498,7 @@ fn keyboard_place(field: egui::Rect, anchor: egui::Rect, size: egui::Vec2, scree
 
 /// The window of the characters of the font of the game, attached to its field. It closes with Escape, with its cross, and with a
 /// click out of the field and out of the keyboard. True when the text changed.
-fn keyboard_window(ctx: &egui::Context, id: egui::Id, text: &mut String, field: egui::Rect, anchor: egui::Rect, state: &mut Shared) -> bool {
+fn keyboard_window(ctx: &egui::Context, id: egui::Id, text: &mut String, field: egui::Rect, anchor: egui::Rect, state: &mut Shared, colors: bool) -> bool {
     let mut open = true;
     let mut changed = false;
     let font = game_font();
@@ -474,6 +510,20 @@ fn keyboard_window(ctx: &egui::Context, id: egui::Id, text: &mut String, field: 
     let mut rows_height = 0.0;
     let window = egui::Window::new("Characters of the game").id(window_id).collapsible(false).resizable(false).order(egui::Order::Foreground).pivot(place.pivot).fixed_pos(place.position).open(&mut open).show(ctx, |ui| {
         ui.set_width(KEYBOARD_WIDTH);
+        // A field without the bar (a table, a name) has its colors here.
+        if colors {
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+                ui.label(widget::hint("Colors"));
+                let before = text.clone();
+                color_swatches(ui, id, text);
+                if ui.small_button("Clear").on_hover_text("Removes the colors and the sizes of the selected text (of all the text when nothing is selected).").clicked() {
+                    clear_marks(ui.ctx(), id, text);
+                }
+                changed |= *text != before;
+            });
+            ui.separator();
+        }
         let Some(font) = font.as_deref() else {
             ui.label(widget::hint("Open the dump of the game: the keyboard shows the characters of its font."));
             return;

@@ -1161,7 +1161,7 @@ impl Species {
             egui::Grid::new("new_pokemon").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                 if state.own {
                     ui.label("Name of the species");
-                    ui.add(egui::TextEdit::singleline(&mut state.name).hint_text("Jibanyan").desired_width(260.0));
+                    sango_ui::game_text::edit_plain(ui, "new_species_name", &mut state.name, 260.0, None);
                     ui.end_row();
                 } else {
                     ui.label("Species");
@@ -1180,7 +1180,7 @@ impl Species {
                     ui.end_row();
                     if state.gender.is_none() {
                         ui.label("Name of the form");
-                        ui.add(egui::TextEdit::singleline(&mut state.name).hint_text("Ice").desired_width(260.0));
+                        sango_ui::game_text::edit_plain(ui, "new_form_name", &mut state.name, 260.0, None);
                         ui.end_row();
                     }
                 }
