@@ -47,6 +47,10 @@ const BACKGROUNDS: usize = 34;
 /// The file of texts with the names of the Poké Puffs (the line is the number of the Poké Puff minus 1).
 const NAME_FILE: usize = 81;
 const ENGLISH: usize = 2;
+const THEMES: [&str; 34] = [
+    "Normal", "Fire", "Water", "Electric", "Grass", "Ice", "Fighting", "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy", "Plain pink", "Plain blue", "Plain orange",
+    "Plain green", "Plain purple", "Plain brown", "Plain yellow", "Plain white", "Plain black", "Cloud pink", "Cloud blue", "Cloud orange", "Pop 1", "Pop 2", "Check", "Simple",
+];
 const GOOD_TYPES: [&str; 6] = ["Cushion 1A", "Cushion 1B", "Cushion 2A", "Cushion 2B", "Item 1", "Item 2"];
 
 /// One Poké Puff.
@@ -360,7 +364,15 @@ impl AmiePage {
         let (Some(data), Some(game)) = (&mut self.data, &self.game) else { return };
         let (list, was_list) = if background { (&mut data.backgrounds, &game.backgrounds) } else { (&mut data.goods, &game.goods) };
         let place = usize::from(self.selected[tab]).min(list.len() - 1);
-        let label = |i: usize, g: &Good, was: &Good| format!("#{:03} Level {} - {}{}", i + 1, g.level, if background { format!("type {}", g.kind) } else { GOOD_TYPES.get(usize::from(g.kind)).map(|s| s.to_string()).unwrap_or_else(|| format!("type {}", g.kind)) }, if g != was { "  *" } else { "" });
+        let label = |i: usize, g: &Good, was: &Good| {
+            let star = if g != was { "  *" } else { "" };
+            if background {
+                format!("#{:02} {} (level {}){star}", i + 1, THEMES[i.min(THEMES.len() - 1)], g.level)
+            } else {
+                let kind = GOOD_TYPES.get(usize::from(g.kind)).map(|s| s.to_string()).unwrap_or_else(|| format!("type {}", g.kind));
+                format!("#{:03} {} - {kind} (level {}){star}", i + 1, THEMES[Self::decoration_theme(i).0.min(THEMES.len() - 1)], g.level)
+            }
+        };
         let shown = label(place, &list[place], &was_list[place]);
         widget::card(ui, |ui| {
             ui.set_width(430.0);
@@ -412,56 +424,59 @@ impl AmiePage {
             });
         });
         if background {
-            self.background_icons_ui(ui, place);
-        }
-    }
-
-    /// The icons of a background: the files of the archive 145 that belong to it. The 18 first backgrounds have 8 files each, the next ones
-    /// have 6. The first file is the icon, the second one is the wallpaper of the room.
-    fn background_files(background: usize) -> std::ops::Range<usize> {
-        if background < 18 {
-            background * 8..background * 8 + 8
+            self.background_icons_ui(ui, &["Icon", "Wallpaper"], vec![Self::theme_start(place), Self::theme_start(place) + 1]);
         } else {
-            let start = 18 * 8 + 1 + (background - 18) * 6;
-            start..start + 6
+            self.background_icons_ui(ui, &["Icon"], vec![Self::decoration_file(place)]);
         }
     }
 
-    fn background_icons_ui(&mut self, ui: &mut egui::Ui, background: usize) {
-        let files = Self::background_files(background);
-        if files.end > self.background_pictures.count() {
+    /// The theme of a decoration or of a background: the archive 145 has the pictures of each theme one after the other. A theme has the icon
+    /// and the wallpaper of its background, then the pictures of its decorations (6 for each of the 18 first themes, 4 for each of the others).
+    fn theme_start(theme: usize) -> usize {
+        if theme < 18 { theme * 8 } else { 18 * 8 + 1 + (theme - 18) * 6 }
+    }
+
+    /// The theme and the place in the theme of a decoration (the decorations are in the order of the themes).
+    fn decoration_theme(decoration: usize) -> (usize, usize) {
+        if decoration < 108 { (decoration / 6, decoration % 6) } else { (18 + (decoration - 108) / 4, (decoration - 108) % 4) }
+    }
+
+    /// The file of the picture of a decoration in the archive 145.
+    fn decoration_file(decoration: usize) -> usize {
+        let (theme, at) = Self::decoration_theme(decoration);
+        Self::theme_start(theme) + 2 + at
+    }
+
+    /// The icon and the wallpaper of a background are the first two files of its theme.
+    fn background_icons_ui(&mut self, ui: &mut egui::Ui, names: &[&str], files: Vec<usize>) {
+        if files.iter().any(|f| *f >= self.background_pictures.count()) {
             return;
         }
         self.background_image = self.background_image.min(files.len() - 1);
-        let label = |pictures: &Pictures, at: usize| {
-            let name = match at {
-                0 => "Icon".to_string(),
-                1 => "Wallpaper".to_string(),
-                n => format!("Part {}", n - 1),
-            };
-            match pictures.rgba(files.start + at) {
-                Some((w, h, _)) => format!("{name} ({w} × {h})"),
-                None => name,
-            }
+        let label = |pictures: &Pictures, at: usize| match pictures.rgba(files[at]) {
+            Some((w, h, _)) => format!("{} ({w} × {h})", names[at]),
+            None => names[at].to_string(),
         };
         widget::card(ui, |ui| {
             ui.set_width(430.0);
             ui.label(widget::title("Icon"));
-            let shown = label(&self.background_pictures, self.background_image);
-            let combo = sango_ui::menu::ComboBox::from_id_salt("amie_background_image").width(220.0).selected_text(shown).show_ui(ui, |ui| {
-                for at in 0..files.len() {
-                    let text = label(&self.background_pictures, at);
-                    sango_ui::widget::menu_value(ui, &mut self.background_image, at, &text);
-                }
-            });
-            let values: Vec<usize> = (0..files.len()).collect();
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.background_image, &values);
-            let file = files.start + self.background_image;
+            if files.len() > 1 {
+                let shown = label(&self.background_pictures, self.background_image);
+                let combo = sango_ui::menu::ComboBox::from_id_salt("amie_background_image").width(220.0).selected_text(shown).show_ui(ui, |ui| {
+                    for at in 0..files.len() {
+                        let text = label(&self.background_pictures, at);
+                        sango_ui::widget::menu_value(ui, &mut self.background_image, at, &text);
+                    }
+                });
+                let values: Vec<usize> = (0..files.len()).collect();
+                sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.background_image, &values);
+            }
+            let file = files[self.background_image];
             let picture = self.background_pictures.rgba(file);
             let key = format!("background_{file}_{}", self.background_pictures.generation);
             let size = picture.as_ref().map_or((1, 1), |p| (p.0, p.1));
             let scale = if size.0 > 100 { 1.0 } else { 2.0 };
-            let choice = self.background_box.show(ui, &key, &format!("amie_background_{}_{}.png", background + 1, self.background_image), picture.as_ref().map(|p| p.2.as_slice()), size, scale, self.background_pictures.differs(file));
+            let choice = self.background_box.show(ui, &key, &format!("amie_picture_{file}.png"), picture.as_ref().map(|p| p.2.as_slice()), size, scale, self.background_pictures.differs(file));
             match choice {
                 Some(Choice::Import(pixels)) => {
                     if let Err(error) = self.background_pictures.import(file, &pixels) {

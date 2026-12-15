@@ -187,6 +187,9 @@ mod test {
         assert_eq!((w, h), (320, 240));
         assert_eq!(pictures.rgba(0).unwrap().0, 40);
         assert_eq!(pictures.rgba(145).unwrap().0, 40);
+        assert_eq!(pictures.rgba(146).unwrap().0, 320);
+        assert_eq!(pictures.rgba(2).unwrap().0, 38);
+        assert_eq!(pictures.rgba(147).unwrap().0, 38);
         rgba[..4].copy_from_slice(&[255, 255, 255, 255]);
         pictures.import(1, &rgba).unwrap();
         pictures.save(&sd).unwrap();
