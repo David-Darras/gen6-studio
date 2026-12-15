@@ -251,16 +251,24 @@ pub fn show(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, items: &A
     ui.add_space(3.0);
     let legal = lists.legal;
     // Two columns, so that the page fits without a side scroll: the Pokémon on the left, its moves and statistics on the right.
-    // Each column is as wide as its cards: no empty space at the right of a card.
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = 8.0;
-        ui.vertical(|ui| section(ui, "Pokémon", |ui| identity(ui, data, lists, items, pokemon, file, legal)));
-        ui.vertical(|ui| {
-            section(ui, "Moves", |ui| moves(ui, data, pokemon, file, legal));
-            ui.add_space(3.0);
-            section(ui, "Statistics", |ui| statistics(ui, data, pokemon, file, in_party, legal));
+    // Each column is as wide as its cards: no empty space at the right of a card. A narrow window puts the cards one under the other.
+    if ui.available_width() >= 880.0 {
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
+            ui.vertical(|ui| section(ui, "Pokémon", |ui| identity(ui, data, lists, items, pokemon, file, legal)));
+            ui.vertical(|ui| {
+                section(ui, "Moves", |ui| moves(ui, data, pokemon, file, legal));
+                ui.add_space(3.0);
+                section(ui, "Statistics", |ui| statistics(ui, data, pokemon, file, in_party, legal));
+            });
         });
-    });
+    } else {
+        section(ui, "Pokémon", |ui| identity(ui, data, lists, items, pokemon, file, legal));
+        ui.add_space(3.0);
+        section(ui, "Moves", |ui| moves(ui, data, pokemon, file, legal));
+        ui.add_space(3.0);
+        section(ui, "Statistics", |ui| statistics(ui, data, pokemon, file, in_party, legal));
+    }
 }
 
 /// The row of help to build a Pokémon: the Legal switch, the text of Showdown, the sets of the players and Hidden Power.

@@ -253,11 +253,10 @@ impl SavePage {
         let file = Trainer::read(loaded);
         let mut now = Trainer::read(work);
         // Two columns: the player and the time on the left, the badges, the Mega Evolution and the options on the right.
-        ui.columns(2, |columns| {
-            let (left, right) = columns.split_at_mut(1);
-            let (left, right) = (&mut left[0], &mut right[0]);
-            widget::card(left, |ui| {
-                ui.set_min_width(ui.available_width());
+        // Each column is as wide as its cards, with no empty space at their right. A narrow window puts them one under the other.
+        let mut draw = |column: &mut egui::Ui, side: usize| {
+            if side == 0 {
+            widget::card(column, |ui| {
                 ui.label(widget::title("Trainer")).on_hover_text("The Pokémon of the player stay theirs only with the same name and the same two numbers.");
                 egui::Grid::new("save_trainer").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     value!(ui, "Name", now, file, name, text_field(ui, "player_name", &mut now.name, data::NAME_LENGTH, 180.0));
@@ -274,8 +273,7 @@ impl SavePage {
                     value!(ui, "Battle Points", now, file, battle_points, widget::spin(ui, &mut now.battle_points, 0.0, f64::from(data::MAX_POINTS.max(file.battle_points))));
                 });
             });
-            widget::card(left, |ui| {
-                ui.set_min_width(ui.available_width());
+            widget::card(column, |ui| {
                 ui.label(widget::title("Play time"));
                 egui::Grid::new("save_time").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     value!(ui, "Hours", now, file, hours, widget::spin(ui, &mut now.hours, 0.0, f64::from(data::MAX_HOURS.max(u32::from(file.hours)) as u16)));
@@ -283,8 +281,8 @@ impl SavePage {
                     value!(ui, "Seconds", now, file, seconds, widget::spin(ui, &mut now.seconds, 0.0, f64::from(file.seconds.max(59))));
                 });
             });
-            widget::card(right, |ui| {
-                ui.set_min_width(ui.available_width());
+            } else {
+            widget::card(column, |ui| {
                 ui.label(widget::title("Badges"));
                 if name(ui, "Badges won", now.badges != file.badges) {
                     now.badges = file.badges;
@@ -308,8 +306,7 @@ impl SavePage {
                     });
                 }
             });
-            widget::card(right, |ui| {
-                ui.set_min_width(ui.available_width());
+            widget::card(column, |ui| {
                 ui.label(widget::title("Mega Evolution"));
                 if name(ui, "What the player can do", now.mega != file.mega) {
                     now.mega = file.mega;
@@ -321,8 +318,7 @@ impl SavePage {
                     }
                 }
             });
-            widget::card(right, |ui| {
-                ui.set_min_width(ui.available_width());
+            widget::card(column, |ui| {
                 ui.label(widget::title("Options of the game"));
                 egui::Grid::new("save_options").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     if name(ui, "Language", now.language != file.language) {
@@ -357,7 +353,18 @@ impl SavePage {
                     }
                 });
             });
-        });
+            }
+        };
+        if ui.available_width() >= 900.0 {
+            ui.horizontal_top(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.vertical(|column| draw(column, 0));
+                ui.vertical(|column| draw(column, 1));
+            });
+        } else {
+            draw(ui, 0);
+            draw(ui, 1);
+        }
         now.write(work);
     }
 
@@ -767,9 +774,14 @@ impl SavePage {
         let place = data::place(work);
         ui.add_space(8.0);
         let mut to = place;
+        // The user clicked the ground in the page World: the player goes there (in the middle of the tile).
+        if let Some(picked) = widget::take_picked_place(ui.ctx()) {
+            to = Place { map: picked.map, x: (picked.tile_x.floor() + 0.5) * TILE, y: picked.height, z: (picked.tile_z.floor() + 0.5) * TILE, facing: place.facing };
+        }
         widget::card(ui, |ui| {
             ui.label(widget::title("Move the player")).on_hover_text("A choice of a map puts the player where Fly lands on that map, looking down. Change the tiles only when you know the map: a player in a wall cannot move.");
-            ui.horizontal(|ui| {
+            // One under the other: a narrow window must not squeeze the button.
+            ui.vertical(|ui| {
                 egui::Grid::new("save_map").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                     ui.label("Map");
                     let mut map = place.map;
@@ -799,12 +811,14 @@ impl SavePage {
                     }
                     ui.end_row();
                 });
-            ui.add_space(24.0);
-            // The place is chosen on the plane of the map: a click puts the player there, the right button moves the view.
-            let marks: Vec<(&str, f32, f32)> = game.map(to.map).map(|m| vec![("Arrival", m.start.x / TILE, m.start.z / TILE), ("Fly", m.fly.x / TILE, m.fly.z / TILE)]).unwrap_or_default();
+            ui.add_space(8.0);
+            // The place is chosen on the map itself: the page of the maps opens, the user clicks the ground, and the page comes back.
             ui.vertical(|ui| {
                 ui.label(widget::hint(&format!("Tile X {:.1}, Tile Z {:.1}", to.x / TILE, to.z / TILE)));
-                position_picker(ui, to.map, &mut to, &marks);
+                if widget::button_styled(ui, egui::RichText::new("Choose on the map").color(color::WHITE), Some(color::ACCENT)) {
+                    widget::request_place(ui.ctx(), to.map, "Save");
+                }
+                ui.add(egui::Label::new(widget::hint("The page World shows the map. Click the ground where the player stands.")).wrap());
             });
             });
         });
@@ -862,56 +876,6 @@ fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::Sd
         }
     });
     status
-}
-
-/// A square of tiles seen from above, to choose where the player stands: a click or a drag with the left button puts the player there,
-/// a drag with the right button moves the view. The marks are the places that the game itself uses on the map.
-fn position_picker(ui: &mut egui::Ui, map: u16, to: &mut Place, marks: &[(&str, f32, f32)]) {
-    const SIZE: f32 = 300.0;
-    const SCALE: f32 = 6.0;
-    let state = ui.make_persistent_id(("save_position_view", map));
-    // The view starts on the player; it follows the choice of a map, which has its own number.
-    let mut center: egui::Vec2 = ui.data(|d| d.get_temp(state)).unwrap_or_else(|| egui::vec2(to.x / TILE, to.z / TILE));
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(SIZE, SIZE), egui::Sense::click_and_drag());
-    let view = center;
-    let at = move |x: f32, z: f32| rect.center() + (egui::vec2(x, z) - view) * SCALE;
-    let painter = ui.painter_at(rect);
-    painter.rect(rect, 4.0, color::SURFACE, egui::Stroke::new(1.0_f32, color::FIELD_BORDER));
-    // The grid: a line each 5 tiles, the lines of the origin stronger.
-    let half = SIZE / SCALE / 2.0;
-    let first = |from: f32| (from / 5.0).floor() as i32 * 5;
-    for line in (first(center.x - half)..=first(center.x + half) + 5).step_by(5) {
-        let x = at(line as f32, 0.0).x;
-        painter.vline(x, rect.y_range(), egui::Stroke::new(if line == 0 { 1.5_f32 } else { 0.5_f32 }, color::MUTED.gamma_multiply(if line == 0 { 0.9 } else { 0.35 })));
-        painter.text(egui::pos2(x + 2.0, rect.bottom() - 2.0), egui::Align2::LEFT_BOTTOM, line.to_string(), egui::FontId::proportional(9.0), color::MUTED);
-    }
-    for line in (first(center.y - half)..=first(center.y + half) + 5).step_by(5) {
-        let y = at(0.0, line as f32).y;
-        painter.hline(rect.x_range(), y, egui::Stroke::new(if line == 0 { 1.5_f32 } else { 0.5_f32 }, color::MUTED.gamma_multiply(if line == 0 { 0.9 } else { 0.35 })));
-        painter.text(egui::pos2(rect.left() + 2.0, y - 1.0), egui::Align2::LEFT_BOTTOM, line.to_string(), egui::FontId::proportional(9.0), color::MUTED);
-    }
-    for (name, x, z) in marks {
-        let spot = at(*x, *z);
-        painter.circle_filled(spot, 3.5, color::AMBER);
-        painter.text(spot + egui::vec2(6.0, -2.0), egui::Align2::LEFT_BOTTOM, *name, egui::FontId::proportional(10.0), color::AMBER);
-    }
-    if response.dragged_by(egui::PointerButton::Secondary) {
-        center -= response.drag_delta() / SCALE;
-    } else if response.clicked_by(egui::PointerButton::Primary) || response.dragged_by(egui::PointerButton::Primary) {
-        if let Some(pointer) = response.interact_pointer_pos() {
-            // Half a tile: the player stands in the middle of a tile.
-            let tile = (pointer - rect.center()) / SCALE + center;
-            to.x = (tile.x - 0.5).round() * TILE + TILE / 2.0;
-            to.z = (tile.y - 0.5).round() * TILE + TILE / 2.0;
-        }
-    }
-    ui.data_mut(|d| d.insert_temp(state, center));
-    // The player: a plus.
-    let player = at(to.x / TILE, to.z / TILE);
-    let stroke = egui::Stroke::new(2.5_f32, color::ACCENT);
-    painter.line_segment([player - egui::vec2(7.0, 0.0), player + egui::vec2(7.0, 0.0)], stroke);
-    painter.line_segment([player - egui::vec2(0.0, 7.0), player + egui::vec2(0.0, 7.0)], stroke);
-    response.on_hover_text("Click: put the player here.\nRight button and drag: move the view.");
 }
 
 #[cfg(test)]

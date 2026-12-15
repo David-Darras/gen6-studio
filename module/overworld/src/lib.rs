@@ -153,6 +153,27 @@ impl Module for Overworld {
             return;
         }
         if let Some(viewer) = self.viewer.as_mut() {
+            // A page asked for a place: the map opens and the next click on the ground is the answer.
+            if let Some(request) = widget::pending_place(ui.ctx()) {
+                if !viewer.place_wanted {
+                    viewer.place_wanted = true;
+                    viewer.place_picked = None;
+                    viewer.show_map(usize::from(request.map));
+                }
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new(format!("Click the ground where the player stands (map {}).", request.map)).strong().color(color::ACCENT));
+                    if widget::button(ui, "Cancel") || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                        viewer.place_wanted = false;
+                        widget::finish_place(ui.ctx(), None);
+                    }
+                });
+                if let Some(picked) = viewer.place_picked.take() {
+                    viewer.place_wanted = false;
+                    widget::finish_place(ui.ctx(), Some(picked));
+                }
+            } else {
+                viewer.place_wanted = false;
+            }
             if let Some(map) = self.shared_map.follow(ui.ctx(), viewer.current_map()) {
                 viewer.show_map(map);
             }

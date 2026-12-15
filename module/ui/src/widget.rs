@@ -212,6 +212,58 @@ pub fn take_open_page(ctx: &egui::Context) -> Option<String> {
 /// The key, in the memory of the interface, of the title of the page that was asked for.
 const OPEN_PAGE_KEY: &str = "sango_open_page";
 
+/// A page asks the page of the maps for a place: the user clicks the ground of the map and the application goes back to the page.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PlaceRequest {
+    /// The map that opens, and the tile where the view starts.
+    pub map: u16,
+    /// The title of the page to go back to.
+    pub back: String,
+}
+
+/// The place that the user chose: the tiles of the map (with the part of a tile), and the height.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PlacePicked {
+    pub map: u16,
+    pub tile_x: f32,
+    pub tile_z: f32,
+    pub height: f32,
+}
+
+const PLACE_REQUEST_KEY: &str = "sango_place_request";
+const PLACE_PICKED_KEY: &str = "sango_place_picked";
+
+/// Asks for a place on a map: the application shows the page of the maps (`World`), which waits for a click.
+pub fn request_place(ctx: &egui::Context, map: u16, back: &str) {
+    ctx.data_mut(|d| {
+        d.remove::<PlacePicked>(egui::Id::new(PLACE_PICKED_KEY));
+        d.insert_temp(egui::Id::new(PLACE_REQUEST_KEY), PlaceRequest { map, back: back.to_string() });
+    });
+    open_page(ctx, "World");
+}
+
+/// The request that waits for a click, if any.
+pub fn pending_place(ctx: &egui::Context) -> Option<PlaceRequest> {
+    ctx.data(|d| d.get_temp::<PlaceRequest>(egui::Id::new(PLACE_REQUEST_KEY)))
+}
+
+/// Ends the request, with the place that was chosen (`None`: the user gave it up), and goes back to the page that asked.
+pub fn finish_place(ctx: &egui::Context, picked: Option<PlacePicked>) {
+    let Some(request) = pending_place(ctx) else { return };
+    ctx.data_mut(|d| {
+        d.remove::<PlaceRequest>(egui::Id::new(PLACE_REQUEST_KEY));
+        if let Some(picked) = picked {
+            d.insert_temp(egui::Id::new(PLACE_PICKED_KEY), picked);
+        }
+    });
+    open_page(ctx, &request.back);
+}
+
+/// Takes the place that the user chose, if any.
+pub fn take_picked_place(ctx: &egui::Context) -> Option<PlacePicked> {
+    ctx.data_mut(|d| d.remove_temp::<PlacePicked>(egui::Id::new(PLACE_PICKED_KEY)))
+}
+
 /// The map that the pages of the maps share: a map that the user chooses in one of them opens in the others too. Each of these pages
 /// keeps one `SharedMap`, calls [`SharedMap::follow`] before it draws and [`SharedMap::share`] after, only when it is on the screen.
 #[derive(Default)]
@@ -1297,6 +1349,25 @@ mod test {
         });
         assert_eq!(take_open_page(&ctx).as_deref(), Some("Move"));
         assert_eq!(take_open_entry(&ctx), Some(85));
+    }
+
+    #[test]
+    fn a_page_asks_for_a_place_and_gets_it_back() {
+        let ctx = egui::Context::default();
+        assert_eq!(pending_place(&ctx), None);
+        request_place(&ctx, 225, "Save");
+        assert_eq!(take_open_page(&ctx).as_deref(), Some("World"));
+        assert_eq!(pending_place(&ctx), Some(PlaceRequest { map: 225, back: "Save".to_string() }));
+        let picked = PlacePicked { map: 225, tile_x: 8.4, tile_z: 16.9, height: 2.0 };
+        finish_place(&ctx, Some(picked));
+        assert_eq!(take_open_page(&ctx).as_deref(), Some("Save"), "the application goes back to the page that asked");
+        assert_eq!(pending_place(&ctx), None);
+        assert_eq!(take_picked_place(&ctx), Some(picked));
+        assert_eq!(take_picked_place(&ctx), None, "the answer is taken once");
+        // A page that gives up gets no place.
+        request_place(&ctx, 3, "Save");
+        finish_place(&ctx, None);
+        assert_eq!(take_picked_place(&ctx), None);
     }
 
     #[test]

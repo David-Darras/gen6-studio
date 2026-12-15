@@ -1230,6 +1230,9 @@ pub struct Viewer {
     pending_world: Option<usize>,
     /// The map that another page asked for, and the map to edit once the block that was opened for it is read.
     pending_map: Option<usize>,
+    /// The page of Save waits for a click on the ground: the place that the click gave, with its map.
+    pub(crate) place_wanted: bool,
+    pub(crate) place_picked: Option<sango_ui::widget::PlacePicked>,
     wanted_map: Option<usize>,
     /// The point of the map under the pointer.
     hover: Option<Vec3>,
@@ -1532,6 +1535,8 @@ impl Viewer {
             pending_block: None,
             pending_world: None,
             pending_map: None,
+            place_wanted: false,
+            place_picked: None,
             wanted_map: None,
             hover: None,
             cam_goal: None,
@@ -2962,6 +2967,22 @@ impl Viewer {
         self.ev.at().map(|at| at.map)
     }
 
+    /// The place that the user clicks: the tiles of the map under the ground, and the height. Gives it to the page that asked.
+    fn pick_place(&mut self, origin: Vec3, direction: Vec3) {
+        let Some(hit) = self.ground_hit(origin, direction) else {
+            self.status = "Click on the ground.".to_string();
+            return;
+        };
+        let (Some(at), Some(map)) = (self.ev.at(), self.current_map()) else { return };
+        let point = hit.point;
+        self.place_picked = Some(sango_ui::widget::PlacePicked {
+            map: map as u16,
+            tile_x: crate::events::local_to_tile(point.x, at.column),
+            tile_z: crate::events::local_to_tile(point.z, at.row),
+            height: point.y,
+        });
+    }
+
     /// Opens a map at the next frame: its world, and a block that has a part of it.
     pub(crate) fn show_map(&mut self, map: usize) {
         self.pending_map = Some(map);
@@ -3945,7 +3966,9 @@ impl Viewer {
         }
         self.draw_asked(frame);
         if let Some((origin, direction)) = click {
-            if self.ev.put.is_some() || self.ev.moving {
+            if self.place_wanted {
+                self.pick_place(origin, direction);
+            } else if self.ev.put.is_some() || self.ev.moving {
                 self.events_click(origin, direction, frame);
             } else if self.placing {
                 let mut origin = origin;
