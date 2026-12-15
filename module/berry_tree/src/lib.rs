@@ -164,13 +164,20 @@ impl BerryTreePage {
             ui.label(widget::title("Berry and place"));
             egui::Grid::new("berry_tree_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 let tree = &mut self.trees.0[place];
-                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
-                if row(ui, "Berry", tree.item == was.item) {
+                let row = |ui: &mut egui::Ui, name: &str, note: &str, same: bool| -> bool {
+                    ui.horizontal(|ui| {
+                        let back = widget::field_name(ui, name, !same).1;
+                        widget::help(ui, note);
+                        back
+                    })
+                    .inner
+                };
+                if row(ui, "Berry", "The Berry that a new game plants on this tree.", tree.item == was.item) {
                     tree.item = was.item;
                 }
                 sango_species::menus::item_menu(ui, "berry_tree_item", &mut tree.item, 260.0, false);
                 ui.end_row();
-                if row(ui, "Berries on the tree", tree.count == was.count) {
+                if row(ui, "Berries on the tree", "How many Berries the tree has when a new game starts. A save that already exists keeps its own trees.", tree.count == was.count) {
                     tree.count = was.count;
                 }
                 let mut count = i32::from(tree.count);
@@ -178,7 +185,10 @@ impl BerryTreePage {
                     tree.count = count as u8;
                 }
                 ui.end_row();
-                ui.label("Place");
+                ui.horizontal(|ui| {
+                    ui.label("Place");
+                    widget::help(ui, "Where the tree stands: the map and the tile. The game puts the tree there when a new game starts.");
+                });
                 ui.vertical(|ui| {
                     let mut fields = sango_overworld::PlaceFields { map: tree.map, x: i32::from(tree.x), z: i32::from(tree.z), height: f32::from(tree.height) };
                     if sango_overworld::place_widget(ui, "berry_tree_place", "Berry Trees", &mut fields, None, true) {

@@ -215,7 +215,14 @@ impl MaisonPage {
             ui.set_width(430.0);
             ui.label(widget::title("Class and name"));
             egui::Grid::new("maison_trainer_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                if ui.horizontal(|ui| widget::field_name(ui, "Class", trainer.class != was.class).1).inner {
+                if ui
+                    .horizontal(|ui| {
+                        let back = widget::field_name(ui, "Class", trainer.class != was.class).1;
+                        widget::help(ui, "The class of the Trainer (Ace Trainer, Hiker...). It gives the model of the Trainer in the room, the title before the name and the look in battle.");
+                        back
+                    })
+                    .inner
+                {
                     trainer.class = was.class;
                 }
                 choice(ui, "maison_class", &mut trainer.class, &class_names, 260.0);
@@ -288,8 +295,15 @@ impl MaisonPage {
             ui.set_width(430.0);
             ui.label(widget::title("Pokémon"));
             egui::Grid::new("maison_set_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
-                if row(ui, "Pokémon", set.species == was.species && set.form == was.form) {
+                let row = |ui: &mut egui::Ui, name: &str, note: &str, same: bool| -> bool {
+                    ui.horizontal(|ui| {
+                        let back = widget::field_name(ui, name, !same).1;
+                        widget::help(ui, note);
+                        back
+                    })
+                    .inner
+                };
+                if row(ui, "Pokémon", "The Pokémon of the set. The game puts it at level 50.", set.species == was.species && set.form == was.form) {
                     set.species = was.species;
                     set.form = was.form;
                 }
@@ -299,12 +313,12 @@ impl MaisonPage {
                     set.form = value.1.min(65535) as u16;
                 }
                 ui.end_row();
-                if row(ui, "Item", set.item == was.item) {
+                if row(ui, "Item", "The item that the Pokémon holds. The game does not give the same item twice in one team.", set.item == was.item) {
                     set.item = was.item;
                 }
                 sango_species::menus::item_menu(ui, "maison_item", &mut set.item, 260.0, true);
                 ui.end_row();
-                if row(ui, "Nature", set.nature == was.nature) {
+                if row(ui, "Nature", "The nature of the Pokémon.", set.nature == was.nature) {
                     set.nature = was.nature;
                 }
                 let mut nature = u16::from(set.nature);
@@ -313,7 +327,7 @@ impl MaisonPage {
                 }
                 ui.end_row();
                 for slot in 0..4 {
-                    if row(ui, &format!("Move {}", slot + 1), set.moves[slot] == was.moves[slot]) {
+                    if row(ui, &format!("Move {}", slot + 1), "One of the four moves of the Pokémon.", set.moves[slot] == was.moves[slot]) {
                         set.moves[slot] = was.moves[slot];
                     }
                     sango_species::menus::move_menu(ui, &format!("maison_move_{slot}"), &mut set.moves[slot], 260.0);

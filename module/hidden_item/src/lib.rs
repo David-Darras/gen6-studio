@@ -15,7 +15,7 @@
 
 //! The Hidden Items page: the hidden items of the game and the random hidden items.
 //!
-//! A hidden item is an item on a tile of a map, found with the Dowsing Machine, that can come back after a number of days. A random
+//! A hidden item is an item on a tile of a map, found with the Dowsing Machine, that can come back, with a chance that the game rolls each day. A random
 //! hidden item has six items that it can hold, and can be a mirage spot. The game has 171 and 33.
 //!
 //! The files of the SD card have a line for each one that changed, the others stay the ones of the game:
@@ -42,7 +42,7 @@ pub struct Hidden {
     pub x: i16,
     pub height: i16,
     pub z: i16,
-    /// The days before the item comes back, 0 to 127.
+    /// The chance, in percent, that the item comes back each day (0 to 100).
     pub respawn: u8,
     /// True when the item is on the map from the start of the game.
     pub placed: bool,
@@ -228,22 +228,31 @@ impl HiddenItemPage {
                 if self.tab == 0 {
                     let was = game.hidden[place];
                     let e = &mut self.tables.hidden[place];
-                    let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
-                    if row(ui, "Item", e.item == was.item) {
+                    let row = |ui: &mut egui::Ui, name: &str, note: &str, same: bool| -> bool {
+                        ui.horizontal(|ui| {
+                            let back = widget::field_name(ui, name, !same).1;
+                            if !note.is_empty() {
+                                widget::help(ui, note);
+                            }
+                            back
+                        })
+                        .inner
+                    };
+                    if row(ui, "Item", "The item that the Dowsing Machine finds here and that the player picks up.", e.item == was.item) {
                         e.item = was.item;
                     }
                     sango_species::menus::item_menu(ui, "hidden_item_item", &mut e.item, 260.0, false);
                     ui.end_row();
                     place_row(ui, 0, &mut e.map, &mut e.x, &mut e.z, &mut e.height);
-                    if row(ui, "Days to come back", e.respawn == was.respawn) {
+                    if row(ui, "Chance to come back", "In percent. Once a day, the game rolls this chance for each item that was picked up. If the roll succeeds, the item is on the map again.", e.respawn == was.respawn) {
                         e.respawn = was.respawn;
                     }
                     let mut days = e.respawn as i32;
-                    if widget::spin(ui, &mut days, 0.0, 127.0) {
+                    if widget::spin(ui, &mut days, 0.0, 100.0) {
                         e.respawn = days as u8;
                     }
                     ui.end_row();
-                    if row(ui, "On the map at the start", e.placed == was.placed) {
+                    if row(ui, "On the map at the start", "A new game starts with the item on the map. If it is off, the item is already picked up and can only come back by its chance.", e.placed == was.placed) {
                         e.placed = was.placed;
                     }
                     widget::checkbox(ui, &mut e.placed, "Placed");
@@ -251,15 +260,24 @@ impl HiddenItemPage {
                 } else {
                     let was = game.random[place];
                     let e = &mut self.tables.random[place];
-                    let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
+                    let row = |ui: &mut egui::Ui, name: &str, note: &str, same: bool| -> bool {
+                        ui.horizontal(|ui| {
+                            let back = widget::field_name(ui, name, !same).1;
+                            if !note.is_empty() {
+                                widget::help(ui, note);
+                            }
+                            back
+                        })
+                        .inner
+                    };
                     place_row(ui, 1, &mut e.map, &mut e.x, &mut e.z, &mut e.height);
-                    if row(ui, "Mirage spot", e.mirage == was.mirage) {
+                    if row(ui, "Mirage spot", "On: the Dowsing Machine finds this place only when the player is in their own mirage spot.", e.mirage == was.mirage) {
                         e.mirage = was.mirage;
                     }
                     widget::checkbox(ui, &mut e.mirage, "Mirage spot");
                     ui.end_row();
                     for slot in 0..6 {
-                        if row(ui, &format!("Item {}", slot + 1), e.items[slot] == was.items[slot]) {
+                        if row(ui, &format!("Item {}", slot + 1), "When the player picks up here, the game draws one of the six items at random. The draw changes each day. These places always come back the next day.", e.items[slot] == was.items[slot]) {
                             e.items[slot] = was.items[slot];
                         }
                         sango_species::menus::item_menu(ui, &format!("hidden_item_random_{slot}"), &mut e.items[slot], 260.0, true);
@@ -298,7 +316,10 @@ impl HiddenItemPage {
 /// The widget of a place, the same as on the other pages. A tab has its own one.
 fn place_row(ui: &mut egui::Ui, tab: usize, map: &mut u16, x: &mut i16, z: &mut i16, height: &mut i16) {
     let mut fields = sango_overworld::PlaceFields { map: *map, x: i32::from(*x), z: i32::from(*z), height: f32::from(*height) };
-    ui.label("Place");
+    ui.horizontal(|ui| {
+        ui.label("Place");
+        widget::help(ui, "The map and the tile where the Dowsing Machine finds it.");
+    });
     ui.vertical(|ui| {
         if sango_overworld::place_widget(ui, if tab == 0 { "hidden_place" } else { "random_place" }, "Hidden Items", &mut fields, None, true) {
             *map = fields.map;

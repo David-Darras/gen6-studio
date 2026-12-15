@@ -275,23 +275,30 @@ impl TrainingPage {
             ui.label(widget::title("What the bag does"));
             egui::Grid::new("training_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 let bag = &mut self.bags.0[place];
-                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
-                if row(ui, "Kind", bag.kind == was.kind) {
+                let row = |ui: &mut egui::Ui, name: &str, note: &str, same: bool| -> bool {
+                    ui.horizontal(|ui| {
+                        let back = widget::field_name(ui, name, !same).1;
+                        widget::help(ui, note);
+                        back
+                    })
+                    .inner
+                };
+                if row(ui, "Kind", "The group of the bag. It chooses the encouragement messages that show while the player punches the bag (three for each kind). The Team Flare kind is never drawn as a gift.", bag.kind == was.kind) {
                     bag.kind = was.kind;
                 }
                 list_menu(ui, "training_kind", &mut bag.kind, &KINDS.iter().map(|s| s.to_string()).collect::<Vec<_>>(), 260.0);
                 ui.end_row();
-                if row(ui, "Effect", bag.effect == was.effect) {
+                if row(ui, "Effect", "What the bag does when the training succeeds: it adds EVs to a stat, or friendship, or it changes the shots of Super Training.", bag.effect == was.effect) {
                     bag.effect = was.effect;
                 }
                 list_menu(ui, "training_effect", &mut bag.effect, &EFFECTS.iter().map(|s| s.to_string()).collect::<Vec<_>>(), 260.0);
                 ui.end_row();
-                if row(ui, "Strength", bag.strength == was.strength) {
+                if row(ui, "Strength", "The number that the effect uses: the EVs or the friendship that it adds, or the factor of the EVs that a stage gives.", bag.strength == was.strength) {
                     bag.strength = was.strength;
                 }
                 ui.add(egui::DragValue::new(&mut bag.strength).range(0.0..=1000.0).speed(0.1).max_decimals(3)).on_hover_text("The effort values that the bag gives, the multiplier of the shots or of the movement, or the friendship that it gives, as the effect says.");
                 ui.end_row();
-                if row(ui, "Points used", bag.points == was.points) {
+                if row(ui, "Points used", "The training points that the Pokémon gets with the bag. One point goes away for every 5 punches.", bag.points == was.points) {
                     bag.points = was.points;
                 }
                 let mut points = i32::from(bag.points);
@@ -299,7 +306,7 @@ impl TrainingPage {
                     bag.points = points as u16;
                 }
                 ui.end_row();
-                if row(ui, "Message", bag.message == was.message) {
+                if row(ui, "Message", "The message that shows when the training succeeds.", bag.message == was.message) {
                     bag.message = was.message;
                 }
                 list_menu(ui, "training_message", &mut bag.message, &messages, 260.0);
