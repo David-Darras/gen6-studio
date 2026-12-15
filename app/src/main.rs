@@ -728,6 +728,7 @@ impl App {
             dump.set_layer(Some(sango_core::mods::romfs_folder(sd.root())));
         }
         sango_ui::game_text::set_dump(self.session.dump.as_ref());
+        sango_overworld::set_dump(self.session.dump.as_ref().map(|dump| dump.root()));
         let page = egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             widget::update_navigation(ui);
             if let Some(module) = self.modules.get_mut(self.current) {

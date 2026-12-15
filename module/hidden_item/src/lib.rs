@@ -239,6 +239,7 @@ impl HiddenItemPage {
                     }
                     map_menu(ui, &mut e.map);
                     ui.end_row();
+                    place_row(ui, e.map, &mut e.x, &mut e.z);
                     for (name, value, game_value) in [("Tile X", &mut e.x, was.x), ("Height", &mut e.height, was.height), ("Tile Z", &mut e.z, was.z)] {
                         if row(ui, name, *value == game_value) {
                             *value = game_value;
@@ -271,6 +272,7 @@ impl HiddenItemPage {
                     }
                     map_menu(ui, &mut e.map);
                     ui.end_row();
+                    place_row(ui, e.map, &mut e.x, &mut e.z);
                     for (name, value, game_value) in [("Tile X", &mut e.x, was.x), ("Height", &mut e.height, was.height), ("Tile Z", &mut e.z, was.z)] {
                         if row(ui, name, *value == game_value) {
                             *value = game_value;
@@ -298,56 +300,6 @@ impl HiddenItemPage {
         });
     }
 
-    /// The plot of the map of the open entry: all the hidden items of the map, seen from above. A click on a dot opens it.
-    fn plot_card(&mut self, ui: &mut egui::Ui) {
-        let place = self.selected[self.tab] as usize;
-        let map = if self.tab == 0 { self.tables.hidden[place].map } else { self.tables.random[place].map };
-        let dots: Vec<(usize, usize, f32, f32)> = self
-            .tables
-            .hidden
-            .iter()
-            .enumerate()
-            .filter(|(_, e)| e.map == map)
-            .map(|(i, e)| (0, i, e.x as f32, e.z as f32))
-            .chain(self.tables.random.iter().enumerate().filter(|(_, e)| e.map == map).map(|(i, e)| (1, i, e.x as f32, e.z as f32)))
-            .collect();
-        widget::card(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.horizontal(|ui| {
-                ui.label(widget::title(&format!("On the map: {}", sango_overworld::names::map_name(map as usize))));
-                widget::help(ui, "The tiles of the map, seen from above. Each dot is a hidden item of this map: the dots of the color of the page are the hidden items, the green ones are the random ones. Click one to open it.");
-            });
-            let size = egui::vec2(ui.available_width().min(560.0), (ui.available_height() - 12.0).clamp(160.0, 420.0));
-            let (response, painter) = ui.allocate_painter(size, egui::Sense::click());
-            painter.rect_filled(response.rect, 4.0, color::SURFACE_STRONG);
-            let (mut min_x, mut max_x, mut min_z, mut max_z) = (f32::MAX, f32::MIN, f32::MAX, f32::MIN);
-            for d in &dots {
-                (min_x, max_x, min_z, max_z) = (min_x.min(d.2), max_x.max(d.2), min_z.min(d.3), max_z.max(d.3));
-            }
-            // At least 40 tiles wide, with a margin.
-            let (cx, cz) = ((min_x + max_x) / 2.0, (min_z + max_z) / 2.0);
-            let span = (max_x - min_x).max(max_z - min_z).max(40.0) * 1.25;
-            let to_screen = |x: f32, z: f32| response.rect.center() + egui::vec2((x - cx) / span * size.x.min(size.y), (z - cz) / span * size.x.min(size.y));
-            let mut clicked = None;
-            let pointer = response.interact_pointer_pos().filter(|_| response.clicked());
-            for &(kind, i, x, z) in &dots {
-                let at = to_screen(x, z);
-                let fill = if kind == 0 { color::ACCENT } else { color::GREEN };
-                painter.circle_filled(at, 4.5, fill);
-                if (kind, i) == (self.tab, place) {
-                    painter.circle_stroke(at, 8.0, egui::Stroke::new(2.0_f32, color::TEXT));
-                }
-                if pointer.is_some_and(|p| p.distance(at) <= 9.0) {
-                    clicked = Some((kind, i));
-                }
-            }
-            if let Some((kind, i)) = clicked {
-                self.tab = kind;
-                self.selected[kind] = i as u16;
-            }
-        });
-    }
-
     fn bar(&mut self, ui: &mut egui::Ui) {
         widget::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
@@ -371,6 +323,17 @@ impl HiddenItemPage {
             });
         });
     }
+}
+
+/// The photo of the place: a click opens the page World, and the tile that the user clicks there comes back in the fields.
+fn place_row(ui: &mut egui::Ui, map: u16, x: &mut i16, z: &mut i16) {
+    if let Some(picked) = widget::take_picked_place(ui.ctx()) {
+        *x = picked.tile_x.floor() as i16;
+        *z = picked.tile_z.floor() as i16;
+    }
+    ui.label("Place");
+    sango_overworld::place_chooser(ui, map, f32::from(*x) + 0.5, f32::from(*z) + 0.5, "Hidden Items");
+    ui.end_row();
 }
 
 /// A menu of the maps with a search field.
@@ -424,13 +387,8 @@ impl Module for HiddenItemPage {
         ui.add_space(6.0);
         widget::tabs(ui, "hidden_item_tabs", &["Hidden items", "Random hidden items"], &mut self.tab);
         ui.add_space(6.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                self.picker_ui(ui);
-                self.fields_card(ui);
-            });
-            self.plot_card(ui);
-        });
+        self.picker_ui(ui);
+        self.fields_card(ui);
         self.history.track(ui, self.history_key, &mut self.tables);
     }
 }

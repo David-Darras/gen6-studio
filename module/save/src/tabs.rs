@@ -815,6 +815,7 @@ impl SavePage {
             // The place is chosen on the map itself: the page of the maps opens, the user clicks the ground, and the page comes back.
             ui.vertical(|ui| {
                 ui.label(widget::hint(&format!("Tile X {:.1}, Tile Z {:.1}", to.x / TILE, to.z / TILE)));
+                sango_overworld::place_chooser(ui, to.map, to.x / TILE, to.z / TILE, "Save");
                 if widget::button_styled(ui, egui::RichText::new("Choose on the map").color(color::WHITE), Some(color::ACCENT)) {
                     widget::request_place(ui.ctx(), to.map, "Save");
                 }

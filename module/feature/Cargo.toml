@@ -8,6 +8,7 @@ description = "The Features page of Sango Studio: turns features of the plugin o
 [dependencies]
 sango-character.workspace = true
 sango-core.workspace = true
+sango-overworld.workspace = true
 sango-zone.workspace = true
 sango-ui.workspace = true
 sango-species.workspace = true

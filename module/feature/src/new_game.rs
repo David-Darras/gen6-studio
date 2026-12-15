@@ -80,6 +80,29 @@ pub fn game_value(setting: &Setting, choices: &Choices, maps: &[StartMap]) -> Va
     }
 }
 
+/// The photo of the place where a game starts: a click opens the page World, and the tile that the user clicks there comes back in the
+/// two settings of the tile (and the map, when the user chose another one there).
+pub fn place_row(ui: &mut egui::Ui, choices: &mut Choices, maps: &[StartMap]) {
+    let whole = |choices: &Choices, key: &str| match choices.get(key).copied().unwrap_or_else(|| game_value(crate::list::find(key).unwrap(), choices, maps)) {
+        Value::Whole(n) => n,
+        _ => 0,
+    };
+    if let Some(picked) = widget::take_picked_place(ui.ctx()) {
+        if picked.map != chosen_map(choices) {
+            choices.insert(MAP.to_string(), Value::Whole(i32::from(picked.map)));
+            for key in PLACE {
+                choices.remove(key);
+            }
+        }
+        choices.insert(PLACE[0].to_string(), Value::Whole(picked.tile_x.floor() as i32));
+        choices.insert(PLACE[1].to_string(), Value::Whole(picked.tile_z.floor() as i32));
+    }
+    ui.label("Place on the map");
+    let (x, z) = (whole(choices, PLACE[0]), whole(choices, PLACE[1]));
+    sango_overworld::place_chooser(ui, chosen_map(choices), x as f32 + 0.5, z as f32 + 0.5, "Features");
+    ui.end_row();
+}
+
 fn label(map: &StartMap) -> String {
     format!("#{:03} {}", map.id, map.name)
 }
