@@ -208,6 +208,7 @@ impl App {
             Box::new(sango_encounter::EncounterPage::default()),
             Box::new(sango_hidden_item::HiddenItemPage::default()),
             Box::new(sango_berry_tree::BerryTreePage::default()),
+            Box::new(sango_training::TrainingPage::default()),
             Box::new(sango_zone::ZonePage::default()),
             Box::new(sango_script::ScriptPage::default()),
             Box::new(sango_fixed::FixedPage::default()),

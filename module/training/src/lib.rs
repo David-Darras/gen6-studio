@@ -1,0 +1,538 @@
+// Copyright (C) 2026  David Darras
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+//! The Super Training page: the 26 training bags.
+//!
+//! A bag has a kind (the family of its picture and of its colour), an effect, a strength, a cost in points and a message that the game shows when
+//! the bag worked. The strength is how many effort values the bag gives, the multiplier of a shot or of the movement, or the friendship that it
+//! gives, as the effect says. The name of a bag is the line of its number in the file of texts 24, and its description is the line of its number plus
+//! 18 in the file 27. Both are in the eight languages.
+//!
+//! The file `training/bags.csv` of the SD card has a line for each bag that changed, the others stay the ones of the game:
+//! `number,kind,effect,strength,points,message` (number 1 to 26). The plugin reads the file when the game starts. The texts go on the SD card with the
+//! layout of the romfs, in the folder `game_text`.
+
+mod game;
+
+use sango_core::text::{self, TextFile, LANGUAGES};
+use sango_core::{Dump, Garc, SdCard};
+use sango_ui::picker::{picker, Group};
+use sango_ui::theme::color;
+use sango_ui::{egui, widget, Module, Session};
+use std::collections::HashMap;
+
+pub const PATH: &str = "training/bags.csv";
+
+/// The file of texts with the names of the bags (the line is the number of the bag).
+const NAME_FILE: usize = 24;
+/// The file of texts with the descriptions (the line is 18 plus the number of the bag) and the messages of the success (the line is 69 plus the number).
+const INFO_FILE: usize = 27;
+const INFO_FIRST: usize = 18;
+const MESSAGE_FIRST: usize = 69;
+const ENGLISH: usize = 2;
+
+const KINDS: [&str; 8] = ["HP", "Attack", "Defense", "Speed", "Double-Up", "Team Flare", "Reset", "Friendship"];
+const EFFECTS: [&str; 14] = [
+    "Gives HP effort values",
+    "Gives Attack effort values",
+    "Gives Defense effort values",
+    "Gives Sp. Atk effort values",
+    "Gives Sp. Def effort values",
+    "Gives Speed effort values",
+    "Makes the shots stronger",
+    "Takes less damage",
+    "Makes the Pokémon faster",
+    "Makes the shots bigger",
+    "Doubles the effort values that it gives",
+    "Puts the Pokémon in an eager mood",
+    "Sets all the effort values to 0",
+    "Raises the friendship",
+];
+/// The most messages of the success that the game has.
+const MESSAGES: usize = 14;
+
+/// One bag.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Bag {
+    pub kind: u16,
+    pub effect: u16,
+    pub strength: f32,
+    pub points: u16,
+    pub message: u16,
+}
+
+/// The 26 bags.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Bags(pub Vec<Bag>);
+
+/// A decimal number as the file writes it: no useless zeros.
+fn decimal(value: f32) -> String {
+    let text = format!("{value:.3}");
+    text.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+impl Bags {
+    /// The bags of the game.
+    pub fn game() -> Bags {
+        Bags(game::BAGS.iter().map(|&(kind, effect, strength, points, message)| Bag { kind, effect, strength, points, message }).collect())
+    }
+
+    /// The text of the file: a line for each bag that is not the one of the game.
+    pub fn text(&self) -> String {
+        Bags::lines(self, Some(&Bags::game()))
+    }
+
+    /// The text of a file of all the bags, for the export.
+    pub fn export(&self) -> String {
+        Bags::lines(self, None)
+    }
+
+    fn lines(&self, only_not: Option<&Bags>) -> String {
+        let mut out = String::from("# number,kind,effect,strength,points,message\n");
+        for (i, now) in self.0.iter().enumerate() {
+            if only_not.is_some_and(|game| game.0[i] == *now) {
+                continue;
+            }
+            out += &format!("{},{},{},{},{},{}\n", i + 1, now.kind, now.effect, decimal(now.strength), now.points, now.message);
+        }
+        out
+    }
+
+    /// True when no bag is changed.
+    pub fn is_game(&self) -> bool {
+        *self == Bags::game()
+    }
+
+    /// Puts the lines of a file over the bags of the game. A line that is not understood is left out.
+    pub fn read(text: Option<&str>) -> Bags {
+        let mut bags = Bags::game();
+        for line in text.unwrap_or("").lines().filter(|l| !l.trim_start().starts_with('#')) {
+            let fields: Vec<&str> = line.split(',').map(str::trim).collect();
+            if fields.len() != 6 {
+                continue;
+            }
+            let (number, kind, effect, points, message) = (fields[0].parse::<usize>(), fields[1].parse::<u16>(), fields[2].parse::<u16>(), fields[4].parse::<u16>(), fields[5].parse::<u16>());
+            let strength = fields[3].parse::<f32>();
+            if let (Ok(number), Ok(kind), Ok(effect), Ok(strength), Ok(points), Ok(message)) = (number, kind, effect, strength, points, message) {
+                if (1..=26).contains(&number) && kind < 8 && usize::from(effect) < EFFECTS.len() && strength.is_finite() && (0.0..=1000.0).contains(&strength) && usize::from(message) < MESSAGES {
+                    bags.0[number - 1] = Bag { kind, effect, strength, points, message };
+                }
+            }
+        }
+        bags
+    }
+
+    /// Reads the file of the SD card.
+    pub fn load(sd: Option<&SdCard>) -> Bags {
+        Bags::read(sd.and_then(|sd| sd.read(PATH)).and_then(|bytes| String::from_utf8(bytes).ok()).as_deref())
+    }
+}
+
+/// The files of texts of the page: the SD card first, then the romfs.
+#[derive(Default)]
+struct Texts {
+    archives: Vec<Option<Garc>>,
+    files: HashMap<(usize, usize), TextFile>,
+    saved: HashMap<(usize, usize), TextFile>,
+    buffers: HashMap<(usize, usize, usize), String>,
+    errors: HashMap<(usize, usize, usize), String>,
+    language: usize,
+}
+
+impl Texts {
+    fn open(&mut self, dump: &Dump) {
+        self.archives = LANGUAGES.iter().map(|language| Garc::open(&dump.archive(language.archive)).ok()).collect();
+        self.language = sango_ui::language::preferred();
+        self.reload();
+    }
+
+    fn reload(&mut self) {
+        self.files.clear();
+        self.saved.clear();
+        self.buffers.clear();
+        self.errors.clear();
+    }
+
+    fn load(&mut self, sd: Option<&SdCard>, language: usize, file: usize) {
+        if self.files.contains_key(&(language, file)) {
+            return;
+        }
+        let on_card = sd.and_then(|sd| sd.read(&text::sd_path(language, file))).and_then(|bytes| TextFile::from_bytes(&bytes).ok());
+        let found = on_card.or_else(|| self.archives.get(language)?.as_ref()?.first_file(file).and_then(|bytes| TextFile::from_bytes(bytes).ok()));
+        if let Some(found) = found {
+            self.saved.insert((language, file), found.clone());
+            self.files.insert((language, file), found);
+        }
+    }
+
+    fn text(&mut self, sd: Option<&SdCard>, language: usize, file: usize, line: usize) -> Option<String> {
+        self.load(sd, language, file);
+        self.files.get(&(language, file))?.text(line)
+    }
+
+    fn changed(&self) -> bool {
+        self.files.iter().any(|(key, file)| self.saved.get(key) != Some(file))
+    }
+
+    fn save(&mut self, sd: &SdCard) -> Result<(), String> {
+        let mut changed: Vec<(usize, usize)> = self.files.iter().filter(|(key, file)| self.saved.get(*key) != Some(*file)).map(|(key, _)| *key).collect();
+        changed.sort_unstable();
+        for key in changed {
+            let path = text::sd_path(key.0, key.1);
+            sd.write(&path, &self.files[&key].to_bytes()).and_then(|_| sd.mark_changed(&path))?;
+            self.saved.insert(key, self.files[&key].clone());
+        }
+        Ok(())
+    }
+
+    /// A text box for a line of a file, in the chosen language.
+    fn edit(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>, file: usize, line: usize, rows: usize) {
+        let language = self.language;
+        self.load(sd, language, file);
+        let key = (language, file, line);
+        let Some(found) = self.files.get_mut(&(language, file)) else {
+            ui.label(widget::hint("This text is not in the files that were read."));
+            return;
+        };
+        let Some(original) = found.text(line) else {
+            ui.label(widget::hint("This bag has no line in this file."));
+            return;
+        };
+        let buffer = self.buffers.entry(key).or_insert(original);
+        let response = sango_ui::game_text::edit(ui, key, buffer, rows, (ui.available_width() - 34.0).clamp(150.0, 520.0));
+        if response.changed() {
+            match found.set_text(line, buffer) {
+                Ok(()) => {
+                    self.errors.remove(&key);
+                }
+                Err(message) => {
+                    self.errors.insert(key, message);
+                }
+            }
+        }
+        if let Some(message) = self.errors.get(&key) {
+            ui.label(egui::RichText::new(format!("{message} The change is not kept until the text is right.")).color(color::ROSE).size(13.0));
+        }
+    }
+}
+
+/// The page.
+pub struct TrainingPage {
+    selected: u16,
+    bags: Bags,
+    saved: Bags,
+    texts: Texts,
+    loaded_for: Option<std::path::PathBuf>,
+    history: sango_ui::history::History<Bags>,
+    history_key: u64,
+    status: Option<(bool, String)>,
+}
+
+impl Default for TrainingPage {
+    fn default() -> Self {
+        TrainingPage { selected: 0, bags: Bags::game(), saved: Bags::game(), texts: Texts::default(), loaded_for: None, history: Default::default(), history_key: 0, status: None }
+    }
+}
+
+impl TrainingPage {
+    fn changed(&self) -> bool {
+        self.bags != self.saved || self.texts.changed()
+    }
+
+    fn save(&mut self, sd: &SdCard) {
+        let table = if self.bags.is_game() { sd.remove(PATH).map(|_| ()) } else { sd.write(PATH, self.bags.text().as_bytes()).map(|_| ()) }.and_then(|()| sd.mark_changed(PATH));
+        let result = table.and_then(|()| self.texts.save(sd));
+        self.status = Some(match result {
+            Ok(()) => {
+                self.saved = self.bags.clone();
+                (true, "Saved. The game reads the bags when it starts.".to_string())
+            }
+            Err(message) => (false, message),
+        });
+    }
+
+    fn export(&mut self) {
+        if let Some(path) = rfd::FileDialog::new().set_file_name("training_bags.csv").add_filter("CSV", &["csv"]).save_file() {
+            self.status = Some(match std::fs::write(&path, self.bags.export()) {
+                Ok(()) => (true, format!("Saved {}.", path.display())),
+                Err(error) => (false, error.to_string()),
+            });
+        }
+    }
+
+    fn import(&mut self) {
+        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        match std::fs::read_to_string(&path) {
+            Ok(text) => {
+                self.bags = Bags::read(Some(&text));
+                self.status = Some((true, "Read.".to_string()));
+            }
+            Err(error) => self.status = Some((false, error.to_string())),
+        }
+    }
+
+    fn name(&mut self, sd: Option<&SdCard>, index: usize) -> String {
+        self.texts.text(sd, ENGLISH, NAME_FILE, index + 1).filter(|name| !name.is_empty()).unwrap_or_else(|| format!("Bag {}", index + 1))
+    }
+
+    fn picker_ui(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
+        let game = Bags::game();
+        let entries: Vec<(u16, String)> = (0..26)
+            .map(|i| {
+                let star = if self.bags.0[i] != game.0[i] { "  *" } else { "" };
+                (i as u16, format!("#{:02} {}{star}", i + 1, self.name(sd, i)))
+            })
+            .collect();
+        let shown = entries[self.selected as usize].1.clone();
+        widget::card(ui, |ui| {
+            ui.set_width(430.0);
+            ui.label(widget::title("Training bag"));
+            ui.horizontal(|ui| {
+                picker(ui, "training_menu", &shown, 370.0, &mut self.selected, None, || vec![Group { title: "Training bags".to_string(), entries: entries.clone() }]);
+                widget::help(ui, "Choose a bag, with the search field. A star marks one that is not the one of the game.");
+            });
+        });
+    }
+
+    fn texts_card(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
+        let number = self.selected as usize + 1;
+        widget::card(ui, |ui| {
+            ui.set_width(430.0);
+            ui.horizontal(|ui| {
+                ui.label(widget::title("Texts"));
+                sango_ui::language::menu(ui, "training_text_language", &mut self.texts.language, None);
+            });
+            ui.label(widget::hint("Name"));
+            self.texts.edit(ui, sd, NAME_FILE, number, 1);
+            ui.label(widget::hint("Description"));
+            self.texts.edit(ui, sd, INFO_FILE, INFO_FIRST + number, 4);
+        });
+    }
+
+    fn fields_card(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
+        let place = self.selected as usize;
+        let was = Bags::game().0[place];
+        let messages: Vec<String> = (0..MESSAGES)
+            .map(|m| {
+                let text = self.texts.text(sd, ENGLISH, INFO_FILE, MESSAGE_FIRST + m).unwrap_or_default().replace('\n', " ");
+                format!("{m} - {}", text.chars().take(40).collect::<String>())
+            })
+            .collect();
+        widget::card(ui, |ui| {
+            ui.set_width(430.0);
+            ui.label(widget::title("What the bag does"));
+            egui::Grid::new("training_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+                let bag = &mut self.bags.0[place];
+                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
+                if row(ui, "Kind", bag.kind == was.kind) {
+                    bag.kind = was.kind;
+                }
+                list_menu(ui, "training_kind", &mut bag.kind, &KINDS.iter().map(|s| s.to_string()).collect::<Vec<_>>(), 260.0);
+                ui.end_row();
+                if row(ui, "Effect", bag.effect == was.effect) {
+                    bag.effect = was.effect;
+                }
+                list_menu(ui, "training_effect", &mut bag.effect, &EFFECTS.iter().map(|s| s.to_string()).collect::<Vec<_>>(), 260.0);
+                ui.end_row();
+                if row(ui, "Strength", bag.strength == was.strength) {
+                    bag.strength = was.strength;
+                }
+                ui.add(egui::DragValue::new(&mut bag.strength).range(0.0..=1000.0).speed(0.1).max_decimals(3)).on_hover_text("The effort values that the bag gives, the multiplier of the shots or of the movement, or the friendship that it gives, as the effect says.");
+                ui.end_row();
+                if row(ui, "Points used", bag.points == was.points) {
+                    bag.points = was.points;
+                }
+                let mut points = i32::from(bag.points);
+                if widget::spin(ui, &mut points, 0.0, 999.0) {
+                    bag.points = points as u16;
+                }
+                ui.end_row();
+                if row(ui, "Message", bag.message == was.message) {
+                    bag.message = was.message;
+                }
+                list_menu(ui, "training_message", &mut bag.message, &messages, 260.0);
+                ui.end_row();
+            });
+        });
+    }
+
+    fn bar(&mut self, ui: &mut egui::Ui) {
+        widget::card(ui, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                let different = !self.bags.is_game();
+                let clicks = widget::action_bar(ui, widget::ActionBar { export: Some(true), import: Some(true), reset: Some(different), ..Default::default() });
+                self.history.buttons(ui, true);
+                if clicks.export {
+                    self.export();
+                }
+                if clicks.import {
+                    self.import();
+                }
+                if clicks.reset {
+                    self.bags = Bags::game();
+                    self.status = Some((true, "The training bags of the game are back.".to_string()));
+                }
+                if self.changed() {
+                    widget::badge(ui, "Not saved", color::AMBER);
+                } else if different {
+                    widget::badge(ui, "From the SD card", color::TEAL);
+                } else {
+                    widget::badge(ui, "Bags of the game", color::GREEN);
+                }
+                if let Some((ok, message)) = &self.status {
+                    ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
+                }
+            });
+        });
+    }
+}
+
+/// A menu of a list of names that gives the place of the chosen one.
+fn list_menu(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[String], width: f32) {
+    let shown = names.get(usize::from(*value)).cloned().unwrap_or_else(|| value.to_string());
+    let combo = sango_ui::menu::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
+        for (at, name) in names.iter().enumerate() {
+            sango_ui::widget::menu_value(ui, value, at as u16, name);
+        }
+    });
+    let values: Vec<u16> = (0..names.len() as u16).collect();
+    sango_ui::focus::combo_arrows(ui, &combo.response, value, &values);
+}
+
+impl Module for TrainingPage {
+    fn title(&self) -> &str {
+        "Super Training"
+    }
+
+    fn icon(&self) -> &str {
+        "🥊"
+    }
+
+    fn unsaved(&self) -> bool {
+        self.changed()
+    }
+
+    fn save_changes(&mut self, _ctx: &egui::Context, session: &mut Session) {
+        if let Some(sd) = session.sd.clone() {
+            self.save(&sd);
+        }
+    }
+
+    fn discard_changes(&mut self) -> bool {
+        self.bags = self.saved.clone();
+        self.texts.reload();
+        self.history.clear();
+        true
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
+        ui.heading("Super Training");
+        let Some(sd) = session.sd.clone() else {
+            widget::missing_card(ui, "Choose the SD card on the Home page to change the training bags.");
+            return;
+        };
+        if self.loaded_for.as_deref() != Some(sd.root()) {
+            self.loaded_for = Some(sd.root().to_path_buf());
+            self.bags = Bags::load(Some(&sd));
+            self.saved = self.bags.clone();
+            self.history.clear();
+            if let Some(dump) = session.dump.clone() {
+                self.texts.open(&dump);
+            }
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            sd.root().hash(&mut hasher);
+            self.history_key = hasher.finish();
+        }
+        self.bar(ui);
+        ui.add_space(6.0);
+        self.picker_ui(ui, Some(&sd));
+        self.fields_card(ui, Some(&sd));
+        self.texts_card(ui, Some(&sd));
+        self.history.track(ui, self.history_key, &mut self.bags);
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    fn card() -> (std::path::PathBuf, SdCard) {
+        let folder = std::env::temp_dir().join(format!("sango_training_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
+        (folder, sd)
+    }
+
+    #[test]
+    fn the_bags_of_the_game_have_the_numbers_of_the_game() {
+        let game = Bags::game();
+        assert_eq!(game.0.len(), 26);
+        assert_eq!(game.0[0], Bag { kind: 0, effect: 0, strength: 1.0, points: 2, message: 0 });
+        assert_eq!(game.0[25], Bag { kind: 7, effect: 13, strength: 20.0, points: 50, message: 13 });
+        assert!(game.is_game());
+    }
+
+    #[test]
+    fn a_change_is_written_as_one_line_and_read_again() {
+        let (folder, sd) = card();
+        let mut page = TrainingPage::default();
+        page.bags.0[3].strength = 2.5;
+        page.bags.0[3].points = 9;
+        page.save(&sd);
+        assert!(!page.changed());
+        let text = String::from_utf8(sd.read(PATH).unwrap()).unwrap();
+        assert_eq!(text.lines().count(), 2, "the header and one line");
+        assert!(text.contains("4,1,1,2.5,9,1"));
+        assert_eq!(Bags::load(Some(&sd)), page.bags);
+        page.bags = Bags::game();
+        page.save(&sd);
+        assert!(sd.read(PATH).is_none());
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_line_that_is_not_valid_is_left_out() {
+        assert!(Bags::read(Some("1,2,3\n99,1,1,1,1,1\n1,9,1,1,1,1\n1,1,99,1,1,1\n1,1,1,1,1,99\nnot a line\n")).is_game());
+    }
+
+    #[test]
+    fn the_export_has_every_bag() {
+        let text = Bags::game().export();
+        assert_eq!(text.lines().count(), 27);
+        assert!(Bags::read(Some(&text)).is_game());
+    }
+
+    #[test]
+    fn a_frame_draws_and_the_keys_undo_a_change() {
+        let (folder, sd) = card();
+        let mut session = Session { sd: Some(sd), ..Session::default() };
+        let mut page = TrainingPage::default();
+        let ctx = egui::Context::default();
+        let frame = |page: &mut TrainingPage, session: &mut Session, input: egui::RawInput| {
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, session));
+            });
+        };
+        frame(&mut page, &mut session, egui::RawInput::default());
+        page.bags.0[0].points = 77;
+        frame(&mut page, &mut session, egui::RawInput::default());
+        assert_eq!(page.bags.0[0].points, 77);
+        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        assert_eq!(page.bags.0[0].points, Bags::game().0[0].points, "Ctrl+Z gives the points back");
+        let _ = std::fs::remove_dir_all(folder);
+    }
+}
