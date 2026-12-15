@@ -366,10 +366,17 @@ fn add_menu(ui: &mut egui::Ui, blocks: &mut Vec<Block>) {
 fn blocks_ui(ui: &mut egui::Ui, blocks: &mut Vec<Block>) {
     let mut change = None;
     let count = blocks.len();
+    // The handle of each block drags it to another place of the list.
+    let mut rows_at = Vec::with_capacity(count);
+    let mut dragged = None;
     for (place, block) in blocks.iter_mut().enumerate() {
         ui.push_id(place, |ui| {
-            egui::Frame::none().fill(color::SURFACE).rounding(6.0).inner_margin(egui::Margin::same(8.0)).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).show(ui, |ui| {
+            let frame = egui::Frame::none().fill(color::SURFACE).rounding(6.0).inner_margin(egui::Margin::same(8.0)).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).show(ui, |ui| {
                 ui.horizontal(|ui| {
+                    let grip = widget::drag_handle(ui, "Drag the block to another place");
+                    if grip.dragged() || grip.drag_stopped() {
+                        dragged = Some((place, grip.drag_stopped()));
+                    }
                     ui.label(egui::RichText::new(block.title()).strong().color(color::ACCENT));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if widget::button(ui, "✕") {
@@ -431,8 +438,12 @@ fn blocks_ui(ui: &mut egui::Ui, blocks: &mut Vec<Block>) {
                     }
                 }
             });
+            rows_at.push(frame.response.rect);
         });
         ui.add_space(4.0);
+    }
+    if let Some((from, to)) = widget::drag_rows(ui, &rows_at, dragged, 420.0) {
+        widget::move_entry(blocks, from, to);
     }
     match change {
         Some(Change::Up(place)) => blocks.swap(place, place - 1),

@@ -163,8 +163,14 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
     ui.add_space(4.0);
     ui.label(egui::RichText::new("If all of this is true").strong());
     let mut remove = None;
+    let mut rows_at = Vec::new();
+    let mut dragged = None;
     for (i, condition) in rule.conditions.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
+        let row = ui.horizontal(|ui| {
+            let grip = sango_ui::widget::drag_handle(ui, "Drag the condition to another place");
+            if grip.dragged() || grip.drag_stopped() {
+                dragged = Some((i, grip.drag_stopped()));
+            }
             let kind = kind_menu(ui, &salt("condition", i), 260.0, condition.kind, CONDITION_GROUPS, |k| k as u16, ConditionKind::label);
             widget::help(ui, condition.kind.help());
             if kind != condition.kind {
@@ -175,6 +181,10 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
                 remove = Some(i);
             }
         });
+        rows_at.push(row.response.rect);
+    }
+    if let Some((from, to)) = sango_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+        sango_ui::widget::move_entry(&mut rule.conditions, from, to);
     }
     if let Some(i) = remove {
         rule.conditions.remove(i);
@@ -191,8 +201,14 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
     ui.add_space(4.0);
     ui.label(egui::RichText::new("Then").strong());
     let mut remove = None;
+    let mut rows_at = Vec::new();
+    let mut dragged = None;
     for (i, action) in rule.actions.iter_mut().enumerate() {
-        ui.horizontal_wrapped(|ui| {
+        let row = ui.horizontal_wrapped(|ui| {
+            let grip = sango_ui::widget::drag_handle(ui, "Drag the action to another place");
+            if grip.dragged() || grip.drag_stopped() {
+                dragged = Some((i, grip.drag_stopped()));
+            }
             let kind = kind_menu(ui, &salt("action", i), 220.0, action.kind, ACTION_GROUPS, |k| k as u16, ActionKind::label);
             widget::help(ui, action.kind.help());
             if kind != action.kind {
@@ -215,6 +231,10 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
                 remove = Some(i);
             }
         });
+        rows_at.push(row.response.rect);
+    }
+    if let Some((from, to)) = sango_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+        sango_ui::widget::move_entry(&mut rule.actions, from, to);
     }
     if let Some(i) = remove {
         rule.actions.remove(i);
@@ -231,10 +251,16 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
 /// The reactions: the rules, with menus. `id` tells this editor from the others on the page.
 pub fn rules_editor(ui: &mut egui::Ui, id: &str, rules: &mut Vec<Rule>, context: Context) {
     let mut remove_rule = None;
+    let mut rows_at = Vec::with_capacity(rules.len());
+    let mut dragged = None;
     for (number, rule) in rules.iter_mut().enumerate() {
         ui.add_space(8.0);
-        egui::Frame::none().fill(color::SURFACE).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| {
+        let frame = egui::Frame::none().fill(color::SURFACE).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
+                let grip = sango_ui::widget::drag_handle(ui, "Drag the reaction to another place");
+                if grip.dragged() || grip.drag_stopped() {
+                    dragged = Some((number, grip.drag_stopped()));
+                }
                 ui.label(egui::RichText::new(format!("Reaction {}", number + 1)).strong());
                 if widget::button_styled(ui, egui::RichText::new("Remove the reaction").color(color::WHITE), Some(color::ROSE)) {
                     remove_rule = Some(number);
@@ -242,6 +268,10 @@ pub fn rules_editor(ui: &mut egui::Ui, id: &str, rules: &mut Vec<Rule>, context:
             });
             rule_ui(ui, id, number, rule, context);
         });
+        rows_at.push(frame.response.rect);
+    }
+    if let Some((from, to)) = sango_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+        sango_ui::widget::move_entry(rules, from, to);
     }
     if let Some(number) = remove_rule {
         rules.remove(number);
