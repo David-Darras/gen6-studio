@@ -42,6 +42,7 @@ sango-hidden-item = { path = "module/hidden_item" }
 sango-berry-tree = { path = "module/berry_tree" }
 sango-training = { path = "module/training" }
 sango-amie = { path = "module/amie" }
+sango-maison = { path = "module/maison" }
 sango-story = { path = "module/story" }
 sango-fixed = { path = "module/fixed" }
 sango-script = { path = "module/script" }

@@ -1,0 +1,12 @@
+[package]
+name = "sango-maison"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Battle Maison page of Sango Studio: the Trainers and the Pokémon sets of the Battle Maison."
+
+[dependencies]
+sango-core.workspace = true
+sango-species.workspace = true
+sango-ui.workspace = true
+rfd.workspace = true

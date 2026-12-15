@@ -53,6 +53,11 @@ pub fn folders() -> Vec<(String, usize)> {
         ("amie/cake".to_string(), 223),
         ("amie/puff".to_string(), 146),
         ("amie/background".to_string(), 145),
+        ("maison/set_normal".to_string(), 182),
+        ("maison/trainer_normal".to_string(), 183),
+        ("maison/set_super".to_string(), 184),
+        ("maison/trainer_super".to_string(), 185),
+        ("maison/set_inverse".to_string(), 186),
         ("dexnav".to_string(), 248),
         ("overworld/model".to_string(), 21),
         // The Player page: the PSS icons, the portraits of the introduction and the models of the player in the Soar sequence.
