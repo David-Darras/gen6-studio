@@ -283,7 +283,16 @@ pub fn move_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut u16, width: f3
     let id = ui.make_persistent_id(("move_menu", id_salt));
     crate::custom_moves::refresh(catalog.source.sd.as_ref());
     let name = if *value == 0 { "No move".to_string() } else { Some(crate::learnset::move_name(*value)).filter(|name| *name != "-").map_or_else(|| format!("Move {value}"), str::to_string) };
-    let button = ui.add_sized([width, 26.0], egui::Button::new(format!("{name}  ⏷")));
+    // The type of the move, as the game draws it, before the number and the name: the same button as the page Move.
+    let kind = if *value == 0 { None } else { catalog.moves.move_kind(*value) };
+    let has_icon = kind.is_some_and(|kind| crate::battle_icons::type_texture(ui.ctx(), kind).is_some());
+    let mut label = egui::text::LayoutJob::default();
+    let text = if *value == 0 { format!("{name}  ⏷") } else { format!("#{:03} {name}  ⏷", *value) };
+    label.append(&text, if has_icon { crate::battle_icons::ICON_SIZE.x + 8.0 } else { 0.0 }, egui::TextFormat { font_id: egui::TextStyle::Button.resolve(ui.style()), color: ui.visuals().text_color(), ..Default::default() });
+    let button = ui.add_sized([width, 26.0], egui::Button::new(label));
+    if let (Some(kind), true) = (kind, has_icon) {
+        crate::battle_icons::paint_type(ui.painter(), kind, egui::pos2(button.rect.left() + 6.0, button.rect.center().y));
+    }
     widget::register_focusable(ui, id, button.rect);
     if button.clicked() {
         widget::set_active_id(ui, id);

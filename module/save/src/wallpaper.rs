@@ -38,6 +38,8 @@ pub struct Wallpapers {
     pub names: Vec<String>,
     /// The picture files, in the order of the numbers.
     files: Vec<Vec<u8>>,
+    /// The file of the pictures, to write it again with another picture.
+    bundle: Option<Bundle>,
     textures: HashMap<usize, egui::TextureHandle>,
 }
 
@@ -68,7 +70,40 @@ impl Wallpapers {
         let files = (0..COUNT)
             .map(|n| bundle.as_ref().and_then(|bundle| bundle.darc.find(&format!("box_wp{:02}.bclim", n + 1))).map_or_else(Vec::new, |file| file.data.clone()))
             .collect();
-        Wallpapers { names, files, textures: HashMap::new() }
+        Wallpapers { names, files, bundle, textures: HashMap::new() }
+    }
+
+    /// Writes the picture of a wallpaper in a PNG file.
+    pub fn export(&self, number: usize, path: &std::path::Path) -> Result<(), String> {
+        let picture = sango_layout::tex::decode(self.files.get(number).ok_or("No picture")?)?;
+        let image = image::RgbaImage::from_raw(picture.width as u32, picture.height as u32, picture.rgba).ok_or("The picture is not whole")?;
+        image.save_with_format(path, image::ImageFormat::Png).map_err(|e| e.to_string())
+    }
+
+    /// Takes a PNG file as the picture of a wallpaper (the picture is made to fit the size of the game). Gives the bytes of the file
+    /// of the screen of the boxes, to write on the SD card at [`ON_CARD`].
+    pub fn import(&mut self, number: usize, path: &std::path::Path) -> Result<Vec<u8>, String> {
+        let original = self.files.get(number).filter(|file| !file.is_empty()).ok_or("This wallpaper has no picture to replace")?.clone();
+        let size = sango_layout::tex::decode(&original)?;
+        let image = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+        let image = if image.dimensions() == (size.width as u32, size.height as u32) {
+            image
+        } else {
+            image::imageops::resize(&image, size.width as u32, size.height as u32, image::imageops::FilterType::Lanczos3)
+        };
+        let bytes = sango_layout::tex::encode(&original, image.as_raw())?;
+        let bundle = self.bundle.as_mut().ok_or("The file of the pictures is not there")?;
+        if !bundle.darc.replace(&format!("box_wp{:02}.bclim", number + 1), bytes.clone()) {
+            return Err("The file of the pictures has no such picture".to_string());
+        }
+        self.files[number] = bytes;
+        self.textures.remove(&number);
+        Ok(bundle.to_bytes())
+    }
+
+    /// The place of the file of the pictures on the SD card.
+    pub const fn card_path() -> &'static str {
+        ON_CARD
     }
 
     /// The picture of a wallpaper.

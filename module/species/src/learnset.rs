@@ -518,6 +518,11 @@ impl Learnset {
         self.egg_archive.as_ref()?.first_file(species).and_then(|b| EggMoves::from_bytes(b).ok())
     }
 
+    /// The type of a move from its number.
+    pub(crate) fn move_kind(&self, id: u16) -> Option<u8> {
+        self.move_info(id).map(|info| info.kind)
+    }
+
     /// Information about a move from its number.
     fn move_info(&self, id: u16) -> Option<sango_core::moves::Move> {
         self.moves.as_ref().and_then(|table| table.get(id as usize).copied()).or_else(|| crate::custom_moves::info_of(id))

@@ -43,24 +43,6 @@ fn map_label(id: u16, name: &str) -> String {
     format!("#{id:03} {name}")
 }
 
-/// The axes of the world: X grows to the right, Z toward the camera (down on the map) and the height upward.
-fn axes(ui: &mut egui::Ui) {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(150.0, 112.0), egui::Sense::hover());
-    response.on_hover_text("Tile X grows to the right. Tile Z grows toward the camera, down on the map. The height grows upward.");
-    let painter = ui.painter();
-    let font = egui::TextStyle::Small.resolve(ui.style());
-    let text = ui.visuals().text_color();
-    let from = rect.min + egui::vec2(60.0, 66.0);
-    for (to, name, align, tint) in [
-        (egui::vec2(52.0, 0.0), "Tile X", egui::Align2::CENTER_TOP, color::ROSE),
-        (egui::vec2(-30.0, 30.0), "Tile Z", egui::Align2::CENTER_TOP, color::ACCENT),
-        (egui::vec2(0.0, -48.0), "Height", egui::Align2::CENTER_BOTTOM, color::GREEN),
-    ] {
-        painter.arrow(from, to, egui::Stroke::new(2.0_f32, tint));
-        painter.text(from + to + egui::vec2(0.0, if align == egui::Align2::CENTER_TOP { 4.0 } else { -3.0 }), align, name, font.clone(), text);
-    }
-}
-
 /// The name of a line, blue with ↺ when the value is not the one of the file. Gives true at the click on ↺.
 fn name(ui: &mut egui::Ui, text: &str, changed: bool) -> bool {
     ui.horizontal(|ui| widget::field_name(ui, text, changed).1).inner
@@ -99,7 +81,8 @@ fn handle(ui: &mut egui::Ui) -> egui::Response {
 }
 
 /// The wallpaper of a box: the list and the picture of the one that is chosen.
-fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, loaded: &Save, work: &mut Save, number: usize) {
+fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sango_core::SdCard>, loaded: &Save, work: &mut Save, number: usize) -> Option<(bool, String)> {
+    let mut status = None;
     widget::card(ui, |ui| {
         let old = data::wallpaper(loaded, number);
         if name(ui, "Wallpaper", data::wallpaper(work, number) != old) {
@@ -112,7 +95,29 @@ fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, loaded: &Save,
         if let Some(picture) = wallpapers.picture(ui.ctx(), at) {
             ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(220.0, 210.0)));
         }
+        // The picture belongs to the game, not to the save: Import writes the file of the pictures on the SD card at once.
+        ui.horizontal(|ui| {
+            if widget::button(ui, "Export") {
+                if let Some(path) = rfd::FileDialog::new().set_title("Export the wallpaper").set_file_name(format!("wallpaper_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
+                    status = Some(match wallpapers.export(at, &path) {
+                        Ok(()) => (true, format!("Exported to {}.", path.display())),
+                        Err(e) => (false, e),
+                    });
+                }
+            }
+            ui.add_enabled_ui(sd.is_some(), |ui| {
+                if widget::button(ui, "Import") {
+                    if let Some(path) = rfd::FileDialog::new().set_title("Import a wallpaper (PNG)").add_filter("PNG", &["png"]).pick_file() {
+                        status = Some(match wallpapers.import(at, &path).and_then(|bytes| sd.ok_or("No SD card".to_string())?.write(Wallpapers::card_path(), &bytes).map(|_| ())) {
+                            Ok(()) => (true, "The wallpaper is replaced in the file of the screen of the boxes.".to_string()),
+                            Err(e) => (false, e),
+                        });
+                    }
+                }
+            });
+        });
     });
+    status
 }
 
 /// Puts every item of the game in the Bag. Gives the number of items added and the number that did not fit.
@@ -492,7 +497,10 @@ impl SavePage {
             ui.vertical(|ui| controls::grid(ui, "box", &cells, 6, &mut self.box_slot));
             ui.add_space(8.0);
             let Some(game) = self.data.as_mut() else { return };
-            ui.vertical(|ui| wallpaper_card(ui, &mut game.wallpapers, loaded, work, number));
+            let sd = game.sd().cloned();
+            if let Some(done) = ui.vertical(|ui| wallpaper_card(ui, &mut game.wallpapers, sd.as_ref(), loaded, work, number)).inner {
+                self.status = Some(done);
+            }
         });
         ui.add_space(4.0);
         let slot = self.box_slot;
@@ -771,20 +779,6 @@ impl SavePage {
                     }
                     ui.end_row();
 
-                    ui.label("Tile X");
-                    let mut x = to.x / TILE;
-                    if widget::decimal(ui, &mut x, 1.0, -100_000.0..=100_000.0).changed() {
-                        to.x = x * TILE;
-                    }
-                    ui.end_row();
-
-                    ui.label("Tile Z");
-                    let mut z = to.z / TILE;
-                    if widget::decimal(ui, &mut z, 1.0, -100_000.0..=100_000.0).changed() {
-                        to.z = z * TILE;
-                    }
-                    ui.end_row();
-
                     ui.label("Height");
                     widget::decimal(ui, &mut to.y, 1.0, -100_000.0..=100_000.0);
                     ui.end_row();
@@ -798,13 +792,68 @@ impl SavePage {
                     ui.end_row();
                 });
             ui.add_space(24.0);
-            axes(ui);
+            // The place is chosen on the plane of the map: a click puts the player there, the right button moves the view.
+            let marks: Vec<(&str, f32, f32)> = game.map(to.map).map(|m| vec![("Arrival", m.start.x / TILE, m.start.z / TILE), ("Fly", m.fly.x / TILE, m.fly.z / TILE)]).unwrap_or_default();
+            ui.vertical(|ui| {
+                ui.label(widget::hint(&format!("Tile X {:.1}, Tile Z {:.1}", to.x / TILE, to.z / TILE)));
+                position_picker(ui, to.map, &mut to, &marks);
+            });
             });
         });
         if to != place {
             data::move_player(work, to);
         }
     }
+}
+
+/// A square of tiles seen from above, to choose where the player stands: a click or a drag with the left button puts the player there,
+/// a drag with the right button moves the view. The marks are the places that the game itself uses on the map.
+fn position_picker(ui: &mut egui::Ui, map: u16, to: &mut Place, marks: &[(&str, f32, f32)]) {
+    const SIZE: f32 = 300.0;
+    const SCALE: f32 = 6.0;
+    let state = ui.make_persistent_id(("save_position_view", map));
+    // The view starts on the player; it follows the choice of a map, which has its own number.
+    let mut center: egui::Vec2 = ui.data(|d| d.get_temp(state)).unwrap_or_else(|| egui::vec2(to.x / TILE, to.z / TILE));
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(SIZE, SIZE), egui::Sense::click_and_drag());
+    let view = center;
+    let at = move |x: f32, z: f32| rect.center() + (egui::vec2(x, z) - view) * SCALE;
+    let painter = ui.painter_at(rect);
+    painter.rect(rect, 4.0, color::SURFACE, egui::Stroke::new(1.0_f32, color::FIELD_BORDER));
+    // The grid: a line each 5 tiles, the lines of the origin stronger.
+    let half = SIZE / SCALE / 2.0;
+    let first = |from: f32| (from / 5.0).floor() as i32 * 5;
+    for line in (first(center.x - half)..=first(center.x + half) + 5).step_by(5) {
+        let x = at(line as f32, 0.0).x;
+        painter.vline(x, rect.y_range(), egui::Stroke::new(if line == 0 { 1.5_f32 } else { 0.5_f32 }, color::MUTED.gamma_multiply(if line == 0 { 0.9 } else { 0.35 })));
+        painter.text(egui::pos2(x + 2.0, rect.bottom() - 2.0), egui::Align2::LEFT_BOTTOM, line.to_string(), egui::FontId::proportional(9.0), color::MUTED);
+    }
+    for line in (first(center.y - half)..=first(center.y + half) + 5).step_by(5) {
+        let y = at(0.0, line as f32).y;
+        painter.hline(rect.x_range(), y, egui::Stroke::new(if line == 0 { 1.5_f32 } else { 0.5_f32 }, color::MUTED.gamma_multiply(if line == 0 { 0.9 } else { 0.35 })));
+        painter.text(egui::pos2(rect.left() + 2.0, y - 1.0), egui::Align2::LEFT_BOTTOM, line.to_string(), egui::FontId::proportional(9.0), color::MUTED);
+    }
+    for (name, x, z) in marks {
+        let spot = at(*x, *z);
+        painter.circle_filled(spot, 3.5, color::AMBER);
+        painter.text(spot + egui::vec2(6.0, -2.0), egui::Align2::LEFT_BOTTOM, *name, egui::FontId::proportional(10.0), color::AMBER);
+    }
+    if response.dragged_by(egui::PointerButton::Secondary) {
+        center -= response.drag_delta() / SCALE;
+    } else if response.clicked_by(egui::PointerButton::Primary) || response.dragged_by(egui::PointerButton::Primary) {
+        if let Some(pointer) = response.interact_pointer_pos() {
+            // Half a tile: the player stands in the middle of a tile.
+            let tile = (pointer - rect.center()) / SCALE + center;
+            to.x = (tile.x - 0.5).round() * TILE + TILE / 2.0;
+            to.z = (tile.y - 0.5).round() * TILE + TILE / 2.0;
+        }
+    }
+    ui.data_mut(|d| d.insert_temp(state, center));
+    // The player: a plus.
+    let player = at(to.x / TILE, to.z / TILE);
+    let stroke = egui::Stroke::new(2.5_f32, color::ACCENT);
+    painter.line_segment([player - egui::vec2(7.0, 0.0), player + egui::vec2(7.0, 0.0)], stroke);
+    painter.line_segment([player - egui::vec2(0.0, 7.0), player + egui::vec2(0.0, 7.0)], stroke);
+    response.on_hover_text("Click: put the player here.\nRight button and drag: move the view.");
 }
 
 #[cfg(test)]

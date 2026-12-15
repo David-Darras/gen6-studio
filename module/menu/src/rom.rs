@@ -21,8 +21,11 @@ pub const ROM_FILE: &str = "rom.ini";
 pub const CREDITS: usize = 3;
 /// The ways that the plugin can hide.
 pub const MAX_HIDDEN: usize = 64;
-/// The most letters of a text of the splash screen.
+/// The most letters of a line of the splash screen that is not the name or the version.
 pub const TEXT_LETTERS: usize = 40;
+/// The most letters of the name of the ROM (big letters: more would leave the screen) and of the version.
+pub const NAME_LETTERS: usize = 24;
+pub const VERSION_LETTERS: usize = 15;
 /// The separator of the pages in a way.
 pub const SEPARATOR: &str = " > ";
 

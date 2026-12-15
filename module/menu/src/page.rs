@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-use crate::rom::{self, Node, RomSetup, MAX_HIDDEN, ROM_FILE, TEXT_LETTERS};
+use crate::rom::{self, Node, RomSetup, MAX_HIDDEN, NAME_LETTERS, ROM_FILE, TEXT_LETTERS, VERSION_LETTERS};
 use sango_core::SdCard;
 use sango_ui::history::History;
 use sango_ui::theme::color;
@@ -43,9 +43,17 @@ pub struct MenuPage {
 const SNAPSHOT: &str = include_str!("../data/menu_tree.txt");
 
 /// The text box of a credit. With the keys: Enter starts to type, and Enter again stops.
-fn text_field(ui: &mut egui::Ui, salt: &str, text: &mut String, width: f32) {
+fn text_field(ui: &mut egui::Ui, salt: &str, text: &mut String, width: f32, limit: usize) {
     let id = ui.make_persistent_id(("menu_text", salt));
-    let response = ui.add(egui::TextEdit::singleline(text).id(id).char_limit(TEXT_LETTERS).desired_width(width));
+    // A text that the file had with more letters is cut: it would leave the screen.
+    if text.chars().count() > limit {
+        *text = text.chars().take(limit).collect();
+    }
+    let response = ui.add(egui::TextEdit::singleline(text).id(id).char_limit(limit).desired_width(width));
+    // The count of the letters, with the most that fit on the splash screen.
+    let count = text.chars().count();
+    let counter = format!("{count} / {limit}");
+    ui.painter().text(egui::pos2(response.rect.right() + 6.0, response.rect.center().y), egui::Align2::LEFT_CENTER, counter, egui::FontId::proportional(11.0), if count >= limit { color::AMBER } else { color::MUTED });
     widget::register_focusable(ui, id, response.rect);
     if response.clicked() || response.has_focus() {
         widget::set_active_id(ui, id);
@@ -120,17 +128,17 @@ impl MenuPage {
             ui.add_space(4.0);
             egui::Grid::new("menu_credits").num_columns(2).spacing(egui::vec2(18.0, 8.0)).min_col_width(160.0).show(ui, |ui| {
                 ui.label("Name of the ROM");
-                text_field(ui, "name", &mut self.setup.name, 320.0);
+                text_field(ui, "name", &mut self.setup.name, 320.0, NAME_LETTERS);
                 ui.end_row();
                 ui.label("Version");
-                text_field(ui, "version", &mut self.setup.version, 120.0);
+                text_field(ui, "version", &mut self.setup.version, 120.0, VERSION_LETTERS);
                 ui.end_row();
                 ui.label("Author");
-                text_field(ui, "author", &mut self.setup.author, 320.0);
+                text_field(ui, "author", &mut self.setup.author, 320.0, TEXT_LETTERS);
                 ui.end_row();
                 for place in 0..rom::CREDITS {
                     ui.label(format!("Credit {}", place + 1));
-                    text_field(ui, &format!("credit{place}"), &mut self.setup.credits[place], 320.0);
+                    text_field(ui, &format!("credit{place}"), &mut self.setup.credits[place], 320.0, TEXT_LETTERS);
                     ui.end_row();
                 }
             });

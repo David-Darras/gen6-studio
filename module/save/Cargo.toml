@@ -14,3 +14,4 @@ sango-zone.workspace = true
 sango-ui.workspace = true
 sango-trainer.workspace = true
 rfd.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
