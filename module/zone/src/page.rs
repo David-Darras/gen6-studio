@@ -29,7 +29,8 @@ use std::path::PathBuf;
 const COLUMN_MIN: f32 = 320.0;
 const COLUMN_MAX: f32 = 440.0;
 /// The cards of the page, in their order.
-const CARDS: usize = 8;
+/// The cards, in the stacks that the page shows: the places, the rules and the look, each with the cards of its own.
+const STACKS: [&[usize]; 3] = [&[0, 4, 5], &[1, 6, 3], &[2, 7]];
 /// The room of the names of the settings in a card.
 const NAMES_WIDTH: f32 = 150.0;
 /// The length of a tile of a map.
@@ -79,7 +80,7 @@ impl Default for ZonePage {
 
 /// The name of a map in the menus.
 fn map_label(zone: usize) -> String {
-    format!("{} [{zone}]", sango_overworld::names::map_name(zone))
+    sango_overworld::names::map_label(zone)
 }
 
 /// The name of a value with its ↺ when it is not the one of the game.
@@ -649,12 +650,12 @@ impl ZonePage {
         let count = self.store.as_ref().map_or(0, Store::zone_count);
         self.added_musics = sd.map(lists::added_musics).unwrap_or_default();
         egui::ScrollArea::vertical().id_salt("zone_cards").auto_shrink([false, false]).show(ui, |ui| {
-            widget::card_columns(ui, "zone_cards", COLUMN_MIN, COLUMN_MAX, CARDS, |ui, number| {
+            widget::card_stacks(ui, "zone_cards", COLUMN_MIN, COLUMN_MAX, &STACKS, |ui, number| {
                 widget::card(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     let width = ui.available_width();
                     ui.data_mut(|d| d.insert_temp(egui::Id::new("zone_card_width"), width));
-                    let title = ["Place", "Rules", "Look", "Water", "Fly", "Start position", "Camera", "Files"][number];
+                    let title = ["Place", "Rules", "Look", "Water", "Default position", "Fly", "Camera", "Files"][number];
                     let label = ui.label(widget::title(title));
                     match number {
                         0 => self.place_tab(ui, &mut edit, &game),
@@ -662,10 +663,13 @@ impl ZonePage {
                         2 => ZonePage::look_tab(ui, &mut edit, &game),
                         3 => ZonePage::water_card(ui, &mut edit, &game),
                         4 => {
+                            label.on_hover_text("Where the game puts the player on this map when it gives no exact place: a new game, the return after the Hall of Fame, and a change of map without an arrival point.");
+                            ZonePage::start_card(ui, &mut edit, &game);
+                        }
+                        5 => {
                             label.on_hover_text("Where the player arrives with Fly, when this map is chosen on the Town Map.");
                             ZonePage::fly_card(ui, &mut edit, &game, count);
                         }
-                        5 => ZonePage::start_card(ui, &mut edit, &game),
                         6 => self.camera_tab(ui, &mut edit, &game),
                         _ => self.advanced_tab(ui, &mut edit, &game),
                     }

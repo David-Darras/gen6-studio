@@ -103,7 +103,7 @@ impl Default for EncounterPage {
 
 /// The names of the maps: two maps with the same name get a number.
 fn map_names(count: usize) -> Vec<String> {
-    let name_of = |zone: usize| sango_overworld::names::map_name(zone);
+    let name_of = |zone: usize| sango_overworld::names::map_label(zone);
     let mut total: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for zone in 0..count {
         *total.entry(name_of(zone)).or_default() += 1;
@@ -163,7 +163,7 @@ impl EncounterPage {
 
     /// The name of a map in the menus.
     fn name_of(&self, zone: usize) -> String {
-        self.names.get(zone).cloned().unwrap_or_else(|| sango_overworld::names::map_name(zone))
+        self.names.get(zone).cloned().unwrap_or_else(|| sango_overworld::names::map_label(zone))
     }
 
     /// True for a map of the game, and for a map that Sango Studio made.
@@ -252,7 +252,7 @@ impl EncounterPage {
                 let changed = self.changed.clone();
                 let names = self.names.clone();
                 let picked = picker(ui, "encounter_map", &shown, 360.0, &mut value, None, || {
-                    let entry = |zone: usize| (zone as u16, names.get(zone).cloned().unwrap_or_else(|| sango_overworld::names::map_name(zone)));
+                    let entry = |zone: usize| (zone as u16, names.get(zone).cloned().unwrap_or_else(|| sango_overworld::names::map_label(zone)));
                     let mut groups = Vec::new();
                     if !made.is_empty() {
                         groups.push(Group { title: "Made by you".to_string(), entries: made.iter().map(|&z| entry(z)).collect() });

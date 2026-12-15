@@ -30,6 +30,71 @@ pub fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R)
 /// The room between two cards of [`card_columns`].
 const CARD_GAP: f32 = 8.0;
 
+/// Moves an entry of a list to another place; the entries between them close the gap.
+pub fn move_entry<T>(entries: &mut Vec<T>, from: usize, to: usize) {
+    if from < entries.len() && to < entries.len() && from != to {
+        let entry = entries.remove(from);
+        entries.insert(to, entry);
+    }
+}
+
+/// The handle of a row of a list, to drag the row with the mouse (see [`drag_rows`]).
+pub fn drag_handle(ui: &mut egui::Ui, help: &str) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, ui.spacing().interact_size.y), egui::Sense::drag());
+    let tint = if response.hovered() || response.dragged() { color::ACCENT } else { color::MUTED };
+    for line in [-4.0, 0.0, 4.0] {
+        ui.painter().hline(rect.center().x - 6.0..=rect.center().x + 6.0, rect.center().y + line, egui::Stroke::new(1.5_f32, tint));
+    }
+    response.on_hover_and_drag_cursor(egui::CursorIcon::Grab).on_hover_text(help)
+}
+
+/// What the handles of a list say: `rows` are the rectangles of the handles in the order of the list, `dragged` the row that a handle
+/// drags (and whether the mouse was just released). While the user drags, a line shows where the row goes and the list follows the mouse;
+/// when the mouse is released it gives `(from, to)`, the move to do with [`move_entry`].
+pub fn drag_rows(ui: &mut egui::Ui, rows: &[egui::Rect], dragged: Option<(usize, bool)>, line_width: f32) -> Option<(usize, usize)> {
+    let (Some((from, dropped)), Some(mouse)) = (dragged, ui.ctx().pointer_interact_pos()) else { return None };
+    let to = rows.iter().position(|row| mouse.y < row.bottom()).unwrap_or(rows.len().saturating_sub(1));
+    if dropped {
+        return Some((from, to));
+    }
+    if let Some(row) = rows.get(to) {
+        let line = if to > from { row.bottom() + 2.0 } else { row.top() - 2.0 };
+        ui.painter().hline(row.left()..=row.left() + line_width, line, egui::Stroke::new(2.0_f32, color::ACCENT));
+        ui.scroll_to_rect(egui::Rect::from_center_size(mouse, egui::vec2(1.0, 48.0)), None);
+    }
+    None
+}
+
+/// Cards in fixed stacks: each stack is a list of card numbers that go one under the other, in one column. The columns are as many as the room
+/// gives, between `min` and `max` points wide; when there are fewer columns than stacks, the stacks that do not have a column of their own
+/// go under the ones that do, in turn. `add` draws the card number `n` in the width of the column.
+pub fn card_stacks(ui: &mut egui::Ui, id_salt: &str, min: f32, max: f32, stacks: &[&[usize]], mut add: impl FnMut(&mut egui::Ui, usize)) {
+    let _ = id_salt;
+    if stacks.is_empty() {
+        return;
+    }
+    let room = ui.available_width();
+    let columns = (((room + CARD_GAP) / (min + CARD_GAP)).floor() as usize).clamp(1, stacks.len());
+    let width = ((room - (columns - 1) as f32 * CARD_GAP) / columns as f32).floor().min(max);
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = CARD_GAP;
+        for column in 0..columns {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                for stack in stacks.iter().enumerate().filter(|(at, _)| at % columns == column).map(|(_, stack)| stack) {
+                    for &number in *stack {
+                        ui.vertical(|ui| {
+                            ui.set_width(width);
+                            add(ui, number);
+                        });
+                        ui.add_space(CARD_GAP - ui.spacing().item_spacing.y);
+                    }
+                }
+            });
+        }
+    });
+}
+
 /// Cards in as many columns as the room gives, each column between `min` and `max` points wide: a narrow window has less
 /// columns and nothing is cut. `add` draws the card number `n` (from 0) in the width of the column (`ui.available_width()`).
 ///

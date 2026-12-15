@@ -62,24 +62,6 @@ macro_rules! value {
 /// The units of an item that "Give all items" gives: below the most, so that the game can still give some.
 const GIVEN_UNITS: u16 = 900;
 
-/// Moves an entry of a list to another place; the entries between them close the gap.
-fn move_entry<T>(entries: &mut Vec<T>, from: usize, to: usize) {
-    if from < entries.len() && to < entries.len() && from != to {
-        let entry = entries.remove(from);
-        entries.insert(to, entry);
-    }
-}
-
-/// The handle of a row of the Bag, to drag it with the mouse.
-fn handle(ui: &mut egui::Ui) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, ui.spacing().interact_size.y), egui::Sense::drag());
-    let tint = if response.hovered() || response.dragged() { color::ACCENT } else { color::MUTED };
-    for line in [-4.0, 0.0, 4.0] {
-        ui.painter().hline(rect.center().x - 6.0..=rect.center().x + 6.0, rect.center().y + line, egui::Stroke::new(1.5_f32, tint));
-    }
-    response.on_hover_and_drag_cursor(egui::CursorIcon::Grab).on_hover_text("Drag the item to another place in the pocket")
-}
-
 /// The wallpaper of a box: the list and the picture of the one that is chosen.
 fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sango_core::SdCard>, loaded: &Save, work: &mut Save, number: usize) -> Option<(bool, String)> {
     let mut status = None;
@@ -588,7 +570,7 @@ impl SavePage {
         let count = entries.len();
         egui::Grid::new(("save_bag", pocket)).num_columns(6).striped(true).min_col_width(0.0).spacing([8.0, 4.0]).show(ui, |ui| {
             for (at, (item, quantity)) in entries.iter_mut().enumerate() {
-                let grip = handle(ui);
+                let grip = widget::drag_handle(ui, "Drag the item to another place in the pocket");
                 rows_at.push(grip.rect);
                 if grip.dragged() || grip.drag_stopped() {
                     dragged = Some((at, grip.drag_stopped()));
@@ -623,19 +605,11 @@ impl SavePage {
         #[cfg(test)]
         ui.data_mut(|data| data.insert_temp(egui::Id::new("save_bag_handles"), rows_at.clone()));
         // A line shows where the dragged item goes: the row under the mouse.
-        if let (Some((from, dropped)), Some(mouse)) = (dragged, ui.ctx().pointer_interact_pos()) {
-            let to = rows_at.iter().position(|row| mouse.y < row.bottom()).unwrap_or(rows_at.len().saturating_sub(1));
-            if dropped {
-                moved = Some((from, to));
-            } else if let Some(row) = rows_at.get(to) {
-                let line = if to > from { row.bottom() + 2.0 } else { row.top() - 2.0 };
-                ui.painter().hline(row.left()..=row.left() + 460.0, line, egui::Stroke::new(2.0_f32, color::ACCENT));
-                // The list follows the mouse past its top or its bottom.
-                ui.scroll_to_rect(egui::Rect::from_center_size(mouse, egui::vec2(1.0, 48.0)), None);
-            }
+        if let Some(drop) = widget::drag_rows(ui, &rows_at, dragged, 460.0) {
+            moved = Some(drop);
         }
         if let Some((from, to)) = moved {
-            move_entry(&mut entries, from, to);
+            widget::move_entry(&mut entries, from, to);
         }
         if let Some(at) = removed {
             entries.remove(at);
@@ -893,11 +867,11 @@ mod test {
     #[test]
     fn an_entry_moves_and_the_others_close_the_gap() {
         let mut list = vec![1, 2, 3, 4];
-        move_entry(&mut list, 0, 2);
+        widget::move_entry(&mut list, 0, 2);
         assert_eq!(list, [2, 3, 1, 4]);
-        move_entry(&mut list, 3, 0);
+        widget::move_entry(&mut list, 3, 0);
         assert_eq!(list, [4, 2, 3, 1]);
-        move_entry(&mut list, 1, 9);
+        widget::move_entry(&mut list, 1, 9);
         assert_eq!(list, [4, 2, 3, 1]);
     }
 

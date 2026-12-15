@@ -197,10 +197,10 @@ pub fn place_widget_with(ui: &mut egui::Ui, id: &str, back: &str, place: &mut Pl
         ui.vertical(|ui| {
             egui::Grid::new((id, "place_fields")).num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
                 ui.label("Map");
-                let shown = crate::names::map_name(usize::from(place.map));
+                let shown = crate::names::map_label(usize::from(place.map));
                 let all = || vec![Group { title: String::new(), entries: match maps {
                     Some(list) => list.to_vec(),
-                    None => (0..crate::names::MAP_NAMES.len()).map(|m| (m as u16, crate::names::map_name(m))).collect(),
+                    None => (0..crate::names::MAP_NAMES.len()).map(|m| (m as u16, crate::names::map_label(m))).collect(),
                 } }];
                 let shown = maps.and_then(|list| list.iter().find(|(m, _)| *m == place.map)).map_or(shown, |(_, name)| name.clone());
                 if shows.lock_map {
@@ -245,7 +245,7 @@ fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
         _ => {
             let drawn = place_photo(dump.as_deref(), usize::from(place.map), place.x as f32 + 0.5, place.z as f32 + 0.5).ok().map(|photo| {
                 let image = egui::ColorImage::from_rgba_unmultiplied([photo.size, photo.size], &photo.rgba);
-                ui.ctx().load_texture(format!("{id} place"), image, egui::TextureOptions::LINEAR)
+                sango_ui::textures::load(ui.ctx(), format!("{id} place"), image, egui::TextureOptions::LINEAR)
             });
             ui.data_mut(|d| d.insert_temp(key, (wanted, drawn.clone())));
             drawn

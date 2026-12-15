@@ -917,6 +917,11 @@ pub const MAP_NAMES: [&str; 536] = [
 static NEW_NAMES: std::sync::Mutex<Option<(std::time::Instant, std::collections::HashMap<usize, String>)>> = std::sync::Mutex::new(None);
 
 /// The name of a map: the one of the list of the game, or the one that the tool gave to a new map that has this number.
+/// The name of a map as the lists show it: its number on three digits, then its name (`#013 Petalburg City`).
+pub fn map_label(map: usize) -> String {
+    format!("#{map:03} {}", map_name(map))
+}
+
 pub fn map_name(map: usize) -> String {
     let own = NEW_NAMES.lock().ok().and_then(|mut slot| {
         let old = slot.as_ref().is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(1));

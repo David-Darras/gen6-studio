@@ -441,7 +441,10 @@ impl ShopPage {
         if clear {
             stock.items.clear();
         }
-        egui::Grid::new("shop_things").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
+        let mut rows_at = Vec::with_capacity(stock.items.len());
+        let mut dragged = None;
+        egui::Grid::new("shop_things").num_columns(5).spacing([10.0, 4.0]).show(ui, |ui| {
+            ui.label("");
             ui.label(widget::hint(kind.thing()));
             ui.label(widget::hint(&format!("Price ({})", kind.currency())));
             ui.label("");
@@ -450,6 +453,11 @@ impl ShopPage {
             let last = stock.items.len().saturating_sub(1);
             for (place, entry) in stock.items.iter_mut().enumerate() {
                 let salt = format!("shop_thing_{place}");
+                let grip = widget::drag_handle(ui, "Drag to another place in the shop");
+                rows_at.push(grip.rect);
+                if grip.dragged() || grip.drag_stopped() {
+                    dragged = Some((place, grip.drag_stopped()));
+                }
                 match kind {
                     Kind::Tutor => {
                         sango_species::menus::move_menu(ui, &salt, &mut entry.id, 260.0);
@@ -483,6 +491,9 @@ impl ShopPage {
                 ui.end_row();
             }
         });
+        if let Some((from, to)) = widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+            widget::move_entry(&mut stock.items, from, to);
+        }
         if let Some((a, b)) = swap {
             stock.items.swap(a, b);
         }
@@ -512,13 +523,21 @@ impl ShopPage {
                 stock.pokemon.clear();
             }
         });
-        egui::Grid::new("shop_pokemon").num_columns(4).spacing([10.0, 4.0]).show(ui, |ui| {
+        let mut rows_at = Vec::with_capacity(stock.pokemon.len());
+        let mut dragged = None;
+        egui::Grid::new("shop_pokemon").num_columns(5).spacing([10.0, 4.0]).show(ui, |ui| {
+            ui.label("");
             ui.label(widget::hint("Pokémon and form"));
             ui.label(widget::hint("Level"));
             ui.label(widget::hint("Price (Poké Dollars)"));
             ui.label("");
             ui.end_row();
             for (place, sold) in stock.pokemon.iter_mut().enumerate() {
+                let grip = widget::drag_handle(ui, "Drag to another place in the shop");
+                rows_at.push(grip.rect);
+                if grip.dragged() || grip.drag_stopped() {
+                    dragged = Some((place, grip.drag_stopped()));
+                }
                 let mut value = (sold.species as usize, sold.form as usize);
                 if sango_species::menus::pokemon_menu(ui, &format!("shop_pokemon_{place}"), &mut value, 260.0, None, None) {
                     sold.species = value.0.min(u16::MAX as usize) as u16;
@@ -532,6 +551,9 @@ impl ShopPage {
                 ui.end_row();
             }
         });
+        if let Some((from, to)) = widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+            widget::move_entry(&mut stock.pokemon, from, to);
+        }
         if let Some(place) = remove {
             stock.pokemon.remove(place);
         }

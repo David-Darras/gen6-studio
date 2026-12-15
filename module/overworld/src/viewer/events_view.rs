@@ -1852,7 +1852,7 @@ impl Viewer {
             for i in 0..self.ev.maps.len() {
                 let map = self.ev.maps[i].map;
                 let mut shown = self.ev.map_shown.get(i).copied().unwrap_or(true);
-                let text = format!("{} [{map}]{}", map_name(map as u16).split(" [").next().unwrap_or(""), if i == self.ev.map { "  (edited)" } else { "" });
+                let text = format!("{}{}", map_name(map as u16), if i == self.ev.map { "  (edited)" } else { "" });
                 if ui.checkbox(&mut shown, text).changed() {
                     if let Some(s) = self.ev.map_shown.get_mut(i) {
                         *s = shown;
@@ -2024,7 +2024,7 @@ const OVERWORLD_OBJECTS: [(u16, &str); 10] = [(8192, "Item ball"), (8193, "Item 
 
 /// The name of a map.
 pub fn map_name(map: u16) -> String {
-    format!("{} [{map}]", crate::names::map_name(map as usize))
+    crate::names::map_label(map as usize)
 }
 
 /// A list of choices for a number: the name of each choice, with its number.
@@ -2127,7 +2127,7 @@ fn model_options() -> Vec<(u16, String)> {
 }
 
 fn map_options() -> Vec<(u16, String)> {
-    (0..crate::names::MAP_NAMES.len()).chain(crate::names::new_map_numbers()).map(|i| (i as u16, crate::names::map_name(i))).collect()
+    (0..crate::names::MAP_NAMES.len()).chain(crate::names::new_map_numbers()).map(|i| (i as u16, crate::names::map_label(i))).collect()
 }
 
 fn sign_fields(ui: &mut egui::Ui, s: &mut Sign) -> bool {

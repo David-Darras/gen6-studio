@@ -195,7 +195,7 @@ impl HiddenItemPage {
                 by_map.entry(entry.map).or_default().push((i as u16, format!("#{:02} {}{star}", i + 1, if entry.mirage { "Mirage spot" } else { "Random" })));
             }
         }
-        by_map.into_iter().map(|(map, entries)| Group { title: sango_overworld::names::map_name(map as usize), entries }).collect()
+        by_map.into_iter().map(|(map, entries)| Group { title: sango_overworld::names::map_label(map as usize), entries }).collect()
     }
 
     fn picker_ui(&mut self, ui: &mut egui::Ui) {
