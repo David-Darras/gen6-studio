@@ -26,12 +26,11 @@
 
 mod game;
 
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{Dump, Garc, SdCard};
+use sango_core::SdCard;
+use sango_ui::text_lines::TextLines;
 use sango_ui::picker::{picker, Group};
 use sango_ui::theme::color;
 use sango_ui::{egui, widget, Module, Session};
-use std::collections::HashMap;
 
 pub const PATH: &str = "training/bags.csv";
 
@@ -140,100 +139,12 @@ impl Bags {
     }
 }
 
-/// The files of texts of the page: the SD card first, then the romfs.
-#[derive(Default)]
-struct Texts {
-    archives: Vec<Option<Garc>>,
-    files: HashMap<(usize, usize), TextFile>,
-    saved: HashMap<(usize, usize), TextFile>,
-    buffers: HashMap<(usize, usize, usize), String>,
-    errors: HashMap<(usize, usize, usize), String>,
-    language: usize,
-}
-
-impl Texts {
-    fn open(&mut self, dump: &Dump) {
-        self.archives = LANGUAGES.iter().map(|language| Garc::open(&dump.archive(language.archive)).ok()).collect();
-        self.language = sango_ui::language::preferred();
-        self.reload();
-    }
-
-    fn reload(&mut self) {
-        self.files.clear();
-        self.saved.clear();
-        self.buffers.clear();
-        self.errors.clear();
-    }
-
-    fn load(&mut self, sd: Option<&SdCard>, language: usize, file: usize) {
-        if self.files.contains_key(&(language, file)) {
-            return;
-        }
-        let on_card = sd.and_then(|sd| sd.read(&text::sd_path(language, file))).and_then(|bytes| TextFile::from_bytes(&bytes).ok());
-        let found = on_card.or_else(|| self.archives.get(language)?.as_ref()?.first_file(file).and_then(|bytes| TextFile::from_bytes(bytes).ok()));
-        if let Some(found) = found {
-            self.saved.insert((language, file), found.clone());
-            self.files.insert((language, file), found);
-        }
-    }
-
-    fn text(&mut self, sd: Option<&SdCard>, language: usize, file: usize, line: usize) -> Option<String> {
-        self.load(sd, language, file);
-        self.files.get(&(language, file))?.text(line)
-    }
-
-    fn changed(&self) -> bool {
-        self.files.iter().any(|(key, file)| self.saved.get(key) != Some(file))
-    }
-
-    fn save(&mut self, sd: &SdCard) -> Result<(), String> {
-        let mut changed: Vec<(usize, usize)> = self.files.iter().filter(|(key, file)| self.saved.get(*key) != Some(*file)).map(|(key, _)| *key).collect();
-        changed.sort_unstable();
-        for key in changed {
-            let path = text::sd_path(key.0, key.1);
-            sd.write(&path, &self.files[&key].to_bytes()).and_then(|_| sd.mark_changed(&path))?;
-            self.saved.insert(key, self.files[&key].clone());
-        }
-        Ok(())
-    }
-
-    /// A text box for a line of a file, in the chosen language.
-    fn edit(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>, file: usize, line: usize, rows: usize) {
-        let language = self.language;
-        self.load(sd, language, file);
-        let key = (language, file, line);
-        let Some(found) = self.files.get_mut(&(language, file)) else {
-            ui.label(widget::hint("This text is not in the files that were read."));
-            return;
-        };
-        let Some(original) = found.text(line) else {
-            ui.label(widget::hint("This bag has no line in this file."));
-            return;
-        };
-        let buffer = self.buffers.entry(key).or_insert(original);
-        let response = sango_ui::game_text::edit(ui, key, buffer, rows, (ui.available_width() - 34.0).clamp(150.0, 520.0));
-        if response.changed() {
-            match found.set_text(line, buffer) {
-                Ok(()) => {
-                    self.errors.remove(&key);
-                }
-                Err(message) => {
-                    self.errors.insert(key, message);
-                }
-            }
-        }
-        if let Some(message) = self.errors.get(&key) {
-            ui.label(egui::RichText::new(format!("{message} The change is not kept until the text is right.")).color(color::ROSE).size(13.0));
-        }
-    }
-}
-
 /// The page.
 pub struct TrainingPage {
     selected: u16,
     bags: Bags,
     saved: Bags,
-    texts: Texts,
+    texts: TextLines,
     loaded_for: Option<std::path::PathBuf>,
     history: sango_ui::history::History<Bags>,
     history_key: u64,
@@ -242,7 +153,7 @@ pub struct TrainingPage {
 
 impl Default for TrainingPage {
     fn default() -> Self {
-        TrainingPage { selected: 0, bags: Bags::game(), saved: Bags::game(), texts: Texts::default(), loaded_for: None, history: Default::default(), history_key: 0, status: None }
+        TrainingPage { selected: 0, bags: Bags::game(), saved: Bags::game(), texts: TextLines::default(), loaded_for: None, history: Default::default(), history_key: 0, status: None }
     }
 }
 
@@ -470,7 +381,8 @@ mod test {
     use super::*;
 
     fn card() -> (std::path::PathBuf, SdCard) {
-        let folder = std::env::temp_dir().join(format!("sango_training_{}", std::process::id()));
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let folder = std::env::temp_dir().join(format!("sango_training_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

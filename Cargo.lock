@@ -2744,6 +2744,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sango-amie"
+version = "0.1.0"
+dependencies = [
+ "rfd",
+ "sango-core",
+ "sango-ui",
+]
+
+[[package]]
 name = "sango-archive"
 version = "0.1.0"
 dependencies = [
@@ -3213,6 +3222,7 @@ dependencies = [
  "eframe",
  "image",
  "sango-ability",
+ "sango-amie",
  "sango-archive",
  "sango-battle",
  "sango-berry-tree",

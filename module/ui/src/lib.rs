@@ -26,6 +26,7 @@ pub mod picker;
 pub mod pixel_editor;
 pub mod retired;
 pub mod task;
+pub mod text_lines;
 pub mod textures;
 pub mod theme;
 pub mod widget;
