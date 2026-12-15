@@ -1,0 +1,12 @@
+[package]
+name = "sango-training-battle"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Training Battles page of Sango Studio: the stages, the bosses and the attacks of the Super Training battles."
+
+[dependencies]
+sango-core.workspace = true
+sango-species.workspace = true
+sango-ui.workspace = true
+rfd.workspace = true

@@ -314,15 +314,14 @@ impl AmiePage {
                     widget::help(ui, help);
                     ui.end_row();
                 };
-                byte(ui, "Fullness", "How much it fills the stomach of the Pokémon.", &mut cake.fullness, was.fullness);
-                byte(ui, "Friendship", "How much it raises the affection of the Pokémon.", &mut cake.friendship, was.friendship);
-                byte(ui, "Crowd", "The rate of visiting Pokémon that it calls when it is on the table.", &mut cake.crowd, was.crowd);
-                byte(ui, "Uses", "The number of times that Pokémon eat it before it is gone.", &mut cake.uses, was.uses);
+                byte(ui, "Friendship", "The affection that the Pokémon get each time they eat it.", &mut cake.friendship, was.friendship);
+                byte(ui, "Crowd", "Added to the chance (in percent, 100 at most) that visitors start to talk. Only when this puff is the welcome snack.", &mut cake.crowd, was.crowd);
+                byte(ui, "Uses", "How many portions the puff has before it is gone.", &mut cake.uses, was.uses);
                 if row(ui, "Excitement", cake.excitement == was.excitement) {
                     cake.excitement = was.excitement;
                 }
                 ui.add(egui::DragValue::new(&mut cake.excitement).range(0..=u32::MAX).speed(1.0));
-                widget::help(ui, "How lively the room becomes when the Pokémon eat it.");
+                widget::help(ui, "Added to the excitement of the talk with the visitors, up to the limit of the game. Only when this puff is the welcome snack.");
                 ui.end_row();
             });
         });
@@ -383,7 +382,7 @@ impl AmiePage {
                     groups.entry(g.level).or_default().push((i as u16, label(i, g, &was_list[i])));
                 }
                 picker(ui, "amie_goods_menu", &shown, 370.0, &mut self.selected[tab], None, || groups.iter().map(|(level, entries)| Group { title: format!("Level {level}"), entries: entries.clone() }).collect());
-                widget::help(ui, "The level of Pokémon-Amie that unlocks the thing. A star marks one that is not the one of the game.");
+                widget::help(ui, "A star marks one that is not the one of the game.");
             });
         });
         let place = usize::from(self.selected[tab]).min(list.len() - 1);
@@ -391,25 +390,27 @@ impl AmiePage {
         let good = &mut list[place];
         widget::card(ui, |ui| {
             ui.set_width(430.0);
-            ui.label(widget::title("Unlock and type"));
+            ui.label(widget::title("Gift"));
             egui::Grid::new("amie_goods_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                if ui.horizontal(|ui| widget::field_name(ui, "Level", good.level != was.level).1).inner {
-                    good.level = was.level;
-                }
+                ui.horizontal(|ui| {
+                    if widget::field_name(ui, "Level", good.level != was.level).1 {
+                        good.level = was.level;
+                    }
+                    widget::help(ui, "The gift level. When visitors give a gift, the game draws it among the things that have the level of the talk.");
+                });
                 let mut level = i32::from(good.level);
                 if widget::spin(ui, &mut level, 0.0, 99.0) {
                     good.level = level as u16;
                 }
                 ui.end_row();
-                if ui.horizontal(|ui| widget::field_name(ui, "Type", good.kind != was.kind).1).inner {
-                    good.kind = was.kind;
-                }
-                if background {
-                    let mut kind = i32::from(good.kind);
-                    if widget::spin(ui, &mut kind, 0.0, 99.0) {
-                        good.kind = kind as u16;
+                if !background {
+                ui.horizontal(|ui| {
+                    if widget::field_name(ui, "Type", good.kind != was.kind).1 {
+                        good.kind = was.kind;
                     }
-                } else {
+                    widget::help(ui, "Where the decoration can go in the room: cushion kinds go on cushion places, item kinds on item places. Each cushion in the room adds 10 to the chance that visitors come (30 at most).");
+                });
+                {
                     let names: Vec<String> = GOOD_TYPES.iter().map(|s| s.to_string()).collect();
                     let shown = names.get(usize::from(good.kind)).cloned().unwrap_or_else(|| good.kind.to_string());
                     let combo = sango_ui::menu::ComboBox::from_id_salt("amie_good_type").width(200.0).selected_text(shown).show_ui(ui, |ui| {
@@ -421,6 +422,7 @@ impl AmiePage {
                     sango_ui::focus::combo_arrows(ui, &combo.response, &mut good.kind, &values);
                 }
                 ui.end_row();
+                }
             });
         });
         if background {

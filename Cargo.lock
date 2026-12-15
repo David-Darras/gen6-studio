@@ -3272,6 +3272,7 @@ dependencies = [
  "sango-title",
  "sango-trainer",
  "sango-training",
+ "sango-training-battle",
  "sango-type",
  "sango-ui",
  "sango-weather",
@@ -3314,6 +3315,16 @@ dependencies = [
  "rfd",
  "sango-core",
  "sango-layout",
+ "sango-ui",
+]
+
+[[package]]
+name = "sango-training-battle"
+version = "0.1.0"
+dependencies = [
+ "rfd",
+ "sango-core",
+ "sango-species",
  "sango-ui",
 ]
 
