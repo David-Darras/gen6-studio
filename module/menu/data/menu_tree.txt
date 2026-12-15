@@ -1,6 +1,4 @@
 # Sango menu tree: way, kind (page or entry), description. Written by tools/gen_menu_tree.py from the source code.
-Game Speed	entry	1 is the normal speed. 2 to 5 make the game faster. -2 to -5 make it slower.
-Frame Rate	entry	Game: the engine chooses (30 frames in the field). 60 FPS is smoother, but some animations and scripts run too fast.
 Overworld	page	Applications, field moves, location, weather, wild Pokemon, characters, camera and objects of the map.
 Overworld > Applications	page	Opens the PC, the Move Reminder or the Move Deleter from anywhere.
 Overworld > Applications > Wonder Trade	entry	
@@ -101,14 +99,6 @@ Overworld > Camera > Eye Offset	entry
 Overworld > Camera > Orbit Radius	entry	
 Overworld > Camera > Orbit Height	entry	
 Overworld > Camera > Orbit Rotation Speed	entry	
-Overworld > Map Events	page	The signs and the triggers of the map: the zones that start a script. Change them or add your own.
-Overworld > Map Events > No events for this map.	entry	The editor takes the events when the game loads a map, and a map with too many events is left alone. Change the map and look again.
-Overworld > Map Events > Add A Sign Here	entry	Adds a sign on your tile. It does nothing until you give it a script.
-Overworld > Map Events > Add A Trigger Here	entry	Adds a trigger on your tile. It does nothing until you give it a script.
-Overworld > Map Events > Save To The SD Card	entry	
-Overworld > Map Events > Reset This Map	entry	The map gets its events from the game again. Save to delete the saved changes of this map.
-Overworld > Freeze Background Music	entry	On: the overworld always plays the music below.
-Overworld > Background Music	entry	Press {A} to play this music now.
 Overworld > Decorations	page	Places Secret Base decorations in the overworld.
 Overworld > Decorations > Decoration	entry	Select a decoration, then press {A} to place it in front of the player.
 Overworld > Decorations > Remove All	entry	Removes all the decorations that the menu placed. Hold {A} to confirm.
@@ -126,34 +116,6 @@ Overworld > Props > Rotation Z	entry
 Overworld > Props > Position X	entry	
 Overworld > Props > Position Y	entry	
 Overworld > Props > Position Z	entry	
-Overworld > Map Editor	page	Paints the attributes of the tiles with the stylus, with undo and one file for each world.
-Overworld > Map Editor > Open The Map Editor	entry	Shows the map on the bottom screen. Touch it to change the attributes of the tiles: walls, water, wild Pokemon, the type of the ground. Use the World Overlay to see the result on the top screen.
-Overworld > Map Editor > Map Events	page	The list of the signs and the triggers of the map. The touch editor has the mode Events for all the events.
-Overworld > Map Editor > Map Events > No events for this map.	entry	The editor takes the events when the game loads a map, and a map with too many events is left alone. Change the map and look again.
-Overworld > Map Editor > Map Events > Add A Sign Here	entry	Adds a sign on your tile. It does nothing until you give it a script.
-Overworld > Map Editor > Map Events > Add A Trigger Here	entry	Adds a trigger on your tile. It does nothing until you give it a script.
-Overworld > Map Editor > Map Events > Save To The SD Card	entry	
-Overworld > Map Editor > Map Events > Reset This Map	entry	The map gets its events from the game again. Save to delete the saved changes of this map.
-Overworld > Map Editor > Scripts Without Code	page	Write scripts with steps: show a text, give an item, set a flag... A sign or a trigger starts them.
-Overworld > Map Editor > Scripts Without Code > Save To The SD Card	entry	
-Overworld > Map Editor > Music, Weather And Time Of This Map	page	Gives the current map its own music, weather and time of day.
-Overworld > Map Editor > Music, Weather And Time Of This Map > The table of zones is full.	entry	24 maps can have settings. Remove the settings of another map first.
-Overworld > Map Editor > Music, Weather And Time Of This Map > Change The Music	entry	On: this map always plays the music below.
-Overworld > Map Editor > Music, Weather And Time Of This Map > Music	entry	
-Overworld > Map Editor > Music, Weather And Time Of This Map > Change The Weather	entry	On: the weather of this map is the one below. The game can need a few seconds to show it.
-Overworld > Map Editor > Music, Weather And Time Of This Map > Weather	entry	
-Overworld > Map Editor > Music, Weather And Time Of This Map > Change The Time	entry	On: this map uses the time below, not the time of the console.
-Overworld > Map Editor > Music, Weather And Time Of This Map > Hour	entry	
-Overworld > Map Editor > Music, Weather And Time Of This Map > Minute	entry	
-Overworld > Map Editor > Music, Weather And Time Of This Map > Save To The SD Card	entry	
-Overworld > Map Editor > Music, Weather And Time Of This Map > Remove The Settings Of This Map	entry	The map uses the music, the weather and the time of the game again.
-Overworld > Map Editor > Export The Tiles To Text	entry	Writes the 128 x 128 tiles around you to a text file: # wall, ~ water, comma wild Pokemon, . plain. Open it on a computer.
-Overworld > Map Editor > Import The Tiles From Text	entry	Reads the text file and changes the tiles that are different.
-Overworld > Map Editor > Live Reload Of The Files	entry	On: the game reads again the text file of the tiles, the events file and the scripts file each time that you save them on a computer. Put the SD card files where the plugin reads them.
-Overworld > Map Editor > Apply The Changes	entry	Off: the game uses its own tiles. The changes stay in the editor.
-Overworld > Map Editor > Save When Leaving	entry	On: the editor writes the file when you close it and when you go to another world.
-Overworld > Map Editor > Save To The SD Card	entry	
-Overworld > Map Editor > Clear All The Changes Of This World	entry	Deletes the changes and the file of this world, and loads the map again so that the tiles are the ones of the game.
 Overworld > Hidden Items	page	
 Overworld > Hidden Items > Hidden Item	entry	
 Overworld > Hidden Items > UID	entry	
@@ -173,20 +135,20 @@ Overworld > Random Hidden Items > Tile Z	entry
 Overworld > Random Hidden Items > Height	entry	
 Overworld > World Overlay	page	Shows the walls, the water, the grass and the hidden items on the map (experimental).
 Overworld > World Overlay > Enabled	entry	Shows marks on the map when the menu is closed. Turn on the Legend to see the colors.
-Overworld > World Overlay > Walls, Water, Wild Pokemon	entry	Red: wall. Blue: water. Green: wild Pokemon.
+Overworld > World Overlay > Hide Walls, Water, Wild Pokemon	entry	Red: wall. Blue: water. Green: wild Pokemon.
 Overworld > World Overlay > Blocks Trainers	entry	Orange: the tile blocks the trainers.
 Overworld > World Overlay > Decoration Spots	entry	Purple: a decoration can stand on the tile.
 Overworld > World Overlay > Plain Tiles	entry	A pale tint on the tiles that the player can walk on, so that the whole ground is visible. It needs more drawings.
 Overworld > World Overlay > Fill In Perspective	entry	On: each tile is filled like the ground. Off: a small square on each tile (fewer drawings).
 Overworld > World Overlay > Radius (tiles)	entry	
 Overworld > World Overlay > Opacity (%)	entry	
-Overworld > World Overlay > Signs	entry	Cyan: the zone where {A} starts a script.
-Overworld > World Overlay > Triggers	entry	Magenta: a script starts when you walk in. Pink: when you push against the zone.
-Overworld > World Overlay > Warps	entry	Lime: the zones that change the map.
-Overworld > World Overlay > Hidden Items	entry	A yellow mark on each hidden item of the map.
+Overworld > World Overlay > Hide Signs	entry	Cyan: the zone where {A} starts a script.
+Overworld > World Overlay > Hide Triggers	entry	Magenta: a script starts when you walk in. Pink: when you push against the zone.
+Overworld > World Overlay > Hide Warps	entry	Lime: the zones that change the map.
+Overworld > World Overlay > Hide Hidden Items	entry	A yellow mark on each hidden item of the map.
 Overworld > World Overlay > Script Numbers	entry	Writes the number of the script over the zones and the characters (20 at most).
-Overworld > World Overlay > Characters	entry	A square on each character. Orange: a trainer. Blue: another character.
-Overworld > World Overlay > Trainer Sight	entry	Orange tiles: where the trainer sees the player. The line stops at the first wall.
+Overworld > World Overlay > Hide Characters	entry	A square on each character. Orange: a trainer. Blue: another character.
+Overworld > World Overlay > Hide Trainer Sight	entry	Orange tiles: where the trainer sees the player. The line stops at the first wall.
 Overworld > World Overlay > Player	entry	A white mark on the player. If it is not on the player, change Screen Pivot.
 Overworld > World Overlay > Legend	entry	The list of the colors, at the bottom left.
 Overworld > World Overlay > Frames With A Camera	entry	0 or not increasing: the overlay does not find the camera of the overworld.
@@ -198,12 +160,12 @@ Overworld > World Overlay > Cameras Refused	entry	The cameras that do not have t
 Overworld > World Overlay > Screen Pivot	entry	How the camera turns the image for the screen of the 3DS.
 Overworld > World Layout	page	Joins maps together (grafts) and edits the tiles.
 Overworld > World Layout > Layout ID	entry	
-Overworld > World Layout > Graft Enabled	entry	
+Overworld > World Layout > No Grafts	entry	
 Overworld > World Layout > Graft Logging	entry	
 Overworld > World Layout > Character Logging	entry	
 Overworld > World Layout > Apply Grafts (Reload Map)	entry	
 Overworld > World Layout > Tile Editor	entry	
-Overworld > World Layout > Tile Edits Enabled	entry	
+Overworld > World Layout > Ignore Tile Edits	entry	
 Overworld > World Layout > Save Tile Edits	entry	
 Overworld > World Layout > Clear Tile Edits	entry	Removes all the tile edits. Hold {A} to confirm.
 Overworld > World Layout > Is Applied	entry	
@@ -218,38 +180,6 @@ Overworld > World Layout > Through Side	entry
 Overworld > World Layout > Lands On Map	entry	
 Overworld > World Layout > Tile X	entry	
 Overworld > World Layout > Tile Z	entry	
-Overworld > Map Tile	page	Replaces the attributes of all the tiles: water, walls, encounters...
-Overworld > Map Tile > Override Tiles	entry	On: all the tiles of the map use the attributes of this page.
-Overworld > Map Tile > Is Impassable	entry	
-Overworld > Map Tile > Is Water	entry	
-Overworld > Map Tile > Permits Encounters	entry	
-Overworld > Map Tile > Allows Diagonal Movement	entry	
-Overworld > Map Tile > Blocks Trainer Movement	entry	
-Overworld > Map Tile > Can Place Decorations	entry	
-Overworld > Map Tile > Can Move Decoration Cursor	entry	
-Overworld > Map Tile > Has Shadow	entry	
-Overworld > Map Tile > Reflection 0	entry	
-Overworld > Map Tile > Reflection 1	entry	
-Overworld > Map Tile > Reflection 2	entry	
-Overworld > Map Tile > Reflection 3	entry	
-Overworld > Map Tile > Footstep Sound Type	entry	
-Overworld > Map Tile > Battle Background Type	entry	
-Overworld > Map Tile > Ground Type	entry	
-Overworld > Tall Grass	page	Shows 3D tall grass around the player.
-Overworld > Tall Grass > Enabled	entry	Shows 3D tall grass on the tiles around the player.
-Overworld > Tall Grass > Types	entry	
-Overworld > Tall Grass > Radius (tiles)	entry	
-Overworld > Tall Grass > Density (%)	entry	
-Overworld > Tall Grass > Wild Battles	entry	A step in the grass can start a wild battle with a Pokemon of the grass of the zone. A zone without wild Pokemon in the grass has no battle.
-Overworld > Tall Grass > Chance (%)	entry	The chance of a battle at each new tile of grass.
-Overworld > Tall Grass > Kind	entry	The grass of Pokemon X and Y. It needs the file sango/grass/grass.pc.
-Overworld > Tall Grass > Light Set	entry	Test: the light of the placed grass. 15 is the light of the Pokemon models, the other numbers are lights of the game.
-Overworld > Tall Grass > Width (tiles)	entry	
-Overworld > Tall Grass > Depth (tiles)	entry	
-Overworld > Tall Grass > Place In Front	entry	Places the grass on the tiles in front of the player. The map keeps it in a file.
-Overworld > Tall Grass > Place 3x3 Square	entry	Places a square of 3 x 3 tiles of this kind in front of the player.
-Overworld > Tall Grass > Remove In Front	entry	Removes the placed grass from the same tiles.
-Overworld > Tall Grass > Remove All Here	entry	Removes all the grass that you placed in this world. Hold {A} to confirm.
 Battle	page	Battle options, new battles, and the Pokemon of the current battle.
 Battle > Settings	page	The multipliers, the rules, the display and the animations of all the battles.
 Battle > Settings > Experience	entry	Multiplies the experience after each battle. 1: the normal experience. 0: no experience.
@@ -265,22 +195,22 @@ Battle > Settings > Mega Evolution Animation	entry
 Battle > Settings > Encounter Animation Length	entry	
 Battle > Settings > Fixed Camera	entry	No split view and no camera animation in battle.
 Battle > Settings > Show Enemy POV	entry	
-Battle > Settings > Show Trainer Animation	entry	
-Battle > Settings > Show Poke Ball Animation	entry	
+Battle > Settings > No Trainer Animation	entry	
+Battle > Settings > No Poke Ball Animation	entry	
 Battle > Settings > Show Fade In	entry	
-Battle > Settings > Show Shiny Animation	entry	
+Battle > Settings > No Shiny Animation	entry	
 Battle > Settings > Show Shiny Effect	entry	Big stars and a flash of all the colors when a shiny Pokemon comes out of its Poke Ball. Applies at the next battle.
 Battle > Settings > XY Trainer Models	entry	On: the trainers that have a model of Pokemon X and Y (see trainers.txt) show it in the battle. Applies at the next battle.
 Battle > Settings > Player 3D Model In Battle	entry	The model of your trainer in a battle: it throws the Poke Ball. The models of X and Y need the files of sango-studio/trainer/xy_model. Applies at the next battle.
 Battle > Settings > Player Picture	page	A 2D picture of a class in place of the 3D model of the player.
 Battle > Settings > Player Picture > Use A Picture	entry	On: the player shows the 2D picture of a class, like a trainer with a 2D picture, and no 3D model. The introduction needs the files of sango-studio/trainer/xy_sequence. Applies at the next battle.
 Battle > Settings > Player Picture > Class	entry	The class that gives the picture. The classes of Pokemon X and Y have their pictures too.
-Battle > Settings > Player Picture > The names are missing: copy the folder sango/names.	entry	
+Battle > Settings > Player Picture > The names are missing: copy the folder sango-studio/plugin/names.	entry	
 Battle > Settings > Always Escape Wild	entry	Run always works in a wild battle: no chance to fail, and no trapping ability or move. Applies at the next battle.
 Battle > Settings > Escape From Trainers	entry	Run works in a trainer battle. Applies at the next battle.
-Battle > Settings > Can Use Items	entry	Off: the player cannot use the items of the Bag in battle.
-Battle > Settings > One Mega Evolution	entry	On: the rule of the game, one Mega Evolution for each side in a battle. Off: you and the trainers can Mega Evolve several Pokemon.
-Battle > Settings > Two Megas In A Turn	entry	When One Mega Evolution is Off: in a Double Battle, two Pokemon of a side can Mega Evolve in the same turn.
+Battle > Settings > No Items	entry	The player cannot use the items of the Bag in battle.
+Battle > Settings > No Mega Evolution Limit	entry	You and the trainers can Mega Evolve several Pokemon. The rule of the game is one for each side in a battle.
+Battle > Settings > Several Megas In A Turn	entry	With No Mega Evolution Limit: in a Double or a Triple Battle, the Pokemon of a side can all Mega Evolve in the same turn.
 Battle > Settings > Real Pokemon Sizes	entry	Shows the Pokemon with their real sizes. A Pokemon that flies comes down to the ground. In the menus, a small Pokemon is smaller in its frame.
 Battle > Wild Battle Setup	page	The Pokemon, the battlefield and the rules of the next wild battles.
 Battle > Wild Battle Setup > Override Wild Battles	entry	On: the wild battles use the Pokemon, the battlefield and the rules of this page.
@@ -423,6 +353,8 @@ Pokemon > Z-A Mega Evolutions > Fill The Boxes	entry	Puts all the Pokemon of the
 Pokemon > Z-A Mega Evolutions > Fill The Boxes (Mega Forms)	entry	The same, with the Mega forms. It replaces the Pokemon in the first boxes!
 Pokemon > Fill Boxes With All New (Lv. 100)	entry	Puts each new species and form in the boxes. It replaces the Pokemon in the boxes!
 Pokemon > Shiny Rate	entry	
+Game Speed	entry	1 is the normal speed. 2 to 6 make the game faster.
+Frame Rate	entry	Game: the engine chooses (30 frames in the field). 60 FPS is smoother, but some animations and scripts run too fast.
 Cheats	page	Noclip, Auto Surf, Swarm, Day Care and other fun features.
 Cheats > Noclip	entry	The player walks through the walls. L and R: down and up.
 Cheats > No Collision	entry	The player walks through the walls, the objects and the steps of the ground, with the normal walk. The map is not changed.
@@ -433,6 +365,7 @@ Cheats > Auto Surf	entry	The player surfs at once when walking into water.
 Cheats > Fishing: Instant Bite	entry	The fish bites at once after the cast. The game still decides if a Pokémon comes.
 Cheats > Fishing: Fish Never Escapes	entry	The player has all the time to pull the rod when the fish bites.
 Cheats > Run Animation	entry	The characters that have no run animation of their own use a faster walk animation when they run.
+Cheats > Tall Grass Everywhere	entry	Grass grows around the player, and a step in it can start a wild battle. Where the zone has no wild Pokemon, any species can come.
 Cheats > Swarm Mod	entry	The people of the map follow the player in a circle.
 Cheats > Swarm Radius	entry	
 Cheats > Swarm Rotation Speed	entry	
@@ -449,6 +382,8 @@ Cheats > Ride Speed	entry	How fast the player goes on the mount: 1 is the speed 
 Cheats > Ride Height	entry	The height of the seat on the back of the Pokemon.
 Cheats > Ride Leg Spread	entry	How far the legs of the player go to the sides.
 Cheats > Ride Back	entry	The seat goes back along the Pokemon: more is closer to the tail.
+Cheats > Skip Key Presses	entry	The messages continue without a key press.
+Cheats > Skip Cutscenes	entry	
 Cheats > Instant Egg Hatch	entry	Press {A} to switch it. The Eggs hatch at once.
 Cheats > Instant Max Exp	entry	Press {A} to switch it. The Pokemon of the Day Care get the maximum experience.
 Save Data	page	The save file: money, badges, bag, team, boxes... Change it with care.
@@ -982,23 +917,9 @@ Game Data > Type Chart > Open The Table	entry	The whole type chart on the bottom
 Game Data > Type Chart > Attacking Type	entry	
 Game Data > Type Chart > Defending Type	entry	
 Game Data > Type Chart > Multiplier	entry	The damage of a move of the attacking type against a Pokemon of the defending type. It applies at once.
-Scripts	page	The overworld scripts and the C++ scripts.
-Scripts > Dump Scripts	entry	Saves each script that the game loads to the SD card.
-Scripts > Load Edited Scripts	entry	Loads the changed scripts from the SD card.
-Scripts > Log To Screen	entry	Writes the name of each loaded script to the log.
-Scripts > Scripts Dumped	entry	
-Scripts > Scripts Replaced	entry	
-Scripts > Skip Key Presses	entry	The messages continue without a key press.
-Scripts > Skip Cutscenes	entry	
-Scripts > Log C++ Scripts	entry	Writes the start and the end of each C++ script to the log.
-Scripts > C++ Scripts Run	entry	
-Game Text	page	The last texts that the game read: change the dialogues and the names, add colors and pauses.
-Game Text > No text yet.	entry	Close the menu, talk to someone or open a menu of the game, then look here again.
-Game Text > Save To The SD Card	entry	
-Game Text > Remove All Changes	entry	The game uses its own texts again. The file on the SD card stays until you save.
 Graphics	page	Lighting, outlines, color filters, layouts and the model loader.
 Graphics > Lighting	page	The outlines, the ambient light and the diffuse light of the 3D models.
-Graphics > Lighting > Use Outline	entry	Off: the 3D models have no outlines.
+Graphics > Lighting > No Outlines	entry	The 3D models have no outlines.
 Graphics > Lighting > Outline Scale	entry	The width of the outlines in battle. 0: the width of the game. The overworld keeps its width.
 Graphics > Lighting > Use Outline Color	entry	
 Graphics > Lighting > Outline Color	page	
@@ -1111,12 +1032,10 @@ Log	page	The last messages of the plugin.
 Log > Clear The Log	entry	
 Log > Read Again	entry	Shows the new messages of the log.
 Log > The log is empty.	entry	
-Problems	page	The problems that the plugin found at the start: the ids, the lists that are full, the mistakes of the files.
+Problems	page	The problems that the plugin found: the ids, the lists that are full, the mistakes of the files.
 Problems > More problems: see the log.	entry	The list keeps the first problems. The log of the plugin has all of them.
 Problems > No problem.	entry	
 System	page	The performance overlay and the clock of the game.
-System > Studio Link	entry	Lets Sango Studio on your computer send its changes to this console over Wi-Fi. Switch it on, then give the address and the code below to the page Home of Sango Studio. Use it on your own network only.
-System > Read Again	entry	Shows the state, the address and the code again.
 System > Performance Overlay	entry	Shows the frames per second and the free memory at the bottom of the top screen, when the menu is closed.
 System > Flag Watcher	entry	Shows at the top-left of the top screen the event flags and the script variables that change, for about five seconds. Use it to see what a script does.
 System > Script Log	entry	Shows at the top-right of the top screen the scripts that start, with their number and their zone. When the game stops on a script that does not exist, the last line is its number.
@@ -1132,4 +1051,4 @@ System > Last Tick	entry
 System > First Tick	entry	
 System > Accumulated Seconds	entry	
 System > Frame Counter	entry	
-# unlisted: Accumulated Seconds|Action|Add A Sign Here|Add A Trigger Here|All IVs To 31|All Shiny|All To Level 100|Alpha|Alpha Test|Ambient Color|Birth Day|Birth Month|Blue|Bones|Bottom Color|Bottom Left Color|Bottom Right Color|Changed|Clear All EVs|Clear This Script|Console Region|Copy Pokemon|Culling|Date Time (ms)|Depth|Diffuse Color|Distance|Eye Height|Eye Offset|First Tick|Frame Counter|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Game Version|Gender|Green|Group|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokemon In Party|Has Promotion Video|Has Shout-Out Message|Heal The Team|Height|Hide All Parts|Icon (OR / AS)|Icon (X / Y)|Index|Insert Marker|Internet Disabled|Is Game Time Enabled|Kind|Last Tick|Load|Local Friend Code|Meets Trade Conditions|More Bones|More Brothers|More Children|Move To Player|Move U|Move V|Name|No texture to paint on this material.|Orbit Height|Orbit Radius|Orbit Rotation Speed|Parameter 1|Parameter 2|Parameters|Paste Pokemon|Photo Sharing Disabled|Position X|Position Y|Position Z|Principal ID|Red|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Remove The Changes Of This Model|Remove This Sign|Remove This Trigger|Reset This Bone|Reset This Pane|Restore Original|Rotate|Rotate X|Rotate Y|Rotate Z|Save|Save All The Changes|Save To The SD Card|Scale U|Scale V|Scale X|Scale Y|Scale Z|Script|Shiny Rate|Shoulder Offset|Shout-out Message|Show All Parts|State|StreetPass Disabled|Talk From|Text|Text (1)|Text (2)|The skeleton editor needs the data of Alpha Sapphire.|This is the root of the layout.|This model has no bones.|This model is not on the screen any more.|This pane is not on the screen any more.|This sign does not exist any more.|This text is not known any more.|This text is too long to edit here.|This trigger does not exist any more.|Tile X|Tile Z|Top Color|Top Left Color|Top Right Color|Translate X|Translate Y|Translate Z|Uniform Scale|Value|Visible|When|Width|Work
+# unlisted: Accumulated Seconds|All IVs To 31|All Shiny|All To Level 100|Alpha|Alpha Test|Ambient Color|Birth Day|Birth Month|Blue|Bones|Bottom Color|Bottom Left Color|Bottom Right Color|Changed|Clear All EVs|Console Region|Copy Pokemon|Culling|Date Time (ms)|Diffuse Color|Distance|Eye Height|Eye Offset|First Tick|Frame Counter|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Game Version|Gender|Green|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokemon In Party|Has Promotion Video|Has Shout-Out Message|Heal The Team|Height|Hide All Parts|Icon (OR / AS)|Icon (X / Y)|Internet Disabled|Is Game Time Enabled|Kind|Last Tick|Load|Local Friend Code|Meets Trade Conditions|More Bones|More Brothers|More Children|Move U|Move V|Name|No texture to paint on this material.|Orbit Height|Orbit Radius|Orbit Rotation Speed|Paste Pokemon|Photo Sharing Disabled|Position X|Position Y|Position Z|Principal ID|Red|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Remove The Changes Of This Model|Reset This Bone|Reset This Pane|Rotate|Rotate X|Rotate Y|Rotate Z|Save|Save All The Changes|Save To The SD Card|Scale U|Scale V|Scale X|Scale Y|Scale Z|Shiny Rate|Shoulder Offset|Shout-out Message|Show All Parts|State|StreetPass Disabled|Text|The skeleton editor needs the data of Alpha Sapphire.|This is the root of the layout.|This model has no bones.|This model is not on the screen any more.|This pane is not on the screen any more.|Top Color|Top Left Color|Top Right Color|Translate X|Translate Y|Translate Z|Uniform Scale|Visible|Width

@@ -23,7 +23,7 @@ use sango_ui::{widget, Module, Session};
 const SIDE_BAR_WIDTH: f32 = 184.0;
 
 /// The sections of the side bar: the place of their first page in [`App::pages`], and their title.
-const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Pokémon"), (18, "Battle"), (24, "Overworld"), (34, "Look and sound")];
+const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Pokémon"), (18, "Battle"), (24, "Overworld"), (35, "Look and sound")];
 
 struct App {
     modules: Vec<Box<dyn Module>>,
@@ -206,6 +206,7 @@ impl App {
             // Overworld.
             Box::new(sango_overworld::Overworld::default()),
             Box::new(sango_encounter::EncounterPage::default()),
+            Box::new(sango_hidden_item::HiddenItemPage::default()),
             Box::new(sango_zone::ZonePage::default()),
             Box::new(sango_script::ScriptPage::default()),
             Box::new(sango_fixed::FixedPage::default()),
@@ -1713,7 +1714,7 @@ mod side_bar_test {
         let first: Vec<&str> = SECTIONS.iter().map(|(place, _)| pages[*place].title()).collect();
         assert_eq!(first, ["Save", "Species", "Trainer", "World", "Layout"]);
         assert_eq!(pages[0].title(), "Home");
-        assert_eq!(pages.len(), 39);
+        assert_eq!(pages.len(), 40);
         let section = |title: &str| section_of(pages.iter().position(|page| page.title() == title).expect(title));
         assert_eq!((section("Formula"), section("World"), section("Map Properties")), ("Pokémon", "Overworld", "Overworld"));
         assert_eq!((section("Battle Weather"), section("Overworld Weather")), ("Battle", "Overworld"));

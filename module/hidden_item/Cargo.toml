@@ -1,0 +1,12 @@
+[package]
+name = "sango-hidden-item"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Hidden Items page of Sango Studio: the hidden items and the random hidden items of the game, and where they are on their map."
+
+[dependencies]
+sango-core.workspace = true
+sango-overworld.workspace = true
+sango-species.workspace = true
+sango-ui.workspace = true

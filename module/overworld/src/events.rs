@@ -110,10 +110,32 @@ pub struct Character {
     pub height: f32,
 }
 
+/// A Secret Base decoration that is on a map. The game does not have it: the plugin puts it there from a line `D+` of the file.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Decoration {
+    pub x: u16,
+    pub z: u16,
+    pub height: f32,
+    /// The facing of the game: 0 up, 1 down, 2 left, 3 right.
+    pub facing: u8,
+    /// The number of the decoration (see `decoration::NAMES`).
+    pub id: u16,
+}
+
+impl Decoration {
+    /// The tiles that it covers, with its facing: width, depth.
+    pub fn size(&self) -> (u8, u8) {
+        let (w, d) = crate::decoration::SIZES.get(self.id as usize).copied().unwrap_or((1, 1));
+        if self.facing >= 2 { (d, w) } else { (w, d) }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MapEvents {
     pub signs: Vec<Sign>,
     pub characters: Vec<Character>,
+    /// Only in the file of the plugin: never in the map of the game.
+    pub decorations: Vec<Decoration>,
     pub warps: Vec<Warp>,
     pub triggers: Vec<Trigger>,
     /// What follows the triggers (the interrupts): kept as it is.
@@ -1047,6 +1069,7 @@ pub fn write_character_lines(sd_dir: &str, map: usize, base: &MapEvents, now: &M
     same_but_characters.signs = now.signs.clone();
     same_but_characters.triggers = now.triggers.clone();
     same_but_characters.warps = now.warps.clone();
+    same_but_characters.decorations = Vec::new();
     let text = merge_file(&old, map, &same_but_characters, now);
     let has_lines = text.lines().any(|l| !l.trim().is_empty() && !l.starts_with('#'));
     if has_lines {
@@ -1076,7 +1099,7 @@ fn parse_line(line: &str) -> Option<Line> {
     let tag = words.next()?;
     let mut chars = tag.chars();
     let (kind, mode) = (chars.next()?, chars.next()?);
-    if !matches!(kind, 'S' | 'T' | 'W' | 'C') || !matches!(mode, '+' | '=') {
+    if !matches!(kind, 'S' | 'T' | 'W' | 'C' | 'D') || !matches!(mode, '+' | '=') {
         return None;
     }
     let index = words.next()?.parse().ok()?;
@@ -1219,9 +1242,22 @@ pub fn apply_file(map: usize, events: &mut MapEvents, text: &str) {
                     events.characters.push(c);
                 }
             }
+            ('D', true) if line.fields.len() >= 5 => {
+                events.decorations.push(Decoration {
+                    x: line.fields[0] as u16,
+                    z: line.fields[1] as u16,
+                    height: line.fields[2] as f32,
+                    facing: line.fields[3] as u8,
+                    id: line.fields[4] as u16,
+                });
+            }
             _ => {}
         }
     }
+}
+
+fn decoration_line(map: usize, index: usize, d: &Decoration) -> String {
+    format!("{map} D+ {index} {} {} {} {} {}", d.x, d.z, d.height as i32, d.facing, d.id)
 }
 
 fn sign_line(map: usize, add: bool, index: usize, s: &Sign) -> String {
@@ -1255,7 +1291,7 @@ fn character_line(map: usize, add: bool, index: usize, c: &Character) -> String 
 /// maps stay, and the lines of this map are written again from the
 /// difference between the events of the game (`base`) and the events now.
 pub fn merge_file(old: &str, map: usize, base: &MapEvents, now: &MapEvents) -> String {
-    let mut out = String::from("# Sango map events. map S+|S=|T+|T=|W+|W=|C= index fields. See the docs.\n");
+    let mut out = String::from("# Sango map events. map S+|S=|T+|T=|W+|W=|C=|D+ index fields.\n");
     for line in old.lines() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
@@ -1294,6 +1330,9 @@ pub fn merge_file(old: &str, map: usize, base: &MapEvents, now: &MapEvents) -> S
         } else if *c != base.characters[i] {
             lines.push(character_line(map, false, i, c));
         }
+    }
+    for (i, d) in now.decorations.iter().enumerate() {
+        lines.push(decoration_line(map, i, d));
     }
     for l in lines {
         out.push_str(&l);
@@ -1419,5 +1458,31 @@ mod map_after_the_game_test {
         let index = std::fs::read(sd.join("zone/index.bin")).unwrap();
         assert!(sango_core::file_lists::parse_index(&index).unwrap().contains(&(536, (MAP_LIMIT * 56) as u32)));
         std::fs::remove_dir_all(sd).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod decoration_test {
+    use super::*;
+
+    #[test]
+    fn a_decoration_goes_to_the_file_and_comes_back() {
+        let base = MapEvents::default();
+        let mut now = MapEvents::default();
+        now.decorations.push(Decoration { x: 12, z: 30, height: 74.0, facing: 1, id: 3 });
+        now.decorations.push(Decoration { x: 5, z: 6, height: 0.0, facing: 2, id: 100 });
+        let text = merge_file("", 9, &base, &now);
+        assert!(text.contains("9 D+ 0 12 30 74 1 3\n") && text.contains("9 D+ 1 5 6 0 2 100\n"), "{text}");
+        let mut back = MapEvents::default();
+        apply_file(9, &mut back, &text);
+        assert_eq!(back.decorations, now.decorations);
+        // The lines of another map do not come in.
+        let mut other = MapEvents::default();
+        apply_file(10, &mut other, &text);
+        assert!(other.decorations.is_empty());
+        // The turn swaps the tiles: a desk of 3 by 1 faces the side with 1 by 3.
+        let desk = Decoration { x: 0, z: 0, height: 0.0, facing: 2, id: 2 };
+        assert_eq!(desk.size(), (1, 3));
+        assert_eq!(crate::decoration::NAMES.len(), crate::decoration::SIZES.len());
     }
 }

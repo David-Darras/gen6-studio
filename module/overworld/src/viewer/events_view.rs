@@ -26,6 +26,8 @@ pub enum Kind {
     Trigger,
     Warp,
     Character,
+    /// A Secret Base decoration (only in the file of the plugin).
+    Decoration,
     /// A door model of the block (it is not an event of the map).
     Prop,
 }
@@ -37,6 +39,7 @@ impl Kind {
             Kind::Trigger => "trigger",
             Kind::Warp => "warp",
             Kind::Character => "character",
+            Kind::Decoration => "decoration",
             Kind::Prop => "door",
         }
     }
@@ -48,6 +51,7 @@ impl Kind {
             // The scripts 3000 and more (up to 3999) are the trainers.
             Kind::Character if (3000..4000).contains(&script) => [255, 150, 30, 150],
             Kind::Character => [60, 120, 255, 150],
+            Kind::Decoration => [170, 110, 255, 150],
             Kind::Prop => [255, 255, 255, 150],
         }
     }
@@ -70,6 +74,8 @@ pub struct EventsState {
     pub show: [bool; 5],
     /// The character of the game whose values a new character takes.
     pub npc: Option<Character>,
+    /// The decoration that a new decoration is (a place in `decoration::NAMES`).
+    pub decoration: u16,
     /// True when only the blocks of the open map are drawn: the other maps of the world are not.
     pub only_map: bool,
     /// How many blocks around the block are drawn (0: none), when the other maps are drawn too.
@@ -100,6 +106,7 @@ impl Default for EventsState {
             moving: false,
             show: [true; 5],
             npc: None,
+            decoration: 0,
             only_map: true,
             neigh_radius: ALL_BLOCKS,
             neigh_key: None,
@@ -177,6 +184,8 @@ pub struct EventBox {
 pub(super) const ALL_BLOCKS: u32 = 64;
 
 const MAX_SIGNS: usize = 40;
+/// The plugin keeps 80 decorations at most.
+const MAX_DECORATIONS: usize = 80;
 const MAX_TRIGGERS: usize = 40;
 const MAX_WARPS: usize = 24;
 
@@ -382,6 +391,11 @@ impl Viewer {
                         format!("C{i} {} (script {})", model_name(c.model), c.script)
                     };
                     out.push(EventBox { kind: Kind::Character, index: i, low, high, label: tag(label), colour: fade(Kind::Character.colour(c.script)), height: c.height, map: zi });
+                }
+                for (i, d) in events.decorations.iter().enumerate() {
+                    let (w, depth) = d.size();
+                    let (low, high) = rect(d.x as f32, d.z as f32, w as f32, depth as f32);
+                    out.push(EventBox { kind: Kind::Decoration, index: i, low, high, label: tag(format!("D{i} {}", decoration_name(d.id))), colour: fade(Kind::Decoration.colour(0)), height: d.height, map: zi });
                 }
             }
         }
@@ -748,6 +762,11 @@ impl Viewer {
                 let c = now.characters.get(index)?;
                 (c.x as f32 + 0.5, c.z as f32 + 0.5)
             }
+            Kind::Decoration => {
+                let d = now.decorations.get(index)?;
+                let (w, depth) = d.size();
+                (d.x as f32 + w as f32 / 2.0, d.z as f32 + depth as f32 / 2.0)
+            }
             Kind::Prop => {
                 let d = self.editor.props.get(index)?;
                 (d.x / events::TILE, d.z / events::TILE)
@@ -820,6 +839,7 @@ impl Viewer {
             Kind::Trigger => now.triggers[index].height = g as i16,
             Kind::Warp => now.warps[index].y = g as i16,
             Kind::Character => now.characters[index].height = g,
+            Kind::Decoration => now.decorations[index].height = g,
             Kind::Prop => {
                 let mut props = self.editor.props.clone();
                 if let Some(d) = props.get_mut(index) {
@@ -845,6 +865,7 @@ impl Viewer {
             Kind::Trigger => now.triggers.get(index).cloned().map(EventClip::Trigger),
             Kind::Warp => now.warps.get(index).cloned().map(EventClip::Warp),
             Kind::Character => now.characters.get(index).cloned().map(EventClip::Character),
+            Kind::Decoration => now.decorations.get(index).cloned().map(EventClip::Decoration),
             Kind::Prop => self.editor.props.get(index).cloned().map(EventClip::Prop),
         };
         match clip {
@@ -896,6 +917,15 @@ impl Viewer {
                 c.x += 1;
                 now.characters.push(c);
                 (Kind::Character, now.characters.len() - 1)
+            }
+            EventClip::Decoration(mut d) => {
+                if now.decorations.len() >= MAX_DECORATIONS {
+                    self.status = "The plugin puts at most 80 decorations.".into();
+                    return;
+                }
+                d.x += 1;
+                now.decorations.push(d);
+                (Kind::Decoration, now.decorations.len() - 1)
             }
             EventClip::Prop(mut p) => {
                 p.x += events::TILE;
@@ -1385,9 +1415,19 @@ impl Viewer {
                 now.characters.push(c);
                 now.characters.len() - 1
             }
+            Kind::Decoration => {
+                if now.decorations.len() >= MAX_DECORATIONS {
+                    self.status = "The plugin puts at most 80 decorations.".into();
+                    return;
+                }
+                now.decorations.push(events::Decoration { x, z, height: ground, facing: 1, id: self.ev.decoration });
+                now.decorations.len() - 1
+            }
         };
         self.ev.selected = Some((kind, index));
-        self.status = if kind == Kind::Character {
+        self.status = if kind == Kind::Decoration {
+            format!("New decoration at Tile X {tx}, Tile Z {tz}. The plugin puts it on the map when the game starts.")
+        } else if kind == Kind::Character {
             format!("New character at Tile X {tx}, Tile Z {tz} of the map {}, with the script of the character that gave its values. Start the game again.", self.ev.at().map_or("?".to_string(), |z| map_name(z.map as u16)))
         } else {
             format!("New {} at Tile X {tx}, Tile Z {tz}. Its script is 65535: the game ignores it until you give it one.", kind.name())
@@ -1446,6 +1486,15 @@ impl Viewer {
                     }
                 }
             }
+            Kind::Decoration => {
+                if let Some(d) = now.decorations.get_mut(index) {
+                    d.x = tx as u16;
+                    d.z = tz as u16;
+                    if let Some(g) = ground {
+                        d.height = g;
+                    }
+                }
+            }
         }
     }
 
@@ -1472,6 +1521,7 @@ impl Viewer {
             Kind::Trigger => (base.triggers.len(), now.triggers.len()),
             Kind::Warp => (base.warps.len(), now.warps.len()),
             Kind::Character => (base.characters.len(), now.characters.len()),
+            Kind::Decoration => (0, now.decorations.len()),
         };
         let _ = shipped;
         if index >= len {
@@ -1490,6 +1540,9 @@ impl Viewer {
             }
             Kind::Character => {
                 now.characters.remove(index);
+            }
+            Kind::Decoration => {
+                now.decorations.remove(index);
             }
         }
         self.ev.selected = None;
@@ -1516,8 +1569,9 @@ impl Viewer {
             // the map with their models, which the file of the map alone does not do.
             let mut for_file = now.clone();
             for_file.characters = base.characters.clone();
+            for_file.decorations = base.decorations.clone();
             let file_changed = for_file != *base;
-            let characters_changed = now.characters != base.characters;
+            let characters_changed = now.characters != base.characters || now.decorations != base.decorations;
             let had_file = events::read_map_override(&self.export_dir, map).is_some();
             if !file_changed && !characters_changed && !had_file && !events::map_has_lines(&self.export_dir, map) {
                 continue;
@@ -1644,6 +1698,13 @@ impl Viewer {
                             c.x = (c.x as i32 + dx).max(0) as u16;
                             c.z = (c.z as i32 + dz).max(0) as u16;
                             c.height += 2.0 * dy as f32;
+                        }
+                    }
+                    Kind::Decoration => {
+                        if let Some(d) = now.decorations.get_mut(index) {
+                            d.x = (d.x as i32 + dx).max(0) as u16;
+                            d.z = (d.z as i32 + dz).max(0) as u16;
+                            d.height += 2.0 * dy as f32;
                         }
                     }
                 }
@@ -1848,7 +1909,7 @@ impl Viewer {
             }
         });
         ui.horizontal_wrapped(|ui| {
-            for (kind, text) in [(Kind::Sign, "+ New Sign"), (Kind::Trigger, "+ New Trigger"), (Kind::Warp, "+ New Warp"), (Kind::Character, "+ New Character")] {
+            for (kind, text) in [(Kind::Sign, "+ New Sign"), (Kind::Trigger, "+ New Trigger"), (Kind::Warp, "+ New Warp"), (Kind::Character, "+ New Character"), (Kind::Decoration, "+ New Decoration")] {
                 let armed = self.ev.put == Some(kind);
                 let mut button = egui::Button::new(egui::RichText::new(text).strong().color(egui::Color32::WHITE)).fill(sango_ui::theme::color::ACCENT).min_size(egui::vec2(0.0, 26.0));
                 if armed {
@@ -1863,6 +1924,12 @@ impl Viewer {
                 }
             }
         });
+        if self.ev.put == Some(Kind::Decoration) {
+            let mut id = self.ev.decoration;
+            if choice_by_name(ui, "New decoration", &mut id, &decoration_options()) {
+                self.ev.decoration = id;
+            }
+        }
         if let Some((Kind::Prop, index)) = self.ev.selected {
             ui.separator();
             ui.label(format!("door model {index} (a model that the game puts at a door)"));
@@ -1882,6 +1949,7 @@ impl Viewer {
                 Kind::Trigger => self.ev.base.triggers.len(),
                 Kind::Warp => self.ev.base.warps.len(),
                 Kind::Character => self.ev.base.characters.len(),
+                Kind::Decoration => 0,
             };
             ui.label(format!("{} {index} ({})", kind.name(), if index < shipped { "from the game" } else { "added by you" }));
             let now = &mut self.ev.now;
@@ -1891,6 +1959,7 @@ impl Viewer {
                 Kind::Trigger => now.triggers.get_mut(index).map_or(false, |t| trigger_fields(ui, t)),
                 Kind::Warp => now.warps.get_mut(index).map_or(false, |w| warp_fields(ui, w)),
                 Kind::Character => now.characters.get_mut(index).map_or(false, |c| character_fields(ui, c)),
+                Kind::Decoration => now.decorations.get_mut(index).map_or(false, |d| decoration_fields(ui, d)),
             };
         }
         ui.horizontal(|ui| {
@@ -1917,6 +1986,7 @@ impl Viewer {
                         Kind::Trigger => base.triggers.get(index).map(|b| now.triggers[index] = b.clone()).is_some(),
                         Kind::Warp => base.warps.get(index).map(|b| now.warps[index] = b.clone()).is_some(),
                         Kind::Character => base.characters.get(index).map(|b| now.characters[index] = b.clone()).is_some(),
+                        Kind::Decoration => false,
                     };
                     self.status = if ok { "The event has the values of the game.".into() } else { "This event is not in the game: nothing to restore.".into() };
                     changed = true;
@@ -2106,6 +2176,26 @@ fn warp_fields(ui: &mut egui::Ui, w: &mut Warp) -> bool {
     c
 }
 
+/// The name of a decoration.
+fn decoration_name(id: u16) -> String {
+    crate::decoration::NAMES.get(id as usize).map_or(format!("decoration {id}"), |n| n.to_string())
+}
+
+fn decoration_options() -> Vec<(u16, String)> {
+    crate::decoration::NAMES.iter().enumerate().map(|(i, n)| (i as u16, n.to_string())).collect()
+}
+
+fn decoration_fields(ui: &mut egui::Ui, d: &mut events::Decoration) -> bool {
+    let mut c = false;
+    c |= choice_by_name(ui, "Decoration", &mut d.id, &decoration_options());
+    c |= choice_u8(ui, "Facing", &mut d.facing, &facing_options());
+    c |= number(ui, "Tile X", &mut d.x);
+    c |= number(ui, "Tile Z", &mut d.z);
+    c |= number(ui, "Height", &mut d.height);
+    ui.label("A decoration is not in the game: the plugin puts it on the map when the game starts (80 at most).");
+    c
+}
+
 fn character_fields(ui: &mut egui::Ui, ch: &mut Character) -> bool {
     let mut c = false;
     c |= choice_by_name(ui, "Script", &mut ch.script, &crate::scripts::choices());
@@ -2171,6 +2261,7 @@ pub(super) fn ray_box(origin: Vec3, direction: Vec3, low: Vec3, high: Vec3) -> O
 /// An event that was copied (Ctrl+C), to put a copy of it (Ctrl+V).
 #[derive(Clone)]
 pub enum EventClip {
+    Decoration(events::Decoration),
     Sign(Sign),
     Trigger(Trigger),
     Warp(Warp),

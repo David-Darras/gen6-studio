@@ -38,6 +38,7 @@ sango-effect = { path = "module/effect" }
 sango-weather = { path = "module/weather" }
 sango-shop = { path = "module/shop" }
 sango-machine = { path = "module/machine" }
+sango-hidden-item = { path = "module/hidden_item" }
 sango-story = { path = "module/story" }
 sango-fixed = { path = "module/fixed" }
 sango-script = { path = "module/script" }

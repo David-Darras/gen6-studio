@@ -28,6 +28,7 @@ sango-effect.workspace = true
 sango-weather.workspace = true
 sango-shop.workspace = true
 sango-machine.workspace = true
+sango-hidden-item.workspace = true
 sango-story.workspace = true
 sango-fixed.workspace = true
 sango-check.workspace = true

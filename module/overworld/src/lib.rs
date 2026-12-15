@@ -25,6 +25,7 @@ mod data;
 mod dict;
 mod edit;
 mod editor;
+mod decoration;
 mod events;
 mod garc;
 mod gltf_export;
