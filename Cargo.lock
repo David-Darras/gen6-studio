@@ -2772,6 +2772,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sango-berry-tree"
+version = "0.1.0"
+dependencies = [
+ "sango-core",
+ "sango-overworld",
+ "sango-species",
+ "sango-ui",
+]
+
+[[package]]
 name = "sango-camera"
 version = "0.1.0"
 dependencies = [
@@ -3205,6 +3215,7 @@ dependencies = [
  "sango-ability",
  "sango-archive",
  "sango-battle",
+ "sango-berry-tree",
  "sango-camera",
  "sango-character",
  "sango-check",

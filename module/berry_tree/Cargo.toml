@@ -1,0 +1,12 @@
+[package]
+name = "sango-berry-tree"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Berry Trees page of Sango Studio: the Berry trees that the game puts on the maps, the Berry on each one at the start of a new game, and where they are."
+
+[dependencies]
+sango-core.workspace = true
+sango-overworld.workspace = true
+sango-species.workspace = true
+sango-ui.workspace = true

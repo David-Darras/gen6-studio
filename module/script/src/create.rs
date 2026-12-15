@@ -123,6 +123,33 @@ impl Creator {
         (0..COUNT).filter(|&n| !self.events[n].is_empty() || !self.saved[n].is_empty() || n == self.chosen).collect()
     }
 
+    /// The two big buttons above the list: a new script, and the delete of the chosen one (it asks a second click).
+    fn list_buttons(&mut self, ui: &mut egui::Ui, sd: &SdCard) {
+        let number = self.chosen;
+        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 38.0), egui::Layout::top_down_justified(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(12.0, 9.0);
+            if widget::button_styled(ui, egui::RichText::new("+ New script").color(color::WHITE).strong(), Some(color::ACCENT)) {
+                if let Some(free) = (0..COUNT).find(|&n| self.events[n].is_empty() && self.saved[n].is_empty() && n != self.chosen) {
+                    self.chosen = free;
+                    self.status = None;
+                } else {
+                    self.status = Some((false, "All the scripts are used.".to_string()));
+                }
+            }
+        });
+        ui.add_space(4.0);
+        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 38.0), egui::Layout::top_down_justified(egui::Align::Center), |ui| {
+            ui.spacing_mut().button_padding = egui::vec2(12.0, 9.0);
+            ui.add_enabled_ui(!self.saved[number].is_empty() || !self.events[number].is_empty(), |ui| {
+                if widget::confirm_button(ui, "Delete this script", "Click again to delete it") {
+                    self.events[number] = Event::default();
+                    self.save(sd, number);
+                }
+            });
+        });
+        ui.add_space(8.0);
+    }
+
     fn list(&mut self, ui: &mut egui::Ui) {
         // The arrows go to the next or the previous event, when no text is being edited.
         if widget::page_has_focus(ui) && !ui.ctx().wants_keyboard_input() {
@@ -153,25 +180,12 @@ impl Creator {
         });
     }
 
-    fn tool_bar(&mut self, ui: &mut egui::Ui, sd: &SdCard) {
+    fn tool_bar(&mut self, ui: &mut egui::Ui) {
         widget::card(ui, |ui| {
             let number = self.chosen;
             ui.horizontal_wrapped(|ui| {
                 let changed = self.events[number] != self.saved[number];
-                let clicks = widget::action_bar(ui, widget::ActionBar { new: Some(("+ New script", true)), delete: Some(!self.saved[number].is_empty()), ..Default::default() });
                 self.history.buttons(ui, true);
-                if clicks.new {
-                    if let Some(free) = (0..COUNT).find(|&n| self.events[n].is_empty() && self.saved[n].is_empty() && n != self.chosen) {
-                        self.chosen = free;
-                        self.status = None;
-                    } else {
-                        self.status = Some((false, "All the scripts are used.".to_string()));
-                    }
-                }
-                if clicks.delete {
-                    self.events[number] = Event::default();
-                    self.save(sd, number);
-                }
                 if changed {
                     widget::badge(ui, "Not saved", color::AMBER);
                 }
@@ -208,10 +222,11 @@ impl Creator {
         ui.horizontal_top(|ui| {
             ui.allocate_ui(egui::vec2(230.0, ui.available_height()), |ui| {
                 ui.set_width(230.0);
+                self.list_buttons(ui, sd);
                 self.list(ui);
             });
             ui.vertical(|ui| {
-                self.tool_bar(ui, sd);
+                self.tool_bar(ui);
                 ui.add_space(6.0);
                 let number = self.chosen;
                 egui::ScrollArea::vertical().id_salt("create_blocks").auto_shrink([false, false]).show(ui, |ui| {
