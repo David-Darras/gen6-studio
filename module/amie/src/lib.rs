@@ -302,7 +302,7 @@ impl AmiePage {
             ui.set_width(430.0);
             ui.label(widget::title("What it does"));
             egui::Grid::new("amie_puff_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
+                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
                 let byte = |ui: &mut egui::Ui, name: &str, help: &str, value: &mut u8, game: u8| {
                     if row(ui, name, *value == game) {
                         *value = game;
@@ -393,7 +393,7 @@ impl AmiePage {
             ui.set_width(430.0);
             ui.label(widget::title("Unlock and type"));
             egui::Grid::new("amie_goods_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                if widget::field_name(ui, "Level", good.level != was.level).1 {
+                if ui.horizontal(|ui| widget::field_name(ui, "Level", good.level != was.level).1).inner {
                     good.level = was.level;
                 }
                 let mut level = i32::from(good.level);
@@ -401,7 +401,7 @@ impl AmiePage {
                     good.level = level as u16;
                 }
                 ui.end_row();
-                if widget::field_name(ui, "Type", good.kind != was.kind).1 {
+                if ui.horizontal(|ui| widget::field_name(ui, "Type", good.kind != was.kind).1).inner {
                     good.kind = was.kind;
                 }
                 if background {

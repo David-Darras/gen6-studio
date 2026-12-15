@@ -23,7 +23,7 @@ use sango_ui::{widget, Module, Session};
 const SIDE_BAR_WIDTH: f32 = 184.0;
 
 /// The sections of the side bar: the place of their first page in [`App::pages`], and their title.
-const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Pokémon"), (18, "Battle"), (24, "Overworld"), (35, "Look and sound")];
+const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Database"), (18, "Overworld"), (33, "Battle"), (38, "Look and sound")];
 
 struct App {
     modules: Vec<Box<dyn Module>>,
@@ -171,9 +171,8 @@ impl App {
             pending_page: None, remembered: String::new(), in_sight: None, jump: None, trail: Trail::default(), saving: Saving::default() }
     }
 
-    /// All the pages, new and empty. The first one is Home. The pages go by section (see [`SECTIONS`]): the tools, what a Pokémon is,
-    /// the battle, the overworld, then the look and the sound. A section starts with the pages that are changed the most often; the ones
-    /// that are set once and forgotten (the leveling rates, the formulas, the fonts) come last.
+    /// All the pages, new and empty. The first one is Home. The pages go by section (see [`SECTIONS`]): the tools, the database,
+    /// the battle, the overworld, then the look and the sound.
     fn pages() -> Vec<Box<dyn Module>> {
         vec![
             Box::new(sango_home::Home::default()),
@@ -185,45 +184,45 @@ impl App {
             Box::new(sango_check::CheckPage::default()),
             Box::new(sango_packs::Packs::default()),
             Box::new(sango_archive::Archive::default()),
-            // Pokémon.
+            // Database.
             Box::new(sango_species::Species::default()),
             Box::new(sango_move::Move::default()),
             Box::new(sango_ability::Ability::default()),
             Box::new(sango_item::Item::default()),
             Box::new(sango_type::Type::default()),
-            Box::new(sango_machine::MachinePage::default()),
             Box::new(sango_status::StatusPage::default()),
             Box::new(sango_nature::Nature::default()),
             Box::new(sango_leveling_rate::LevelingRate::default()),
             Box::new(sango_formula::Formula::default()),
-            // Battle.
+            Box::new(sango_machine::MachinePage::default()),
+            // Overworld.
+            Box::new(sango_overworld::Overworld::default()),
+            Box::new(sango_zone::ZonePage::default()),
+            Box::new(sango_encounter::EncounterPage::default()),
             Box::new(sango_trainer::Trainer::default()),
+            Box::new(sango_fixed::FixedPage::default()),
+            Box::new(sango_player::PlayerPage::default()),
+            Box::new(sango_character::Character::default()),
+            Box::new(sango_weather::WeatherPage::overworld()),
+            Box::new(sango_script::ScriptPage::default()),
+            Box::new(sango_story::StoryPage::default()),
+            Box::new(sango_hidden_item::HiddenItemPage::default()),
+            Box::new(sango_berry_tree::BerryTreePage::default()),
+            Box::new(sango_shop::ShopPage::default()),
+            Box::new(sango_amie::AmiePage::default()),
+            Box::new(sango_training::TrainingPage::default()),
+            // Battle.
             Box::new(sango_choreography::Choreography::with_viewer(Box::new(sango_stage::StageViewer::default()))),
             Box::new(sango_effect::EffectPage::default()),
             Box::new(sango_battle::BattlePage::default()),
             Box::new(sango_weather::WeatherPage::battle()),
             Box::new(sango_camera::CameraPage::default()),
-            // Overworld.
-            Box::new(sango_overworld::Overworld::default()),
-            Box::new(sango_encounter::EncounterPage::default()),
-            Box::new(sango_hidden_item::HiddenItemPage::default()),
-            Box::new(sango_berry_tree::BerryTreePage::default()),
-            Box::new(sango_training::TrainingPage::default()),
-            Box::new(sango_amie::AmiePage::default()),
-            Box::new(sango_zone::ZonePage::default()),
-            Box::new(sango_script::ScriptPage::default()),
-            Box::new(sango_fixed::FixedPage::default()),
-            Box::new(sango_shop::ShopPage::default()),
-            Box::new(sango_story::StoryPage::default()),
-            Box::new(sango_character::Character::default()),
-            Box::new(sango_player::PlayerPage::default()),
-            Box::new(sango_weather::WeatherPage::overworld()),
             // Look and sound.
-            Box::new(sango_layout::LayoutPage::default()),
-            Box::new(sango_music::MusicPage::default()),
-            Box::new(sango_title::TitlePage::default()),
-            Box::new(sango_choreography::Choreography::cutscenes_with_viewer(Box::new(sango_stage::CutsceneViewer::default()))),
             Box::new(sango_font::FontPage::default()),
+            Box::new(sango_music::MusicPage::default()),
+            Box::new(sango_layout::LayoutPage::default()),
+            Box::new(sango_choreography::Choreography::cutscenes_with_viewer(Box::new(sango_stage::CutsceneViewer::default()))),
+            Box::new(sango_title::TitlePage::default()),
         ]
     }
 
@@ -1716,11 +1715,11 @@ mod side_bar_test {
     fn the_sections_start_at_their_first_page() {
         let pages = App::pages();
         let first: Vec<&str> = SECTIONS.iter().map(|(place, _)| pages[*place].title()).collect();
-        assert_eq!(first, ["Save", "Species", "Trainer", "World", "Layout"]);
+        assert_eq!(first, ["Save", "Species", "World", "Choreography", "Font"]);
         assert_eq!(pages[0].title(), "Home");
-        assert_eq!(pages.len(), 40);
+        assert_eq!(pages.len(), 43);
         let section = |title: &str| section_of(pages.iter().position(|page| page.title() == title).expect(title));
-        assert_eq!((section("Formula"), section("World"), section("Map Properties")), ("Pokémon", "Overworld", "Overworld"));
+        assert_eq!((section("Formula"), section("World"), section("Map Properties")), ("Database", "Overworld", "Overworld"));
         assert_eq!((section("Battle Weather"), section("Overworld Weather")), ("Battle", "Overworld"));
     }
 }

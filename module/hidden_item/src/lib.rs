@@ -228,7 +228,7 @@ impl HiddenItemPage {
                 if self.tab == 0 {
                     let was = game.hidden[place];
                     let e = &mut self.tables.hidden[place];
-                    let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
+                    let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
                     if row(ui, "Item", e.item == was.item) {
                         e.item = was.item;
                     }
@@ -251,7 +251,7 @@ impl HiddenItemPage {
                 } else {
                     let was = game.random[place];
                     let e = &mut self.tables.random[place];
-                    let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
+                    let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
                     place_row(ui, 1, &mut e.map, &mut e.x, &mut e.z, &mut e.height);
                     if row(ui, "Mirage spot", e.mirage == was.mirage) {
                         e.mirage = was.mirage;
@@ -366,7 +366,8 @@ mod test {
     use super::*;
 
     fn card() -> (std::path::PathBuf, SdCard) {
-        let folder = std::env::temp_dir().join(format!("sango_hidden_item_{}", std::process::id()));
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let folder = std::env::temp_dir().join(format!("sango_hidden_item_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

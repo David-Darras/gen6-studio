@@ -275,7 +275,7 @@ impl TrainingPage {
             ui.label(widget::title("What the bag does"));
             egui::Grid::new("training_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 let bag = &mut self.bags.0[place];
-                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
+                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
                 if row(ui, "Kind", bag.kind == was.kind) {
                     bag.kind = was.kind;
                 }

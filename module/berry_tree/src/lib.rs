@@ -164,7 +164,7 @@ impl BerryTreePage {
             ui.label(widget::title("Berry and place"));
             egui::Grid::new("berry_tree_fields").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 let tree = &mut self.trees.0[place];
-                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
+                let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { ui.horizontal(|ui| widget::field_name(ui, name, !same).1).inner };
                 if row(ui, "Berry", tree.item == was.item) {
                     tree.item = was.item;
                 }
