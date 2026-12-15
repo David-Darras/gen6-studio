@@ -1951,12 +1951,26 @@ fn grid(name: &'static str) -> egui::Grid {
 fn group(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     // The fields of the group know their group: "HP" is a base stat and an EV yield.
     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(GROUP_ID), title.to_string()));
+    // The cards of a column have the width of the widest one, and no more: the column has no empty space at its right. The width is the
+    // one that the cards had at the last frame.
+    let column: usize = ui.ctx().data(|d| d.get_temp(egui::Id::new(COLUMN_ID))).unwrap_or(0);
+    let wanted: f32 = ui.ctx().data(|d| d.get_temp(egui::Id::new((COLUMN_WIDTH_ID, column)))).unwrap_or(0.0);
     widget::card(ui, |ui| {
-        ui.set_min_width(ui.available_width());
+        ui.set_min_width(wanted);
         ui.label(widget::title(title));
         add(ui);
+        let used = ui.min_rect().width();
+        let key = egui::Id::new((COLUMN_NEXT_ID, column));
+        ui.ctx().data_mut(|d| {
+            let most = d.get_temp::<f32>(key).unwrap_or(0.0).max(used);
+            d.insert_temp(key, most);
+        });
     });
 }
+
+const COLUMN_ID: &str = "species_column";
+const COLUMN_WIDTH_ID: &str = "species_column_width";
+const COLUMN_NEXT_ID: &str = "species_column_next";
 
 fn stat_line(ui: &mut egui::Ui, label: &str, field: Field, summary: &'static str, value: &mut u8) {
     line_with_note(
@@ -1987,13 +2001,15 @@ fn group_statistics(ui: &mut egui::Ui, d: &mut SpeciesData, _shape: &mut u8) {
         });
 
         ui.add_space(10.0);
+        // The summary is as wide as the lines above it (the card has no other width than the one of its content).
+        let lines_width = ui.min_rect().width();
         egui::Frame::none()
             .fill(color::SURFACE)
             .stroke(egui::Stroke::new(1.0_f32, color::BORDER))
             .rounding(egui::Rounding::same(8.0))
             .inner_margin(egui::Margin::symmetric(10.0, 8.0))
             .show(ui, |ui| {
-                ui.set_width(ui.available_width());
+                ui.set_width((lines_width - 22.0).max(200.0));
                 ui.columns(3, |columns| {
                     columns[0].vertical_centered(|ui| {
                         ui.label(widget::hint("Total"));
@@ -2430,9 +2446,20 @@ fn general_tab(ui: &mut egui::Ui, d: &mut SpeciesData, shape: &mut u8, mut side:
         };
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = COLUMN_GAP;
-            for column in layout {
+            for (place, column) in layout.iter().enumerate() {
+                // The width that the cards of the last frame needed becomes the width of this frame.
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(egui::Id::new(COLUMN_ID), place);
+                    let next = d.get_temp::<f32>(egui::Id::new((COLUMN_NEXT_ID, place))).unwrap_or(0.0);
+                    d.insert_temp(egui::Id::new((COLUMN_WIDTH_ID, place)), next);
+                    d.insert_temp(egui::Id::new((COLUMN_NEXT_ID, place)), 0.0_f32);
+                });
+                // The column with the texts fills its width (its boxes are as wide as the column); the others are as narrow as their cards.
+                let has_texts = column.iter().any(|card| matches!(card, Card::Texts));
                 ui.vertical(|ui| {
-                    ui.set_width(width);
+                    if has_texts {
+                        ui.set_width(width);
+                    }
                     for card in *column {
                         match card {
                             Card::Texts => side(ui, 0),

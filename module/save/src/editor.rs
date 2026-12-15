@@ -230,7 +230,6 @@ macro_rules! line {
 fn section(ui: &mut egui::Ui, title: &str, content: impl FnOnce(&mut egui::Ui)) {
     ui.vertical(|ui| {
         widget::card(ui, |ui| {
-            ui.set_min_width(ui.available_width());
             // The tightest rows: a page of the editor fits the window without a scroll.
             ui.spacing_mut().item_spacing.y = 3.0;
             ui.label(widget::title(title));
@@ -252,13 +251,15 @@ pub fn show(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, items: &A
     ui.add_space(3.0);
     let legal = lists.legal;
     // Two columns, so that the page fits without a side scroll: the Pokémon on the left, its moves and statistics on the right.
-    ui.columns(2, |columns| {
-        let (left, right) = columns.split_at_mut(1);
-        let (left, right) = (&mut left[0], &mut right[0]);
-        section(left, "Pokémon", |ui| identity(ui, data, lists, items, pokemon, file, legal));
-        section(right, "Moves", |ui| moves(ui, data, pokemon, file, legal));
-        right.add_space(3.0);
-        section(right, "Statistics", |ui| statistics(ui, data, pokemon, file, in_party, legal));
+    // Each column is as wide as its cards: no empty space at the right of a card.
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 8.0;
+        ui.vertical(|ui| section(ui, "Pokémon", |ui| identity(ui, data, lists, items, pokemon, file, legal)));
+        ui.vertical(|ui| {
+            section(ui, "Moves", |ui| moves(ui, data, pokemon, file, legal));
+            ui.add_space(3.0);
+            section(ui, "Statistics", |ui| statistics(ui, data, pokemon, file, in_party, legal));
+        });
     });
 }
 
