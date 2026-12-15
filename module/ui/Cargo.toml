@@ -8,3 +8,5 @@ description = "White theme, widgets and the trait of a module of Sango Studio."
 [dependencies]
 eframe.workspace = true
 sango-core.workspace = true
+rfd.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }

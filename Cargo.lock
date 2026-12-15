@@ -3302,6 +3302,7 @@ version = "0.1.0"
 dependencies = [
  "rfd",
  "sango-core",
+ "sango-layout",
  "sango-ui",
 ]
 
@@ -3321,6 +3322,8 @@ name = "sango-ui"
 version = "0.1.0"
 dependencies = [
  "eframe",
+ "image",
+ "rfd",
  "sango-core",
 ]
 

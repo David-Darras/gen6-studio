@@ -7,5 +7,6 @@ description = "The Super Training page of Sango Studio: the training bags, what 
 
 [dependencies]
 sango-core.workspace = true
+sango-layout.workspace = true
 sango-ui.workspace = true
 rfd.workspace = true

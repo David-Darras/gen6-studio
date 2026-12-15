@@ -26,7 +26,11 @@
 
 mod game;
 
+mod picture;
+
+use picture::BagPictures;
 use sango_core::SdCard;
+use sango_ui::picture_box::{Choice, PictureBox};
 use sango_ui::text_lines::TextLines;
 use sango_ui::picker::{picker, Group};
 use sango_ui::theme::color;
@@ -145,6 +149,9 @@ pub struct TrainingPage {
     bags: Bags,
     saved: Bags,
     texts: TextLines,
+    pictures: BagPictures,
+    picture_box: PictureBox,
+    pixel_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
     loaded_for: Option<std::path::PathBuf>,
     history: sango_ui::history::History<Bags>,
     history_key: u64,
@@ -153,18 +160,18 @@ pub struct TrainingPage {
 
 impl Default for TrainingPage {
     fn default() -> Self {
-        TrainingPage { selected: 0, bags: Bags::game(), saved: Bags::game(), texts: TextLines::default(), loaded_for: None, history: Default::default(), history_key: 0, status: None }
+        TrainingPage { selected: 0, bags: Bags::game(), saved: Bags::game(), texts: TextLines::default(), pictures: BagPictures::default(), picture_box: PictureBox::default(), pixel_editor: None, loaded_for: None, history: Default::default(), history_key: 0, status: None }
     }
 }
 
 impl TrainingPage {
     fn changed(&self) -> bool {
-        self.bags != self.saved || self.texts.changed()
+        self.bags != self.saved || self.texts.changed() || self.pictures.changed()
     }
 
     fn save(&mut self, sd: &SdCard) {
         let table = if self.bags.is_game() { sd.remove(PATH).map(|_| ()) } else { sd.write(PATH, self.bags.text().as_bytes()).map(|_| ()) }.and_then(|()| sd.mark_changed(PATH));
-        let result = table.and_then(|()| self.texts.save(sd));
+        let result = table.and_then(|()| self.texts.save(sd)).and_then(|()| self.pictures.save(sd));
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.bags.clone();
@@ -229,6 +236,28 @@ impl TrainingPage {
             self.texts.edit(ui, sd, NAME_FILE, number, 1);
             ui.label(widget::hint("Description"));
             self.texts.edit(ui, sd, INFO_FILE, INFO_FIRST + number, 4);
+        });
+        widget::card(ui, |ui| {
+            ui.set_width(430.0);
+            ui.label(widget::title("Icon"));
+            let picture = self.pictures.rgba(number);
+            let key = format!("bag_{number}_{}", self.pictures.generation);
+            let size = picture.as_ref().map_or((1, 1), |p| (p.0, p.1));
+            let choice = self.picture_box.show(ui, &key, &format!("training_bag_{number}.png"), picture.as_ref().map(|p| p.2.as_slice()), size, 3.0, self.pictures.differs(number));
+            match choice {
+                Some(Choice::Import(pixels)) => {
+                    if let Err(error) = self.pictures.import(number, &pixels) {
+                        self.status = Some((false, error));
+                    }
+                }
+                Some(Choice::Edit) => {
+                    if let (Some(p), None) = (&picture, &self.pixel_editor) {
+                        self.pixel_editor = Some((number, sango_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
+                    }
+                }
+                Some(Choice::Reset) => self.pictures.reset(number),
+                None => {}
+            }
         });
     }
 
@@ -344,6 +373,11 @@ impl Module for TrainingPage {
     fn discard_changes(&mut self) -> bool {
         self.bags = self.saved.clone();
         self.texts.reload();
+        if let Some(root) = &self.loaded_for {
+            if let Ok(sd) = SdCard::open(&root.to_string_lossy()) {
+                self.pictures.discard(&sd);
+            }
+        }
         self.history.clear();
         true
     }
@@ -361,6 +395,7 @@ impl Module for TrainingPage {
             self.history.clear();
             if let Some(dump) = session.dump.clone() {
                 self.texts.open(&dump);
+                self.pictures.open(&dump, &sd);
             }
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -372,6 +407,18 @@ impl Module for TrainingPage {
         self.picker_ui(ui, Some(&sd));
         self.fields_card(ui, Some(&sd));
         self.texts_card(ui, Some(&sd));
+        if let Some((at, mut editor)) = self.pixel_editor.take() {
+            use sango_ui::pixel_editor::Outcome;
+            match editor.show(ui.ctx()) {
+                Outcome::Open => self.pixel_editor = Some((at, editor)),
+                Outcome::Cancel => {}
+                Outcome::Apply(pixels) => {
+                    if let Err(error) = self.pictures.import(at, &pixels) {
+                        self.status = Some((false, error));
+                    }
+                }
+            }
+        }
         self.history.track(ui, self.history_key, &mut self.bags);
     }
 }

@@ -23,6 +23,7 @@ pub mod language;
 pub mod menu;
 pub mod module;
 pub mod picker;
+pub mod picture_box;
 pub mod pixel_editor;
 pub mod retired;
 pub mod task;

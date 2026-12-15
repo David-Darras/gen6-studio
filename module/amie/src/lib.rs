@@ -25,7 +25,11 @@
 //! The files that changed go on the SD card with the bytes of the files of the archives, in `amie/cake/0.bin`, `amie/goods/0.bin` and
 //! `amie/goods/1.bin`. The names of the Poké Puffs are the lines 0 to 25 of the file of texts 81, in the eight languages.
 
+mod picture;
+
+use picture::PuffPictures;
 use sango_core::{Dump, Garc, SdCard};
+use sango_ui::picture_box::{Choice, PictureBox};
 use sango_ui::picker::{picker, Group};
 use sango_ui::text_lines::TextLines;
 use sango_ui::theme::color;
@@ -174,6 +178,9 @@ pub struct AmiePage {
     game: Option<Data>,
     saved: Option<Data>,
     texts: TextLines,
+    pictures: PuffPictures,
+    picture_box: PictureBox,
+    pixel_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
     loaded_for: Option<std::path::PathBuf>,
     history: sango_ui::history::History<Option<Data>>,
     history_key: u64,
@@ -182,18 +189,18 @@ pub struct AmiePage {
 
 impl Default for AmiePage {
     fn default() -> Self {
-        AmiePage { tab: 0, selected: [1, 0, 0], data: None, game: None, saved: None, texts: TextLines::default(), loaded_for: None, history: Default::default(), history_key: 0, status: None }
+        AmiePage { tab: 0, selected: [1, 0, 0], data: None, game: None, saved: None, texts: TextLines::default(), pictures: PuffPictures::default(), picture_box: PictureBox::default(), pixel_editor: None, loaded_for: None, history: Default::default(), history_key: 0, status: None }
     }
 }
 
 impl AmiePage {
     fn changed(&self) -> bool {
-        self.data != self.saved || self.texts.changed()
+        self.data != self.saved || self.texts.changed() || self.pictures.changed()
     }
 
     fn save(&mut self, sd: &SdCard) {
         let (Some(data), Some(game)) = (&self.data, &self.game) else { return };
-        let result = data.write(game, sd).and_then(|()| self.texts.save(sd));
+        let result = data.write(game, sd).and_then(|()| self.texts.save(sd)).and_then(|()| self.pictures.save(sd));
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.data.clone();
@@ -319,6 +326,29 @@ impl AmiePage {
             });
             self.texts.edit(ui, sd, NAME_FILE, number - 1, 1);
         });
+        widget::card(ui, |ui| {
+            ui.set_width(430.0);
+            ui.label(widget::title("Icon"));
+            let file = number - 1;
+            let picture = self.pictures.rgba(file);
+            let key = format!("puff_{file}_{}", self.pictures.generation);
+            let size = picture.as_ref().map_or((1, 1), |p| (p.0, p.1));
+            let choice = self.picture_box.show(ui, &key, &format!("poke_puff_{number}.png"), picture.as_ref().map(|p| p.2.as_slice()), size, 2.0, self.pictures.differs(file));
+            match choice {
+                Some(Choice::Import(pixels)) => {
+                    if let Err(error) = self.pictures.import(file, &pixels) {
+                        self.status = Some((false, error));
+                    }
+                }
+                Some(Choice::Edit) => {
+                    if let (Some(p), None) = (&picture, &self.pixel_editor) {
+                        self.pixel_editor = Some((file, sango_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
+                    }
+                }
+                Some(Choice::Reset) => self.pictures.reset(file),
+                None => {}
+            }
+        });
     }
 
     fn goods_ui(&mut self, ui: &mut egui::Ui, background: bool) {
@@ -402,6 +432,11 @@ impl Module for AmiePage {
     fn discard_changes(&mut self) -> bool {
         self.data = self.saved.clone();
         self.texts.reload();
+        if let Some(root) = &self.loaded_for {
+            if let Ok(sd) = SdCard::open(&root.to_string_lossy()) {
+                self.pictures.discard(&sd);
+            }
+        }
         self.history.clear();
         true
     }
@@ -429,6 +464,7 @@ impl Module for AmiePage {
                 }
             }
             self.texts.open(&dump);
+            self.pictures.open(&dump, &sd);
             self.history.clear();
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -449,6 +485,18 @@ impl Module for AmiePage {
             0 => self.puffs_ui(ui, Some(&sd)),
             1 => self.goods_ui(ui, false),
             _ => self.goods_ui(ui, true),
+        }
+        if let Some((at, mut editor)) = self.pixel_editor.take() {
+            use sango_ui::pixel_editor::Outcome;
+            match editor.show(ui.ctx()) {
+                Outcome::Open => self.pixel_editor = Some((at, editor)),
+                Outcome::Cancel => {}
+                Outcome::Apply(pixels) => {
+                    if let Err(error) = self.pictures.import(at, &pixels) {
+                        self.status = Some((false, error));
+                    }
+                }
+            }
         }
         self.history.track(ui, self.history_key, &mut self.data);
     }
