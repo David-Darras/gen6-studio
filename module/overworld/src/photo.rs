@@ -17,6 +17,7 @@
 //! the processor. The pages that ask for a place show it, and a click on it opens the page World.
 
 use sango_ui::egui;
+use sango_ui::picker::{picker, Group};
 use sango_ui::theme::color;
 
 use crate::bch::Mesh;
@@ -146,25 +147,86 @@ fn fill(rgba: &mut [u8], depth: &mut [f32], size: usize, t: [([f32; 3], [f32; 2]
     }
 }
 
-/// A small picture of a place, seen from above, that opens the page World when it is clicked: the user clicks the ground there and the
-/// application goes back to the page `back`, which takes the answer with `sango_ui::widget::take_picked_place`. The picture is drawn
-/// once for each place. Without a dump, a plain frame with a text.
-pub fn place_chooser(ui: &mut egui::Ui, map: u16, tile_x: f32, tile_z: f32, back: &str) -> egui::Response {
-    let dump = DUMP_ROOT.lock().ok().and_then(|held| held.clone());
-    let key = egui::Id::new(("place_photo", dump.is_some(), map, tile_x.floor() as i32, tile_z.floor() as i32));
-    let cached: Option<Option<egui::TextureHandle>> = ui.data(|d| d.get_temp(key));
-    let texture = match cached {
-        Some(texture) => texture,
-        None => {
-            let drawn = place_photo(dump.as_deref(), usize::from(map), tile_x, tile_z).ok().map(|photo| {
-                let image = egui::ColorImage::from_rgba_unmultiplied([photo.size, photo.size], &photo.rgba);
-                ui.ctx().load_texture(format!("place {map} {tile_x} {tile_z}"), image, egui::TextureOptions::LINEAR)
+/// A place of a map, as the pages show it: the map, the two tiles, the height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PlaceFields {
+    pub map: u16,
+    pub x: i32,
+    pub z: i32,
+    pub height: f32,
+}
+
+/// The widget of a place, the same on every page: the picture of the place on the left (a click opens the page World to choose the place
+/// on the ground, and the application comes back to the page `back`), and on the right the list of the maps, Tile X, Tile Z and
+/// Height. The picture is drawn again when a field changes. `maps` is the list of the maps that the user can choose (`None`: all of
+/// them). With `whole_height` the height is a whole number. Gives true when the place changed.
+pub fn place_widget(ui: &mut egui::Ui, id: &str, back: &str, place: &mut PlaceFields, maps: Option<&[(u16, String)]>, whole_height: bool) -> bool {
+    let before = *place;
+    // The ground that the user clicked in the page World.
+    if let Some(picked) = sango_ui::widget::take_picked_place(ui.ctx()) {
+        if picked.map != place.map {
+            place.map = picked.map;
+        }
+        place.x = picked.tile_x.floor() as i32;
+        place.z = picked.tile_z.floor() as i32;
+        if !whole_height {
+            place.height = picked.height;
+        }
+    }
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 14.0;
+        photo_square(ui, id, back, place);
+        ui.vertical(|ui| {
+            egui::Grid::new((id, "place_fields")).num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
+                ui.label("Map");
+                let shown = crate::names::map_name(usize::from(place.map));
+                let all = || vec![Group { title: String::new(), entries: match maps {
+                    Some(list) => list.to_vec(),
+                    None => (0..crate::names::MAP_NAMES.len()).map(|m| (m as u16, crate::names::map_name(m))).collect(),
+                } }];
+                let shown = maps.and_then(|list| list.iter().find(|(m, _)| *m == place.map)).map_or(shown, |(_, name)| name.clone());
+                picker(ui, &format!("{id}_map"), &shown, 260.0, &mut place.map, None, all);
+                ui.end_row();
+                ui.label("Tile X");
+                sango_ui::widget::spin(ui, &mut place.x, -2000.0, 4000.0);
+                ui.end_row();
+                ui.label("Tile Z");
+                sango_ui::widget::spin(ui, &mut place.z, -2000.0, 4000.0);
+                ui.end_row();
+                ui.label("Height");
+                if whole_height {
+                    let mut height = place.height.round() as i32;
+                    if sango_ui::widget::spin(ui, &mut height, -32768.0, 32767.0) {
+                        place.height = height as f32;
+                    }
+                } else {
+                    sango_ui::widget::decimal(ui, &mut place.height, 1.0, -100_000.0..=100_000.0);
+                }
+                ui.end_row();
             });
-            ui.data_mut(|d| d.insert_temp(key, drawn.clone()));
+        });
+    });
+    *place != before
+}
+
+/// The picture of the place. It is drawn once for each place: the one of the last frame stays while the place does not change.
+fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
+    let dump = DUMP_ROOT.lock().ok().and_then(|held| held.clone());
+    let key = egui::Id::new((id, "place_photo"));
+    let wanted = (dump.clone(), place.map, place.x, place.z);
+    let cached: Option<((Option<String>, u16, i32, i32), Option<egui::TextureHandle>)> = ui.data(|d| d.get_temp(key));
+    let texture = match cached {
+        Some((was, texture)) if was == wanted => texture,
+        _ => {
+            let drawn = place_photo(dump.as_deref(), usize::from(place.map), place.x as f32 + 0.5, place.z as f32 + 0.5).ok().map(|photo| {
+                let image = egui::ColorImage::from_rgba_unmultiplied([photo.size, photo.size], &photo.rgba);
+                ui.ctx().load_texture(format!("{id} place"), image, egui::TextureOptions::LINEAR)
+            });
+            ui.data_mut(|d| d.insert_temp(key, (wanted, drawn.clone())));
             drawn
         }
     };
-    let side = 120.0;
+    let side = 132.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 4.0, color::FIELD_BORDER.gamma_multiply(0.25));
@@ -182,13 +244,14 @@ pub fn place_chooser(ui: &mut egui::Ui, map: u16, tile_x: f32, tile_z: f32, back
     painter.rect_stroke(rect, 4.0, stroke);
     let response = response.on_hover_text("Click to choose the place on the map").on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.clicked() {
-        sango_ui::widget::request_place(ui.ctx(), map, back);
+        sango_ui::widget::request_place(ui.ctx(), place.map, back);
     }
-    response
 }
 
 #[cfg(test)]
 mod test {
+    use super::*;
+
     /// With the dump of the game (`SANGO_DUMP`) and a folder for the picture (`SANGO_PHOTO`): the picture of a place is not empty.
     #[test]
     fn a_place_of_littleroot_has_a_picture() {

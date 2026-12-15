@@ -25,7 +25,6 @@ use crate::pokemon::Pokemon;
 use crate::badges::Badges;
 use crate::wallpaper::Wallpapers;
 use sango_species::menus;
-use sango_ui::picker::{picker, Group};
 use sango_ui::theme::color;
 use sango_ui::{egui, widget};
 
@@ -774,53 +773,38 @@ impl SavePage {
         let place = data::place(work);
         ui.add_space(8.0);
         let mut to = place;
-        // The user clicked the ground in the page World: the player goes there (in the middle of the tile).
-        if let Some(picked) = widget::take_picked_place(ui.ctx()) {
-            to = Place { map: picked.map, x: (picked.tile_x.floor() + 0.5) * TILE, y: picked.height, z: (picked.tile_z.floor() + 0.5) * TILE, facing: place.facing };
-        }
         widget::card(ui, |ui| {
             ui.label(widget::title("Move the player")).on_hover_text("A choice of a map puts the player where Fly lands on that map, looking down. Change the tiles only when you know the map: a player in a wall cannot move.");
-            // One under the other: a narrow window must not squeeze the button.
-            ui.vertical(|ui| {
-                egui::Grid::new("save_map").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
-                    ui.label("Map");
-                    let mut map = place.map;
-                    let shown = game.map(map).map_or_else(|| format!("Map {map}"), |m| map_label(m.id, &m.name));
-                    picker(ui, "save_map_choice", &shown, 340.0, &mut map, None, || {
-                        vec![Group { title: String::new(), entries: game.maps.iter().map(|m| (m.id, map_label(m.id, &m.name))).collect() }]
-                    });
+            let mut fields = sango_overworld::PlaceFields { map: place.map, x: (place.x / TILE).floor() as i32, z: (place.z / TILE).floor() as i32, height: place.y };
+            let maps: Vec<(u16, String)> = game.maps.iter().map(|m| (m.id, map_label(m.id, &m.name))).collect();
+            if sango_overworld::place_widget(ui, "save_place", "Save", &mut fields, Some(&maps), false) {
+                if fields.map != place.map {
                     // A new map starts where Fly lands on it, looking down, so the player is never in a wall. A map that Fly does not land on
                     // starts at the point that the game uses to arrive on it.
-                    if map != place.map {
-                        if let Some(found) = game.map(map) {
-                            to = if found.fly.map == map { found.fly } else { found.start };
-                            to.facing = 1;
-                        }
+                    if let Some(found) = game.map(fields.map) {
+                        to = if found.fly.map == fields.map { found.fly } else { found.start };
+                        to.facing = 1;
                     }
-                    ui.end_row();
-
-                    ui.label("Height");
-                    widget::decimal(ui, &mut to.y, 1.0, -100_000.0..=100_000.0);
-                    ui.end_row();
-
-                    ui.label("The player looks");
-                    let names: Vec<String> = FACINGS.iter().map(|f| f.to_string()).collect();
-                    let mut at = usize::from(to.facing.min(7));
-                    if menu(ui, "facing", &mut at, &names, 150.0) {
-                        to.facing = at as u8;
+                } else {
+                    // On the tile that was chosen, the player stands in the middle of it.
+                    if fields.x != (place.x / TILE).floor() as i32 {
+                        to.x = (fields.x as f32 + 0.5) * TILE;
                     }
-                    ui.end_row();
-                });
-            ui.add_space(8.0);
-            // The place is chosen on the map itself: the page of the maps opens, the user clicks the ground, and the page comes back.
-            ui.vertical(|ui| {
-                ui.label(widget::hint(&format!("Tile X {:.1}, Tile Z {:.1}", to.x / TILE, to.z / TILE)));
-                sango_overworld::place_chooser(ui, to.map, to.x / TILE, to.z / TILE, "Save");
-                if widget::button_styled(ui, egui::RichText::new("Choose on the map").color(color::WHITE), Some(color::ACCENT)) {
-                    widget::request_place(ui.ctx(), to.map, "Save");
+                    if fields.z != (place.z / TILE).floor() as i32 {
+                        to.z = (fields.z as f32 + 0.5) * TILE;
+                    }
+                    to.y = fields.height;
                 }
-                ui.add(egui::Label::new(widget::hint("The page World shows the map. Click the ground where the player stands.")).wrap());
-            });
+            }
+            ui.add_space(6.0);
+            egui::Grid::new("save_facing").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                ui.label("The player looks");
+                let names: Vec<String> = FACINGS.iter().map(|f| f.to_string()).collect();
+                let mut at = usize::from(to.facing.min(7));
+                if menu(ui, "facing", &mut at, &names, 150.0) {
+                    to.facing = at as u8;
+                }
+                ui.end_row();
             });
         });
         if to != place {

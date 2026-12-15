@@ -34,7 +34,7 @@ mod icon;
 mod models;
 mod photo;
 pub mod names;
-pub use photo::{place_chooser, set_dump, place_photo, Photo, PHOTO_SIZE};
+pub use photo::{place_widget, set_dump, PlaceFields, place_photo, Photo, PHOTO_SIZE};
 mod plugin_dir;
 mod scripts;
 mod thumb;

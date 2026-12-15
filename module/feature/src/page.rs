@@ -327,8 +327,15 @@ pub(crate) fn setting_cards(ui: &mut egui::Ui, settings: &[&Setting], choices: &
             ui.add_space(4.0);
             egui::Grid::new(("features", group[0].tab, group[0].group)).num_columns(2).spacing(egui::vec2(18.0, 8.0)).min_col_width(300.0).show(ui, |ui| {
                 for setting in group {
-                    if setting.key == "new_game.start_tile_x" {
-                        new_game::place_row(ui, choices, maps);
+                    // The first map, the tiles and the height are one widget, as on the other pages of places.
+                    if setting.key == new_game::MAP {
+                        ui.label("First place");
+                        new_game::place_widget(ui, choices, maps);
+                        ui.end_row();
+                        continue;
+                    }
+                    if new_game::PLACE[..3].contains(&setting.key) {
+                        continue;
                     }
                     let normal = new_game::game_value(setting, choices, maps);
                     let changed = choices.contains_key(setting.key);

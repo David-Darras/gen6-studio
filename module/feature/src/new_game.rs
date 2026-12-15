@@ -80,27 +80,40 @@ pub fn game_value(setting: &Setting, choices: &Choices, maps: &[StartMap]) -> Va
     }
 }
 
-/// The photo of the place where a game starts: a click opens the page World, and the tile that the user clicks there comes back in the
-/// two settings of the tile (and the map, when the user chose another one there).
-pub fn place_row(ui: &mut egui::Ui, choices: &mut Choices, maps: &[StartMap]) {
+/// The place where a game starts, with the widget of the places: the first map, the two tiles and the height in one block. A value that
+/// is the one of the game is not written in the file. The direction of the player stays a setting of its own.
+pub fn place_widget(ui: &mut egui::Ui, choices: &mut Choices, maps: &[StartMap]) {
     let whole = |choices: &Choices, key: &str| match choices.get(key).copied().unwrap_or_else(|| game_value(crate::list::find(key).unwrap(), choices, maps)) {
         Value::Whole(n) => n,
         _ => 0,
     };
-    if let Some(picked) = widget::take_picked_place(ui.ctx()) {
-        if picked.map != chosen_map(choices) {
-            choices.insert(MAP.to_string(), Value::Whole(i32::from(picked.map)));
+    let mut fields = sango_overworld::PlaceFields { map: chosen_map(choices), x: whole(choices, PLACE[0]), z: whole(choices, PLACE[1]), height: whole(choices, PLACE[2]) as f32 };
+    let list: Vec<(u16, String)> = maps.iter().map(|m| (m.id, label(m))).collect();
+    let before = fields;
+    if sango_overworld::place_widget(ui, "feature_start_place", "Features", &mut fields, Some(&list), true) {
+        let keep = |choices: &mut Choices, key: &str, value: i32| {
+            let normal = game_value(crate::list::find(key).unwrap(), choices, maps);
+            if Value::Whole(value) == normal {
+                choices.remove(key);
+            } else {
+                choices.insert(key.to_string(), Value::Whole(value));
+            }
+        };
+        let moved = (fields.x, fields.z, fields.height) != (before.x, before.z, before.height);
+        if fields.map != before.map {
+            // The tile and the direction were the ones of the other map: the new map has its own.
+            keep(choices, MAP, i32::from(fields.map));
             for key in PLACE {
                 choices.remove(key);
             }
         }
-        choices.insert(PLACE[0].to_string(), Value::Whole(picked.tile_x.floor() as i32));
-        choices.insert(PLACE[1].to_string(), Value::Whole(picked.tile_z.floor() as i32));
+        // The tiles that the user typed or clicked stay, on the map that is now chosen.
+        if moved {
+            keep(choices, PLACE[0], fields.x);
+            keep(choices, PLACE[1], fields.z);
+            keep(choices, PLACE[2], fields.height as i32);
+        }
     }
-    ui.label("Place on the map");
-    let (x, z) = (whole(choices, PLACE[0]), whole(choices, PLACE[1]));
-    sango_overworld::place_chooser(ui, chosen_map(choices), x as f32 + 0.5, z as f32 + 0.5, "Features");
-    ui.end_row();
 }
 
 fn label(map: &StartMap) -> String {

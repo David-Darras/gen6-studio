@@ -234,22 +234,7 @@ impl HiddenItemPage {
                     }
                     sango_species::menus::item_menu(ui, "hidden_item_item", &mut e.item, 260.0, false);
                     ui.end_row();
-                    if row(ui, "Map", e.map == was.map) {
-                        e.map = was.map;
-                    }
-                    map_menu(ui, &mut e.map);
-                    ui.end_row();
-                    place_row(ui, e.map, &mut e.x, &mut e.z);
-                    for (name, value, game_value) in [("Tile X", &mut e.x, was.x), ("Height", &mut e.height, was.height), ("Tile Z", &mut e.z, was.z)] {
-                        if row(ui, name, *value == game_value) {
-                            *value = game_value;
-                        }
-                        let mut number = *value as i32;
-                        if widget::spin(ui, &mut number, -2000.0, 2000.0) {
-                            *value = number as i16;
-                        }
-                        ui.end_row();
-                    }
+                    place_row(ui, 0, &mut e.map, &mut e.x, &mut e.z, &mut e.height);
                     if row(ui, "Days to come back", e.respawn == was.respawn) {
                         e.respawn = was.respawn;
                     }
@@ -267,22 +252,7 @@ impl HiddenItemPage {
                     let was = game.random[place];
                     let e = &mut self.tables.random[place];
                     let row = |ui: &mut egui::Ui, name: &str, same: bool| -> bool { widget::field_name(ui, name, !same).1 };
-                    if row(ui, "Map", e.map == was.map) {
-                        e.map = was.map;
-                    }
-                    map_menu(ui, &mut e.map);
-                    ui.end_row();
-                    place_row(ui, e.map, &mut e.x, &mut e.z);
-                    for (name, value, game_value) in [("Tile X", &mut e.x, was.x), ("Height", &mut e.height, was.height), ("Tile Z", &mut e.z, was.z)] {
-                        if row(ui, name, *value == game_value) {
-                            *value = game_value;
-                        }
-                        let mut number = *value as i32;
-                        if widget::spin(ui, &mut number, -2000.0, 2000.0) {
-                            *value = number as i16;
-                        }
-                        ui.end_row();
-                    }
+                    place_row(ui, 1, &mut e.map, &mut e.x, &mut e.z, &mut e.height);
                     if row(ui, "Mirage spot", e.mirage == was.mirage) {
                         e.mirage = was.mirage;
                     }
@@ -325,21 +295,19 @@ impl HiddenItemPage {
     }
 }
 
-/// The photo of the place: a click opens the page World, and the tile that the user clicks there comes back in the fields.
-fn place_row(ui: &mut egui::Ui, map: u16, x: &mut i16, z: &mut i16) {
-    if let Some(picked) = widget::take_picked_place(ui.ctx()) {
-        *x = picked.tile_x.floor() as i16;
-        *z = picked.tile_z.floor() as i16;
-    }
+/// The widget of a place, the same as on the other pages. A tab has its own one.
+fn place_row(ui: &mut egui::Ui, tab: usize, map: &mut u16, x: &mut i16, z: &mut i16, height: &mut i16) {
+    let mut fields = sango_overworld::PlaceFields { map: *map, x: i32::from(*x), z: i32::from(*z), height: f32::from(*height) };
     ui.label("Place");
-    sango_overworld::place_chooser(ui, map, f32::from(*x) + 0.5, f32::from(*z) + 0.5, "Hidden Items");
+    ui.vertical(|ui| {
+        if sango_overworld::place_widget(ui, if tab == 0 { "hidden_place" } else { "random_place" }, "Hidden Items", &mut fields, None, true) {
+            *map = fields.map;
+            *x = fields.x.clamp(-2000, 2000) as i16;
+            *z = fields.z.clamp(-2000, 2000) as i16;
+            *height = fields.height as i16;
+        }
+    });
     ui.end_row();
-}
-
-/// A menu of the maps with a search field.
-fn map_menu(ui: &mut egui::Ui, map: &mut u16) {
-    let shown = sango_overworld::names::map_name(*map as usize);
-    picker(ui, "hidden_item_map", &shown, 260.0, map, None, || vec![Group { title: "Maps".to_string(), entries: (0..sango_overworld::names::MAP_NAMES.len()).map(|m| (m as u16, sango_overworld::names::map_name(m))).collect() }]);
 }
 
 impl Module for HiddenItemPage {
