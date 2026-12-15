@@ -58,6 +58,8 @@ pub struct GameData {
     pub trainers: Vec<String>,
     /// The wallpapers of the boxes.
     pub wallpapers: crate::wallpaper::Wallpapers,
+    /// The pictures of the badges.
+    pub badges: crate::badges::Badges,
 }
 
 /// The language of the player of a save file: its place in the list of the languages of the game.
@@ -97,6 +99,7 @@ impl GameData {
             maps: read_maps(dump, sd),
             trainers: read_trainers(dump, sd),
             wallpapers: crate::wallpaper::Wallpapers::read(dump, sd),
+            badges: crate::badges::Badges::read(dump, sd),
         })
     }
 

@@ -31,6 +31,17 @@ const ENGLISH: usize = 2;
 /// The archive of the icons of the categories.
 const CATEGORY_ARCHIVE: usize = 93;
 
+/// The archive of the screens of the Pokédex: its first file is a pack, and the part `SHAPE_PART` is the layout of the search screen, with
+/// the pictures `search_icon01` to `search_icon14` of the 14 shapes.
+const POKEDEX_ARCHIVE: usize = 256;
+const SHAPE_PART: usize = 4;
+/// The pictures of the search screen are in the order of the screen, not in the order of the data: for each shape of the data (Round,
+/// Legs, Fish, Insect, Four-legged, Four wings, Gathering, Multi-leg, Upright torso, Two legs and tail, Two legs and human form, Two
+/// wings, Belly-crawling, Arm), the place of its picture.
+const PICTURE_OF_SHAPE: [usize; 14] = [5, 9, 13, 11, 2, 10, 12, 7, 3, 8, 4, 6, 1, 0];
+/// The number of shapes.
+pub const SHAPES: usize = 14;
+
 /// The number of icons of status conditions in the game.
 pub const STATUS_ICONS: usize = 6;
 
@@ -50,6 +61,8 @@ struct Icons {
     categories: Vec<Option<Image>>,
     /// The icons of the status conditions (paralysis, sleep, freeze, burn, poison, bad poison) in each language.
     status_by_language: Vec<Vec<Option<Image>>>,
+    /// The pictures of the 14 shapes of the Pokédex.
+    shapes: Vec<Option<Image>>,
     /// Changes when the icons are read again, so that the pictures that the windows keep are made again.
     generation: u32,
 }
@@ -93,6 +106,24 @@ fn named(list: &[(String, Image)], start: &str) -> Option<Image> {
     list.iter().find(|(name, _)| name.starts_with(start)).map(|(_, image)| image.clone())
 }
 
+/// The pictures of the shapes of the Pokédex, in the order of the game.
+fn shape_pictures(dump: &Dump) -> Vec<Option<Image>> {
+    let none = || vec![None; SHAPES];
+    let Ok(garc) = Garc::open(&dump.archive(POKEDEX_ARCHIVE)) else { return none() };
+    let Some(pack) = garc.first_file_decompressed(0) else { return none() };
+    let Ok((_, parts)) = sango_core::bundle::split(&pack) else { return none() };
+    let Some(part) = parts.get(SHAPE_PART) else { return none() };
+    let Ok(bundle) = sango_layout::bundle::Bundle::parse(part) else { return none() };
+    PICTURE_OF_SHAPE
+        .iter()
+        .map(|&place| {
+            let file = bundle.darc.find(&format!("search_icon{:02}.bclim", place + 1))?;
+            let picture = sango_layout::tex::decode(&file.data).ok()?;
+            Some(Image { width: picture.width, height: picture.height, rgba: picture.rgba })
+        })
+        .collect()
+}
+
 /// Reads the icons from the dump. Without them the pages draw colored labels.
 pub fn load(dump: &Dump) {
     let list = pictures(dump, TYPE_ARCHIVE);
@@ -114,7 +145,7 @@ pub fn load(dump: &Dump) {
     let previous = ICONS.read().ok().and_then(|icons| icons.as_ref().map(|i| i.generation)).unwrap_or(0);
     if let Ok(mut icons) = ICONS.write() {
         let complete = |list: Vec<Option<Image>>| if list.iter().all(|i| i.is_some()) { list } else { Vec::new() };
-        *icons = Some(Icons { types: complete(types), types_by_language: by_language.into_iter().map(|list| if list.iter().all(|i| i.is_some()) { list } else { Vec::new() }).collect(), categories: complete(categories), status_by_language, generation: previous + 1 });
+        *icons = Some(Icons { types: complete(types), types_by_language: by_language.into_iter().map(|list| if list.iter().all(|i| i.is_some()) { list } else { Vec::new() }).collect(), categories: complete(categories), status_by_language, shapes: shape_pictures(dump), generation: previous + 1 });
     }
 }
 
@@ -181,6 +212,11 @@ fn custom_type_texture(ctx: &egui::Context, kind: u8) -> Option<egui::TextureHan
     let handle = sango_ui::textures::load(ctx, format!("custom_type_{kind}"), egui::ColorImage::from_rgba_unmultiplied([sango_core::custom_type::ICON_WIDTH, sango_core::custom_type::ICON_HEIGHT], rgba), egui::TextureOptions::NEAREST);
     ctx.data_mut(|d| d.insert_temp(id, handle.clone()));
     Some(handle)
+}
+
+/// The picture of a shape of the Pokédex (0 to 13), when the dump has it.
+pub fn shape_texture(ctx: &egui::Context, shape: u8) -> Option<egui::TextureHandle> {
+    texture(ctx, "shape", usize::from(shape), |icons| icons.shapes.get(usize::from(shape)).cloned().flatten())
 }
 
 /// The icon of a type (0 Normal to 17 Fairy, or the number of a new type), when it exists.

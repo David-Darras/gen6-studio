@@ -9,4 +9,5 @@ description = "The names, the data, the icons and the menus of the species that 
 sango-core.workspace = true
 sango-ui.workspace = true
 sango-pack.workspace = true
+sango-layout.workspace = true
 zerocopy.workspace = true

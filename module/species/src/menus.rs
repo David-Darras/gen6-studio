@@ -289,7 +289,8 @@ pub fn move_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut u16, width: f3
     let mut label = egui::text::LayoutJob::default();
     let text = if *value == 0 { format!("{name}  ⏷") } else { format!("#{:03} {name}  ⏷", *value) };
     label.append(&text, if has_icon { crate::battle_icons::ICON_SIZE.x + 8.0 } else { 0.0 }, egui::TextFormat { font_id: egui::TextStyle::Button.resolve(ui.style()), color: ui.visuals().text_color(), ..Default::default() });
-    let button = ui.add_sized([width, 26.0], egui::Button::new(label));
+    // The text starts at the left of the button, after the icon.
+    let button = ui.allocate_ui_with_layout(egui::vec2(width, 26.0), egui::Layout::left_to_right(egui::Align::Center).with_main_justify(true), |ui| ui.add(egui::Button::new(label))).inner;
     if let (Some(kind), true) = (kind, has_icon) {
         crate::battle_icons::paint_type(ui.painter(), kind, egui::pos2(button.rect.left() + 6.0, button.rect.center().y));
     }

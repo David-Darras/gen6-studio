@@ -3152,6 +3152,7 @@ name = "sango-species-base"
 version = "0.1.0"
 dependencies = [
  "sango-core",
+ "sango-layout",
  "sango-pack",
  "sango-ui",
  "zerocopy",

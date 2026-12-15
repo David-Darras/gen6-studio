@@ -75,27 +75,15 @@ impl Wallpapers {
 
     /// Writes the picture of a wallpaper in a PNG file.
     pub fn export(&self, number: usize, path: &std::path::Path) -> Result<(), String> {
-        let picture = sango_layout::tex::decode(self.files.get(number).ok_or("No picture")?)?;
-        let image = image::RgbaImage::from_raw(picture.width as u32, picture.height as u32, picture.rgba).ok_or("The picture is not whole")?;
-        image.save_with_format(path, image::ImageFormat::Png).map_err(|e| e.to_string())
+        export_picture(self.files.get(number).ok_or("No picture")?, path)
     }
 
     /// Takes a PNG file as the picture of a wallpaper (the picture is made to fit the size of the game). Gives the bytes of the file
     /// of the screen of the boxes, to write on the SD card at [`ON_CARD`].
     pub fn import(&mut self, number: usize, path: &std::path::Path) -> Result<Vec<u8>, String> {
         let original = self.files.get(number).filter(|file| !file.is_empty()).ok_or("This wallpaper has no picture to replace")?.clone();
-        let size = sango_layout::tex::decode(&original)?;
-        let image = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
-        let image = if image.dimensions() == (size.width as u32, size.height as u32) {
-            image
-        } else {
-            image::imageops::resize(&image, size.width as u32, size.height as u32, image::imageops::FilterType::Lanczos3)
-        };
-        let bytes = sango_layout::tex::encode(&original, image.as_raw())?;
         let bundle = self.bundle.as_mut().ok_or("The file of the pictures is not there")?;
-        if !bundle.darc.replace(&format!("box_wp{:02}.bclim", number + 1), bytes.clone()) {
-            return Err("The file of the pictures has no such picture".to_string());
-        }
+        let bytes = replace_picture(bundle, &format!("box_wp{:02}.bclim", number + 1), &original, path)?;
         self.files[number] = bytes;
         self.textures.remove(&number);
         Ok(bundle.to_bytes())
@@ -115,6 +103,29 @@ impl Wallpapers {
         }
         self.textures.get(&number)
     }
+}
+
+/// Writes a `.bclim` picture in a PNG file.
+pub(crate) fn export_picture(file: &[u8], path: &std::path::Path) -> Result<(), String> {
+    let picture = sango_layout::tex::decode(file)?;
+    let image = image::RgbaImage::from_raw(picture.width as u32, picture.height as u32, picture.rgba).ok_or("The picture is not whole")?;
+    image.save_with_format(path, image::ImageFormat::Png).map_err(|e| e.to_string())
+}
+
+/// Puts a PNG file in a file of a bundle, in the format and the size of the picture that was there. Gives the new `.bclim` bytes.
+pub(crate) fn replace_picture(bundle: &mut Bundle, name: &str, original: &[u8], path: &std::path::Path) -> Result<Vec<u8>, String> {
+    let size = sango_layout::tex::decode(original)?;
+    let image = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
+    let image = if image.dimensions() == (size.width as u32, size.height as u32) {
+        image
+    } else {
+        image::imageops::resize(&image, size.width as u32, size.height as u32, image::imageops::FilterType::Lanczos3)
+    };
+    let bytes = sango_layout::tex::encode(original, image.as_raw())?;
+    if !bundle.darc.replace(name, bytes.clone()) {
+        return Err("The file of the pictures has no such picture".to_string());
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]

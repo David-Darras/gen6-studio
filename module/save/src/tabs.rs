@@ -22,6 +22,7 @@ use crate::{event_names, events};
 use crate::format::{self, Save};
 use crate::page::SavePage;
 use crate::pokemon::Pokemon;
+use crate::badges::Badges;
 use crate::wallpaper::Wallpapers;
 use sango_species::menus;
 use sango_ui::picker::{picker, Group};
@@ -288,17 +289,24 @@ impl SavePage {
                 if name(ui, "Badges won", now.badges != file.badges) {
                     now.badges = file.badges;
                 }
-                egui::Grid::new("save_badges").num_columns(4).spacing([14.0, 6.0]).show(ui, |ui| {
-                    for (at, badge) in BADGES.iter().enumerate() {
-                        let mut on = now.badges & (1 << at) != 0;
-                        if widget::checkbox(ui, &mut on, badge).changed() {
-                            now.badges ^= 1 << at;
-                        }
-                        if at % 4 == 3 {
-                            ui.end_row();
-                        }
+                let sd = self.data.as_ref().and_then(|data| data.sd()).cloned();
+                if let Some(game) = self.data.as_mut() {
+                    if let Some(done) = badge_grid(ui, &mut game.badges, sd.as_ref(), &mut now.badges) {
+                        self.status = Some(done);
                     }
-                });
+                } else {
+                    egui::Grid::new("save_badges").num_columns(4).spacing([14.0, 6.0]).show(ui, |ui| {
+                        for (at, badge) in BADGES.iter().enumerate() {
+                            let mut on = now.badges & (1 << at) != 0;
+                            if widget::checkbox(ui, &mut on, badge).changed() {
+                                now.badges ^= 1 << at;
+                            }
+                            if at % 4 == 3 {
+                                ui.end_row();
+                            }
+                        }
+                    });
+                }
             });
             widget::card(right, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -804,6 +812,56 @@ impl SavePage {
             data::move_player(work, to);
         }
     }
+}
+
+/// The badges as the game draws them: a click on a picture gives or takes the badge (a badge that is not won is grey). Export and Import
+/// change the picture itself, in the file of the Trainer Card on the SD card. Gives the answer of an Export or of an Import.
+fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::SdCard>, won: &mut u32) -> Option<(bool, String)> {
+    let mut status = None;
+    egui::Grid::new("save_badges").num_columns(4).spacing([16.0, 10.0]).show(ui, |ui| {
+        for (at, badge) in BADGES.iter().enumerate() {
+            ui.vertical(|ui| {
+                let on = *won & (1 << at) != 0;
+                if let Some(picture) = badges.picture(ui.ctx(), at) {
+                    let tint = if on { egui::Color32::WHITE } else { egui::Color32::from_gray(90).gamma_multiply(0.6) };
+                    let response = ui.add(egui::Image::new(picture).fit_to_exact_size(egui::vec2(48.0, 48.0)).tint(tint).sense(egui::Sense::click()));
+                    if response.on_hover_text("Click: give or take this badge").clicked() {
+                        *won ^= 1 << at;
+                    }
+                } else {
+                    let mut on = on;
+                    if widget::checkbox(ui, &mut on, badge).changed() {
+                        *won ^= 1 << at;
+                    }
+                }
+                ui.label(egui::RichText::new(*badge).color(if on { color::TEXT } else { color::MUTED }));
+                ui.horizontal(|ui| {
+                    if widget::button(ui, "Export") {
+                        if let Some(path) = rfd::FileDialog::new().set_title("Export the badge").set_file_name(format!("badge_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
+                            status = Some(match badges.export(at, &path) {
+                                Ok(()) => (true, format!("Exported to {}.", path.display())),
+                                Err(e) => (false, e),
+                            });
+                        }
+                    }
+                    ui.add_enabled_ui(sd.is_some(), |ui| {
+                        if widget::button(ui, "Import") {
+                            if let Some(path) = rfd::FileDialog::new().set_title("Import a badge (PNG)").add_filter("PNG", &["png"]).pick_file() {
+                                status = Some(match badges.import(at, &path).and_then(|bytes| sd.ok_or("No SD card".to_string())?.write(Badges::card_path(), &bytes).map(|_| ())) {
+                                    Ok(()) => (true, "The badge is replaced in the file of the Trainer Card.".to_string()),
+                                    Err(e) => (false, e),
+                                });
+                            }
+                        }
+                    });
+                });
+            });
+            if at % 4 == 3 {
+                ui.end_row();
+            }
+        }
+    });
+    status
 }
 
 /// A square of tiles seen from above, to choose where the player stands: a click or a drag with the left button puts the player there,

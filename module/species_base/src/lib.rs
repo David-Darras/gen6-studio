@@ -751,6 +751,60 @@ pub fn type_menu_of(ui: &mut egui::Ui, id: &str, value: &mut u8, first: Option<u
     }
 }
 
+/// A menu of the shapes of the Pokédex: the button and the list show the pictures that the game draws on its search screen. Without the
+/// pictures it is a menu of names.
+pub fn shape_menu(ui: &mut egui::Ui, id: &str, value: &mut u8) {
+    if battle_icons::shape_texture(ui.ctx(), 0).is_none() {
+        return menu(ui, id, value, &names::SHAPE, 190.0);
+    }
+    let picture = |ui: &egui::Ui, shape: u8, rect: egui::Rect| {
+        if let Some(texture) = battle_icons::shape_texture(ui.ctx(), shape) {
+            ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        }
+    };
+    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(52.0).show_ui(ui, |ui| {
+        let size = egui::vec2(52.0, 52.0);
+        let shown: Vec<u8> = (0..names::SHAPE.len() as u8).filter(|&shape| sango_ui::menu::matches(ui, names::SHAPE[usize::from(shape)])).collect();
+        for row in shown.chunks(7) {
+            ui.horizontal(|ui| {
+                for &shape in row {
+                    let response = sango_ui::menu::entry(ui, names::SHAPE[usize::from(shape)], *value == shape, |ui| {
+                        let (rect, response) = ui.allocate_exact_size(size + egui::vec2(6.0, 6.0), egui::Sense::click());
+                        if *value == shape {
+                            widget::glow(ui, rect, 5.0);
+                        } else if response.hovered() {
+                            ui.painter().rect_filled(rect, 4.0, color::MUTED.gamma_multiply(0.25));
+                        }
+                        picture(ui, shape, egui::Rect::from_min_size(rect.min + egui::vec2(3.0, 3.0), size));
+                        response.on_hover_text(names::SHAPE[usize::from(shape)])
+                    });
+                    if response.is_some_and(|response| response.clicked()) {
+                        *value = shape;
+                    }
+                }
+            });
+        }
+    });
+    let rect = combo.response.rect;
+    picture(ui, *value, egui::Rect::from_center_size(egui::pos2(rect.left() + 18.0, rect.center().y), egui::vec2(24.0, 24.0)));
+    let menu_id = combo.response.id;
+    widget::register_focusable(ui, menu_id, rect);
+    if combo.response.clicked() {
+        widget::set_active_id(ui, menu_id);
+    }
+    combo.response.clone().on_hover_text(name_from(&names::SHAPE, usize::from(*value), 0));
+    if widget::is_active(ui, menu_id) && widget::page_has_focus(ui) {
+        widget::glow(ui, rect, 6.0);
+        widget::scroll_active_into_view(ui, &combo.response);
+        ui.input_mut(|i| {
+            let step = i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown) as isize - i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp) as isize;
+            if step != 0 {
+                *value = (isize::from(*value) + step).clamp(0, names::SHAPE.len() as isize - 1) as u8;
+            }
+        });
+    }
+}
+
 /// A menu of names: the value is the place in the list.
 pub fn menu(ui: &mut egui::Ui, id: &str, value: &mut u8, list: &[&str], width: f32) {
     let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(name_from(list, *value as usize, 0)).width(width).show_ui(ui, |ui| {

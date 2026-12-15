@@ -2180,7 +2180,7 @@ fn group_characteristics(ui: &mut egui::Ui, d: &mut SpeciesData, shape: &mut u8)
                     example: Some((Field::Shape, *shape as u32)),
                 }),
                 |ui| {
-                    menu(ui, "shape", shape, &names::SHAPE, 190.0);
+                    sango_species_base::shape_menu(ui, "shape", shape);
                 },
             );
             line_with_note(

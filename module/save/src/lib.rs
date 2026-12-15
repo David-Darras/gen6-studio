@@ -25,6 +25,7 @@ mod data;
 mod editor;
 mod event_names;
 mod events;
+mod badges;
 mod format;
 mod live;
 mod page;
