@@ -13,22 +13,22 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The pictures of the Poké Puffs: the 26 files of the archive 146 (a compressed picture of the game, one file for each Poké Puff). A picture
-//! that the user changed goes on the SD card with the bytes of the file of the archive, in `amie/puff/<file>.bin`.
+//! The pictures of an archive of Pokémon-Amie where each file is a compressed picture of the game: the Poké Puffs (the archive 146, one file
+//! for each Poké Puff) and the backgrounds (the archive 145). A picture that the user changed goes on the SD card with the bytes of the file
+//! of the archive, in `<folder>/<file>.bin`.
 
 use sango_core::{Clim, Dump, Garc, SdCard};
 use std::collections::{HashMap, HashSet};
 
-pub const ARCHIVE: usize = 146;
-pub const FOLDER: &str = "amie/puff";
+pub const PUFF_ARCHIVE: usize = 146;
+pub const PUFF_FOLDER: &str = "amie/puff";
+pub const BACKGROUND_ARCHIVE: usize = 145;
+pub const BACKGROUND_FOLDER: &str = "amie/background";
 
-fn path(file: usize) -> String {
-    format!("{FOLDER}/{file}.bin")
-}
-
-/// The pictures of the Poké Puffs: the ones of the game, the ones of the SD card and the changes that are not saved.
-#[derive(Default)]
-pub struct PuffPictures {
+/// The pictures of an archive: the ones of the game, the ones of the SD card and the changes that are not saved.
+pub struct Pictures {
+    archive: usize,
+    folder: &'static str,
     garc: Option<Garc>,
     /// The files of the SD card, and the changes: the compressed bytes of each file.
     overrides: HashMap<usize, Vec<u8>>,
@@ -38,14 +38,27 @@ pub struct PuffPictures {
     pub generation: u64,
 }
 
-impl PuffPictures {
+impl Pictures {
+    pub fn new(archive: usize, folder: &'static str) -> Pictures {
+        Pictures { archive, folder, garc: None, overrides: HashMap::new(), pending: HashSet::new(), generation: 0 }
+    }
+
+    fn path(&self, file: usize) -> String {
+        format!("{}/{file}.bin", self.folder)
+    }
+
+    /// The number of files of the archive.
+    pub fn count(&self) -> usize {
+        self.garc.as_ref().map_or(0, |g| g.file_count())
+    }
+
     /// Opens the archive of a dump and reads the files of the SD card.
     pub fn open(&mut self, dump: &Dump, sd: &SdCard) {
-        self.garc = Garc::open(&dump.archive(ARCHIVE)).ok();
+        self.garc = Garc::open(&dump.archive(self.archive)).ok();
         self.overrides.clear();
         self.pending.clear();
-        for file in 0..self.garc.as_ref().map_or(0, |g| g.file_count()) {
-            if let Some(bytes) = sd.read(&path(file)) {
+        for file in 0..self.count() {
+            if let Some(bytes) = sd.read(&self.path(file)) {
                 if Self::decode(&bytes).is_ok() {
                     self.overrides.insert(file, bytes);
                 }
@@ -102,7 +115,7 @@ impl PuffPictures {
         let mut files: Vec<usize> = self.pending.iter().copied().collect();
         files.sort_unstable();
         for file in files {
-            let place = path(file);
+            let place = self.path(file);
             match self.overrides.get(&file) {
                 Some(bytes) => sd.write(&place, bytes).map(|_| ())?,
                 None => sd.remove(&place).map(|_| ())?,
@@ -117,7 +130,7 @@ impl PuffPictures {
     pub fn discard(&mut self, sd: &SdCard) {
         let pending: Vec<usize> = self.pending.drain().collect();
         for file in pending {
-            match sd.read(&path(file)) {
+            match sd.read(&self.path(file)) {
                 Some(bytes) => self.overrides.insert(file, bytes),
                 None => self.overrides.remove(&file),
             };
@@ -139,7 +152,7 @@ mod test {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
-        let mut pictures = PuffPictures::default();
+        let mut pictures = Pictures::new(PUFF_ARCHIVE, PUFF_FOLDER);
         pictures.open(&dump, &sd);
         let (width, height, mut rgba) = pictures.rgba(0).expect("the first Poké Puff has a picture");
         assert!(width > 8 && height > 8, "{width} x {height}");
@@ -148,13 +161,38 @@ mod test {
         pictures.import(0, &rgba).unwrap();
         assert!(pictures.differs(0) && pictures.changed());
         pictures.save(&sd).unwrap();
-        assert!(sd.read(&path(0)).is_some() && !pictures.changed());
-        let mut again = PuffPictures::default();
+        assert!(sd.read(&pictures.path(0)).is_some() && !pictures.changed());
+        let mut again = Pictures::new(PUFF_ARCHIVE, PUFF_FOLDER);
         again.open(&dump, &sd);
         assert_eq!(again.rgba(0).unwrap().2[at..at + 4], [255, 0, 0, 255]);
         again.reset(0);
         again.save(&sd).unwrap();
-        assert!(sd.read(&path(0)).is_none() && !again.differs(0));
+        assert!(sd.read(&again.path(0)).is_none() && !again.differs(0));
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// With the dump (SANGO_DUMP): the compressed icon and the wallpaper of a background can be read, changed and read again.
+    #[test]
+    fn a_background_wallpaper_is_changed() {
+        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let dump = Dump::open(&root).unwrap();
+        let folder = std::env::temp_dir().join(format!("sango_amie_background_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
+        let mut pictures = Pictures::new(BACKGROUND_ARCHIVE, BACKGROUND_FOLDER);
+        pictures.open(&dump, &sd);
+        assert_eq!(pictures.count(), 241);
+        let (w, h, mut rgba) = pictures.rgba(1).unwrap();
+        assert_eq!((w, h), (320, 240));
+        assert_eq!(pictures.rgba(0).unwrap().0, 40);
+        assert_eq!(pictures.rgba(145).unwrap().0, 40);
+        rgba[..4].copy_from_slice(&[255, 255, 255, 255]);
+        pictures.import(1, &rgba).unwrap();
+        pictures.save(&sd).unwrap();
+        let mut again = Pictures::new(BACKGROUND_ARCHIVE, BACKGROUND_FOLDER);
+        again.open(&dump, &sd);
+        assert!(again.differs(1) && !again.differs(0));
         let _ = std::fs::remove_dir_all(folder);
     }
 }

@@ -27,7 +27,7 @@
 
 mod picture;
 
-use picture::PuffPictures;
+use picture::{Pictures, BACKGROUND_ARCHIVE, BACKGROUND_FOLDER, PUFF_ARCHIVE, PUFF_FOLDER};
 use sango_core::{Dump, Garc, SdCard};
 use sango_ui::picture_box::{Choice, PictureBox};
 use sango_ui::picker::{picker, Group};
@@ -178,7 +178,11 @@ pub struct AmiePage {
     game: Option<Data>,
     saved: Option<Data>,
     texts: TextLines,
-    pictures: PuffPictures,
+    pictures: Pictures,
+    background_pictures: Pictures,
+    background_box: PictureBox,
+    background_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
+    background_image: usize,
     picture_box: PictureBox,
     pixel_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
     loaded_for: Option<std::path::PathBuf>,
@@ -189,18 +193,18 @@ pub struct AmiePage {
 
 impl Default for AmiePage {
     fn default() -> Self {
-        AmiePage { tab: 0, selected: [1, 0, 0], data: None, game: None, saved: None, texts: TextLines::default(), pictures: PuffPictures::default(), picture_box: PictureBox::default(), pixel_editor: None, loaded_for: None, history: Default::default(), history_key: 0, status: None }
+        AmiePage { tab: 0, selected: [1, 0, 0], data: None, game: None, saved: None, texts: TextLines::default(), pictures: Pictures::new(PUFF_ARCHIVE, PUFF_FOLDER), background_pictures: Pictures::new(BACKGROUND_ARCHIVE, BACKGROUND_FOLDER), background_box: PictureBox::default(), background_editor: None, background_image: 0, picture_box: PictureBox::default(), pixel_editor: None, loaded_for: None, history: Default::default(), history_key: 0, status: None }
     }
 }
 
 impl AmiePage {
     fn changed(&self) -> bool {
-        self.data != self.saved || self.texts.changed() || self.pictures.changed()
+        self.data != self.saved || self.texts.changed() || self.pictures.changed() || self.background_pictures.changed()
     }
 
     fn save(&mut self, sd: &SdCard) {
         let (Some(data), Some(game)) = (&self.data, &self.game) else { return };
-        let result = data.write(game, sd).and_then(|()| self.texts.save(sd)).and_then(|()| self.pictures.save(sd));
+        let result = data.write(game, sd).and_then(|()| self.texts.save(sd)).and_then(|()| self.pictures.save(sd)).and_then(|()| self.background_pictures.save(sd));
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.data.clone();
@@ -407,6 +411,72 @@ impl AmiePage {
                 ui.end_row();
             });
         });
+        if background {
+            self.background_icons_ui(ui, place);
+        }
+    }
+
+    /// The icons of a background: the files of the archive 145 that belong to it. The 18 first backgrounds have 8 files each, the next ones
+    /// have 6. The first file is the icon, the second one is the wallpaper of the room.
+    fn background_files(background: usize) -> std::ops::Range<usize> {
+        if background < 18 {
+            background * 8..background * 8 + 8
+        } else {
+            let start = 18 * 8 + 1 + (background - 18) * 6;
+            start..start + 6
+        }
+    }
+
+    fn background_icons_ui(&mut self, ui: &mut egui::Ui, background: usize) {
+        let files = Self::background_files(background);
+        if files.end > self.background_pictures.count() {
+            return;
+        }
+        self.background_image = self.background_image.min(files.len() - 1);
+        let label = |pictures: &Pictures, at: usize| {
+            let name = match at {
+                0 => "Icon".to_string(),
+                1 => "Wallpaper".to_string(),
+                n => format!("Part {}", n - 1),
+            };
+            match pictures.rgba(files.start + at) {
+                Some((w, h, _)) => format!("{name} ({w} × {h})"),
+                None => name,
+            }
+        };
+        widget::card(ui, |ui| {
+            ui.set_width(430.0);
+            ui.label(widget::title("Icon"));
+            let shown = label(&self.background_pictures, self.background_image);
+            let combo = sango_ui::menu::ComboBox::from_id_salt("amie_background_image").width(220.0).selected_text(shown).show_ui(ui, |ui| {
+                for at in 0..files.len() {
+                    let text = label(&self.background_pictures, at);
+                    sango_ui::widget::menu_value(ui, &mut self.background_image, at, &text);
+                }
+            });
+            let values: Vec<usize> = (0..files.len()).collect();
+            sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.background_image, &values);
+            let file = files.start + self.background_image;
+            let picture = self.background_pictures.rgba(file);
+            let key = format!("background_{file}_{}", self.background_pictures.generation);
+            let size = picture.as_ref().map_or((1, 1), |p| (p.0, p.1));
+            let scale = if size.0 > 100 { 1.0 } else { 2.0 };
+            let choice = self.background_box.show(ui, &key, &format!("amie_background_{}_{}.png", background + 1, self.background_image), picture.as_ref().map(|p| p.2.as_slice()), size, scale, self.background_pictures.differs(file));
+            match choice {
+                Some(Choice::Import(pixels)) => {
+                    if let Err(error) = self.background_pictures.import(file, &pixels) {
+                        self.status = Some((false, error));
+                    }
+                }
+                Some(Choice::Edit) => {
+                    if let (Some(p), None) = (&picture, &self.background_editor) {
+                        self.background_editor = Some((file, sango_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
+                    }
+                }
+                Some(Choice::Reset) => self.background_pictures.reset(file),
+                None => {}
+            }
+        });
     }
 }
 
@@ -435,6 +505,7 @@ impl Module for AmiePage {
         if let Some(root) = &self.loaded_for {
             if let Ok(sd) = SdCard::open(&root.to_string_lossy()) {
                 self.pictures.discard(&sd);
+                self.background_pictures.discard(&sd);
             }
         }
         self.history.clear();
@@ -465,6 +536,7 @@ impl Module for AmiePage {
             }
             self.texts.open(&dump);
             self.pictures.open(&dump, &sd);
+            self.background_pictures.open(&dump, &sd);
             self.history.clear();
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -493,6 +565,18 @@ impl Module for AmiePage {
                 Outcome::Cancel => {}
                 Outcome::Apply(pixels) => {
                     if let Err(error) = self.pictures.import(at, &pixels) {
+                        self.status = Some((false, error));
+                    }
+                }
+            }
+        }
+        if let Some((at, mut editor)) = self.background_editor.take() {
+            use sango_ui::pixel_editor::Outcome;
+            match editor.show(ui.ctx()) {
+                Outcome::Open => self.background_editor = Some((at, editor)),
+                Outcome::Cancel => {}
+                Outcome::Apply(pixels) => {
+                    if let Err(error) = self.background_pictures.import(at, &pixels) {
                         self.status = Some((false, error));
                     }
                 }
