@@ -292,7 +292,7 @@ fn tools(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, pokemon: &mu
                 let entries: Vec<(u16, String)> = sets_of_species.iter().enumerate().map(|(at, set)| (at as u16 + 1, format!("{} — {}", set.name, live::item_name(usize::from(set.item))))).collect();
                 if picker(ui, "save_popular_set", "Popular set", 230.0, &mut chosen, None, || vec![Group { title: "Sets of Smogon".to_string(), entries: entries.clone() }]) && chosen > 0 {
                     sets::load_set(data, pokemon, &sets_of_species[usize::from(chosen) - 1]);
-                    lists.message = Some((true, "The set is loaded. The level, the gender and the name stay.".to_string()));
+                    lists.message = Some((true, "The set is loaded, at level 50 with 3 PP Ups on each move. The gender and the name stay.".to_string()));
                 }
             }
             if sets_of_species.is_empty() && widget::button(ui, "Legal set") {

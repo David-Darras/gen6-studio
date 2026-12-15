@@ -126,25 +126,27 @@ impl Creator {
     /// The two big buttons above the list: a new script, and the delete of the chosen one (it asks a second click).
     fn list_buttons(&mut self, ui: &mut egui::Ui, sd: &SdCard) {
         let number = self.chosen;
-        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 38.0), egui::Layout::top_down_justified(egui::Align::Center), |ui| {
-            ui.spacing_mut().button_padding = egui::vec2(12.0, 9.0);
-            if widget::button_styled(ui, egui::RichText::new("+ New script").color(color::WHITE).strong(), Some(color::ACCENT)) {
-                if let Some(free) = (0..COUNT).find(|&n| self.events[n].is_empty() && self.saved[n].is_empty() && n != self.chosen) {
-                    self.chosen = free;
-                    self.status = None;
-                } else {
-                    self.status = Some((false, "All the scripts are used.".to_string()));
+        let used = !self.saved[number].is_empty() || !self.events[number].is_empty();
+        ui.scope(|ui| {
+            // Every button of the two is as wide as the list and tall enough to hit easily.
+            ui.spacing_mut().interact_size.y = 36.0;
+            ui.spacing_mut().button_padding = egui::vec2(12.0, 8.0);
+            ui.spacing_mut().item_spacing.y = 6.0;
+            ui.with_layout(egui::Layout::top_down_justified(egui::Align::Center), |ui| {
+                if widget::button_styled(ui, egui::RichText::new("+ New script").color(color::WHITE).strong(), Some(color::ACCENT)) {
+                    if let Some(free) = (0..COUNT).find(|&n| self.events[n].is_empty() && self.saved[n].is_empty() && n != self.chosen) {
+                        self.chosen = free;
+                        self.status = None;
+                    } else {
+                        self.status = Some((false, "All the scripts are used.".to_string()));
+                    }
                 }
-            }
-        });
-        ui.add_space(4.0);
-        ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 38.0), egui::Layout::top_down_justified(egui::Align::Center), |ui| {
-            ui.spacing_mut().button_padding = egui::vec2(12.0, 9.0);
-            ui.add_enabled_ui(!self.saved[number].is_empty() || !self.events[number].is_empty(), |ui| {
-                if widget::confirm_button(ui, "Delete this script", "Click again to delete it") {
-                    self.events[number] = Event::default();
-                    self.save(sd, number);
-                }
+                ui.add_enabled_ui(used, |ui| {
+                    if widget::confirm_button(ui, "Delete this script", "Click again to delete it") {
+                        self.events[number] = Event::default();
+                        self.save(sd, number);
+                    }
+                });
             });
         });
         ui.add_space(8.0);

@@ -112,7 +112,7 @@ pub fn import(data: &mut GameData, pokemon: &mut Pokemon, text: &str) -> Result<
     Ok(problems)
 }
 
-/// Puts a set of the players (the data of Gen 6) in a Pokémon.
+/// Puts a set of the players (the data of Gen 6) in a Pokémon: level 50 and 3 PP Ups on each move.
 pub fn load_set(data: &mut GameData, pokemon: &mut Pokemon, set: &Set) {
     let mut one = TrainerPokemon::new(pokemon.species(), 100);
     one.item = set.item;
@@ -122,10 +122,26 @@ pub fn load_set(data: &mut GameData, pokemon: &mut Pokemon, set: &Set) {
     more.nature = set.nature;
     more.evs = set.evs;
     more.ivs = set.ivs;
-    // The level, the gender and the name stay as they are.
+    // The gender and the name stay as they are.
     apply(data, pokemon, &one, &more, false);
+    // The sets of the players are for the battles of level 50, with the PP of the moves at the most.
+    if let Some(points) = data.experience(pokemon.species(), pokemon.form(), SET_LEVEL) {
+        pokemon.set_experience(points);
+    }
+    for slot in 0..4 {
+        let id = pokemon.move_id(slot);
+        let ups = if id == 0 { 0 } else { SET_PP_UPS };
+        pokemon.set_pp_ups(slot, ups);
+        let points = data.full_points(id, ups);
+        pokemon.set_pp(slot, points);
+    }
     data.calculate(pokemon);
 }
+
+/// The level that a set of the players gives.
+const SET_LEVEL: u8 = 50;
+/// The PP Ups that a set of the players gives to each move.
+const SET_PP_UPS: u8 = 3;
 
 /// Gives a Pokémon a legal set when no set exists for its species: the last four moves that it learns by level (a species of a pack
 /// uses the moves of its pack), an ability that it can have, 252 effort values in its best attacking statistic and in its next best
