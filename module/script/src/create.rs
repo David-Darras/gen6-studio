@@ -329,9 +329,14 @@ fn fields(ui: &mut egui::Ui, block: &mut Block) {
         }
         Block::TrainerBattle { trainer } => number_field(ui, "Trainer number", trainer, 65535),
         Block::Warp { map, x, z } => {
-            number_field(ui, "Map", map, 65535);
-            number_field(ui, "Tile X", x, 65535);
-            number_field(ui, "Tile Z", z, 65535);
+            let mut fields = sango_overworld::PlaceFields { map: (*map).min(65535) as u16, x: *x as i32, z: *z as i32, height: 0.0 };
+            let id = format!("script_warp_{:p}", map as *const u32);
+            let shows = sango_overworld::PlaceShows { lock_map: false, height: false };
+            if sango_overworld::place_widget_with(ui, &id, "Script", &mut fields, None, true, shows) {
+                *map = u32::from(fields.map);
+                *x = fields.x.clamp(0, 65535) as u32;
+                *z = fields.z.clamp(0, 65535) as u32;
+            }
         }
         Block::Fade { out } => {
             ui.selectable_value(out, true, "Fade out");

@@ -152,22 +152,37 @@ fn number_row(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Setting
     ui.end_row();
 }
 
-/// A place on the map, along X or Z, shown as a tile. The file keeps a distance: a tile is [`TILE`] long, and the place inside the
-/// tile stays as it was.
-fn tile_row(ui: &mut egui::Ui, label: &str, way: &str, settings: &mut Settings, game: &Settings, field: Field) {
-    let value = settings.get(field);
-    let note = format!("The tile, {way}. In the file: {value} (a tile is {TILE} long).");
-    name_cell(ui, label, &note, settings, game, field);
-    let mut value = settings.get(field);
-    let (low, high) = field.range();
-    let (mut tile, inside) = (value.div_euclid(TILE), value.rem_euclid(TILE));
-    let before = tile;
-    widget::spin(ui, &mut tile, (low / TILE) as f64, (high / TILE) as f64);
-    if tile != before {
-        value = tile * TILE + inside;
+/// A place of a map, with the widget of the places (the picture, the map, the tiles, the height). The file keeps distances: a tile is
+/// [`TILE`] long, and the place inside the tile stays as it was. Without `map_field` the map is `own_map`, and it is not a choice.
+fn place_card(ui: &mut egui::Ui, id: &str, settings: &mut Settings, game: &Settings, map_field: Option<Field>, [x, z, height]: [Field; 3], maps: Option<&[(u16, String)]>, own_map: u16) {
+    let map = map_field.map_or(own_map, |field| settings.get(field) as u16);
+    let (tile_x, tile_z) = (settings.get(x).div_euclid(TILE) as i32, settings.get(z).div_euclid(TILE) as i32);
+    let mut fields = sango_overworld::PlaceFields { map, x: tile_x, z: tile_z, height: settings.get(height) as f32 };
+    let shows = sango_overworld::PlaceShows { lock_map: map_field.is_none(), height: true };
+    if sango_overworld::place_widget_with(ui, id, "Map Properties", &mut fields, maps, true, shows) {
+        if let Some(field) = map_field {
+            settings.set(field, i64::from(fields.map));
+        }
+        let moved = |field: Field, tile: i32, was: i32, settings: &mut Settings| {
+            if tile != was {
+                settings.set(field, i64::from(tile) * TILE + settings.get(field).rem_euclid(TILE));
+            }
+        };
+        moved(x, fields.x, tile_x, settings);
+        moved(z, fields.z, tile_z, settings);
+        settings.set(height, fields.height as i64);
     }
-    settings.set(field, value);
-    ui.end_row();
+    let all = map_field.into_iter().chain([x, z, height]);
+    if all.clone().any(|field| settings.get(field) != game.get(field)) {
+        ui.horizontal(|ui| {
+            ui.label(widget::hint("Not the place of the game."));
+            if widget::button(ui, "Back to the game") {
+                for field in all {
+                    settings.set(field, game.get(field));
+                }
+            }
+        });
+    }
 }
 
 /// A grid of two columns.
@@ -517,26 +532,15 @@ impl ZonePage {
     }
 
     fn fly_card(ui: &mut egui::Ui, edit: &mut Edit, game: &Edit, count: usize) {
-        let (settings, game) = (&mut edit.settings, &game.settings);
-        grid(ui, "zone_fly", |ui| {
-            name_cell(ui, "Arrival map", "The map where the player arrives.", settings, game, data::FLY_MAP);
-            let mut map = settings.get(data::FLY_MAP) as u16;
-            picker(ui, "zone_fly_map", &map_label(map as usize), menu_width(ui), &mut map, None, || vec![Group { title: String::new(), entries: (0..count).map(|z| (z as u16, map_label(z))).collect() }]);
-            settings.set(data::FLY_MAP, i64::from(map));
-            ui.end_row();
-            tile_row(ui, "Tile X", "from left to right", settings, game, data::FLY_X);
-            tile_row(ui, "Tile Z", "from top to bottom", settings, game, data::FLY_Z);
-            number_row(ui, "Height", "", settings, game, data::FLY_Y);
-        });
+        let list: Vec<(u16, String)> = (0..count).map(|z| (z as u16, map_label(z))).collect();
+        let fields = [data::FLY_X, data::FLY_Z, data::FLY_Y];
+        place_card(ui, "zone_fly", &mut edit.settings, &game.settings, Some(data::FLY_MAP), fields, Some(&list), edit.zone as u16);
     }
 
     fn start_card(ui: &mut egui::Ui, edit: &mut Edit, game: &Edit) {
-        let (settings, game) = (&mut edit.settings, &game.settings);
-        grid(ui, "zone_start", |ui| {
-            tile_row(ui, "Tile X", "from left to right", settings, game, data::START_X);
-            tile_row(ui, "Tile Z", "from top to bottom", settings, game, data::START_Z);
-            number_row(ui, "Height", "", settings, game, data::START_Y);
-        });
+        // The player starts on this map: its number is not a choice.
+        let fields = [data::START_X, data::START_Z, data::START_Y];
+        place_card(ui, "zone_start", &mut edit.settings, &game.settings, None, fields, None, edit.zone as u16);
     }
 
     fn camera_tab(&mut self, ui: &mut egui::Ui, edit: &mut Edit, game: &Edit) {

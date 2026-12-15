@@ -161,6 +161,24 @@ pub struct PlaceFields {
 /// Height. The picture is drawn again when a field changes. `maps` is the list of the maps that the user can choose (`None`: all of
 /// them). With `whole_height` the height is a whole number. Gives true when the place changed.
 pub fn place_widget(ui: &mut egui::Ui, id: &str, back: &str, place: &mut PlaceFields, maps: Option<&[(u16, String)]>, whole_height: bool) -> bool {
+    place_widget_with(ui, id, back, place, maps, whole_height, PlaceShows::default())
+}
+
+/// What a page shows of the widget of a place: a page of a map that is chosen elsewhere locks the map, a place without a height hides it.
+#[derive(Clone, Copy)]
+pub struct PlaceShows {
+    pub lock_map: bool,
+    pub height: bool,
+}
+
+impl Default for PlaceShows {
+    fn default() -> Self {
+        PlaceShows { lock_map: false, height: true }
+    }
+}
+
+/// Like [`place_widget`], with the choice of what the widget shows.
+pub fn place_widget_with(ui: &mut egui::Ui, id: &str, back: &str, place: &mut PlaceFields, maps: Option<&[(u16, String)]>, whole_height: bool, shows: PlaceShows) -> bool {
     let before = *place;
     // The ground that the user clicked in the page World.
     if let Some(picked) = sango_ui::widget::take_picked_place(ui.ctx()) {
@@ -185,7 +203,11 @@ pub fn place_widget(ui: &mut egui::Ui, id: &str, back: &str, place: &mut PlaceFi
                     None => (0..crate::names::MAP_NAMES.len()).map(|m| (m as u16, crate::names::map_name(m))).collect(),
                 } }];
                 let shown = maps.and_then(|list| list.iter().find(|(m, _)| *m == place.map)).map_or(shown, |(_, name)| name.clone());
-                picker(ui, &format!("{id}_map"), &shown, 260.0, &mut place.map, None, all);
+                if shows.lock_map {
+                    ui.label(shown);
+                } else {
+                    picker(ui, &format!("{id}_map"), &shown, 260.0, &mut place.map, None, all);
+                }
                 ui.end_row();
                 ui.label("Tile X");
                 sango_ui::widget::spin(ui, &mut place.x, -2000.0, 4000.0);
@@ -193,6 +215,9 @@ pub fn place_widget(ui: &mut egui::Ui, id: &str, back: &str, place: &mut PlaceFi
                 ui.label("Tile Z");
                 sango_ui::widget::spin(ui, &mut place.z, -2000.0, 4000.0);
                 ui.end_row();
+                if !shows.height {
+                    return;
+                }
                 ui.label("Height");
                 if whole_height {
                     let mut height = place.height.round() as i32;
