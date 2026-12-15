@@ -15,7 +15,7 @@
 
 //! The tabs of the page: the party, the boxes, the Bag, the map, the events and the settings.
 
-use crate::controls::{self, menu, menu_showing, text_field, Cell};
+use crate::controls::{self, menu, text_field, Cell};
 use crate::data::{self, Place, Trainer, BOX_COUNT, BOX_SLOTS, PARTY_SLOTS, POCKETS, TILE};
 use crate::editor::{self, Origin};
 use crate::{event_names, events};
@@ -315,11 +315,13 @@ impl SavePage {
                     if name(ui, "Language", now.language != file.language) {
                         now.language = file.language;
                     }
-                    let names: Vec<String> = data::LANGUAGES.iter().map(|(_, name)| name.to_string()).collect();
-                    let mut at = data::LANGUAGES.iter().position(|(number, _)| *number == now.language).unwrap_or(names.len());
-                    let shown = names.get(at).cloned().unwrap_or_else(|| format!("Value {}", now.language));
-                    if menu_showing(ui, "language", &mut at, &names, &shown, 150.0) {
-                        now.language = data::LANGUAGES[at].0;
+                    // The same menu as the pages of texts, with the tag of the language. The number of the save is not the place in the
+                    // list of the studio.
+                    let mut place = data::LANGUAGE_PLACES.iter().find(|(number, _)| *number == now.language).map_or(sango_ui::language::ENGLISH, |(_, place)| *place);
+                    if sango_ui::language::menu(ui, "save_language", &mut place, Some(150.0)).changed() {
+                        if let Some((number, _)) = data::LANGUAGE_PLACES.iter().find(|(_, of)| *of == place) {
+                            now.language = *number;
+                        }
                     }
                     ui.end_row();
                     // The game reads the language when it starts.

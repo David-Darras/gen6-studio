@@ -17,15 +17,34 @@
 //! the places of the party and of the boxes.
 
 use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget};
+use sango_ui::{egui, focus, game_text, widget};
 
 /// A text field of one line. With the keys: Enter starts to type, and Enter again stops. Gives true when the text changed.
 pub fn text_field(ui: &mut egui::Ui, id_salt: &str, value: &mut String, length: usize, width: f32) -> bool {
-    let id = ui.make_persistent_id(("save_text", id_salt));
-    let response = ui.add(egui::TextEdit::singleline(value).id(id).char_limit(length).desired_width(width));
-    widget::register_focusable(ui, id, response.rect);
-    keys_of(ui, id, &response);
-    response.changed()
+    // The text box of the game, with its keyboard, its colors and its characters. A mark that is not finished (`[char E0`) stays in the
+    // box until it is whole.
+    let key = ui.make_persistent_id(("save_text_typed", id_salt));
+    let units: Vec<u16> = value.encode_utf16().collect();
+    let saved = sango_core::text::chars_to_text(&units);
+    let mut text = ui.data(|data| data.get_temp::<(String, String)>(key)).filter(|(of, _)| *of == saved).map_or_else(|| saved.clone(), |(_, typed)| typed);
+    let response = game_text::edit_line(ui, ("save_text", id_salt), &mut text, width);
+    reachable(ui, &response);
+    if !response.changed() {
+        return false;
+    }
+    match sango_core::text::text_to_chars(&text) {
+        Ok(units) if units.len() <= length && units.iter().all(|&unit| unit >= 0x20) => {
+            ui.data_mut(|data| data.remove::<(String, String)>(key));
+            *value = String::from_utf16_lossy(&units);
+            true
+        }
+        // Too long: the text stays as it was.
+        Ok(_) => false,
+        Err(_) => {
+            ui.data_mut(|data| data.insert_temp(key, (saved, text)));
+            false
+        }
+    }
 }
 
 /// Puts a text box that is made elsewhere in the keys of the page, as [`text_field`] does.

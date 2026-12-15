@@ -59,7 +59,7 @@ pub struct Trainer {
     pub secret_id: u16,
     /// 0 male, 1 female.
     pub gender: u8,
-    /// The language of the game: see [`LANGUAGES`].
+    /// The language of the game: see [`LANGUAGE_PLACES`].
     pub language: u8,
     pub money: u32,
     pub battle_points: u32,
@@ -132,14 +132,14 @@ impl Trainer {
         put_u32(save.block_mut(format::OPTIONS), 0, options);
     }
 
-    /// The language of the game of the player, without the rest of the player: see [`LANGUAGES`].
+    /// The language of the game of the player, without the rest of the player: see [`LANGUAGE_PLACES`].
     pub fn language_in(save: &Save) -> u8 {
         save.block(format::TRAINER)[LANGUAGE_AT]
     }
 }
 
 /// The languages of the game, with their numbers in the save.
-pub const LANGUAGES: [(u8, &str); 7] = [(1, "Japanese"), (2, "English"), (3, "French"), (4, "Italian"), (5, "German"), (7, "Spanish"), (8, "Korean")];
+pub const LANGUAGE_PLACES: [(u8, usize); 7] = [(1, 0), (2, 2), (3, 3), (4, 4), (5, 5), (7, 6), (8, 7)];
 
 /// The kind of text that the options keep for a language: kana, then kanji, then one for each other language.
 fn text_of_language(language: u8) -> Option<u32> {

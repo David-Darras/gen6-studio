@@ -17,7 +17,7 @@
 //! changes the name, the ability, the gender and the experience.
 
 use crate::context::GameData;
-use crate::controls::{menu, menu_showing, reachable, text_box};
+use crate::controls::{menu_showing, reachable, text_box};
 use crate::data::Trainer;
 use crate::pokemon::{self, Pokemon, MAX_EV, MAX_EV_TOTAL, STAT_NAMES};
 use crate::sets::{self, HIDDEN_POWER_TYPES};
@@ -408,11 +408,22 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
 
         line!(ui, "Gender", pokemon, file, gender, set_gender, {
             let allowed = data.species(pokemon.species(), pokemon.form()).map_or(&[0u8, 1, 2][..], |s| genders(s.gender_ratio));
-            let names: Vec<String> = allowed.iter().map(|&g| GENDERS[usize::from(g)].to_string()).collect();
-            let mut at = allowed.iter().position(|&g| g == pokemon.gender()).unwrap_or(names.len());
-            if menu(ui, "gender", &mut at, &names, 200.0) {
-                pokemon.set_gender(allowed[at]);
-            }
+            // One button for each gender that the species can have: the chosen one has the color of its sign.
+            ui.horizontal(|ui| {
+                for &gender in allowed {
+                    let (sign, color) = match gender {
+                        0 => ("\u{2642}", egui::Color32::from_rgb(0x5B, 0x9B, 0xF0)),
+                        1 => ("\u{2640}", egui::Color32::from_rgb(0xEC, 0x6A, 0xB0)),
+                        _ => ("None", egui::Color32::from_gray(0xB0)),
+                    };
+                    let chosen = pokemon.gender() == gender;
+                    let (response, clicked) = widget::button_response(ui, egui::RichText::new(sign).size(16.0), chosen.then_some(color));
+                    response.on_hover_text(GENDERS[usize::from(gender)]);
+                    if clicked {
+                        pokemon.set_gender(gender);
+                    }
+                }
+            });
         });
 
         line!(ui, "Nature", pokemon, file, nature, set_nature, {
