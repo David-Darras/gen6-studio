@@ -158,7 +158,7 @@ pub const TITLE_PAGE: usize = usize::MAX;
 pub const TITLE_KEYS: &str = "title.";
 
 /// Every setting, in the order of the page.
-pub const SETTINGS: [Setting; 163] = [
+pub const SETTINGS: [Setting; 167] = [
     setting(TITLE_PAGE, "Title screen", "title.top_video", "Video of the top screen", "Title Alpha Sapphire is the one of the game. The page Title Screen changes the videos of both title screens.", Kind::Choice { default: 3, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.bottom_video", "Video of the bottom screen", "Primo Kyogre is the one of the game; Primo Groudon is the one of Omega Ruby.", Kind::Choice { default: 86, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.cry_species", "Cry when the player presses a button", "Kyogre in the game.", Kind::Species(382)),
@@ -197,6 +197,10 @@ pub const SETTINGS: [Setting; 163] = [
     setting(2, "Rules", "battle.always_escape_wild", "Always run away from a wild Pokémon", "Run never fails in a wild battle, and no trapping ability or move stops it. A battle of the story that forbids it still forbids it.", Kind::Switch(false)),
     setting(2, "Rules", "battle.escape_from_trainers", "Run away from a trainer", "The Run command works in a trainer battle.", Kind::Switch(false)),
     setting(2, "Rules", "battle.dynamax", "Dynamax", "Adds a Dynamax button to the move choice (the Mega Evolution button moves to the left). Your Pokémon becomes big for 3 turns, once in a battle, and comes down to the ground when it flies. Saving puts the new menu on the SD card.", Kind::Switch(false)),
+    setting(2, "Rules", "battle.level_caps", "Level cap for each badge", "Your Pokémon gain no experience above a level that depends on the badges: 17, 19, 28, 38, 42, 50, 62, 67 and 80 for 0 to 8 badges. It stops when the game is finished.", Kind::Switch(false)),
+    setting(2, "Rules", "battle.one_catch_per_zone", "One catch for each map", "You can catch one Pokémon on each map. The maps are saved in the photo bits of the profile of the save file.", Kind::Switch(false)),
+    setting(2, "Rules", "battle.permadeath", "Fainted Pokémon leave the party", "A Pokémon that fainted leaves the party when you are back in the overworld.", Kind::Switch(false)),
+    setting(2, "Rules", "wild.scale_levels", "Wild levels follow the party", "The level of a wild Pokémon is the average level of your party, plus or minus the spread of the levels.", Kind::Switch(false)),
     setting(2, "Screen", "battle.type_helper", "Effectiveness of the moves", "Shows how effective each move is against the opponent.", Kind::Switch(false)),
     setting(2, "Screen", "battle.hp_gradient", "Color gradient of the HP bar", "The HP bar goes from magenta when the HP is low to cyan when it is full.", Kind::Switch(false)),
     setting(2, "Screen", "battle.real_sizes", "Pokémon at their real sizes", "Each Pokémon has its true size: the big ones are much bigger in a battle, and a Pokémon that flies comes down to the ground. In the Boxes, the Summary screen and the Pokédex, a small Pokémon is smaller in its frame.", Kind::Switch(false)),
