@@ -211,7 +211,7 @@ impl App {
             Box::new(sango_berry_tree::BerryTreePage::default()),
             Box::new(sango_shop::ShopPage::default()),
             Box::new(sango_amie::AmiePage::default()),
-            Box::new(sango_training_battle::TrainingBattlePage::default()),
+            Box::new(sango_training::TrainingPage::default()),
             // Battle.
             Box::new(sango_choreography::Choreography::with_viewer(Box::new(sango_stage::StageViewer::default()))),
             Box::new(sango_effect::EffectPage::default()),
@@ -220,7 +220,7 @@ impl App {
             Box::new(sango_camera::CameraPage::default()),
             Box::new(sango_maison::MaisonPage::default()),
             Box::new(sango_contest::ContestPage::default()),
-            Box::new(sango_training::TrainingPage::default()),
+            Box::new(sango_training_battle::TrainingBattlePage::default()),
             // Look and sound.
             Box::new(sango_font::FontPage::default()),
             Box::new(sango_music::MusicPage::default()),

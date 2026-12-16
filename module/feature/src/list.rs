@@ -158,7 +158,7 @@ pub const TITLE_PAGE: usize = usize::MAX;
 pub const TITLE_KEYS: &str = "title.";
 
 /// Every setting, in the order of the page.
-pub const SETTINGS: [Setting; 164] = [
+pub const SETTINGS: [Setting; 163] = [
     setting(TITLE_PAGE, "Title screen", "title.top_video", "Video of the top screen", "Title Alpha Sapphire is the one of the game. The page Title Screen changes the videos of both title screens.", Kind::Choice { default: 3, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.bottom_video", "Video of the bottom screen", "Primo Kyogre is the one of the game; Primo Groudon is the one of Omega Ruby.", Kind::Choice { default: 86, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.cry_species", "Cry when the player presses a button", "Kyogre in the game.", Kind::Species(382)),
@@ -215,7 +215,6 @@ pub const SETTINGS: [Setting; 164] = [
     setting(2, "Animations", "battle.shiny_entry", "Bigger shiny effect", "Big stars and a flash of all the colors when a shiny Pokémon comes out of its Poké Ball.", Kind::Switch(false)),
     setting(3, "Walk", "overworld.run_animation", "Run animation for every character", "A character that runs and has no run animation walks faster.", Kind::Switch(false)),
     setting(3, "Walk", "overworld.auto_surf", "Surf by walking into water", "You surf at once when you walk into water.", Kind::Switch(false)),
-    setting(3, "Walk", "overworld.fly_anywhere", "Fly from everywhere", "Inside and in the caves too.", Kind::Switch(false)),
     setting(3, "Walk", "overworld.no_collision", "Walk through walls", "You walk through walls, objects and steps of the ground, with the normal walk. The map does not change.", Kind::Switch(false)),
     setting(3, "Walk", "overworld.noclip", "Noclip", "Walk through walls; L and R go down and up.", Kind::Switch(false)),
     setting(3, "Walk", "overworld.walk_frames", "Walking speed", "100 % is the speed of the game.", Kind::Choice { default: 6, names: &WALK_SPEEDS }),
@@ -254,6 +253,7 @@ pub const SETTINGS: [Setting; 164] = [
     setting(3, "Time", "time.enabled", "Choose the time of the day", "", Kind::Switch(false)),
     setting(3, "Time", "time.hour", "Hour", "", Kind::Whole { default: 12, min: 0, max: 23 }),
     setting(3, "Time", "time.minute", "Minute", "", Kind::Whole { default: 0, min: 0, max: 59 }),
+    setting(3, "Tall grass", "grass.everywhere", "Tall grass everywhere", "Plain grass on the free tiles around the player (3 tiles), with the battles of the grass table of the zone. It sets the other settings of the grass.", Kind::Switch(false)),
     setting(3, "Tall grass", "grass.enabled", "3D tall grass", "It needs the grass models on the SD card.", Kind::Switch(false)),
     setting(3, "Tall grass", "grass.types", "Kinds of grass", "", Kind::Choice { default: 0, names: &GRASSES }),
     setting(3, "Tall grass", "grass.radius", "Distance around the player", "The 3D grass shows on the tiles up to this distance. More grass slows the game.", Kind::Whole { default: 5, min: 1, max: 100 }),
@@ -278,7 +278,6 @@ pub const SETTINGS: [Setting; 164] = [
     setting(4, "Pokémon", "pokemon.no_ev_limit", "No limit of the base points", "Vitamins and wings raise a base point of a stat up to 255.", Kind::Switch(false)),
     setting(4, "Pokémon", "pokemon.starter_preview", "Real starters on the choice screen", "The starter choice screen shows the Pokémon that the game gives: shiny, form, gender and the random choices.", Kind::Switch(false)),
     setting(4, "Day Care", "pokemon.instant_egg_hatch", "Eggs hatch at once", "An Egg of the team hatches without the walk.", Kind::Switch(false)),
-    setting(4, "Day Care", "pokemon.instant_max_exp", "Day Care gives the highest level", "A Pokémon of the Day Care gets the highest level at once.", Kind::Switch(false)),
     setting(5, "Speed", "system.game_speed", "Speed of the game", "1: the speed of the game. 2 to 5 faster, -2 to -5 slower.", Kind::Whole { default: 1, min: -5, max: 5 }),
     setting(5, "Speed", "system.frame_rate", "Frames each second", "At 60, some animations and scripts run too fast.", Kind::Choice { default: 0, names: &FRAME_RATES }),
     setting(5, "Sound", "system.no_music_files", "No music from the SD card", "The game does not play the music files of the SD card.", Kind::Switch(false)),
