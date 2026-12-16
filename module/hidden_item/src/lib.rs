@@ -187,12 +187,12 @@ impl HiddenItemPage {
         if self.tab == 0 {
             for (i, entry) in self.tables.hidden.iter().enumerate() {
                 let star = if *entry != game.hidden[i] { "  *" } else { "" };
-                by_map.entry(entry.map).or_default().push((i as u16, format!("#{:03} {}{star}", i + 1, item_name(entry.item))));
+                by_map.entry(entry.map).or_default().push((i as u16, sango_ui::picker::numbered(i + 1, self.tables.hidden.len(), &format!("{}{star}", item_name(entry.item)))));
             }
         } else {
             for (i, entry) in self.tables.random.iter().enumerate() {
                 let star = if *entry != game.random[i] { "  *" } else { "" };
-                by_map.entry(entry.map).or_default().push((i as u16, format!("#{:02} {}{star}", i + 1, if entry.mirage { "Mirage spot" } else { "Random" })));
+                by_map.entry(entry.map).or_default().push((i as u16, sango_ui::picker::numbered(i + 1, self.tables.random.len(), &format!("{}{star}", if entry.mirage { "Mirage spot" } else { "Random" }))));
             }
         }
         by_map.into_iter().map(|(map, entries)| Group { title: sango_overworld::names::map_label(map as usize), entries }).collect()
@@ -202,10 +202,10 @@ impl HiddenItemPage {
         let place = self.selected[self.tab] as usize;
         let shown = if self.tab == 0 {
             let e = &self.tables.hidden[place];
-            format!("#{:03} {} - {}", place + 1, item_name(e.item), sango_overworld::names::map_name(e.map as usize))
+            sango_ui::picker::numbered(place + 1, self.tables.hidden.len(), &format!("{} - {}", item_name(e.item), sango_overworld::names::map_name(e.map as usize)))
         } else {
             let e = &self.tables.random[place];
-            format!("#{:02} {} - {}", place + 1, if e.mirage { "Mirage spot" } else { "Random" }, sango_overworld::names::map_name(e.map as usize))
+            sango_ui::picker::numbered(place + 1, self.tables.random.len(), &format!("{} - {}", if e.mirage { "Mirage spot" } else { "Random" }, sango_overworld::names::map_name(e.map as usize)))
         };
         let groups = self.groups();
         widget::card(ui, |ui| {

@@ -182,7 +182,7 @@ impl TrainingPage {
     }
 
     fn export(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().set_file_name("training_bags.csv").add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("training_bags.csv").add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, self.bags.export()) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -191,7 +191,7 @@ impl TrainingPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 self.bags = Bags::read(Some(&text));
@@ -210,7 +210,7 @@ impl TrainingPage {
         let entries: Vec<(u16, String)> = (0..26)
             .map(|i| {
                 let star = if self.bags.0[i] != game.0[i] { "  *" } else { "" };
-                (i as u16, format!("#{:02} {}{star}", i + 1, self.name(sd, i)))
+                (i as u16, sango_ui::picker::numbered(i + 1, 26, &format!("{}{star}", self.name(sd, i))))
             })
             .collect();
         let shown = entries[self.selected as usize].1.clone();
@@ -348,10 +348,10 @@ impl TrainingPage {
 
 /// A menu of a list of names that gives the place of the chosen one.
 fn list_menu(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[String], width: f32) {
-    let shown = names.get(usize::from(*value)).cloned().unwrap_or_else(|| value.to_string());
+    let shown = names.get(usize::from(*value)).map_or_else(|| value.to_string(), |name| sango_ui::picker::numbered(*value, names.len(), name));
     let combo = sango_ui::menu::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         for (at, name) in names.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, at as u16, name);
+            sango_ui::widget::menu_value(ui, value, at as u16, &sango_ui::picker::numbered(at, names.len(), name));
         }
     });
     let values: Vec<u16> = (0..names.len() as u16).collect();

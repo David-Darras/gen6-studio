@@ -298,7 +298,7 @@ impl Type {
             });
             if run {
                 let title = if import { "Folder of the files to import" } else { "Folder for the export" };
-                if let Some(folder) = rfd::FileDialog::new().set_title(title).pick_folder() {
+                if let Some(folder) = sango_ui::dialog::FileDialog::new().set_title(title).pick_folder() {
                     if import {
                         self.import_all(session, &folder);
                     } else {

@@ -2029,7 +2029,7 @@ pub fn map_name(map: u16) -> String {
 
 /// A list of choices for a number: the name of each choice, with its number.
 fn choice(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, String)]) -> bool {
-    let current = options.iter().find(|(v, _)| v == value).map_or(format!("{value}"), |(v, n)| format!("{v}: {n}"));
+    let current = options.iter().find(|(v, _)| v == value).map_or(format!("#{value:03}"), |(v, n)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), n));
     // A long text would make the row wider than the panel (and push the 3D view to the right).
     let current = if current.chars().count() > 26 { format!("{}...", current.chars().take(24).collect::<String>()) } else { current };
     let mut changed = false;
@@ -2038,7 +2038,7 @@ fn choice(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, Stri
         let combo = sango_ui::menu::ComboBox::from_id_salt(label).selected_text(current).width(190.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for (v, name) in options {
-                    if sango_ui::widget::menu_row(ui, *value == *v, format!("{v}: {name}")).clicked() {
+                    if sango_ui::widget::menu_row(ui, *value == *v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name)).clicked() {
                         *value = *v;
                         changed = true;
                     }
@@ -2055,7 +2055,7 @@ fn choice(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, Stri
 
 /// A list of choices for a number that is shown by its name only: no number to read or to type.
 fn choice_by_name(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, String)]) -> bool {
-    let current = options.iter().find(|(v, _)| v == value).map_or("(a script that is not in the list)".to_string(), |(_, name)| name.clone());
+    let current = options.iter().find(|(v, _)| v == value).map_or_else(|| format!("#{value:03} (a script that is not in the list)"), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name));
     let current = if current.chars().count() > 34 { format!("{}...", current.chars().take(32).collect::<String>()) } else { current };
     let mut changed = false;
     ui.horizontal(|ui| {
@@ -2063,7 +2063,7 @@ fn choice_by_name(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u
         let combo = sango_ui::menu::ComboBox::from_id_salt(label).selected_text(current).width(250.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for (v, name) in options {
-                    if sango_ui::widget::menu_row(ui, *value == *v, name).clicked() {
+                    if sango_ui::widget::menu_row(ui, *value == *v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name)).clicked() {
                         *value = *v;
                         changed = true;
                     }

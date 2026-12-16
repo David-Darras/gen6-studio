@@ -47,9 +47,9 @@ const FIRST_MODEL: usize = 34;
 fn groups(labels: &[String], changed: &[usize]) -> Vec<Group> {
     let mut result = Vec::new();
     if !changed.is_empty() {
-        result.push(Group { title: "Changed by you".to_string(), entries: changed.iter().filter_map(|&n| labels.get(n).map(|l| (n as u16, l.clone()))).collect() });
+        result.push(Group { title: "Changed by you".to_string(), entries: changed.iter().filter_map(|&n| labels.get(n).map(|l| (n as u16, sango_ui::picker::numbered(n, labels.len(), l)))).collect() });
     }
-    result.push(Group { title: "Characters of the game".to_string(), entries: labels.iter().enumerate().map(|(n, l)| (n as u16, l.clone())).collect() });
+    result.push(Group { title: "Characters of the game".to_string(), entries: labels.iter().enumerate().map(|(n, l)| (n as u16, sango_ui::picker::numbered(n, labels.len(), l))).collect() });
     result
 }
 
@@ -185,7 +185,7 @@ impl Character {
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
         let name = self.labels.get(self.chosen).cloned().unwrap_or_default().replace(' ', "_").to_lowercase();
-        let Some(path) = rfd::FileDialog::new().set_title("Export the model").set_file_name(format!("{name}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{name}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = store.export(sd, self.chosen).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}. The file has the animations of the character: one for each motion.", path.display())),
@@ -195,14 +195,14 @@ impl Character {
 
     /// Writes every character in a folder that the user chooses.
     fn export_all(&mut self, dump: &Dump, sd: Option<&SdCard>) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder for all the characters").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for all the characters").pick_folder() else { return };
         let (dump, sd) = (dump.clone(), sd.cloned());
         self.all = Some(sango_ui::task::Task::start("Export all the characters", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
     }
 
     /// Takes the models of the files of a folder that the user chooses.
     fn import_all(&mut self, dump: &Dump, sd: &SdCard) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
         let (dump, sd, scale) = (dump.clone(), sd.clone(), f64::from(self.scale));
         self.all = Some(sango_ui::task::Task::start("Import all the characters", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
     }
@@ -245,7 +245,7 @@ impl Character {
 
     fn import(&mut self, sd: &SdCard) {
         let Some(store) = &self.store else { return };
-        let Some(file) = rfd::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
+        let Some(file) = sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
         let before = Store::card_file(sd, self.chosen);
         self.status = Some(match store.import(sd, self.chosen, &file, f64::from(self.scale)) {
             Ok(()) => {
@@ -302,7 +302,7 @@ impl Module for Character {
         widget::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(widget::hint("Character"));
-                let shown = format!("{}{}", self.labels.get(self.chosen).cloned().unwrap_or_default(), if changed_packs.contains(&self.chosen) { " (changed)" } else { "" });
+                let shown = format!("{}{}", sango_ui::picker::numbered(self.chosen, self.labels.len(), self.labels.get(self.chosen).map_or("", String::as_str)), if changed_packs.contains(&self.chosen) { " (changed)" } else { "" });
                 let mut value = self.chosen as u16;
                 picker(ui, "character_model", &shown, 320.0, &mut value, None, || groups(&self.labels, &changed_packs));
                 self.chosen = value as usize;

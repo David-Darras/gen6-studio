@@ -85,10 +85,10 @@ pub(crate) fn write_some(sd: &SdCard, shown: fn(&str) -> bool, mine: &Choices) -
 
 /// A menu of the names of a choice.
 fn choice_menu(ui: &mut egui::Ui, key: &str, value: &mut i32, names: &[&str]) {
-    let shown = usize::try_from(*value).ok().and_then(|at| names.get(at)).map_or_else(|| format!("Value {value}"), |name| name.to_string());
+    let shown = usize::try_from(*value).ok().and_then(|at| names.get(at)).map_or_else(|| sango_ui::picker::numbered(*value, names.len(), "Unknown"), |name| sango_ui::picker::numbered(*value, names.len(), name));
     let combo = sango_ui::menu::ComboBox::from_id_salt(("feature", key)).selected_text(shown).width(260.0).height(360.0).show_ui(ui, |ui| {
         for (at, name) in names.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, at as i32, *name);
+            sango_ui::widget::menu_value(ui, value, at as i32, &sango_ui::picker::numbered(at, names.len(), name));
         }
     });
     let values: Vec<i32> = (0..names.len() as i32).collect();
@@ -98,8 +98,8 @@ fn choice_menu(ui: &mut egui::Ui, key: &str, value: &mut i32, names: &[&str]) {
 /// A menu of the characters of the overworld, with a search.
 fn character_menu(ui: &mut egui::Ui, key: &str, value: &mut i32) {
     let mut model = u16::try_from(*value).unwrap_or(0);
-    let shown = names::NAMES.iter().find(|(id, _)| *id == model).map_or_else(|| format!("Character {model}"), |(_, name)| name.to_string());
-    let build = || vec![Group { title: String::new(), entries: names::NAMES.iter().filter(|(id, _)| *id != 0).map(|(id, name)| (*id, name.to_string())).collect() }];
+    let shown = names::NAMES.iter().find(|(id, _)| *id == model).map_or_else(|| sango_ui::picker::numbered(model, sango_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), "Unknown"), |(_, name)| sango_ui::picker::numbered(model, sango_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), name));
+    let build = || vec![Group { title: String::new(), entries: names::NAMES.iter().filter(|(id, _)| *id != 0).map(|(id, name)| (*id, sango_ui::picker::numbered(id, sango_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), name))).collect() }];
     if picker(ui, &format!("feature_character_{key}"), &shown, 260.0, &mut model, None, build) {
         *value = i32::from(model);
     }
@@ -218,7 +218,7 @@ impl FeaturePage {
     }
 
     fn export(&mut self) {
-        let Some(path) = rfd::FileDialog::new().set_title("Export the settings of the plugin").set_file_name(PATH).add_filter("Settings", &["ini"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the settings of the plugin").set_file_name(PATH).add_filter("Settings", &["ini"]).save_file() else { return };
         self.status = Some(match std::fs::write(&path, list::format(&self.choices)) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -226,7 +226,7 @@ impl FeaturePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().set_title("Import settings of the plugin").add_filter("Settings", &["ini"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import settings of the plugin").add_filter("Settings", &["ini"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 let (mut choices, wrong) = list::parse(&text);

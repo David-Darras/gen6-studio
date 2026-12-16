@@ -392,10 +392,10 @@ impl LevelingRate {
             self.rate = 0;
         }
         let rates = self.rate_list();
-        let names: Vec<String> = rates.iter().map(|&rate| self.rate_name(rate)).collect();
+        let names: Vec<String> = rates.iter().map(|&rate| sango_ui::picker::numbered(rate, sango_ui::picker::max_of(rates.iter().copied()), &self.rate_name(rate))).collect();
         ui.horizontal(|ui| {
             ui.label("Leveling rate");
-            let menu = sango_ui::menu::ComboBox::from_id_salt("leveling_rate_menu").width(240.0).height(420.0).selected_text(self.rate_name(self.rate)).show_ui(ui, |ui| {
+            let menu = sango_ui::menu::ComboBox::from_id_salt("leveling_rate_menu").width(240.0).height(420.0).selected_text(sango_ui::picker::numbered(self.rate, sango_ui::picker::max_of(rates.iter().copied()), &self.rate_name(self.rate))).show_ui(ui, |ui| {
                 for (&rate, name) in rates.iter().zip(&names) {
                     widget::menu_value(ui, &mut self.rate, rate, name);
                 }
@@ -801,7 +801,7 @@ impl LevelingRate {
     /// Writes the six real tables to a CSV file that the user chooses.
     fn export_csv(&mut self) {
         let Some(table) = &self.table else { return };
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("leveling_rates.csv").save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("leveling_rates.csv").save_file() else { return };
         self.status = Some(match std::fs::write(&path, csv::export(table, &self.added_rates())) {
             Ok(()) => (true, format!("Exported 100 levels to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -816,7 +816,7 @@ impl LevelingRate {
     /// Reads a CSV file that the user chooses, checks it, and writes the changed tables on the SD card.
     fn import_csv(&mut self, session: &Session) {
         let Some(sd) = &session.sd else { return };
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let result = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display())).and_then(|text| self.import_text(&text, sd));
         self.status = Some(match result {
             Ok(0) => (true, "The file matches the current tables: nothing to write.".to_string()),

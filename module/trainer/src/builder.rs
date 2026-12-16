@@ -115,7 +115,7 @@ fn used_by_sets(species: usize, pick: impl Fn(&Set) -> Vec<u16>) -> Vec<u16> {
 
 /// The entry of a menu: a number and its name in a list of names.
 fn entry(list: &[String], number: u16) -> (u16, String) {
-    (number, live::name_in(list, number as usize))
+    (number, sango_ui::picker::numbered(number, list.len(), &live::name_in(list, number as usize)))
 }
 
 /// The stat of a Pokémon at a level, with the formula of the games.
@@ -516,9 +516,9 @@ impl Builder {
         });
         row(ui, "Nature", &mut |ui| {
             let mut value = u16::from(more.nature);
-            let shown = nature_text(more.nature);
+            let shown = if more.nature == 255 { nature_text(more.nature) } else { sango_ui::picker::numbered(more.nature, live::natures().natures.len(), &nature_text(more.nature)) };
             if picker(ui, &format!("builder_nature_{place}"), &shown, width, &mut value, None, || {
-                vec![Group { title: "Natures".to_string(), entries: std::iter::once((255u16, "Of the game".to_string())).chain((0..live::natures().natures.len() as u8).map(|n| (u16::from(n), nature_text(n)))).collect() }]
+                vec![Group { title: "Natures".to_string(), entries: std::iter::once((255u16, "Of the game".to_string())).chain((0..live::natures().natures.len() as u8).map(|n| (u16::from(n), sango_ui::picker::numbered(n, live::natures().natures.len(), &nature_text(n))))).collect() }]
             }) {
                 more.nature = value as u8;
             }
@@ -659,9 +659,9 @@ impl Builder {
         ui.horizontal(|ui| {
             let ivs = if own_ivs { more.ivs } else { [team_iv as u8; 6] };
             let mut kind = hidden_power_type(&ivs) as u16;
-            let shown = format!("Hidden Power: {}", HIDDEN_POWER_TYPES[usize::from(kind)]);
+            let shown = format!("Hidden Power: {}", sango_ui::picker::numbered(kind, HIDDEN_POWER_TYPES.len() - 1, HIDDEN_POWER_TYPES[usize::from(kind)]));
             if picker(ui, &format!("builder_hidden_power_{place}"), &shown, 200.0, &mut kind, None, || {
-                vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, name.to_string())).collect() }]
+                vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, HIDDEN_POWER_TYPES.len() - 1, name))).collect() }]
             }) {
                 let mut changed = ivs;
                 set_hidden_power(&mut changed, usize::from(kind));

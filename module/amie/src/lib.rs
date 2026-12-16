@@ -225,7 +225,7 @@ impl AmiePage {
             1 => ("amie_decorations.csv", Data::goods_text(&data.goods)),
             _ => ("amie_backgrounds.csv", Data::goods_text(&data.backgrounds)),
         };
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -234,7 +234,7 @@ impl AmiePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let tab = self.tab;
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
@@ -286,7 +286,7 @@ impl AmiePage {
 
     fn puffs_ui(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
         let number = usize::from(self.selected[0]).clamp(1, CAKES - 1);
-        let entries: Vec<(u16, String)> = (1..CAKES).map(|n| (n as u16, format!("#{n:02} {}", self.puff_name(sd, n)))).collect();
+        let entries: Vec<(u16, String)> = (1..CAKES).map(|n| (n as u16, sango_ui::picker::numbered(n, CAKES, &self.puff_name(sd, n)))).collect();
         let shown = entries[number - 1].1.clone();
         let (Some(data), Some(game)) = (&mut self.data, &self.game) else { return };
         widget::card(ui, |ui| {
@@ -366,10 +366,10 @@ impl AmiePage {
         let label = |i: usize, g: &Good, was: &Good| {
             let star = if g != was { "  *" } else { "" };
             if background {
-                format!("#{:02} {} (level {}){star}", i + 1, THEMES[i.min(THEMES.len() - 1)], g.level)
+                sango_ui::picker::numbered(i + 1, list.len(), &format!("{} (level {}){star}", THEMES[i.min(THEMES.len() - 1)], g.level))
             } else {
                 let kind = GOOD_TYPES.get(usize::from(g.kind)).map(|s| s.to_string()).unwrap_or_else(|| format!("type {}", g.kind));
-                format!("#{:03} {} - {kind} (level {}){star}", i + 1, THEMES[Self::decoration_theme(i).0.min(THEMES.len() - 1)], g.level)
+                sango_ui::picker::numbered(i + 1, list.len(), &format!("{} - {kind} (level {}){star}", THEMES[Self::decoration_theme(i).0.min(THEMES.len() - 1)], g.level))
             }
         };
         let shown = label(place, &list[place], &was_list[place]);

@@ -82,7 +82,7 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
                 apply = true;
             }
             if widget::button(ui, "Browse...") {
-                let dialog = rfd::FileDialog::new().set_title(picker);
+                let dialog = sango_ui::dialog::FileDialog::new().set_title(picker);
                 let chosen = if pick == Pick::File { dialog.pick_file() } else { dialog.pick_folder() };
                 if let Some(chosen) = chosen {
                     field.text = chosen.to_string_lossy().to_string();

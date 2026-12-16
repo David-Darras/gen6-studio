@@ -344,8 +344,8 @@ impl Species {
         }
         let names_of: Vec<&str> = parts.iter().map(|part| part.label()).collect();
         let place = match scope {
-            Scope::Form => format!("#{:04} {} form {}", self.species, crate::species_name(self.species), self.form),
-            Scope::Species => format!("#{:04} {}", self.species, crate::species_name(self.species)),
+            Scope::Form => format!("#{:03} {} form {}", self.species, crate::species_name(self.species), self.form),
+            Scope::Species => format!("#{:03} {}", self.species, crate::species_name(self.species)),
             Scope::All => "all the species".to_string(),
         };
         let label = format!("Reset {} of {place}", names_of.join(", "));
@@ -383,8 +383,8 @@ impl Species {
         egui::Window::new("Reset to the romfs").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).open(&mut open).show(ctx, |ui| {
             ui.set_max_width(520.0);
             ui.label(egui::RichText::new("How much").strong());
-            ui.radio_value(&mut self.tools.scope, Scope::Form, format!("This form: #{:04} {species_name}, form {}", self.species, self.form));
-            ui.radio_value(&mut self.tools.scope, Scope::Species, format!("This species, all its forms: #{:04} {species_name}", self.species));
+            ui.radio_value(&mut self.tools.scope, Scope::Form, format!("This form: #{:03} {species_name}, form {}", self.species, self.form));
+            ui.radio_value(&mut self.tools.scope, Scope::Species, format!("This species, all its forms: #{:03} {species_name}", self.species));
             ui.radio_value(&mut self.tools.scope, Scope::All, "All the species");
             ui.add_space(8.0);
             ui.label(egui::RichText::new("What").strong());
@@ -485,7 +485,7 @@ impl Species {
             });
             if run {
                 let title = if import { "Folder of the files to import" } else { "Folder for the export" };
-                if let Some(folder) = rfd::FileDialog::new().set_title(title).pick_folder() {
+                if let Some(folder) = sango_ui::dialog::FileDialog::new().set_title(title).pick_folder() {
                     self.run_all(session, &folder, import);
                 }
             }

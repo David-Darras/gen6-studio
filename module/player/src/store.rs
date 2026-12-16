@@ -302,8 +302,8 @@ impl Store {
     /// the battles.
     pub fn models_for(&self, kind: Kind) -> Vec<(u16, String)> {
         match kind {
-            Kind::Overworld(_) | Kind::Soaring(_) => self.characters.labels().into_iter().enumerate().map(|(number, name)| (number as u16, name)).collect(),
-            Kind::Battle(_) => BATTLE_MODELS.iter().map(|&(number, name)| (u16::from(number), name.to_string())).collect(),
+            Kind::Overworld(_) | Kind::Soaring(_) => self.characters.labels().into_iter().enumerate().map(|(number, name)| (number as u16, sango_ui::picker::numbered(number, self.characters.labels().len(), &name))).collect(),
+            Kind::Battle(_) => BATTLE_MODELS.iter().map(|&(number, name)| (u16::from(number), sango_ui::picker::numbered(number, sango_ui::picker::max_of(BATTLE_MODELS.iter().map(|&(n, _)| n)), name))).collect(),
             _ => Vec::new(),
         }
     }

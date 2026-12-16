@@ -120,7 +120,7 @@ pub fn from_form_key(key: u16) -> (usize, usize) {
 pub fn species_form_menu(species: impl IntoIterator<Item = usize>) -> Vec<(u16, String)> {
     species
         .into_iter()
-        .flat_map(|number| (0..menu_form_count(number)).map(move |form| (form_key(number, form), format!("#{number:04} {}", species_form_name(number, form)))))
+        .flat_map(|number| (0..menu_form_count(number)).map(move |form| (form_key(number, form), format!("#{number:03} {}", species_form_name(number, form)))))
         .collect()
 }
 
@@ -413,6 +413,52 @@ pub fn icon_texture<'a>(
         .as_ref()
 }
 
+/// The menus of the species and of the moves with their pictures and their numbers (the same ones as in the Species and Moves pages). They are
+/// written in `sango-species`, which is above this crate: it gives them here with [`register_rich_menus`] so that the pages below it use
+/// the same menus. Without them (in a test) the menus are the plain lists of names.
+pub struct RichMenus {
+    /// A menu of the species: the value is a species and a form. With `base_only`, the list has the species only, not their forms.
+    pub pokemon: fn(&mut egui::Ui, &str, &mut (usize, usize), f32, bool) -> bool,
+    /// A menu of the moves: the value is the number of the move (0 is no move).
+    pub moves: fn(&mut egui::Ui, &str, &mut u16, f32) -> bool,
+}
+
+static RICH_MENUS: std::sync::OnceLock<RichMenus> = std::sync::OnceLock::new();
+
+/// Gives the rich menus. Only the first call counts.
+pub fn register_rich_menus(menus: RichMenus) {
+    let _ = RICH_MENUS.set(menus);
+}
+
+/// A menu of the species (see [`RichMenus`]). Gives true when the value changed.
+pub fn pokemon_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usize), width: f32, base_only: bool) -> bool {
+    if let Some(menus) = RICH_MENUS.get() {
+        return (menus.pokemon)(ui, id_salt, value, width, base_only);
+    }
+    let ids = species_ids();
+    let names: Vec<String> = ids.iter().map(|&id| species_name(id)).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut place = ids.iter().position(|&id| id == value.0).map_or(0, |at| at + 1);
+    let before = place;
+    searchable_picker(ui, id_salt, &mut place, &names, width);
+    if place != before {
+        *value = (place.checked_sub(1).and_then(|at| ids.get(at)).copied().unwrap_or(0), 0);
+    }
+    place != before
+}
+
+/// A menu of the moves (see [`RichMenus`]). Gives true when the value changed.
+pub fn move_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut u16, width: f32) -> bool {
+    if let Some(menus) = RICH_MENUS.get() {
+        return (menus.moves)(ui, id_salt, value, width);
+    }
+    let names: Vec<String> = (1..=MOVE_NAMES.len()).map(live::move_name).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let before = *value;
+    searchable_picker(ui, id_salt, value, &names, width);
+    *value != before
+}
+
 /// A drop-down list with a search box of the things of a list of names. The value is the number of the thing: 0 is "None" and the number
 /// `n` is the name at the place `n - 1`.
 pub fn searchable_picker<T>(
@@ -441,11 +487,11 @@ pub fn searchable_picker_marked<T>(
 {
     let current_id: usize = (*value).into();
     let label = if current_id == 0 {
-        "#000 None".to_string()
+        sango_ui::picker::numbered(0, names.len(), "None")
     } else if let Some(&name) = names.get(current_id.saturating_sub(1)) {
-        format!("#{:03} {}", current_id, name)
+        sango_ui::picker::numbered(current_id, names.len(), name)
     } else {
-        format!("#{:03} Unknown", current_id)
+        sango_ui::picker::numbered(current_id, names.len(), "Unknown")
     };
 
     let picker_id = ui.make_persistent_id(id_salt);
@@ -570,7 +616,7 @@ pub fn searchable_picker_marked<T>(
                 }
                 let c_name = clean(name);
                 let num_str = id.to_string();
-                let formatted = format!("#{:03}", id);
+                let formatted = sango_ui::picker::numbered(id, names.len(), "");
                 let is_match = clean_q.is_empty()
                     || c_name.contains(&clean_q)
                     || formatted.contains(&clean_q)
@@ -621,11 +667,11 @@ pub fn searchable_picker_marked<T>(
                     for &id in &matches {
                         let chosen = current_id == id;
                         let text = if id == 0 {
-                            "#000 None".to_string()
+                            sango_ui::picker::numbered(0, names.len(), "None")
                         } else if let Some(&name) = names.get(id - 1) {
-                            format!("#{:03} {}", id, name)
+                            sango_ui::picker::numbered(id, names.len(), name)
                         } else {
-                            format!("#{:03} Unknown", id)
+                            sango_ui::picker::numbered(id, names.len(), "Unknown")
                         };
                         let marked = id != 0 && changed(id);
                         let text = egui::RichText::new(text);

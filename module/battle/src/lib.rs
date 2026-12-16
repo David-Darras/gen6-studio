@@ -461,7 +461,7 @@ impl Module for BattlePage {
             let (button, export_all) = ui.add_enabled_ui(!open.pictures.is_empty(), |ui| widget::button_response(ui, "Export all", None)).inner;
             button.on_hover_text("Writes every picture of this part in a folder of your computer.");
             if export_all {
-                if let Some(folder) = rfd::FileDialog::new().set_title("Export all the pictures").pick_folder() {
+                if let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Export all the pictures").pick_folder() {
                     let written = open.pictures.iter().try_for_each(|p| {
                         let img = image::RgbaImage::from_raw(p.width as u32, p.height as u32, p.rgba.clone()).ok_or("Bad picture.".to_string())?;
                         img.save(folder.join(format!("{}.png", p.name))).map_err(|e| e.to_string())
@@ -621,7 +621,7 @@ impl Module for BattlePage {
             }
             if let Some(i) = export {
                 let p = &open.pictures[i];
-                if let Some(path) = rfd::FileDialog::new().set_file_name(format!("{}.png", p.name)).add_filter("PNG picture", &["png"]).save_file() {
+                if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", p.name)).add_filter("PNG picture", &["png"]).save_file() {
                     let result = image::RgbaImage::from_raw(p.width as u32, p.height as u32, p.rgba.clone()).ok_or("Bad picture.".to_string()).and_then(|img| img.save(&path).map_err(|e| e.to_string()));
                     self.status = Some(match result {
                         Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -631,7 +631,7 @@ impl Module for BattlePage {
             }
             if let Some(i) = replace {
                 let name = open.pictures[i].name.clone();
-                if let Some(path) = rfd::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
+                if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
                     self.status = Some(match open.replace_picture(&name, &path) {
                         Ok(()) => (true, format!("{name} is replaced.")),
                         Err(e) => (false, e),
@@ -809,7 +809,7 @@ mod pictures {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = rfd::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -818,6 +818,6 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (decompressed when it is compressed like the files of the game).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = rfd::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
     Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or(b) } else { b }))
 }

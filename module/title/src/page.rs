@@ -145,10 +145,10 @@ fn step_color(kind: u16) -> egui::Color32 {
 
 /// A menu of numbers with their names, which the arrows change.
 fn number_menu(ui: &mut egui::Ui, id: impl std::hash::Hash, value: &mut i32, entries: &[(i32, &str)], width: f32) {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| format!("Value {value}"), |(_, name)| name.to_string());
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
     let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
         for (number, name) in entries {
-            sango_ui::widget::menu_value(ui, value, *number, *name);
+            sango_ui::widget::menu_value(ui, value, *number, &sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
         }
     });
     let values: Vec<i32> = entries.iter().map(|(number, _)| *number).collect();
@@ -301,11 +301,11 @@ impl TitlePage {
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
         let result = if self.tab == OPTIONS {
-            let Some(path) = rfd::FileDialog::new().set_title("Export the options of the title screen").set_file_name(sango_feature::TitleOptions::file_name()).add_filter("Settings", &["ini"]).save_file() else { return };
+            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the options of the title screen").set_file_name(sango_feature::TitleOptions::file_name()).add_filter("Settings", &["ini"]).save_file() else { return };
             std::fs::write(&path, self.options.text()).map(|()| path).map_err(|e| e.to_string())
         } else if self.tab == PICTURES {
             let Some(picture) = store.pictures.get(self.picture) else { return };
-            let Some(path) = rfd::FileDialog::new().set_title("Export the picture").set_file_name(format!("{}.png", picture.label.replace([':', '/'], ""))).add_filter("PNG", &["png"]).save_file() else { return };
+            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(format!("{}.png", picture.label.replace([':', '/'], ""))).add_filter("PNG", &["png"]).save_file() else { return };
             store.picture(sd, picture).and_then(|(width, height, rgba)| {
                 let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba).ok_or("The picture is not complete.")?;
                 image.save(&path).map_err(|e| e.to_string())?;
@@ -314,7 +314,7 @@ impl TitlePage {
         } else {
             let screen = self.tab - 2;
             let Some(doc) = &self.doc else { return };
-            let Some(path) = rfd::FileDialog::new().set_title("Export the cutscene").set_file_name(format!("title_{}.bin", ["top", "bottom"][screen])).add_filter("Cutscene", &["bin"]).save_file() else { return };
+            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the cutscene").set_file_name(format!("title_{}.bin", ["top", "bottom"][screen])).add_filter("Cutscene", &["bin"]).save_file() else { return };
             std::fs::write(&path, doc[screen].to_bytes()).map(|()| path).map_err(|e| e.to_string())
         };
         self.status = Some(match result {
@@ -325,7 +325,7 @@ impl TitlePage {
 
     fn import(&mut self, sd: &SdCard) {
         if self.tab == OPTIONS {
-            let Some(path) = rfd::FileDialog::new().set_title("Import options of the title screen").add_filter("Settings", &["ini"]).pick_file() else { return };
+            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import options of the title screen").add_filter("Settings", &["ini"]).pick_file() else { return };
             self.status = Some(match std::fs::read_to_string(&path) {
                 Ok(text) => match self.options.take(&text) {
                     0 => (true, "Imported.".to_string()),
@@ -335,7 +335,7 @@ impl TitlePage {
             });
         } else if self.tab == PICTURES {
             let Some(picture) = self.store.as_ref().and_then(|s| s.pictures.get(self.picture)).cloned() else { return };
-            let Some(path) = rfd::FileDialog::new().set_title("Import a picture").add_filter("PNG", &["png"]).pick_file() else { return };
+            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a picture").add_filter("PNG", &["png"]).pick_file() else { return };
             let result = image::open(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|image| {
                 let image = image.to_rgba8();
                 self.change_pictures(sd, vec![picture.path()], |store| store.set_picture(sd, &picture, image.width() as usize, image.height() as usize, image.as_raw()))
@@ -346,7 +346,7 @@ impl TitlePage {
             });
         } else {
             let screen = self.tab - 2;
-            let Some(path) = rfd::FileDialog::new().set_title("Import a cutscene").add_filter("Cutscene", &["bin"]).pick_file() else { return };
+            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a cutscene").add_filter("Cutscene", &["bin"]).pick_file() else { return };
             match std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| Sequence::parse(&bytes)) {
                 Ok(sequence) => {
                     if let Some(doc) = &mut self.doc {
@@ -363,7 +363,7 @@ impl TitlePage {
     /// Writes every picture of the open title screen in a folder that the user chooses.
     fn export_all(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder for the pictures").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the pictures").pick_folder() else { return };
         self.status = Some(match store.export_pictures(sd, self.version, &folder) {
             Ok(count) => (true, format!("{count} pictures written in {}.", folder.display())),
             Err(message) => (false, message),
@@ -372,7 +372,7 @@ impl TitlePage {
 
     /// Reads the pictures of a folder that the user chooses. One step of the undo takes all of them back.
     fn import_all(&mut self, sd: &SdCard) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder of the pictures").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the pictures").pick_folder() else { return };
         let version = self.version;
         let Some(store) = &self.store else { return };
         let mut paths: Vec<String> = store.pictures.iter().filter(|p| p.version == version).map(Picture::path).collect();

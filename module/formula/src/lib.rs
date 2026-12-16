@@ -89,7 +89,7 @@ impl Formula {
     }
 
     fn export_file(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = sango_ui::dialog::FileDialog::new()
             .add_filter("CSV file", &["csv"])
             .add_filter("Text file", &["txt"])
             .set_file_name("formulas.csv")
@@ -109,7 +109,7 @@ impl Formula {
     }
 
     fn import_file(&mut self) {
-        let Some(path) = rfd::FileDialog::new()
+        let Some(path) = sango_ui::dialog::FileDialog::new()
             .add_filter("Formulas (CSV or text)", &["csv", "txt"])
             .pick_file()
         else {

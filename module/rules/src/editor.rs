@@ -27,10 +27,10 @@ use sango_ui::{egui, widget};
 /// A menu of a list of values. Gives true when the value changed.
 fn pick(ui: &mut egui::Ui, salt: impl std::hash::Hash, value: &mut i16, list: &[(i16, &str)]) -> bool {
     let before = *value;
-    let shown = list.iter().find(|(v, _)| v == value).map(|(_, name)| *name).unwrap_or("?");
+    let shown = list.iter().find(|(v, _)| v == value).map_or_else(|| "?".to_string(), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
     let combo = sango_ui::menu::ComboBox::from_id_salt(salt).selected_text(shown).show_ui(ui, |ui| {
         for (v, name) in list {
-            sango_ui::widget::menu_value(ui, value, *v, *name);
+            sango_ui::widget::menu_value(ui, value, *v, &sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
         }
     });
     let values: Vec<i16> = list.iter().map(|(v, _)| *v).collect();
@@ -41,8 +41,8 @@ fn pick(ui: &mut egui::Ui, salt: impl std::hash::Hash, value: &mut i16, list: &[
 /// A menu of the conditions or of the actions, in groups, with a search box. Gives the kind that the user chose.
 fn kind_menu<K: Copy + PartialEq>(ui: &mut egui::Ui, salt: &str, width: f32, kind: K, groups: &[(&str, &[K])], number: fn(K) -> u16, label: fn(K) -> &'static str) -> K {
     let mut chosen = number(kind);
-    sango_ui::picker::picker(ui, salt, label(kind), width, &mut chosen, None, || {
-        groups.iter().map(|(title, kinds)| Group { title: title.to_string(), entries: kinds.iter().map(|&k| (number(k), label(k).to_string())).collect() }).collect()
+    sango_ui::picker::picker(ui, salt, &sango_ui::picker::numbered(number(kind), sango_ui::picker::max_of(groups.iter().flat_map(|(_, kinds)| kinds.iter().map(|&k| number(k)))), label(kind)), width, &mut chosen, None, || {
+        groups.iter().map(|(title, kinds)| Group { title: title.to_string(), entries: kinds.iter().map(|&k| (number(k), sango_ui::picker::numbered(number(k), sango_ui::picker::max_of(groups.iter().flat_map(|(_, kinds)| kinds.iter().map(|&k| number(k)))), label(k)))).collect() }).collect()
     });
     groups.iter().flat_map(|(_, kinds)| kinds.iter().copied()).find(|&k| number(k) == chosen).unwrap_or(kind)
 }
@@ -50,9 +50,9 @@ fn kind_menu<K: Copy + PartialEq>(ui: &mut egui::Ui, salt: &str, width: f32, kin
 /// A menu of the moves or of the abilities of the game, by their names, with a search box.
 fn name_menu(ui: &mut egui::Ui, salt: &str, value: &mut i16, names: sango_species_base::live::Names) {
     let mut chosen = (*value).max(0) as u16;
-    let shown = sango_species_base::live::name_in(&names, usize::from(chosen));
+    let shown = sango_ui::picker::numbered(chosen, names.len(), &sango_species_base::live::name_in(&names, usize::from(chosen)));
     let changed = sango_ui::picker::picker(ui, salt, &shown, 220.0, &mut chosen, None, || {
-        let entries = names.iter().enumerate().filter(|(_, name)| !name.is_empty()).map(|(place, name)| (place as u16 + 1, name.clone())).collect();
+        let entries = names.iter().enumerate().filter(|(_, name)| !name.is_empty()).map(|(place, name)| (place as u16 + 1, sango_ui::picker::numbered(place + 1, names.len(), name))).collect();
         vec![Group { title: String::new(), entries }]
     });
     if changed {
@@ -93,7 +93,12 @@ fn argument_ui(ui: &mut egui::Ui, salt: String, argument: Argument, value: &mut 
         Argument::Percent => {
             ui.add(egui::DragValue::new(value).range(1..=100).suffix("% of the maximum HP"));
         }
-        Argument::Move => name_menu(ui, &salt, value, sango_species_base::live::moves()),
+        Argument::Move => {
+            let mut id = (*value).max(0) as u16;
+            if sango_species_base::move_menu(ui, &salt, &mut id, 260.0) {
+                *value = id as i16;
+            }
+        }
         Argument::Stages => {
             ui.add(egui::DragValue::new(value).range(-12..=12).suffix(" stages"));
         }

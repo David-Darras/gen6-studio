@@ -80,7 +80,7 @@ fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sa
         // The picture belongs to the game, not to the save: Import writes the file of the pictures on the SD card at once.
         ui.horizontal(|ui| {
             if widget::button(ui, "Export") {
-                if let Some(path) = rfd::FileDialog::new().set_title("Export the wallpaper").set_file_name(format!("wallpaper_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
+                if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the wallpaper").set_file_name(format!("wallpaper_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
                     status = Some(match wallpapers.export(at, &path) {
                         Ok(()) => (true, format!("Exported to {}.", path.display())),
                         Err(e) => (false, e),
@@ -89,7 +89,7 @@ fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sa
             }
             ui.add_enabled_ui(sd.is_some(), |ui| {
                 if widget::button(ui, "Import") {
-                    if let Some(path) = rfd::FileDialog::new().set_title("Import a wallpaper (PNG)").add_filter("PNG", &["png"]).pick_file() {
+                    if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a wallpaper (PNG)").add_filter("PNG", &["png"]).pick_file() {
                         status = Some(match wallpapers.import(at, &path).and_then(|bytes| sd.ok_or("No SD card".to_string())?.write(Wallpapers::card_path(), &bytes).map(|_| ())) {
                             Ok(()) => (true, "The wallpaper is replaced in the file of the screen of the boxes.".to_string()),
                             Err(e) => (false, e),
@@ -434,7 +434,7 @@ impl SavePage {
             if widget::button(ui, "<") {
                 self.box_number = (self.box_number + BOX_COUNT - 1) % BOX_COUNT;
             }
-            let names: Vec<String> = (0..BOX_COUNT).map(|n| format!("{}.  {}", n + 1, data::box_name(work, n))).collect();
+            let names: Vec<String> = (0..BOX_COUNT).map(|n| data::box_name(work, n)).collect();
             menu(ui, "box", &mut self.box_number, &names, 220.0);
             if widget::button(ui, ">") {
                 self.box_number = (self.box_number + 1) % BOX_COUNT;
@@ -810,7 +810,7 @@ fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::Sd
                 ui.label(egui::RichText::new(*badge).color(if on { color::TEXT } else { color::MUTED }));
                 ui.horizontal(|ui| {
                     if widget::button(ui, "Export") {
-                        if let Some(path) = rfd::FileDialog::new().set_title("Export the badge").set_file_name(format!("badge_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
+                        if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the badge").set_file_name(format!("badge_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
                             status = Some(match badges.export(at, &path) {
                                 Ok(()) => (true, format!("Exported to {}.", path.display())),
                                 Err(e) => (false, e),
@@ -819,7 +819,7 @@ fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::Sd
                     }
                     ui.add_enabled_ui(sd.is_some(), |ui| {
                         if widget::button(ui, "Import") {
-                            if let Some(path) = rfd::FileDialog::new().set_title("Import a badge (PNG)").add_filter("PNG", &["png"]).pick_file() {
+                            if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a badge (PNG)").add_filter("PNG", &["png"]).pick_file() {
                                 status = Some(match badges.import(at, &path).and_then(|bytes| sd.ok_or("No SD card".to_string())?.write(Badges::card_path(), &bytes).map(|_| ())) {
                                     Ok(()) => (true, "The badge is replaced in the file of the Trainer Card.".to_string()),
                                     Err(e) => (false, e),

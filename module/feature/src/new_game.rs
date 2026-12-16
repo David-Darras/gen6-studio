@@ -132,10 +132,10 @@ pub fn value_widget(ui: &mut egui::Ui, setting: &Setting, value: &mut Value, map
             }
         }
         "new_game.start_facing" => {
-            let shown = usize::try_from(*number).ok().and_then(|at| FACINGS.get(at)).map_or_else(|| format!("Value {number}"), |name| name.to_string());
+            let shown = usize::try_from(*number).ok().and_then(|at| FACINGS.get(at)).map_or_else(|| sango_ui::picker::numbered(*number, FACINGS.len(), "Unknown"), |name| sango_ui::picker::numbered(*number, FACINGS.len(), name));
             let combo = sango_ui::menu::ComboBox::from_id_salt("feature_start_facing").selected_text(shown).width(260.0).show_ui(ui, |ui| {
                 for (at, name) in FACINGS.iter().enumerate() {
-                    widget::menu_value(ui, number, at as i32, *name);
+                    widget::menu_value(ui, number, at as i32, &sango_ui::picker::numbered(at, FACINGS.len(), name));
                 }
             });
             focus::combo_arrows(ui, &combo.response, number, &[0, 1, 2, 3]);

@@ -70,10 +70,10 @@ impl Default for Dynamic {
 }
 
 /// The text of a file in the list: its number, its frames and where it starts.
-fn describe(id: usize, bytes: &[u8]) -> Option<String> {
+fn describe(id: usize, max: usize, bytes: &[u8]) -> Option<String> {
     let clip = CameraClip::parse(bytes)?;
     let start = clip.at(0.0).position;
-    Some(format!("{id}  ·  {} frames  ·  starts at {:.0}, {:.0}, {:.0}", clip.frames.round() as i32, start[0], start[1], start[2]))
+    Some(sango_ui::picker::numbered(id, max, &format!("{} frames  ·  starts at {:.0}, {:.0}, {:.0}", clip.frames.round() as i32, start[0], start[1], start[2])))
 }
 
 impl Dynamic {
@@ -82,7 +82,7 @@ impl Dynamic {
         self.opened_for = Some((dump.root().to_path_buf(), sd.root().to_path_buf()));
         self.archive = Garc::open(&dump.archive(ARCHIVE)).ok();
         self.entries = match &self.archive {
-            Some(archive) => (0..archive.file_count()).filter_map(|id| Some((u16::try_from(id).ok()?, describe(id, archive.first_file(id)?)?))).collect(),
+            Some(archive) => (0..archive.file_count()).filter_map(|id| Some((u16::try_from(id).ok()?, describe(id, archive.file_count(), archive.first_file(id)?)?))).collect(),
             None => Vec::new(),
         };
         self.loaded = None;
@@ -121,7 +121,7 @@ impl Dynamic {
 
     fn export(&mut self) {
         let Some(file) = &self.file else { return };
-        let Some(path) = rfd::FileDialog::new().set_file_name(format!("{}.bin", self.chosen)).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.bin", self.chosen)).save_file() else { return };
         self.status = Some(match std::fs::write(&path, file.bytes()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -129,7 +129,7 @@ impl Dynamic {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().pick_file() else { return };
         self.status = Some(match std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| CameraFile::parse(bytes).ok_or_else(|| "This is not a camera file of the game.".to_string())) {
             Ok(file) => {
                 self.file = Some(file);
@@ -400,7 +400,7 @@ mod test {
     fn the_cameras_of_the_dump_are_listed() {
         let Ok(root) = std::env::var("SANGO_DUMP") else { return };
         let archive = Garc::open(&sango_core::archive_path(std::path::Path::new(&root), ARCHIVE)).unwrap();
-        let listed = (0..archive.file_count()).filter(|&id| archive.first_file(id).and_then(|b| describe(id, b)).is_some()).count();
+        let listed = (0..archive.file_count()).filter(|&id| archive.first_file(id).and_then(|b| describe(id, archive.file_count(), b)).is_some()).count();
         assert!(listed >= 100, "{listed} cameras");
     }
 

@@ -289,7 +289,7 @@ fn tools(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, pokemon: &mu
             let sets_of_species = sango_trainer::sets_of(species);
             if !sets_of_species.is_empty() {
                 let mut chosen = 0u16;
-                let entries: Vec<(u16, String)> = sets_of_species.iter().enumerate().map(|(at, set)| (at as u16 + 1, format!("{} — {}", set.name, live::item_name(usize::from(set.item))))).collect();
+                let entries: Vec<(u16, String)> = sets_of_species.iter().enumerate().map(|(at, set)| (at as u16 + 1, sango_ui::picker::numbered(at + 1, sets_of_species.len(), &format!("{} — {}", set.name, live::item_name(usize::from(set.item)))))).collect();
                 if picker(ui, "save_popular_set", "Popular set", 230.0, &mut chosen, None, || vec![Group { title: "Sets of Smogon".to_string(), entries: entries.clone() }]) && chosen > 0 {
                     sets::load_set(data, pokemon, &sets_of_species[usize::from(chosen) - 1]);
                     lists.message = Some((true, "The set is loaded, at level 50 with 3 PP Ups on each move. The gender and the name stay.".to_string()));
@@ -300,8 +300,8 @@ fn tools(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, pokemon: &mu
                 lists.message = Some((true, "A legal set is loaded.".to_string()));
             }
             let mut kind = sets::hidden_power_type(pokemon) as u16;
-            let shown = format!("Hidden Power: {}", HIDDEN_POWER_TYPES[usize::from(kind)]);
-            if picker(ui, "save_hidden_power", &shown, 210.0, &mut kind, None, || vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, name.to_string())).collect() }]) {
+            let shown = format!("Hidden Power: {}", sango_ui::picker::numbered(kind, HIDDEN_POWER_TYPES.len() - 1, HIDDEN_POWER_TYPES[usize::from(kind)]));
+            if picker(ui, "save_hidden_power", &shown, 210.0, &mut kind, None, || vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, HIDDEN_POWER_TYPES.len() - 1, name))).collect() }]) {
                 sets::set_hidden_power(pokemon, usize::from(kind));
                 lists.message = Some((true, format!("The individual values now give a Hidden Power of type {}.", HIDDEN_POWER_TYPES[usize::from(kind)])));
             }
@@ -436,9 +436,9 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
         });
 
         line!(ui, "Nature", pokemon, file, nature, set_nature, {
-            let names: Vec<String> = data.natures.natures.iter().map(|n| format!("{}  ({})", n.name, n.summary())).collect();
+            let names: Vec<String> = data.natures.natures.iter().enumerate().map(|(at, n)| sango_ui::picker::numbered(at, data.natures.natures.len(), &format!("{}  ({})", n.name, n.summary()))).collect();
             let mut at = usize::from(pokemon.nature());
-            let shown = data.natures.natures.get(at).map_or_else(|| format!("Value {at}"), |n| n.name.clone());
+            let shown = data.natures.natures.get(at).map_or_else(|| sango_ui::picker::numbered(at, data.natures.natures.len(), "Unknown"), |n| sango_ui::picker::numbered(at, data.natures.natures.len(), &n.name));
             if menu_showing(ui, "nature", &mut at, &names, &shown, 150.0) {
                 pokemon.set_nature(at as u8);
             }
@@ -446,7 +446,7 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
 
         line!(ui, "Ability", pokemon, file, ability, set_ability, {
             let slots = data.species(pokemon.species(), pokemon.form()).map_or([pokemon.ability(); 3], |s| [s.ability_1, s.ability_2, s.ability_hidden]);
-            let name = |id: u8| lists.abilities.get(usize::from(id).wrapping_sub(1)).cloned().unwrap_or_else(|| format!("Ability {id}"));
+            let name = |id: u8| sango_ui::picker::numbered(id, lists.abilities.len(), lists.abilities.get(usize::from(id).wrapping_sub(1)).map_or("Unknown", String::as_str));
             let mut own: Vec<(u16, String)> = Vec::new();
             for (at, &id) in slots.iter().enumerate() {
                 if id != 0 && !own.iter().any(|(known, _)| *known == u16::from(id)) {
@@ -462,7 +462,7 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
                 let mut groups = vec![Group { title: "Abilities of the species".to_string(), entries: own.clone() }];
                 if !legal {
                     let others = (1..=lists.abilities.len() as u16).filter(|id| !own.iter().any(|(known, _)| known == id) && !lists.abilities[usize::from(*id) - 1].is_empty());
-                    groups.push(Group { title: "Other abilities (not legal)".to_string(), entries: others.map(|id| (id, lists.abilities[usize::from(id) - 1].clone())).collect() });
+                    groups.push(Group { title: "Other abilities (not legal)".to_string(), entries: others.map(|id| (id, sango_ui::picker::numbered(id, lists.abilities.len(), &lists.abilities[usize::from(id) - 1]))).collect() });
                 }
                 groups
             }) && value != 0 && value <= 255 {

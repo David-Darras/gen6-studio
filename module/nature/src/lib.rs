@@ -99,7 +99,7 @@ impl Nature {
     }
 
     fn export_csv(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("natures.csv").save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("natures.csv").save_file() else { return };
         self.status = Some(match std::fs::write(&path, self.table.to_csv()) {
             Ok(()) => (true, format!("Exported natures.csv to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -107,7 +107,7 @@ impl Nature {
     }
 
     fn import_csv(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let result = std::fs::read_to_string(&path)
             .map_err(|error| format!("{}: {error}", path.display()))
             .and_then(|text| NatureTable::parse(&text));

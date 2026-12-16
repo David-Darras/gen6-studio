@@ -338,10 +338,10 @@ fn asset_list(kind: &str) -> &'static [(i32, &'static str)] {
 
 /// A menu of the names of a list of numbers.
 fn named_menu(ui: &mut egui::Ui, id: &str, value: &mut i32, entries: &[(i32, String)], width: f32) {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| format!("Unknown ({value})"), |(_, name)| name.clone());
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
     // The menu works with the places of the list: the numbers can be big.
     let mut place = entries.iter().position(|(number, _)| number == value).map_or(u16::MAX, |at| at as u16);
-    let changed = picker(ui, id, &shown, width, &mut place, None, || vec![Group { title: String::new(), entries: entries.iter().enumerate().take(u16::MAX as usize).map(|(at, (_, name))| (at as u16, name.clone())).collect() }]);
+    let changed = picker(ui, id, &shown, width, &mut place, None, || vec![Group { title: String::new(), entries: entries.iter().enumerate().take(u16::MAX as usize).map(|(at, (number, name))| (at as u16, sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name))).collect() }]);
     if changed {
         if let Some((number, _)) = entries.get(place as usize) {
             *value = *number;
@@ -677,10 +677,10 @@ impl Choreography {
                         return;
                     }
                     ui.label("The new move");
-                    let shown = moves.iter().find(|(id, _)| *id == window.id).map_or_else(String::new, |(_, name)| name.clone());
+                    let shown = moves.iter().find(|(id, _)| *id == window.id).map_or_else(String::new, |(id, name)| sango_ui::picker::numbered(id, sango_ui::picker::max_of(moves.iter().map(|(id, _)| *id)), name));
                     let combo = sango_ui::menu::ComboBox::from_id_salt("choreography_new_move").selected_text(shown).width(240.0).show_ui(ui, |ui| {
                         for (id, name) in &moves {
-                            sango_ui::widget::menu_value(ui, &mut window.id, *id, name);
+                            sango_ui::widget::menu_value(ui, &mut window.id, *id, &sango_ui::picker::numbered(id, sango_ui::picker::max_of(moves.iter().map(|(id, _)| *id)), name));
                         }
                     });
                     let ids: Vec<_> = moves.iter().map(|(id, _)| *id).collect();
@@ -691,17 +691,16 @@ impl Choreography {
                     ui.end_row();
                 } else {
                     ui.label("The move");
-                    let move_names = sango_species_base::live::moves();
-                    let move_list: Vec<&str> = move_names.iter().map(String::as_str).collect();
-                    sango_species_base::searchable_picker(ui, "choreography_variant_move", &mut window.move_id, &move_list, 240.0);
+                    let mut move_id = window.move_id as u16;
+                    if sango_species_base::move_menu(ui, "choreography_variant_move", &mut move_id, 240.0) {
+                        window.move_id = usize::from(move_id);
+                    }
                     ui.end_row();
                     ui.label("The species");
-                    let ids = sango_species_base::species_ids();
-                    let species_names: Vec<String> = ids.iter().map(|&id| sango_species_base::species_name(id)).collect();
-                    let species_list: Vec<&str> = species_names.iter().map(String::as_str).collect();
-                    let mut place = ids.iter().position(|&id| id == window.species).map_or(0, |at| at + 1);
-                    sango_species_base::searchable_picker(ui, "choreography_variant_species", &mut place, &species_list, 240.0);
-                    window.species = place.checked_sub(1).and_then(|at| ids.get(at)).copied().unwrap_or(0);
+                    let mut pair = (window.species, 0);
+                    if sango_species_base::pokemon_menu(ui, "choreography_variant_species", &mut pair, 240.0, true) {
+                        window.species = pair.0;
+                    }
                     ui.end_row();
                     if window.forms.0 != window.species {
                         window.forms = (window.species, forms_of(session, window.species));
@@ -1872,7 +1871,7 @@ mod order_test {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = rfd::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -1881,7 +1880,7 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (decompressed when it is compressed like the files of the game).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = rfd::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
     Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or(b) } else { b }))
 }
 

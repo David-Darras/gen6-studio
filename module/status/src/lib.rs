@@ -184,8 +184,8 @@ impl StatusPage {
     /// The name of the condition that is open.
     fn shown_name(&self) -> String {
         match (CONDITIONS.get(self.chosen), &self.custom) {
-            (Some(condition), _) => condition.name.to_string(),
-            (None, Some(custom)) => custom.name.clone(),
+            (Some(condition), _) => sango_ui::picker::numbered(self.chosen, CONDITIONS.len(), condition.name),
+            (None, Some(custom)) => sango_ui::picker::numbered(self.chosen, CONDITIONS.len(), &custom.name),
             _ => String::new(),
         }
     }
@@ -209,7 +209,7 @@ impl StatusPage {
 
     fn export(&mut self, all: bool) {
         let result = if all {
-            rfd::FileDialog::new().pick_folder().map(|folder| {
+            sango_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
                 let last = if self.custom.is_some() { custom::ICON } else { COUNT };
                 let failed: Vec<String> = (1..=last).filter_map(|n| self.icons.export(n, self.language, &folder.join(Self::file_name(n))).err()).collect();
                 let written = std::fs::write(folder.join("reaction.csv"), self.reactions.to_csv()).map_err(|e| e.to_string()).and_then(|_| match &self.custom {
@@ -223,7 +223,7 @@ impl StatusPage {
                 }
             })
         } else if let Some(number) = self.icon() {
-            rfd::FileDialog::new().set_file_name(Self::file_name(number)).add_filter("PNG picture", &["png"]).save_file().map(|path| match self.icons.export(number, self.language, &path) {
+            sango_ui::dialog::FileDialog::new().set_file_name(Self::file_name(number)).add_filter("PNG picture", &["png"]).save_file().map(|path| match self.icons.export(number, self.language, &path) {
                 Ok(()) => (true, format!("The icon is in {}.", path.display())),
                 Err(message) => (false, message),
             })
@@ -249,7 +249,7 @@ impl StatusPage {
 
     fn import(&mut self, all: bool) {
         let result = if all {
-            rfd::FileDialog::new().pick_folder().map(|folder| {
+            sango_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
                 let mut done = 0;
                 if let Ok(text) = std::fs::read_to_string(folder.join("custom.csv")) {
                     match Custom::from_csv(&text) {
@@ -282,7 +282,7 @@ impl StatusPage {
                 (done > 0, if done > 0 { format!("{done} files were read.") } else { format!("The folder has no file named like {}.", Self::file_name(1)) })
             })
         } else if let Some(number) = self.icon() {
-            rfd::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file().map(|path| match self.import_icon(number, &path) {
+            sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file().map(|path| match self.import_icon(number, &path) {
                 Ok(()) => (true, "The icon was changed.".to_string()),
                 Err(message) => (false, message),
             })
@@ -595,9 +595,9 @@ impl Module for StatusPage {
         ui.horizontal(|ui| {
             let mut value = self.chosen as u16;
             let shown = self.shown_name();
-            let mut entries: Vec<(u16, String)> = CONDITIONS.iter().enumerate().map(|(i, c)| (i as u16, c.name.to_string())).collect();
+            let mut entries: Vec<(u16, String)> = CONDITIONS.iter().enumerate().map(|(i, c)| (i as u16, sango_ui::picker::numbered(i, CONDITIONS.len(), c.name))).collect();
             if let Some(custom) = &self.custom {
-                entries.push((CONDITIONS.len() as u16, custom.name.clone()));
+                entries.push((CONDITIONS.len() as u16, sango_ui::picker::numbered(CONDITIONS.len(), CONDITIONS.len(), &custom.name)));
             }
             let last = entries.len() - 1;
             if picker::picker(ui, "status_menu", &shown, 220.0, &mut value, None, || vec![picker::Group { title: "Status conditions".into(), entries: entries.clone() }]) {

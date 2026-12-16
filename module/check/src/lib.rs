@@ -189,7 +189,7 @@ impl Module for CheckPage {
             self.status = None;
         }
         if export {
-            if let Some(path) = rfd::FileDialog::new().set_file_name("problems.txt").add_filter("Text file", &["txt"]).save_file() {
+            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("problems.txt").add_filter("Text file", &["txt"]).save_file() {
                 self.status = Some(match std::fs::write(&path, export_text(&self.problems)) {
                     Ok(()) => (true, "Exported.".to_string()),
                     Err(error) => (false, format!("The file was not written: {error}")),
@@ -299,7 +299,7 @@ impl Module for ChangesPage {
             package = widget::button(ui, "Make the package");
         });
         if package {
-            if let Some(path) = rfd::FileDialog::new().set_file_name("hack.zip").add_filter("Archive", &["zip"]).save_file() {
+            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("hack.zip").add_filter("Archive", &["zip"]).save_file() {
                 let (files, notes) = (package::files(sd), changes::export_text(sd));
                 self.task = Some(sango_ui::task::Task::start("Making the package", move |progress| package::write(&files, &notes, &path, progress)));
             }
@@ -312,7 +312,7 @@ impl Module for ChangesPage {
             self.status = None;
         }
         if export {
-            if let Some(path) = rfd::FileDialog::new().set_file_name("changes.txt").add_filter("Text file", &["txt"]).save_file() {
+            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("changes.txt").add_filter("Text file", &["txt"]).save_file() {
                 self.status = Some(match std::fs::write(&path, changes::export_text(sd)) {
                     Ok(()) => (true, "Exported.".to_string()),
                     Err(error) => (false, format!("The file was not written: {error}")),

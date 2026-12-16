@@ -746,7 +746,7 @@ fn apply_action(ctx: &egui::Context, open: &mut Open, action: Action, session: &
             }
         }
         Action::ReplaceImage(name) => {
-            let Some(path) = rfd::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() else {
+            let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() else {
                 return;
             };
             let result = image::open(&path).map_err(|e| e.to_string()).and_then(|img| {
@@ -770,7 +770,7 @@ fn apply_action(ctx: &egui::Context, open: &mut Open, action: Action, session: &
             match tex::decode(&file.data) {
                 Ok(picture) => {
                     let stem = name.rsplit('/').next().unwrap_or(&name).trim_end_matches(".bclim").to_string();
-                    let Some(path) = rfd::FileDialog::new().set_file_name(format!("{stem}.png")).add_filter("PNG picture", &["png"]).save_file() else {
+                    let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{stem}.png")).add_filter("PNG picture", &["png"]).save_file() else {
                         return;
                     };
                     *status = Some(match image::RgbaImage::from_raw(picture.width as u32, picture.height as u32, picture.rgba.clone()) {
@@ -1565,7 +1565,7 @@ mod preview {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = rfd::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -1574,7 +1574,7 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (a layout file stays as it is: the bundle knows when it is compressed).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = rfd::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
     Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())))
 }
 

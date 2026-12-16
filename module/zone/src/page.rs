@@ -105,11 +105,12 @@ fn name_cell(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Settings
 fn list_row(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Settings, game: &Settings, field: Field, entries: &[(i64, String)], hints: &[&str]) {
     name_cell(ui, label, note, settings, game, field);
     let mut value = settings.get(field);
-    let shown = entries.iter().find(|(v, _)| *v == value).map_or_else(|| format!("Value {value}"), |(_, name)| name.clone());
+    let shown = entries.iter().find(|(v, _)| *v == value).map_or_else(|| sango_ui::picker::numbered(value, sango_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| if name.starts_with('#') { name.clone() } else { sango_ui::picker::numbered(v, sango_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), name) });
     let width = menu_width(ui);
     let combo = sango_ui::menu::ComboBox::from_id_salt(("zone_list", field.key)).selected_text(shown.clone()).width(width).height(360.0).show_ui(ui, |ui| {
         for (place, (v, name)) in entries.iter().enumerate() {
-            let mut row = sango_ui::widget::menu_row(ui, *v == value, name);
+            let text = if name.starts_with('#') { name.clone() } else { sango_ui::picker::numbered(v, sango_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), name) };
+            let mut row = sango_ui::widget::menu_row(ui, *v == value, text);
             if let Some(hint) = hints.get(place) {
                 row = row.on_hover_text(*hint);
             }
@@ -222,7 +223,7 @@ impl ZonePage {
         // A name, then its second text, for each place.
         self.places = self.name_files.get(ENGLISH).and_then(Option::as_ref).map_or_else(Vec::new, |file| {
             let lines = (0..file.len().min(1024) as u16).step_by(2);
-            lines.filter_map(|line| file.text(line as usize).filter(|name| !name.is_empty()).map(|name| (line, format!("{name} ({line})")))).collect()
+            lines.filter_map(|line| file.text(line as usize).filter(|name| !name.is_empty()).map(|name| (line, sango_ui::picker::numbered(line, 1024, &name)))).collect()
         });
     }
 
@@ -308,7 +309,7 @@ impl ZonePage {
 
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
-        let Some(path) = rfd::FileDialog::new().set_title("Export the settings of all the maps").set_file_name("maps.csv").add_filter("CSV", &["csv"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the settings of all the maps").set_file_name("maps.csv").add_filter("CSV", &["csv"]).save_file() else { return };
         let result = store.to_csv(sd).and_then(|csv| std::fs::write(&path, csv).map_err(|e| e.to_string()));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
@@ -317,7 +318,7 @@ impl ZonePage {
     }
 
     fn import(&mut self, sd: &SdCard) {
-        let Some(path) = rfd::FileDialog::new().set_title("Import settings of maps").add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import settings of maps").add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(store) = &self.store else { return };
         let result = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|csv| store.import_csv(sd, &csv));
         match result {
@@ -435,7 +436,7 @@ impl ZonePage {
         grid(ui, "zone_place", |ui| {
             name_cell(ui, "Place", "The name that the game shows for this map. Many maps can use the same place.", &mut edit.settings, &game.settings, data::PLACE_NAME);
             let mut line = edit.settings.get(data::PLACE_NAME) as u16;
-            let shown = places.iter().find(|(l, _)| *l == line).map_or_else(|| format!("Place {line}"), |(_, name)| name.clone());
+            let shown = places.iter().find(|(l, _)| *l == line).map_or_else(|| sango_ui::picker::numbered(line, 1024, "Unknown"), |(_, name)| name.clone());
             picker(ui, "zone_place_name", &shown, menu_width(ui), &mut line, None, || vec![Group { title: String::new(), entries: places.clone() }]);
             edit.settings.set(data::PLACE_NAME, i64::from(line));
             ui.end_row();
@@ -554,9 +555,9 @@ impl ZonePage {
         }
         let (original_used, original) = self.game_cameras.as_ref().map_or((game.camera, &game.cameras), |c| (c.1, &c.2));
         let mut shown_camera = self.camera_shown;
-        let entries: Vec<(usize, String)> = (0..CAMERA_COUNT).map(|n| (n, format!("Camera {n}"))).collect();
+        let entries: Vec<(usize, String)> = (0..CAMERA_COUNT).map(|n| (n, sango_ui::picker::numbered(n, CAMERA_COUNT, "Camera"))).collect();
         let menu = |ui: &mut egui::Ui, id: &str, value: &mut usize| {
-            let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(format!("Camera {value}")).width(130.0).height(420.0).show_ui(ui, |ui| {
+            let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(sango_ui::picker::numbered(*value, CAMERA_COUNT, "Camera")).width(130.0).height(420.0).show_ui(ui, |ui| {
                 for (n, name) in &entries {
                     sango_ui::widget::menu_value(ui, value, *n, name);
                 }
@@ -833,7 +834,7 @@ mod test {
         page.save(&card);
         frame(&mut page, Default::default());
         assert!(!page.unsaved(), "saved");
-        assert!(page.places.iter().any(|(at, name)| usize::from(*at) == line && name.starts_with("Test Town")));
+        assert!(page.places.iter().any(|(at, name)| usize::from(*at) == line && name.contains("Test Town")));
         frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.edit.as_ref().unwrap().names[&(ENGLISH, line)], old);
         assert!(page.unsaved(), "the card has the new name");

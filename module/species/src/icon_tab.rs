@@ -518,7 +518,7 @@ impl IconTab {
                         if widget::button(ui, "Import") {
                             let path = match self.pick {
                                 Some(pick) => pick(),
-                                None => rfd::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
+                                None => sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
                             };
                             if let Some(path) = path {
                                 self.status = self.import(&path, file, owner.as_ref()).err().map(|message| (false, message));
@@ -622,7 +622,7 @@ impl IconTab {
     /// Writes the icon as a PNG file that the user chooses.
     fn export(&self, file: usize, bytes: Option<&[u8]>) -> (bool, String) {
         let Some(rgba) = bytes.and_then(|bytes| decode(bytes).ok()) else { return (false, "The icon cannot be read.".into()) };
-        let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("icon_{file}.png")).save_file() else { return (true, String::new()) };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("icon_{file}.png")).save_file() else { return (true, String::new()) };
         match image::save_buffer(&path, &rgba, WIDTH as u32, HEIGHT as u32, image::ColorType::Rgba8) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),

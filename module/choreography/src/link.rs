@@ -117,9 +117,10 @@ impl Start {
                     ui.label(sango_ui::widget::hint("No step: add them one by one."));
                 }
                 _ => {
-                    let moves: Vec<String> = (1..=sango_species_base::MOVE_NAMES.len()).map(sango_species_base::live::move_name).collect();
-                    let list: Vec<&str> = moves.iter().map(String::as_str).collect();
-                    sango_species_base::searchable_picker(ui, &format!("{id_salt}_copy"), &mut self.copy_of, &list, 260.0);
+                    let mut move_id = self.copy_of as u16;
+                    if sango_species_base::move_menu(ui, &format!("{id_salt}_copy"), &mut move_id, 260.0) {
+                        self.copy_of = usize::from(move_id);
+                    }
                 }
             }
         });

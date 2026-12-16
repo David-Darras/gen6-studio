@@ -53,6 +53,7 @@ pub fn entries(archive: &Garc, zones: &BTreeMap<usize, usize>, names: &HashMap<u
         by_file.entry(file).or_default().push(zone);
     }
     let mut found = Vec::new();
+    let max = archive.file_count();
     for file in 0..archive.file_count().saturating_sub(1) {
         let lines = archive.first_file(file).and_then(|bytes| TextFile::from_bytes(bytes).ok()).map_or(0, |file| file.len());
         if lines == 0 {
@@ -63,9 +64,9 @@ pub fn entries(archive: &Garc, zones: &BTreeMap<usize, usize>, names: &HashMap<u
             Some(zone) => {
                 let place = names.get(zone).filter(|name| !name.is_empty()).cloned().unwrap_or_else(|| "Map".to_string());
                 let more = if maps.len() > 1 { format!(" and {} more", maps.len() - 1) } else { String::new() };
-                format!("{place} - map {zone}{more} ({lines} lines)")
+                sango_ui::picker::numbered(file, max, &format!("{place} - map {zone}{more} ({lines} lines)"))
             }
-            None => format!("Shared texts {file} ({lines} lines)"),
+            None => sango_ui::picker::numbered(file, max, &format!("Shared texts ({lines} lines)")),
         };
         found.push(Entry { file, zones: maps, lines, label });
     }
@@ -251,7 +252,7 @@ impl StoryPage {
     fn export(&mut self, key: (usize, usize)) {
         let Some(file) = self.files.get(&key) else { return };
         let name = format!("story_{}_{}.csv", LANGUAGES[key.0].folder, key.1);
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, csv_of(file)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -260,7 +261,7 @@ impl StoryPage {
     }
 
     fn import(&mut self, key: (usize, usize)) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let result = std::fs::read_to_string(&path).map_err(|error| error.to_string()).and_then(|text| match self.files.get_mut(&key) {
             Some(file) => {
                 let mut copy = file.clone();
@@ -549,7 +550,7 @@ mod test {
         let list = entries(&english, &zones, &names);
         let littleroot = list.iter().find(|entry| entry.file == 12).unwrap();
         assert_eq!(littleroot.zones, vec![5]);
-        assert!(littleroot.label.starts_with("Littleroot Town - map 5"));
+        assert!(littleroot.label.starts_with("#012 Littleroot Town - map 5"));
         assert!(list.iter().any(|entry| entry.zones.is_empty()), "texts that no map uses");
         assert!(list.iter().all(|entry| entry.lines > 0));
         // The English file 25 says what the sea between Pacifidlog and Slateport has.

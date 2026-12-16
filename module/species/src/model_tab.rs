@@ -352,15 +352,15 @@ fn wanted_slot(form: usize, has_female: bool, female: bool) -> usize {
 
 /// The file window of the system for a model to import.
 fn pick_model_file() -> Option<PathBuf> {
-    rfd::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file()
+    sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file()
 }
 
 fn pick_picture_file() -> Option<PathBuf> {
-    rfd::FileDialog::new().set_title("Picture of the model (PNG)").add_filter("PNG picture", &["png"]).pick_file()
+    sango_ui::dialog::FileDialog::new().set_title("Picture of the model (PNG)").add_filter("PNG picture", &["png"]).pick_file()
 }
 
 fn save_picture_file(name: &str) -> Option<PathBuf> {
-    rfd::FileDialog::new().set_title("Export the picture").set_file_name(format!("{name}.png")).add_filter("PNG picture", &["png"]).save_file()
+    sango_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(format!("{name}.png")).add_filter("PNG picture", &["png"]).save_file()
 }
 
 impl Default for ModelTab {
@@ -1516,7 +1516,7 @@ impl ModelTab {
     fn export_model(&mut self) {
         let Some(loaded) = &self.loaded else { return };
         let base = format!("pm{:04}_{}", loaded.species, loaded.form);
-        let Some(path) = rfd::FileDialog::new().set_title("Export the model").set_file_name(format!("{base}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{base}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = glb_of(loaded).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}.", path.display())),

@@ -148,7 +148,7 @@ impl ModelView {
             });
             ui.add_enabled_ui(can_write, |ui| {
                 if widget::button(ui, "Import") {
-                    if let Some(file) = rfd::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() {
+                    if let Some(file) = sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() {
                         action = Some(Action::Import(file, f64::from(self.scale)));
                     }
                 }
@@ -169,7 +169,7 @@ impl ModelView {
     /// Writes the model as a GLB file, in a place that the user chooses.
     fn export(&mut self, number: u8) {
         let Some(source) = &self.source else { return };
-        let Some(path) = rfd::FileDialog::new().set_title("Export the model").set_file_name(format!("trainer_model_{number}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("trainer_model_{number}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = sango_species::glb_of_bch(source).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}.", path.display())),

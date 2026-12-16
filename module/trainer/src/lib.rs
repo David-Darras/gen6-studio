@@ -209,10 +209,10 @@ fn spin<T: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut T, min: f64, max
 
 /// A menu of a short list of choices.
 fn choice(ui: &mut egui::Ui, id: impl std::hash::Hash, value: &mut u8, list: &[&str], width: f32) {
-    let shown = list.get(*value as usize).copied().unwrap_or("?");
+    let shown = list.get(*value as usize).map_or_else(|| "?".to_string(), |name| sango_ui::picker::numbered(*value, list.len(), name));
     let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(shown).width(width).show_ui(ui, |ui| {
         for (number, name) in list.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, number as u8, *name);
+            sango_ui::widget::menu_value(ui, value, number as u8, &sango_ui::picker::numbered(number, list.len(), name));
         }
     });
     if let Some(to) = sango_ui::focus::nav(ui, &combo.response, *value as usize, list.len(), false) {
@@ -223,10 +223,10 @@ fn choice(ui: &mut egui::Ui, id: impl std::hash::Hash, value: &mut u8, list: &[&
 /// A menu of named things for a number of the data: the user sees names, never the numbers. A number that is not in the list shows as
 /// "Unknown" (it stays as it is until the user chooses another thing).
 fn named_menu(ui: &mut egui::Ui, id: &str, value: &mut u32, entries: &[(u32, String)], width: f32) {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| format!("Unknown ({value})"), |(_, name)| name.clone());
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
     let mut small = (*value).min(u32::from(u16::MAX)) as u16;
     if sango_ui::picker::picker(ui, id, &shown, width, &mut small, None, || {
-        vec![sango_ui::picker::Group { title: String::new(), entries: entries.iter().filter(|(number, _)| *number <= u32::from(u16::MAX)).map(|(number, name)| (*number as u16, name.clone())).collect() }]
+        vec![sango_ui::picker::Group { title: String::new(), entries: entries.iter().filter(|(number, _)| *number <= u32::from(u16::MAX)).map(|(number, name)| (*number as u16, sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name))).collect() }]
     })
     {
         *value = u32::from(small);
@@ -825,13 +825,13 @@ impl Trainer {
             match what {
                 0 => {
                     let (width, height, rgba) = store.picture(session.sd.as_ref(), file)?;
-                    let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("trainer_picture_{file}.png")).save_file() else { return Ok("Nothing was written.".into()) };
+                    let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("trainer_picture_{file}.png")).save_file() else { return Ok("Nothing was written.".into()) };
                     image::save_buffer(&path, &rgba, width as u32, height as u32, image::ColorType::Rgba8).map_err(|e| format!("{}: {e}", path.display()))?;
                     Ok(format!("Exported {}.", path.display()))
                 }
                 1 => {
                     let sd = session.sd.as_ref().ok_or("The SD card is not chosen.")?;
-                    let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return Ok("Nothing was changed.".into()) };
+                    let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return Ok("Nothing was changed.".into()) };
                     let (width, height) = store.game_picture_size(file).ok_or("The picture of the game is not there.")?;
                     let mut picture = image::open(&path).map_err(|e| format!("{}: {e}", path.display()))?.to_rgba8();
                     if let Some(files) = all {

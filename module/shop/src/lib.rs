@@ -238,12 +238,12 @@ fn all_shops() -> Vec<VanillaShop> {
 }
 
 fn decoration_entries() -> Vec<(u16, String)> {
-    vanilla::DECORATION_NAMES.iter().enumerate().map(|(number, name)| (number as u16, format!("{name} ({number})"))).collect()
+    vanilla::DECORATION_NAMES.iter().enumerate().map(|(number, name)| (number as u16, sango_ui::picker::numbered(number, vanilla::DECORATION_NAMES.len(), name))).collect()
 }
 
 /// A menu of named things: a number that is not in the list shows as "Unknown".
 fn named_menu(ui: &mut egui::Ui, id: &str, value: &mut u16, entries: &[(u16, String)], width: f32) -> bool {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| format!("Unknown ({value})"), |(_, name)| name.clone());
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(_, name)| name.clone());
     picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: entries.to_vec() }])
 }
 
@@ -353,7 +353,7 @@ impl ShopPage {
         let shop = self.shops[at];
         let stock = self.stocks[&at].clone();
         let name = format!("shop_{}_{}.csv", shop.kind.folder(), shop.id);
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             let text = if stock.pokemon.is_empty() { items_text(&stock.items) } else { pokemon_text(&stock.pokemon) };
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -363,7 +363,7 @@ impl ShopPage {
     }
 
     fn import(&mut self, sd: Option<&SdCard>, at: usize) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) => {

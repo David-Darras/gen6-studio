@@ -556,10 +556,10 @@ impl Item {
     /// A choice in a list of names.
     fn choice_line(&self, ui: &mut egui::Ui, item: &mut ItemData, key: &str, list: &[&str]) {
         self.line(ui, item, key, |ui, value, def| {
-            let text = list.get(*value as usize).map_or(format!("Value {value}"), |s| s.to_string());
+            let text = list.get(*value as usize).map_or_else(|| sango_ui::picker::numbered(*value, list.len(), "Unknown"), |s| sango_ui::picker::numbered(*value, list.len(), s));
             let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(140.0).show_ui(ui, |ui| {
                 for (place, name) in list.iter().enumerate() {
-                    let row = widget::menu_row(ui, *value == place as i32, *name);
+                    let row = widget::menu_row(ui, *value == place as i32, sango_ui::picker::numbered(place, list.len(), name));
                     if row.clicked() {
                         *value = place as i32;
                     }

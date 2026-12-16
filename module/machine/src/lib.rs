@@ -92,7 +92,7 @@ impl MachinePage {
     }
 
     fn export(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().set_file_name("machine_moves.csv").add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("machine_moves.csv").add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, machine_moves_text(&self.moves)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -101,7 +101,7 @@ impl MachinePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 self.moves = sango_species::read_machine_moves(&text);

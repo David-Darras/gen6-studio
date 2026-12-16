@@ -249,8 +249,8 @@ fn label(key: usize, tables: &Tables) -> String {
 
 /// A menu of named choices: a number that is not in the list shows as "Unknown".
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[&str], width: f32) -> bool {
-    let shown = names.get(*value as usize).map_or_else(|| format!("Unknown ({value})"), |name| name.to_string());
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, name.to_string())).collect() }])
+    let shown = sango_ui::picker::numbered(*value, names.len(), names.get(*value as usize).copied().unwrap_or("Unknown"));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, names.len(), name))).collect() }])
 }
 
 /// The Static Pokémon page.
@@ -300,7 +300,7 @@ impl FixedPage {
     fn export(&mut self) {
         let key = self.selected as usize;
         let (name, text) = if key < ENCOUNTER_COUNT { ("static_encounters.csv", encounter_text(&self.tables.encounters)) } else { ("static_gifts.csv", gift_text(&self.tables.gifts)) };
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -309,7 +309,7 @@ impl FixedPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 // The lines that have 12 numbers are encounters, the ones that have 23 are gifts.

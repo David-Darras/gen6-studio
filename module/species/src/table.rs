@@ -155,7 +155,7 @@ impl SpeciesTable {
         ui.data_mut(|d| d.insert_temp(id, chosen));
         if widget::is_active(ui, id) {
             let (species, form) = pokemon[chosen];
-            ui.label(widget::hint(&format!("#{species:04} {}  (Enter opens it)", crate::entry_name(species, form))));
+            ui.label(widget::hint(&format!("#{species:03} {}  (Enter opens it)", crate::entry_name(species, form))));
         }
         clicked
     }

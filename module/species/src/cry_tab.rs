@@ -222,7 +222,7 @@ impl CryTab {
                 if widget::button(ui, "Import") {
                     let path = match self.pick {
                         Some(pick) => pick(),
-                        None => rfd::FileDialog::new().set_title("Sound for the cry").add_filter("Sound", &["wav", "mp3"]).pick_file(),
+                        None => sango_ui::dialog::FileDialog::new().set_title("Sound for the cry").add_filter("Sound", &["wav", "mp3"]).pick_file(),
                     };
                     if let Some(path) = path {
                         self.status = Some(match self.import(&path, file) {
@@ -264,7 +264,7 @@ impl CryTab {
     fn export(&self, species: usize, form: usize) -> (bool, String) {
         let Some((_, _, sound)) = &self.shown else { return (false, "There is no sound to export.".into()) };
         let (extension, label) = if !self.wav { ("mp3", "MP3 sound") } else { ("wav", "WAV sound") };
-        let Some(path) = rfd::FileDialog::new().set_title("Export the cry").set_file_name(format!("cry_{species:04}_{form}.{extension}")).add_filter(label, &[extension]).save_file() else { return (true, String::new()) };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the cry").set_file_name(format!("cry_{species:04}_{form}.{extension}")).add_filter(label, &[extension]).save_file() else { return (true, String::new()) };
         let bytes = if !self.wav {
             let music = sango_music::bcstm::Music { rate: sound.rate, channels: vec![sound.samples.clone()], loop_start: None };
             sango_music::mp3::write_mp3(&music)

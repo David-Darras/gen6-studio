@@ -466,8 +466,8 @@ impl Archive {
             Some(part) => format!("{number}_{id}_{language}_{part}.bin"),
             None => format!("{number}_{id}_{language}.bin"),
         });
-        let save = |title: &str, name: String| rfd::FileDialog::new().set_title(title).set_file_name(name).save_file();
-        let pick = |title: &str| rfd::FileDialog::new().set_title(title).pick_file();
+        let save = |title: &str, name: String| sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).save_file();
+        let pick = |title: &str| sango_ui::dialog::FileDialog::new().set_title(title).pick_file();
         let done = match (ask, card) {
             (Ask::ExportArchive, _) => save("Export the archive", format!("{number}.garc")).map(|to| {
                 std::fs::copy(&loaded.path, &to).map(|_| format!("Exported the archive to {}.", to.display())).map_err(|e| format!("{}: {e}", to.display()))

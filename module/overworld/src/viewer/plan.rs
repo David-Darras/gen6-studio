@@ -40,7 +40,7 @@ impl Viewer {
 
     /// Asks for a picture and puts its top left corner on the one of the block.
     fn load_plan(&mut self, ctx: &egui::Context) {
-        let Some(path) = rfd::FileDialog::new().set_title("Picture to trace").add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Picture to trace").add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() else { return };
         let picture = match image::open(&path) {
             Ok(picture) => picture,
             Err(error) => {

@@ -141,7 +141,7 @@ mod test {
         assert_eq!(crate::from_form_key(crate::form_key(479, 5)), (479, 5));
         let menu = crate::species_form_menu([479]);
         assert_eq!(menu.len(), 6);
-        assert_eq!(menu[1], (crate::form_key(479, 1), "#0479 Rotom-Heat".to_string()));
+        assert_eq!(menu[1], (crate::form_key(479, 1), "#479 Rotom-Heat".to_string()));
     }
 
     #[test]

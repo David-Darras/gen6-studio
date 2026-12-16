@@ -339,13 +339,12 @@ impl StageViewer {
         });
     }
 
-    pub(crate) fn pokemon_row(ui: &mut egui::Ui, title: &str, names: &[&str], choice: &mut Choice) {
+    pub(crate) fn pokemon_row(ui: &mut egui::Ui, title: &str, _names: &[&str], choice: &mut Choice) {
         ui.label(title);
         let before = choice.species;
-        let mut species = choice.species;
-        sango_species_base::searchable_picker(ui, &format!("stage_{title}"), &mut species, names, 220.0);
-        if species != before && species > 0 {
-            *choice = Choice { species, form: 0, female: false, ..*choice };
+        let mut pair = (choice.species, 0);
+        if sango_species_base::pokemon_menu(ui, &format!("stage_{title}"), &mut pair, 220.0, true) && pair.0 != before && pair.0 > 0 {
+            *choice = Choice { species: pair.0, form: 0, female: false, ..*choice };
         }
         let forms = sango_species_base::form_choices(choice.species);
         if forms.len() > 1 {

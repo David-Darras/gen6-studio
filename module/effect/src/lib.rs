@@ -631,9 +631,9 @@ impl EffectPage {
                 ui.horizontal(|ui| {
                     ui.label("Place");
                     let mut chosen = view.place as u16;
-                    let entries = || vec![sango_ui::picker::Group { title: String::new(), entries: (0..places.len()).map(|at| (at as u16, label(at))).collect() }];
+                    let entries = || vec![sango_ui::picker::Group { title: String::new(), entries: (0..places.len()).map(|at| (at as u16, sango_ui::picker::numbered(at, places.len(), &label(at)))).collect() }];
                     let width = (ui.available_width() - 10.0).clamp(160.0, 420.0);
-                    if sango_ui::picker::picker(ui, "effect_place", &label(view.place), width, &mut chosen, None, entries) {
+                    if sango_ui::picker::picker(ui, "effect_place", &sango_ui::picker::numbered(view.place, places.len(), &label(view.place)), width, &mut chosen, None, entries) {
                         view.place = usize::from(chosen);
                     }
                 });
@@ -876,7 +876,7 @@ impl EffectPage {
                 .map(|layer| {
                     let name = effect.emitter_name(layer);
                     let off = if effect.emission(layer).ratio <= 0.0 { "  (off)" } else { "" };
-                    if name.is_empty() { format!("Layer {}{off}", layer + 1) } else { format!("{}  {}{off}", layer + 1, name) }
+                    sango_ui::picker::numbered(layer + 1, count, &if name.is_empty() { format!("Layer {}{off}", layer + 1) } else { format!("{name}{off}") })
                 })
                 .collect();
             ui.horizontal(|ui| {
@@ -1022,7 +1022,7 @@ fn pictures_card(ui: &mut egui::Ui, effect: &mut Effect, textures: &mut Vec<Opti
 fn export_picture(effect: &Effect, place: usize, name: &str) -> Option<(bool, String)> {
     let picture = &effect.pictures()[place];
     let file_name = if name.is_empty() { format!("picture_{}.png", place + 1) } else { format!("{name}.png") };
-    let path = rfd::FileDialog::new().set_title("Export the picture").set_file_name(file_name).add_filter("PNG picture", &["png"]).save_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(file_name).add_filter("PNG picture", &["png"]).save_file()?;
     let result = effect.picture_rgba(place).ok_or_else(|| "The picture cannot be read.".to_string()).and_then(|rgba| image::save_buffer(&path, &rgba, picture.width as u32, picture.height as u32, image::ColorType::Rgba8).map_err(|e| format!("{}: {e}", path.display())));
     Some(match result {
         Ok(()) => (true, format!("Exported {}.", path.display())),
@@ -1032,7 +1032,7 @@ fn export_picture(effect: &Effect, place: usize, name: &str) -> Option<(bool, St
 
 /// Replaces a picture by a PNG file that the user chooses. The file must have the size of the picture.
 fn import_picture(effect: &mut Effect, place: usize) -> Option<(bool, String)> {
-    let path = rfd::FileDialog::new().set_title("Import a picture").add_filter("PNG picture", &["png"]).pick_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title("Import a picture").add_filter("PNG picture", &["png"]).pick_file()?;
     let picture = effect.pictures()[place].clone();
     let result = image::open(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|image| {
         let image = image.to_rgba8();
@@ -1889,7 +1889,7 @@ mod test {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = rfd::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -1898,6 +1898,6 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (decompressed when it is compressed like the files of the game).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = rfd::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
     Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or(b) } else { b }))
 }

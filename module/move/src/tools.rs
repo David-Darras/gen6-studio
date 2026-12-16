@@ -300,7 +300,7 @@ impl Move {
 
     /// Writes the CSV files of the ticked parts in a folder that the user chooses.
     fn export_csv_files(&mut self, session: &Session) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
         let sd = session.sd.as_ref();
         let mut written = Vec::new();
         let mut result: Result<(), String> = Ok(());
@@ -338,7 +338,7 @@ impl Move {
     /// Reads the CSV files of the ticked parts from a folder that the user chooses, checks them, and writes the changes.
     fn import_csv_files(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
         let parts: Vec<Part> = CSV_PARTS.iter().enumerate().filter(|(place, _)| self.tools.csv_parts[*place]).map(|(_, (part, _, _))| *part).collect();
         let backup = snapshot(sd, &parts, format!("Import of CSV files from {}", folder.display()));
         let mut report = Vec::new();

@@ -695,7 +695,7 @@ fn paint_named_row(ui: &egui::Ui, rect: egui::Rect, number: usize, name: &str, r
     }
     let y = rect.center().y;
     let left = rect.left();
-    ui.painter().text(egui::pos2(left + 46.0, y), egui::Align2::LEFT_CENTER, format!("#{:04}", number), egui::FontId::proportional(12.0), color::MUTED);
+    ui.painter().text(egui::pos2(left + 46.0, y), egui::Align2::LEFT_CENTER, format!("#{:03}", number), egui::FontId::proportional(12.0), color::MUTED);
     let modified = row.is_some_and(|row| row.modified);
     let name_rect = ui.painter().text(egui::pos2(left + 96.0, y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.5), if modified { color::ACCENT } else { color::TEXT });
     if modified {
@@ -737,7 +737,7 @@ fn match_species(raw_query: &str) -> Vec<usize> {
     for number in extras::species_ids() {
         let name = clean(&species_name(number));
         let num_str = number.to_string();
-        let formatted = format!("#{:04}", number);
+        let formatted = format!("#{:03}", number);
         let is_num_match = !num_query.is_empty() && num_str == num_query;
         if name.starts_with(&query) || formatted.starts_with(&query) || is_num_match {
             starts_with.push(number);
@@ -862,7 +862,7 @@ impl Species {
         let before = (self.species, self.form);
         widget::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                let species_text = format!("#{:04} {}", self.species, entry_name(self.species, self.form));
+                let species_text = format!("#{:03} {}", self.species, entry_name(self.species, self.form));
                 let species_id = ui.make_persistent_id("species_menu");
                 let popup_id = species_id.with("popup");
                 let is_popup_open = ui.memory(|m| m.is_popup_open(popup_id));
@@ -1151,7 +1151,7 @@ impl Species {
         let mut open = true;
         let mut create = false;
         let mut cancel = false;
-        let open_name = format!("#{:04} {}", self.species, entry_name(self.species, self.form));
+        let open_name = format!("#{:03} {}", self.species, entry_name(self.species, self.form));
         egui::Window::new("New species").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).open(&mut open).show(ctx, |ui| {
             ui.set_max_width(480.0);
             ui.label(egui::RichText::new("What is it?").strong());
@@ -1231,7 +1231,7 @@ impl Species {
                     self.form = 0;
                     self.loaded = None;
                     self.list_rows = None;
-                    self.status = Some((true, format!("#{number:04} {} is made. Change its data with the tabs. A running game takes it in a few seconds.", state.name.trim())));
+                    self.status = Some((true, format!("#{number:03} {} is made. Change its data with the tabs. A running game takes it in a few seconds.", state.name.trim())));
                 }
                 Err(message) => self.status = Some((false, message)),
             }
@@ -2622,7 +2622,7 @@ impl Module for Species {
         battle_icons::refresh_custom_types(session.sd.as_ref());
         self.top_bar(ui, session);
         if let Some(target) = self.pending_open {
-            let what = format!("#{:04} {}", self.species, entry_name(self.species, self.form));
+            let what = format!("#{:03} {}", self.species, entry_name(self.species, self.form));
             match widget::unsaved_window(ui.ctx(), &what) {
                 Some(widget::Unsaved::Save) => {
                     self.save(session);

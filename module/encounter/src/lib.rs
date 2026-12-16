@@ -127,7 +127,7 @@ fn map_names(count: usize) -> Vec<String> {
 fn pokemon_label(species: u16, form: u8) -> String {
     match species {
         0 => "No Pokémon".to_string(),
-        n => format!("#{:04} {}", n, species_form_name(n as usize, form as usize)),
+        n => format!("#{:03} {}", n, species_form_name(n as usize, form as usize)),
     }
 }
 
@@ -303,7 +303,7 @@ impl EncounterPage {
     fn export_csv(&mut self) {
         let Some(table) = self.table.as_ref() else { return };
         let name = format!("wild_{}.csv", self.zone);
-        let Some(path) = rfd::FileDialog::new().set_title("Export the wild Pokémon").set_file_name(name).add_filter("CSV", &["csv"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the wild Pokémon").set_file_name(name).add_filter("CSV", &["csv"]).save_file() else { return };
         self.status = Some(match std::fs::write(&path, table.to_csv()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(e) => (false, format!("{}: {e}", path.display())),
@@ -312,7 +312,7 @@ impl EncounterPage {
 
     /// Reads a CSV file of the wild Pokémon in place of the table of the open map. Save writes it.
     fn import_csv(&mut self) {
-        let Some(path) = rfd::FileDialog::new().set_title("Import the wild Pokémon").add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import the wild Pokémon").add_filter("CSV", &["csv"]).pick_file() else { return };
         let base = self.table.clone().unwrap_or_default();
         self.status = Some(match std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|text| data::Encounter::from_csv(&text, &base)) {
             Ok(table) => {
@@ -391,9 +391,9 @@ impl EncounterPage {
             RateKind::Table(names) => {
                 ui.label(widget::hint(if method.rate_at == 2 { "The game adds these places to" } else { "The rocks give" }));
                 let mut choice = value as u16;
-                let shown = if value == 0 { "Nothing".to_string() } else { names.get(value as usize - 1).copied().unwrap_or("?").to_string() };
+                let shown = if value == 0 { "Nothing".to_string() } else { sango_ui::picker::numbered(value, names.len(), names.get(value as usize - 1).copied().unwrap_or("?")) };
                 picker(ui, &format!("encounter_rate_{}", method.rate_at), &shown, 160.0, &mut choice, Some("Nothing"), || {
-                    vec![Group { title: "Choice".to_string(), entries: names.iter().enumerate().map(|(i, n)| (i as u16 + 1, n.to_string())).collect() }]
+                    vec![Group { title: "Choice".to_string(), entries: names.iter().enumerate().map(|(i, n)| (i as u16 + 1, sango_ui::picker::numbered(i + 1, names.len(), n))).collect() }]
                 });
                 value = choice.min(names.len() as u16) as u8;
                 back = widget::reset_mark(ui, game_rate.is_some_and(|g| g != rate));

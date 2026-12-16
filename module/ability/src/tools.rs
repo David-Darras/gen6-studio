@@ -238,7 +238,7 @@ impl Ability {
 
     /// Writes the CSV file in a folder that the user chooses.
     fn export_csv(&mut self, session: &Session) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder for the CSV file").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV file").pick_folder() else { return };
         let text = &self.texts;
         let romfs = |language: usize, file: usize| text.romfs(language, file);
         let csv = texts::export(&texts::Library { sd: session.sd.as_ref(), romfs: &romfs });
@@ -252,7 +252,7 @@ impl Ability {
     /// Reads the CSV file from a folder that the user chooses, checks it, and writes the changes.
     fn import_csv(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder of the CSV file").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV file").pick_folder() else { return };
         let path = folder.join("ability_texts.csv");
         if !path.is_file() {
             self.status = Some((false, format!("There is no ability_texts.csv in {}.", folder.display())));

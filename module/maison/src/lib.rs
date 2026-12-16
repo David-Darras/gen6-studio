@@ -51,8 +51,8 @@ fn set_label(number: usize, set: &Set) -> String {
 }
 
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[String], width: f32) -> bool {
-    let shown = names.get(*value as usize).cloned().unwrap_or_else(|| format!("Unknown ({value})"));
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, name.clone())).collect() }])
+    let shown = sango_ui::picker::numbered(*value, names.len(), names.get(*value as usize).map_or("Unknown", String::as_str));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, names.len(), name))).collect() }])
 }
 
 /// The page.
@@ -126,7 +126,7 @@ impl MaisonPage {
         } else {
             (format!("maison_sets_{}.csv", POOLS[self.pool].to_lowercase()), data.sets_text(self.pool))
         };
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -135,7 +135,7 @@ impl MaisonPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let (tab, rank, pool) = (self.tab, self.rank, self.pool);
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
@@ -194,7 +194,7 @@ impl MaisonPage {
         let entries: Vec<(u16, String)> = (0..count)
             .map(|i| {
                 let star = if data.trainers[rank][i] != game.trainers[rank][i] { "  *" } else { "" };
-                (i as u16, format!("#{:03} {} - {}{star}", i + 1, names[i], self.class_name(data.trainers[rank][i].class)))
+                (i as u16, sango_ui::picker::numbered(i + 1, count, &format!("{} - {}{star}", names[i], self.class_name(data.trainers[rank][i].class))))
             })
             .collect();
         let shown = entries[number].1.clone();

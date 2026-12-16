@@ -340,7 +340,7 @@ impl PictureTab {
                         if clicked {
                             let path = match self.pick {
                                 Some(pick) => pick(),
-                                None => rfd::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
+                                None => sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
                             };
                             if let Some(path) = path {
                                 self.status = Some(match self.import(&path, file) {
@@ -404,7 +404,7 @@ impl PictureTab {
     fn export(&self, species: usize, form: usize, bytes: Option<&[u8]>) -> (bool, String) {
         let Some(rgba) = bytes.and_then(|bytes| decode(bytes).ok()) else { return (false, "The picture cannot be read.".into()) };
         let name = format!("picture_{species:04}_{form}{}{}.png", if self.female { "_f" } else { "" }, if self.shiny { "_other_colours" } else { "" });
-        let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(name).save_file() else { return (true, String::new()) };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(name).save_file() else { return (true, String::new()) };
         match image::save_buffer(&path, &rgba, SIZE as u32, SIZE as u32, image::ColorType::Rgba8) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),

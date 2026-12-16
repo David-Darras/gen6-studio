@@ -26,6 +26,24 @@ pub fn simple(text: &str) -> String {
     text.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
 }
 
+/// How many digits the numbers of a list have: the ones of its biggest number.
+pub fn digits(max: usize) -> usize {
+    max.max(1).to_string().len()
+}
+
+/// The biggest number of a list of numbers (0 for an empty list).
+pub fn max_of<T: TryInto<i64>>(numbers: impl IntoIterator<Item = T>) -> usize {
+    numbers.into_iter().filter_map(|n| n.try_into().ok()).max().unwrap_or(0).max(0) as usize
+}
+
+/// The line of a list of the game for a thing with a number: `#12 Name`. `max` is the biggest number of the list: all the numbers of a
+/// list have the same width, with zeros before the small ones (`#07` in a list that goes to 68, `#7` in a list that goes to 9). Every list of
+/// Sango Studio shows its things like this (the lists of the species, the moves and the items add their own pictures to it).
+pub fn numbered(number: impl std::fmt::Display, max: usize, name: &str) -> String {
+    let width = digits(max);
+    if name.is_empty() { format!("#{number:0width$}") } else { format!("#{number:0width$} {name}") }
+}
+
 /// A group of entries of a menu: a title and the things with their names.
 pub struct Group {
     pub title: String,

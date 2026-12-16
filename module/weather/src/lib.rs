@@ -240,7 +240,7 @@ impl WeatherPage {
     fn picture_request(&mut self, export: Option<usize>, import: Option<usize>) {
         if let Some(at) = export {
             let row = &self.pictures.rows[at];
-            if let Some(path) = rfd::FileDialog::new().set_file_name(format!("{}.png", row.name)).add_filter("PNG picture", &["png"]).save_file() {
+            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", row.name)).add_filter("PNG picture", &["png"]).save_file() {
                 let result = image::RgbaImage::from_raw(row.width as u32, row.height as u32, row.rgba.clone()).ok_or("Bad picture.".to_string()).and_then(|img| img.save(&path).map_err(|e| e.to_string()));
                 self.pictures.status = Some(match result {
                     Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -250,7 +250,7 @@ impl WeatherPage {
         }
         if let Some(at) = import {
             let (part, name) = (self.pictures.rows[at].part, self.pictures.rows[at].name.clone());
-            if let Some(path) = rfd::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
+            if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
                 let result = (|| -> Result<(), String> {
                     let image = image::open(&path).map_err(|e| e.to_string())?.to_rgba8();
                     let bytes = self.effect.other_parts().into_iter().find(|(n, _)| *n == part).map(|(_, b)| b.to_vec()).ok_or("This part is not in the pack.")?;

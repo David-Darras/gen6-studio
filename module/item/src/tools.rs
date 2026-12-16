@@ -340,7 +340,7 @@ impl Item {
 
     /// Writes the icon of the item as a PNG file that the user chooses.
     fn export_icon(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("item_{}.png", self.item)).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("item_{}.png", self.item)).save_file() else { return };
         self.status = Some(match self.icons.export(self.item, &path) {
             Ok(()) => (true, format!("Exported the icon to {}.", path.display())),
             Err(message) => (false, message),
@@ -349,7 +349,7 @@ impl Item {
 
     /// Reads a PNG file of 30 × 30 pixels that the user chooses as the icon of the item. Save writes it.
     fn import_icon(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return };
         self.status = Some(match self.icons.import(self.item, &path) {
             Ok(()) => (true, "Icon imported.".to_string()),
             Err(message) => (false, message),
@@ -403,7 +403,7 @@ impl Item {
 
     /// Writes the CSV files of the ticked parts in a folder that the user chooses.
     fn export_csv_files(&mut self, session: &Session) {
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
         let sd = session.sd.as_ref();
         let mut written = Vec::new();
         let mut result: Result<(), String> = Ok(());
@@ -442,7 +442,7 @@ impl Item {
     /// Reads the CSV files of the ticked parts from a folder that the user chooses, checks them, and writes the changes.
     fn import_csv_files(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let Some(folder) = rfd::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
+        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
         let parts: Vec<Part> = CSV_PARTS.iter().enumerate().filter(|(place, _)| self.tools.csv_parts[*place]).map(|(_, (part, _, _))| *part).collect();
         let backup = snapshot(sd, &parts, format!("Import of CSV files from {}", folder.display()));
         let mut report = Vec::new();

@@ -79,7 +79,7 @@ impl PictureBox {
             ui.vertical(|ui| {
                 ui.add_enabled_ui(rgba.is_some(), |ui| {
                     if widget::button(ui, "Export") {
-                        if let (Some(rgba), Some(path)) = (rgba, rfd::FileDialog::new().set_file_name(file_name).add_filter("PNG", &["png"]).save_file()) {
+                        if let (Some(rgba), Some(path)) = (rgba, crate::dialog::FileDialog::new().set_file_name(file_name).add_filter("PNG", &["png"]).save_file()) {
                             self.message = Some(match write_png(&path, rgba, size.0, size.1) {
                                 Ok(()) => (true, format!("Saved {}.", path.display())),
                                 Err(error) => (false, error),
@@ -90,7 +90,7 @@ impl PictureBox {
                         choice = Some(Choice::Edit);
                     }
                     if widget::button(ui, "Import") {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
+                        if let Some(path) = crate::dialog::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
                             match read_png(&path, size.0, size.1) {
                                 Ok(pixels) => {
                                     self.message = Some((true, "The picture is read.".to_string()));

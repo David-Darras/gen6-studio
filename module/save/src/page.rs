@@ -255,7 +255,7 @@ impl SavePage {
 
     fn export(&mut self) {
         let Some(edited) = &self.edited else { return };
-        let Some(path) = rfd::FileDialog::new().set_title("Export the save").set_file_name("main").save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the save").set_file_name("main").save_file() else { return };
         self.status = Some(match std::fs::write(&path, edited.to_bytes()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -263,7 +263,7 @@ impl SavePage {
     }
 
     fn import(&mut self) {
-        if let Some(path) = rfd::FileDialog::new().set_title("Import a save (a file main)").pick_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a save (a file main)").pick_file() {
             self.take(&path);
         }
     }

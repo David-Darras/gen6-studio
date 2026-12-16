@@ -173,7 +173,7 @@ impl PlayerPage {
         let Some(store) = &self.store else { return };
         let name = format!("{}_{}", PLAYERS[self.player], entry.name).to_lowercase().replace([' ', ','], "_");
         let (extension, label) = if entry.kind.is_model() { ("glb", "3D model") } else { ("png", "PNG picture") };
-        let Some(path) = rfd::FileDialog::new().set_title("Export").set_file_name(format!("{name}.{extension}")).add_filter(label, &[extension]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export").set_file_name(format!("{name}.{extension}")).add_filter(label, &[extension]).save_file() else { return };
         let result = if entry.kind.is_model() {
             store.export_model(sd, entry.kind).and_then(|file| std::fs::write(&path, file).map_err(|e| e.to_string()))
         } else {
@@ -186,7 +186,7 @@ impl PlayerPage {
     }
 
     fn import(&mut self, sd: &SdCard, entry: Entry) {
-        let dialog = rfd::FileDialog::new().set_title("Import");
+        let dialog = sango_ui::dialog::FileDialog::new().set_title("Import");
         if entry.kind.is_model() {
             let Some(file) = dialog.add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
             let scale = f64::from(self.scale);
@@ -256,7 +256,7 @@ impl PlayerPage {
     /// A menu of the PSS icons, with their pictures, one on each line.
     fn icon_menu(&mut self, ui: &mut egui::Ui, id: &str, value: &mut usize, sd: Option<&SdCard>) {
         let count = self.store.as_ref().map_or(0, Store::icon_count);
-        let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(icons::label(*value)).width(300.0).height(420.0).show_ui(ui, |ui| {
+        let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(icons::label(*value, count)).width(300.0).height(420.0).show_ui(ui, |ui| {
             let height = 34.0;
             let mut list = egui::ScrollArea::vertical().id_salt((id, "rows")).max_height(400.0);
             // The menu opens on the chosen icon, with some icons above it.
@@ -269,7 +269,7 @@ impl PlayerPage {
             if let Some(at) = sango_ui::menu::moved_to(ui) {
                 list = list.vertical_scroll_offset(at.saturating_sub(4) as f32 * (height + ui.spacing().item_spacing.y));
             }
-            let files: Vec<usize> = (1..=count).filter(|&file| sango_ui::menu::matches(ui, &icons::label(file))).collect();
+            let files: Vec<usize> = (1..=count).filter(|&file| sango_ui::menu::matches(ui, &icons::label(file, count))).collect();
             list.show_rows(ui, height, files.len(), |ui, range| {
                 sango_ui::menu::skip(ui, range.start);
                 let after = files.len() - range.end;
@@ -281,7 +281,7 @@ impl PlayerPage {
                         if let Some(texture) = &texture {
                             paint_picture(ui, rect, texture);
                         }
-                        if sango_ui::widget::menu_row(ui, *value == file, icons::label(file)).clicked() {
+                        if sango_ui::widget::menu_row(ui, *value == file, icons::label(file, count)).clicked() {
                             *value = file;
                         }
                     });
@@ -455,7 +455,7 @@ impl PlayerPage {
                 ui.add_space(6.0);
             }
             let entry = self.entry();
-            let title = if self.line == ALL_ICONS { icons::label(self.icon) } else { format!("{} · {}", PLAYERS[self.player], entry.name) };
+            let title = if self.line == ALL_ICONS { icons::label(self.icon, self.store.as_ref().map_or(0, Store::icon_count)) } else { format!("{} · {}", PLAYERS[self.player], entry.name) };
             ui.label(widget::title(&title)).on_hover_text(entry.note);
             ui.label(widget::hint(entry.note));
             ui.add_space(6.0);

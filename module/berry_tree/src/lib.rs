@@ -136,7 +136,7 @@ impl BerryTreePage {
         let game = Trees::game();
         for (i, tree) in self.trees.0.iter().enumerate() {
             let star = if *tree != game.0[i] { "  *" } else { "" };
-            by_map.entry(tree.map).or_default().push((i as u16, format!("#{:02} {} x{}{star}", i + 1, item_name(tree.item), tree.count)));
+            by_map.entry(tree.map).or_default().push((i as u16, sango_ui::picker::numbered(i + 1, self.trees.0.len(), &format!("{} x{}{star}", item_name(tree.item), tree.count))));
         }
         by_map.into_iter().map(|(map, entries)| Group { title: sango_overworld::names::map_label(map as usize), entries }).collect()
     }
@@ -144,7 +144,7 @@ impl BerryTreePage {
     fn picker_ui(&mut self, ui: &mut egui::Ui) {
         let place = self.selected as usize;
         let tree = self.trees.0[place];
-        let shown = format!("#{:02} {} - {}", place + 1, item_name(tree.item), sango_overworld::names::map_name(tree.map as usize));
+        let shown = sango_ui::picker::numbered(place + 1, self.trees.0.len(), &format!("{} - {}", item_name(tree.item), sango_overworld::names::map_name(tree.map as usize)));
         let groups = self.groups();
         widget::card(ui, |ui| {
             ui.set_width(430.0);

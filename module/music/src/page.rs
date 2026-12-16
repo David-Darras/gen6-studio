@@ -284,7 +284,7 @@ impl MusicPage {
     }
 
     fn choose_new(&mut self, sd: &SdCard) {
-        if let Some(path) = rfd::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
             self.start_add(path, sd);
         }
     }
@@ -342,7 +342,7 @@ impl MusicPage {
         let Some((_, Ok(music), _)) = &self.shown else { return };
         let name = self.entries[index].file_name();
         let (extension, label) = if mp3 { ("mp3", "MP3 sound") } else { ("wav", "WAV sound") };
-        let Some(path) = rfd::FileDialog::new().add_filter(label, &[extension]).set_file_name(format!("{name}.{extension}")).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter(label, &[extension]).set_file_name(format!("{name}.{extension}")).save_file() else { return };
         let bytes = if mp3 { crate::mp3::write_mp3(music) } else { Ok(wav::write_wav(music)) };
         self.status = Some(match bytes.and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
@@ -567,7 +567,7 @@ impl MusicPage {
                     });
                 });
                 if choose {
-                    if let Some(path) = rfd::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
+                    if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
                         self.start_import(path, sd);
                     }
                 }

@@ -278,7 +278,7 @@ impl NaviView {
             let mut message = None;
             ui.horizontal_wrapped(|ui| {
                 if widget::button(ui, "Export") {
-                    if let Some(path) = rfd::FileDialog::new().set_file_name(format!("{}.png", entry.name.trim_end_matches(".bclim"))).add_filter("PNG", &["png"]).save_file() {
+                    if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", entry.name.trim_end_matches(".bclim"))).add_filter("PNG", &["png"]).save_file() {
                         message = Some(match self.export(at, &path) {
                             Ok(()) => (true, format!("Exported to {}.", path.display())),
                             Err(e) => (false, e),
@@ -287,7 +287,7 @@ impl NaviView {
                 }
                 ui.add_enabled_ui(editable, |ui| {
                     if widget::button(ui, "Import") {
-                        if let Some(path) = rfd::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
+                        if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
                             message = Some(match self.import(at, &path) {
                                 Ok(()) => (true, "The picture is changed.".to_string()),
                                 Err(e) => (false, e),
@@ -306,12 +306,12 @@ impl NaviView {
             });
             ui.horizontal_wrapped(|ui| {
                 if widget::button(ui, "Export all the pictures") {
-                    if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(folder) = sango_ui::dialog::FileDialog::new().pick_folder() {
                         message = Some(self.export_all(&folder));
                     }
                 }
                 if widget::button(ui, "Import the pictures of a folder") {
-                    if let Some(folder) = rfd::FileDialog::new().pick_folder() {
+                    if let Some(folder) = sango_ui::dialog::FileDialog::new().pick_folder() {
                         message = Some(self.import_all(&folder));
                     }
                 }

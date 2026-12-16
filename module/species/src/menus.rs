@@ -64,6 +64,10 @@ fn catalog() -> &'static Mutex<Catalog> {
 
 /// Gives the dump and the SD card to the menus. The app calls it at each frame.
 pub fn set_source(session: &Session) {
+    sango_species_base::register_rich_menus(sango_species_base::RichMenus {
+        pokemon: |ui, id, value, width, base_only| if base_only { pokemon_menu_of(ui, id, value, width, None, None, &|_, form| form == 0) } else { pokemon_menu(ui, id, value, width, None, None) },
+        moves: move_menu,
+    });
     let Ok(mut catalog) = catalog().lock() else { return };
     catalog.source = Source { dump: session.dump.clone(), sd: session.sd.clone() };
     let root = session.dump.as_ref().map(|dump| dump.root().to_path_buf());
@@ -113,7 +117,7 @@ pub fn pokemon_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usi
                 text_left += 40.0;
             }
         }
-        let text = if value.0 == 0 { none.unwrap_or("No Pokémon").to_string() } else { format!("#{:04} {}", value.0, crate::entry_name(value.0, value.1)) };
+        let text = if value.0 == 0 { none.unwrap_or("No Pokémon").to_string() } else { format!("#{:03} {}", value.0, crate::entry_name(value.0, value.1)) };
         let galley = egui::WidgetText::from(text).into_galley(ui, Some(egui::TextWrapMode::Truncate), rect.right() - 24.0 - text_left, egui::TextStyle::Button);
         ui.painter().galley(egui::pos2(text_left, rect.center().y - galley.size().y / 2.0), galley, visuals.text_color());
         let arrow = egui::Rect::from_center_size(egui::pos2(rect.right() - 12.0, rect.center().y), egui::vec2(8.0, 5.0));

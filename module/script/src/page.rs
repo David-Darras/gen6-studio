@@ -306,14 +306,14 @@ impl ScriptPage {
                 let made = sd.map_or_else(Vec::new, |sd| sango_overworld::names::made_maps(&sd.overworld_folder().join("zone")));
                 for map in (0..garc.file_count().saturating_sub(2)).chain(made) {
                     if zone::script(garc, sd, map, part).is_some() {
-                        self.items.push(Item { kind, index: map, label: format!("{} (map {map})", sango_overworld::names::map_name(map)), group });
+                        self.items.push(Item { kind, index: map, label: sango_overworld::names::map_label(map), group });
                     }
                 }
                 continue;
             }
             for index in 0..garc.file_count() {
                 if garc.first_file(index).and_then(|b| plain(b.to_vec())).is_some_and(|b| is_script(&b)) {
-                    self.items.push(Item { kind, index, label: format!("{group} {}", index + 1), group });
+                    self.items.push(Item { kind, index, label: sango_ui::picker::numbered(index + 1, garc.file_count(), group), group });
                 }
             }
         }
@@ -424,7 +424,7 @@ impl ScriptPage {
     /// Writes the assembly of the open script in a text file that the user chooses.
     fn export_text(&mut self) {
         let name = self.items.get(self.chosen).map_or("script".to_string(), |i| format!("script_{}_{}", KINDS[i.kind].1, i.index));
-        let Some(path) = rfd::FileDialog::new().set_title("Export the assembly").set_file_name(format!("{name}.txt")).add_filter("Text", &["txt"]).save_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the assembly").set_file_name(format!("{name}.txt")).add_filter("Text", &["txt"]).save_file() else { return };
         self.status = Some(match std::fs::write(&path, &self.text) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(e) => (false, format!("{}: {e}", path.display())),
@@ -433,7 +433,7 @@ impl ScriptPage {
 
     /// Reads a text file of assembly in place of the text of the open script. Save builds it.
     fn import_text(&mut self) {
-        let Some(path) = rfd::FileDialog::new().set_title("Import an assembly").add_filter("Text", &["txt"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import an assembly").add_filter("Text", &["txt"]).pick_file() else { return };
         self.status = Some(match std::fs::read_to_string(&path) {
             Ok(text) => {
                 self.text = text;
@@ -556,8 +556,8 @@ impl ScriptPage {
             return;
         }
         let label = |number: u16| match self.starters.get(&number) {
-            Some(by) => format!("Script {number}: {}", by.join("; ")),
-            None => format!("Script {number}"),
+            Some(by) => sango_ui::picker::numbered(number, self.scripts.iter().map(|s| s.0).max().unwrap_or(0) as usize, &format!("Script: {}", by.join("; "))),
+            None => sango_ui::picker::numbered(number, self.scripts.iter().map(|s| s.0).max().unwrap_or(0) as usize, "Script"),
         };
         ui.horizontal(|ui| {
             ui.label(widget::hint("Script")).on_hover_text("The game starts a script by its number: the characters, the signs and the squares of a map have the number of theirs.");

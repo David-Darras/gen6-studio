@@ -35,8 +35,8 @@ const APPEAL_TEXTS: usize = 13;
 const CARD_WIDTH: f32 = 350.0;
 
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[(u16, &str)], width: f32) -> bool {
-    let shown = names.iter().find(|(v, _)| v == value).map_or_else(|| format!("Number {value}"), |(_, n)| n.to_string());
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().map(|(v, n)| (*v, n.to_string())).collect() }])
+    let shown = sango_ui::picker::numbered(*value, sango_ui::picker::max_of(names.iter().map(|(v, _)| *v)), names.iter().find(|(v, _)| v == value).map_or("Unknown", |(_, n)| n));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().map(|(v, n)| (*v, sango_ui::picker::numbered(*v, sango_ui::picker::max_of(names.iter().map(|(v, _)| *v)), n))).collect() }])
 }
 
 /// The words that an appeal shows to the player: the first line of its text, cut short.
@@ -109,7 +109,7 @@ impl ContestPage {
         let Some(data) = &self.data else { return };
         let table = &self.tables[self.tab];
         let name = format!("contest_{}.csv", table.name.to_lowercase().replace(' ', "_"));
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, data.text(self.tab, table)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -118,7 +118,7 @@ impl ContestPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -169,18 +169,18 @@ impl ContestPage {
                 let rank = RANKS.get(table.fields[11].get(record).unwrap_or(0.0) as usize).copied().unwrap_or("?");
                 let kinds = table.fields[12].get(record).unwrap_or(0.0) as u32;
                 let kinds: Vec<&str> = CONTEST_TYPES.iter().enumerate().filter(|(bit, _)| kinds >> bit & 1 == 1).map(|(_, name)| *name).collect();
-                format!("{i}  {}  ({rank}, {})", sango_species::species_name(species), if kinds.is_empty() { "no contest".to_string() } else { kinds.join(" ") })
+                sango_ui::picker::numbered(i, data.records[t].len(), &format!("{}  ({rank}, {})", sango_species::species_name(species), if kinds.is_empty() { "no contest".to_string() } else { kinds.join(" ") }))
             }
             0 => {
                 let number = i + 1;
-                format!("{number}  {}", sango_species::MOVE_NAMES.get(i).map_or_else(|| format!("Move {number}"), |name| name.to_string()))
+                sango_ui::picker::numbered(number, data.records[t].len(), &sango_species::MOVE_NAMES.get(i).map_or_else(|| format!("Move {number}"), |name| name.to_string()))
             }
-            1 => format!("{i}  {}", self.names.appeals.get(i).map_or("", |(_, name)| name.as_str())),
+            1 => sango_ui::picker::numbered(i, data.records[t].len(), self.names.appeals.get(i).map_or("", |(_, name)| name.as_str())),
             4 => {
                 let item = table.fields[0].get(record).unwrap_or(0.0) as usize;
-                format!("{i}  {}", item.checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map_or_else(|| format!("Item {item}"), |name| name.to_string()))
+                sango_ui::picker::numbered(i, data.records[t].len(), &item.checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map_or_else(|| format!("Item {item}"), |name| name.to_string()))
             }
-            _ => i.to_string(),
+            _ => sango_ui::picker::numbered(i, data.records[t].len(), ""),
         }
     }
 
@@ -295,8 +295,8 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
         Show::Appeal | Show::Class => {
             let list = if f.show == Show::Appeal { &names.appeals } else { &names.classes };
             let mut id = now as u16;
-            let shown = list.iter().find(|(v, _)| *v == id).map_or_else(|| format!("Number {id}"), |(v, name)| format!("{v}  {name}"));
-            if picker(ui, &format!("contest_list_{t}_{n}"), &shown, 180.0, &mut id, None, || vec![Group { title: String::new(), entries: list.iter().map(|(v, name)| (*v, format!("{v}  {name}"))).collect() }]) {
+            let shown = list.iter().find(|(v, _)| *v == id).map_or_else(|| sango_ui::picker::numbered(id, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
+            if picker(ui, &format!("contest_list_{t}_{n}"), &shown, 180.0, &mut id, None, || vec![Group { title: String::new(), entries: list.iter().map(|(v, name)| (*v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name))).collect() }]) {
                 f.set(record, f64::from(id));
             }
         }

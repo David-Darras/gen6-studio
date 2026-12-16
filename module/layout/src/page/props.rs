@@ -60,14 +60,14 @@ fn color_button(ui: &mut egui::Ui, label: &str, c: &mut [u8; 4]) {
 
 /// A menu of names that the keys reach.
 fn menu(ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize, names: &[String]) -> bool {
-    let current = names.get(*value).cloned().unwrap_or_else(|| format!("(number {value})"));
+    let current = names.get(*value).map_or_else(|| sango_ui::picker::numbered(*value, names.len(), "Unknown"), |name| sango_ui::picker::numbered(*value, names.len(), name));
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.label(label);
         let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(current).width(200.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
                 for (i, name) in names.iter().enumerate() {
-                    if sango_ui::widget::menu_row(ui, *value == i, name).clicked() {
+                    if sango_ui::widget::menu_row(ui, *value == i, sango_ui::picker::numbered(i, names.len(), name)).clicked() {
                         *value = i;
                         changed = true;
                     }

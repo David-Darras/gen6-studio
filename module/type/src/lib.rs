@@ -562,7 +562,7 @@ impl Type {
             // The page opens the window before this call.
             IconAction::Draw => {}
             IconAction::Import => {
-                if let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() {
+                if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() {
                     self.status = Some(match self.icons.import(id, language, &path) {
                         Ok(()) => (true, "Icon imported.".to_string()),
                         Err(message) => (false, message),
@@ -570,7 +570,7 @@ impl Type {
                 }
             }
             IconAction::Export => {
-                if let Some(path) = rfd::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("type_{id}_{}.png", sango_core::text::LANGUAGES[language].folder)).save_file() {
+                if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("type_{id}_{}.png", sango_core::text::LANGUAGES[language].folder)).save_file() {
                     self.status = Some(match self.icons.export(id, language, &path) {
                         Ok(()) => (true, format!("Exported the icon to {}.", path.display())),
                         Err(message) => (false, message),

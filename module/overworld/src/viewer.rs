@@ -2234,10 +2234,10 @@ impl Viewer {
             let current_world = self.ev.at().map_or(1, |a| a.matrix);
             let world = self.newmap_world.unwrap_or(current_world);
             let mut picked_world = world;
-            let world_text = self.worlds.iter().find(|w| w.matrix == world).map_or(format!("world {world}"), |w| format!("{} [{}]", Self::world_label(w), w.matrix));
+            let world_text = self.worlds.iter().find(|w| w.matrix == world).map_or_else(|| sango_ui::picker::numbered(world, sango_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), "World"), |w| sango_ui::picker::numbered(w.matrix, sango_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), &Self::world_label(w)));
             let combo = sango_ui::menu::ComboBox::from_label("Ground from the world").selected_text(world_text).width(260.0).show_ui(ui, |ui| {
                 for w in &self.worlds {
-                    sango_ui::widget::menu_value(ui, &mut picked_world, w.matrix, format!("{} [{}]", Self::world_label(w), w.matrix));
+                    sango_ui::widget::menu_value(ui, &mut picked_world, w.matrix, sango_ui::picker::numbered(w.matrix, sango_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), &Self::world_label(w)));
                 }
             });
             let values: Vec<_> = self.worlds.iter().map(|w| w.matrix).collect();
@@ -3292,7 +3292,7 @@ impl Viewer {
             }
             Action::ExportModels => {
                 let name = format!("block_{}.glb", self.editor.block_id());
-                let Some(path) = rfd::FileDialog::new().set_title("Export the map as glTF").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
+                let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the map as glTF").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
                 self.status = match self.map_models().and_then(|(count, file)| std::fs::write(&path, file).map(|_| count).map_err(|e| e.to_string())) {
                     Ok(count) => format!("{count} objects written in {}.", path.display()),
                     Err(e) => format!("Cannot export the map: {e}"),
@@ -3316,7 +3316,7 @@ impl Viewer {
                 self.report(result, "Project loaded.");
             }
             Action::ImportModels => {
-                let Some(path) = rfd::FileDialog::new().set_title("Import the map from glTF").add_filter("3D model", &["glb"]).pick_file() else { return };
+                let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import the map from glTF").add_filter("3D model", &["glb"]).pick_file() else { return };
                 let block = self.editor.block_id();
                 let result = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| crate::gltf_import::read_objects(&bytes)).and_then(|placed| {
                     let mut moves = Vec::new();
@@ -3610,10 +3610,10 @@ impl Viewer {
         let before = kind;
         ui.horizontal(|ui| {
             ui.label("Wild Pokémon on");
-            let name = |kind: u32| WILD_GROUNDS.iter().find(|(id, _)| *id == kind).map_or("choose a ground", |(_, name)| *name);
+            let name = |kind: u32| WILD_GROUNDS.iter().find(|(id, _)| *id == kind).map_or_else(|| "choose a ground".to_string(), |(id, name)| sango_ui::picker::numbered(id, sango_ui::picker::max_of(WILD_GROUNDS.iter().map(|(id, _)| *id)), name));
             let combo = sango_ui::menu::ComboBox::from_id_salt("wild_ground").selected_text(name(kind)).show_ui(ui, |ui| {
                 for (id, name) in WILD_GROUNDS {
-                    sango_ui::widget::menu_value(ui, &mut kind, id, name);
+                    sango_ui::widget::menu_value(ui, &mut kind, id, sango_ui::picker::numbered(id, sango_ui::picker::max_of(WILD_GROUNDS.iter().map(|(id, _)| *id)), name));
                 }
             });
             let values: Vec<u32> = WILD_GROUNDS.iter().map(|(id, _)| *id).collect();

@@ -175,7 +175,7 @@ impl Packs {
             ui.add_space(6.0);
             ui.add_enabled_ui(!busy, |ui| {
                 if widget::button_styled(ui, egui::RichText::new("+ Install packs").color(color::WHITE), Some(color::ACCENT)) {
-                    let mut dialog = rfd::FileDialog::new().add_filter("Species pack", &["sangopack"]).set_title("Choose the packs to install");
+                    let mut dialog = sango_ui::dialog::FileDialog::new().add_filter("Species pack", &["sangopack"]).set_title("Choose the packs to install");
                     if Path::new("packs").is_dir() {
                         dialog = dialog.set_directory("packs");
                     }

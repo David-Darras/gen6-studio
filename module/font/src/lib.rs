@@ -270,7 +270,7 @@ impl FontPage {
     /// Writes the sheet of the font (a PNG picture) and the file of the widths next to it.
     fn export_sheet(&self, id: usize) -> (bool, String) {
         let Some(open) = self.open.as_ref() else { return (false, String::new()) };
-        let Some(path) = rfd::FileDialog::new().set_title("Export the sheet of glyphs").set_file_name(format!("font_{id}.png")).add_filter("PNG picture", &["png"]).save_file() else { return (true, String::new()) };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the sheet of glyphs").set_file_name(format!("font_{id}.png")).add_filter("PNG picture", &["png"]).save_file() else { return (true, String::new()) };
         let csv_path = path.with_extension("csv");
         let result = sheet::write_png(&sheet::draw(&open.font)).and_then(|png| {
             std::fs::write(&path, png).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -284,7 +284,7 @@ impl FontPage {
 
     /// Reads a sheet (and the file of widths with the same name, when there is one) and shows the result.
     fn import_sheet(&mut self, ctx: &egui::Context) -> (bool, String) {
-        let Some(path) = rfd::FileDialog::new().set_title("Sheet of glyphs").add_filter("PNG picture", &["png"]).pick_file() else { return (true, String::new()) };
+        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Sheet of glyphs").add_filter("PNG picture", &["png"]).pick_file() else { return (true, String::new()) };
         let csv = std::fs::read_to_string(path.with_extension("csv")).ok();
         let Some(open) = self.open.as_ref() else { return (false, String::new()) };
         let result = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| sheet::read_png(&bytes)).and_then(|picture| sheet::import(&open.font, &picture, csv.as_deref()));
@@ -385,7 +385,7 @@ impl FontPage {
                 // Not a row of the search: this one is always there.
                 if ui.selectable_label(false, "A .ttf or .otf file").clicked() {
                     ui.memory_mut(|m| m.close_popup());
-                    if let Some(path) = rfd::FileDialog::new().set_title("Font of the computer").add_filter("Font", &["ttf", "otf"]).pick_file() {
+                    if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Font of the computer").add_filter("Font", &["ttf", "otf"]).pick_file() {
                         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         let list = self.system.get_or_insert_with(Vec::new);
                         list.push(ttf::SystemFont { name, path });

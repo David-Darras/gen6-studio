@@ -539,11 +539,11 @@ impl Move {
     fn named_line(&self, ui: &mut egui::Ui, data: &mut MoveData, key: &str) {
         self.line(ui, data, key, |ui, value, def| {
             let Kind::Named(list) = def.kind else { return };
-            let text = list.iter().find(|(v, _)| v == value).map_or(format!("Value {value}"), |(_, name)| name.to_string());
+            let text = list.iter().find(|(v, _)| v == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
             let place = list.iter().position(|(v, _)| v == value);
             let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(self.column - NAMES_WIDTH - 12.0).height(360.0).show_ui(ui, |ui| {
                 for (number, name) in list.iter() {
-                    let row = widget::menu_row(ui, *value == *number, *name);
+                    let row = widget::menu_row(ui, *value == *number, sango_ui::picker::numbered(number, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
                     if row.clicked() {
                         *value = *number;
                     }
@@ -563,10 +563,10 @@ impl Move {
     fn choice_line(&self, ui: &mut egui::Ui, data: &mut MoveData, key: &str) {
         self.line(ui, data, key, |ui, value, def| {
             let Kind::Choice(list) = def.kind else { return };
-            let text = list.get(*value as usize).map_or(format!("Value {value}"), |s| s.to_string());
+            let text = list.get(*value as usize).map_or_else(|| sango_ui::picker::numbered(*value, list.len(), "Unknown"), |s| sango_ui::picker::numbered(*value, list.len(), s));
             let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(self.column - NAMES_WIDTH - 12.0).show_ui(ui, |ui| {
                 for (place, name) in list.iter().enumerate() {
-                    let row = widget::menu_row(ui, *value == place as i32, *name);
+                    let row = widget::menu_row(ui, *value == place as i32, sango_ui::picker::numbered(place, list.len(), name));
                     if row.clicked() {
                         *value = place as i32;
                     }
@@ -707,10 +707,10 @@ impl Move {
                 for (stat, stages, chance) in [("stat_1", "stat_1_stages", "stat_1_chance"), ("stat_2", "stat_2_stages", "stat_2_chance"), ("stat_3", "stat_3_stages", "stat_3_chance")] {
                     self.cell(ui, data, stat, |ui, value, def| {
                         let Kind::Choice(list) = def.kind else { return };
-                        let text = list.get(*value as usize).map_or(format!("Value {value}"), |s| s.to_string());
+                        let text = list.get(*value as usize).map_or_else(|| sango_ui::picker::numbered(*value, list.len(), "Unknown"), |s| sango_ui::picker::numbered(*value, list.len(), s));
                         let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(list_width).show_ui(ui, |ui| {
                             for (place, name) in list.iter().enumerate() {
-                                let row = widget::menu_row(ui, *value == place as i32, *name);
+                                let row = widget::menu_row(ui, *value == place as i32, sango_ui::picker::numbered(place, list.len(), name));
                                 if row.clicked() {
                                     *value = place as i32;
                                 }
@@ -853,7 +853,7 @@ impl Move {
                         let mut chosen = None;
                         let combo = sango_ui::menu::ComboBox::from_id_salt("move_animation_pose").selected_text(shown).width(200.0).height(360.0).show_ui(ui, |ui| {
                             for (number, name) in &poses {
-                                if sango_ui::widget::menu_row(ui, now == Some(*number), *name).clicked() {
+                                if sango_ui::widget::menu_row(ui, now == Some(*number), sango_ui::picker::numbered(number, sango_ui::picker::max_of(poses.iter().map(|(n, _)| *n)), name)).clicked() {
                                     chosen = Some(*number);
                                 }
                             }

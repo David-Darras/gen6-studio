@@ -60,7 +60,7 @@ pub fn musics() -> Vec<(i64, String)> {
         .map(|&(_, id)| {
             let number = (id & 0xFFFF) as usize;
             let name = sango_music::names::MUSIC_NAMES.get(number).filter(|name| !name.is_empty()).copied().unwrap_or("Music");
-            (i64::from(id), format!("{name} ({number})"))
+            (i64::from(id), sango_ui::picker::numbered(number, 0xFFFF, name))
         })
         .collect();
     found.sort_unstable();

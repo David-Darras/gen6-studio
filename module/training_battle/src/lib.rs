@@ -29,8 +29,8 @@ use sango_ui::theme::color;
 use sango_ui::{egui, widget, Module, Session};
 
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[(u16, &str)], width: f32) -> bool {
-    let shown = names.iter().find(|(v, _)| v == value).map_or_else(|| format!("Number {value}"), |(_, n)| n.to_string());
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().map(|(v, n)| (*v, n.to_string())).collect() }])
+    let shown = sango_ui::picker::numbered(*value, sango_ui::picker::max_of(names.iter().map(|(v, _)| *v)), names.iter().find(|(v, _)| v == value).map_or("Unknown", |(_, n)| n));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().map(|(v, n)| (*v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(names.iter().map(|(v, _)| *v)), n))).collect() }])
 }
 
 /// The page.
@@ -87,7 +87,7 @@ impl TrainingBattlePage {
         let Some(data) = &self.data else { return };
         let table = &self.tables[self.tab];
         let name = format!("training_battle_{}.csv", table.name.to_lowercase().replace(' ', "_"));
-        if let Some(path) = rfd::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, data.text(self.tab, table)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -96,7 +96,7 @@ impl TrainingBattlePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = rfd::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -141,12 +141,12 @@ impl TrainingBattlePage {
     fn label(&self, data: &Battles, t: usize, i: usize) -> String {
         let record = &data.records[t][i];
         match self.tables[t].archive {
-            117 => format!("{i}  (level {})", self.tables[t].fields[0].get(record).unwrap_or(0.0)),
+            117 => sango_ui::picker::numbered(i, data.records[t].len(), &format!("(level {})", self.tables[t].fields[0].get(record).unwrap_or(0.0))),
             118 | 119 => {
                 let species = self.tables[t].fields[0].get(record).unwrap_or(65535.0) as usize;
-                if species == 65535 { format!("{i}  (no Pokémon)") } else { format!("{i}  {}", sango_species::species_name(species)) }
+                if species == 65535 { sango_ui::picker::numbered(i, data.records[t].len(), "(no Pokémon)") } else { sango_ui::picker::numbered(i, data.records[t].len(), &sango_species::species_name(species)) }
             }
-            _ => i.to_string(),
+            _ => sango_ui::picker::numbered(i, data.records[t].len(), ""),
         }
     }
 
@@ -243,8 +243,8 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
             }
         } else if f.show == Show::Goods {
             let mut id = now as u16;
-            let shown = goods.iter().find(|(v, _)| *v == id).map_or_else(|| format!("Goods {id}"), |(_, name)| name.clone());
-            if picker(ui, &format!("training_battle_goods_{t}_{n}"), &shown, 220.0, &mut id, None, || vec![Group { title: String::new(), entries: goods.to_vec() }]) {
+            let shown = goods.iter().find(|(v, _)| *v == id).map_or_else(|| sango_ui::picker::numbered(id, sango_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), "Unknown"), |(_, name)| sango_ui::picker::numbered(id, sango_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), name));
+            if picker(ui, &format!("training_battle_goods_{t}_{n}"), &shown, 220.0, &mut id, None, || vec![Group { title: String::new(), entries: goods.iter().map(|(v, name)| (*v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), name))).collect() }]) {
                 f.set(record, f64::from(id));
             }
         } else if !f.choices.is_empty() {

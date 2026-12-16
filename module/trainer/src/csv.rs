@@ -154,7 +154,7 @@ fn read(folder: &Path, name: &str) -> Result<String, String> {
 
 
 pub fn export_files(store: &mut Store, sd: &SdCard) -> Result<Option<String>, String> {
-    let Some(folder) = rfd::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return Ok(None) };
+    let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return Ok(None) };
     let (trainers, teams) = export(store, Some(sd))?;
     std::fs::write(folder.join(TRAINERS_FILE), trainers).map_err(|e| format!("{TRAINERS_FILE}: {e}"))?;
     std::fs::write(folder.join(TEAMS_FILE), teams).map_err(|e| format!("{TEAMS_FILE}: {e}"))?;
@@ -162,7 +162,7 @@ pub fn export_files(store: &mut Store, sd: &SdCard) -> Result<Option<String>, St
 }
 
 pub fn import_files(store: &mut Store, sd: &SdCard) -> Result<Option<usize>, String> {
-    let Some(folder) = rfd::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return Ok(None) };
+    let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return Ok(None) };
     let imported = parse(store, Some(sd), &read(&folder, TRAINERS_FILE)?, &read(&folder, TEAMS_FILE)?)?;
     let count = write(store, sd, imported)?;
     store.forget_texts();
