@@ -240,7 +240,30 @@ pub fn posed(model: &Model, pack: &MotionPack, pose: &Pose) -> Model {
     let bones = &model.bones;
     let rest = rest_locals(bones);
     let locals = posed_locals(bones, pack, pose, &rest);
-    let (rest_worlds, now) = (worlds(bones, &rest), worlds(bones, &locals));
+    skinned(model, &rest, &locals)
+}
+
+/// The model with the values of its bones (see [`BoneValues`]): `None` keeps the bone as the file has it. The animations of a model file
+/// give such values.
+pub fn posed_by_values(model: &Model, values: &[Option<BoneValues>]) -> Model {
+    let bones = &model.bones;
+    let rest = rest_locals(bones);
+    let locals: Vec<Affine> = (0..bones.len())
+        .map(|i| match values.get(i).copied().flatten() {
+            Some(v) => {
+                let parent_scale = bones[i].parent.filter(|&p| p < bones.len()).map_or([1.0; 3], |p| values.get(p).copied().flatten().map_or(bones[p].scale, |v| v.scale));
+                Affine::with_parent_scale(v.translation, v.rotation, v.scale, parent_scale)
+            }
+            None => rest[i],
+        })
+        .collect();
+    skinned(model, &rest, &locals)
+}
+
+/// The model with each vertex moved by the bones, from the matrix of each bone in the rest pose and in the pose.
+fn skinned(model: &Model, rest: &[Affine], locals: &[Affine]) -> Model {
+    let bones = &model.bones;
+    let (rest_worlds, now) = (worlds(bones, rest), worlds(bones, locals));
     // A bone that is flat in the rest pose (a scale of 0) cannot move vertices: they stay where they are.
     let skin: Vec<Affine> = now.iter().zip(&rest_worlds).map(|(now, rest)| rest.inverse().map_or(Affine::IDENTITY, |inverse| now.then(&inverse))).collect();
     let mut out = model.clone();

@@ -57,6 +57,7 @@ pub mod mods;
 pub mod moves;
 pub mod natures;
 pub mod posing;
+pub mod skeletal;
 pub mod render;
 pub mod text;
 pub mod text_tags;

@@ -130,7 +130,7 @@ impl Character {
         }
         self.loaded = None;
         self.load_error = None;
-        self.camera = Camera::default();
+        self.camera = Camera { outline: self.camera.outline, ..Camera::default() };
         self.dirty = true;
         let Some(store) = &self.store else { return };
         match store.pack(sd, self.chosen).ok_or_else(|| "This model is not in the archive.".to_string()).and_then(|bytes| Store::read(&bytes)) {
@@ -334,6 +334,9 @@ impl Module for Character {
                     if widget::button(ui, "Import all") {
                         self.import_all(&dump, sd);
                     }
+                }
+                if widget::checkbox(ui, &mut self.camera.outline, "Outline").changed() {
+                    self.dirty = true;
                 }
                 ui.label(widget::hint("Scale"));
                 ui.add(egui::DragValue::new(&mut self.scale).speed(0.01).range(0.05..=20.0)).on_hover_text("The size of an imported model");

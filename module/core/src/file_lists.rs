@@ -77,6 +77,10 @@ pub fn folders() -> Vec<(String, usize)> {
         ("player/icon".to_string(), 108),
         ("player/intro".to_string(), 269),
         ("player/soaring_model".to_string(), 254),
+        // The Soaring page: the sky map with its islands, ship and birds, and the effects (the models of Latias, Latios and the riders are in
+        // player/soaring_model).
+        ("soaring/field".to_string(), 251),
+        ("soaring/effect".to_string(), 253),
         // The Title Screen page: the models of the scene and the two sequences. The logo is in the layouts of the archive 152.
         ("title/data".to_string(), 152),
         ("title/sequence".to_string(), 162),

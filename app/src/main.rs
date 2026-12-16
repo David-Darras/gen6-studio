@@ -23,7 +23,7 @@ use sango_ui::{widget, Module, Session};
 const SIDE_BAR_WIDTH: f32 = 184.0;
 
 /// The sections of the side bar: the place of their first page in [`App::pages`], and their title.
-const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Database"), (18, "Overworld"), (33, "Battle"), (41, "Look and sound")];
+const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Database"), (18, "Overworld"), (34, "Battle"), (42, "Look and sound")];
 
 struct App {
     modules: Vec<Box<dyn Module>>,
@@ -202,6 +202,7 @@ impl App {
             Box::new(sango_trainer::Trainer::default()),
             Box::new(sango_fixed::FixedPage::default()),
             Box::new(sango_player::PlayerPage::default()),
+            Box::new(sango_soaring::SoaringPage::default()),
             Box::new(sango_character::Character::default()),
             Box::new(sango_weather::WeatherPage::overworld()),
             Box::new(sango_script::ScriptPage::default()),

@@ -1,0 +1,12 @@
+[package]
+name = "sango-soaring"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Soaring page of Sango Studio: the 3D models and the animations of the flight on Latios and Latias."
+
+[dependencies]
+sango-core.workspace = true
+sango-ui.workspace = true
+sango-species.workspace = true
+sango-modelport.workspace = true

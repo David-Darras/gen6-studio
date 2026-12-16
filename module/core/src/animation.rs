@@ -310,7 +310,7 @@ impl Look {
 }
 
 /// Reads a curve. `None` for a form of keys that the reader does not know.
-fn read_curve(file: &File, at: usize) -> Result<Option<Curve>, String> {
+pub(crate) fn read_curve(file: &File, at: usize) -> Result<Option<Curve>, String> {
     let head = file.u32(at + 0x0c)?;
     let (way, form, count) = (head & 0xff, (head >> 8) & 0xff, (head >> 16) as usize);
     let way = match way {

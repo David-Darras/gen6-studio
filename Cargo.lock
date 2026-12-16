@@ -3168,6 +3168,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sango-soaring"
+version = "0.1.0"
+dependencies = [
+ "sango-core",
+ "sango-modelport",
+ "sango-species",
+ "sango-ui",
+]
+
+[[package]]
 name = "sango-species"
 version = "0.1.0"
 dependencies = [
@@ -3275,6 +3285,7 @@ dependencies = [
  "sango-save",
  "sango-script",
  "sango-shop",
+ "sango-soaring",
  "sango-species",
  "sango-species-base",
  "sango-stage",
