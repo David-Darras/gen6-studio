@@ -42,7 +42,7 @@ fn species_label(species: u16, form: u16) -> String {
 }
 
 fn item_label(item: u16) -> String {
-    if item == 0 { "No item".to_string() } else { sango_species::ITEM_NAMES.get(item as usize).map_or_else(|| format!("Item {item}"), |n| n.to_string()) }
+    if item == 0 { "No item".to_string() } else { (item as usize).checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map_or_else(|| format!("Item {item}"), |n| n.to_string()) }
 }
 
 /// A short text for a set: its number, its Pokémon and its item.

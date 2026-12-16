@@ -138,7 +138,7 @@ impl Tables {
 }
 
 fn item_name(id: u16) -> String {
-    sango_species::ITEM_NAMES.get(id as usize).map(|name| name.to_string()).unwrap_or_else(|| format!("Item {id}"))
+    (id as usize).checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map(|name| name.to_string()).unwrap_or_else(|| format!("Item {id}"))
 }
 
 /// The page.

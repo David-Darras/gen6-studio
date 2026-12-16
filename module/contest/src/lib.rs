@@ -273,7 +273,7 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
             }
         }
     });
-    ui.horizontal(|ui| match f.show {
+    let body = |ui: &mut egui::Ui| match f.show {
         Show::Species => {
             let mut pair = (now as usize, 0usize);
             if sango_species::menus::pokemon_menu(ui, &format!("contest_species_{t}_{n}"), &mut pair, 180.0, None, None) {
@@ -333,7 +333,13 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
                 f.set(record, v as f64);
             }
         }
-    });
+    };
+    // Rows of boxes need a vertical cell: a horizontal one is as high as one row, and the next row of the grid would overlap them.
+    if f.show == Show::Bits {
+        ui.vertical(body);
+    } else {
+        ui.horizontal(body);
+    }
 }
 
 impl Module for ContestPage {
