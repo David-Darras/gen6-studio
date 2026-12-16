@@ -2837,6 +2837,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sango-contest"
+version = "0.1.0"
+dependencies = [
+ "rfd",
+ "sango-core",
+ "sango-species",
+ "sango-ui",
+]
+
+[[package]]
 name = "sango-core"
 version = "0.1.0"
 dependencies = [
@@ -3240,6 +3250,7 @@ dependencies = [
  "sango-character",
  "sango-check",
  "sango-choreography",
+ "sango-contest",
  "sango-core",
  "sango-effect",
  "sango-encounter",

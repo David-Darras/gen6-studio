@@ -1,0 +1,12 @@
+[package]
+name = "sango-contest"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Contests page of Sango Studio: the contestants, the moves, the appeals and the gifts of the fans."
+
+[dependencies]
+sango-core.workspace = true
+sango-species.workspace = true
+sango-ui.workspace = true
+rfd.workspace = true

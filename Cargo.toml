@@ -44,6 +44,7 @@ sango-training = { path = "module/training" }
 sango-amie = { path = "module/amie" }
 sango-maison = { path = "module/maison" }
 sango-training-battle = { path = "module/training_battle" }
+sango-contest = { path = "module/contest" }
 sango-story = { path = "module/story" }
 sango-fixed = { path = "module/fixed" }
 sango-script = { path = "module/script" }

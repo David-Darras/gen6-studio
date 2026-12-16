@@ -102,7 +102,7 @@ const fn setting(tab: usize, group: &'static str, key: &'static str, name: &'sta
 pub const VIDEOS: [&str; 87] = ["Video 0", "Video 1", "Title Omega Ruby", "Title Alpha Sapphire", "Truck Look At Pokedex", "Truck Show Pokemon", "Truck Open Doors", "Truck Jump Outside", "Video 8", "Boat", "Video 10", "Sky Up", "Sky Down", "Flying With Latios And Steven", "Flying With Latias And Steven", "Green Light", "Video 16", "Video 17", "Video 18", "Video 19", "Groudon Walking", "Kyogre Diving", "Video 22", "Video 23", "Video 24", "Video 25", "Video 26", "Video 27", "Brown Pixels", "Rayquaza Fly Omega Ruby", "Rayquaza Fly Alpha Sapphire", "Sky Pillar", "Diving Go Down", "Diving Go Up", "Egg Hatching", "Waterfall Down", "Waterfall Up", "Execute Field Move", "Execute Field Move 2", "Bulbasaur And Window", "Video 40", "Video 41", "Video 42", "Bulbasaur And Window 2", "Video 44", "Video 45", "Window", "Fly", "Badge 1", "Badge 2", "Badge 3", "Badge 4", "Badge 5", "Badge 6", "Badge 7", "Badge 8", "Use Hm Bugged", "Mega Latios Fly", "Flash 1", "Mega Latios Land", "Flash 2", "Evolution", "Evolution 2", "Evolution 3", "Receive Pokemon", "Receive Pokemon 2", "Send Pokemon", "Pokemon Exchange Red", "Pokemon Exchange Blue", "Black Lines", "Black Lines 2", "Video 71", "Video 72", "Video 73", "Video 74", "Video 75", "Video 76", "Video 77", "Video 78", "Video 79", "Video 80", "Video 81", "Video 82", "Video 83", "Small Window", "Primo Groudon", "Primo Kyogre"];
 
 /// The color filters of the Pokémon.
-pub const POKEMON_FILTERS: [&str; 38] = ["None", "GRB", "BGR", "RBG", "GBR", "BRG", "Inverted RGB", "Inverted GRB", "Inverted BGR", "Darker", "Brighter", "All Black", "All White", "Gray", "Sepia", "Light Only", "Specular Only", "Rim Light", "Ghost", "Balloon", "Hologram", "Chrome", "Gold", "Neon", "Rainbow", "Foil", "Aura", "Lava", "Thermal", "Galaxy", "Disco", "Shadow", "Electric", "Frozen", "Statue", "Ghostly", "Matrix", "Manga"];
+pub const FILTERS: [&str; 38] = ["None", "GRB", "BGR", "RBG", "GBR", "BRG", "Inverted RGB", "Inverted GRB", "Inverted BGR", "Darker", "Brighter", "All Black", "All White", "Gray", "Sepia", "Light Only", "Specular Only", "Rim Light", "Ghost", "Balloon", "Hologram", "Chrome", "Gold", "Neon", "Rainbow", "Foil", "Aura", "Lava", "Thermal", "Galaxy", "Disco", "Shadow", "Electric", "Frozen", "Statue", "Ghostly", "Matrix", "Manga"];
 
 /// The models that the player can take in battle.
 pub const PLAYER_MODELS: [&str; 29] = ["Game Model", "Serena", "Calem", "Malva", "Holocaster", "May", "Brendan", "Wally", "Wally Awake", "Steven", "Maxie", "Archie", "Zinnia", "Shauna", "Tierno", "Trevor", "Sycamore", "Lysandre", "Flare Admin Male", "Flare Admin Female", "Aliana", "Xerosic", "Flare Grunt Male", "Flare Grunt Female", "Celosia", "Bryony", "Mable", "AZ", "Lysandre Final"];
@@ -158,7 +158,7 @@ pub const TITLE_PAGE: usize = usize::MAX;
 pub const TITLE_KEYS: &str = "title.";
 
 /// Every setting, in the order of the page.
-pub const SETTINGS: [Setting; 161] = [
+pub const SETTINGS: [Setting; 164] = [
     setting(TITLE_PAGE, "Title screen", "title.top_video", "Video of the top screen", "Title Alpha Sapphire is the one of the game. The page Title Screen changes the videos of both title screens.", Kind::Choice { default: 3, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.bottom_video", "Video of the bottom screen", "Primo Kyogre is the one of the game; Primo Groudon is the one of Omega Ruby.", Kind::Choice { default: 86, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.cry_species", "Cry when the player presses a button", "Kyogre in the game.", Kind::Species(382)),
@@ -176,7 +176,10 @@ pub const SETTINGS: [Setting; 161] = [
     setting(0, "Lights", "graphics.ambient_color", "Color of the ambient light", "It shows with Another ambient light.", Kind::Color(0xFFFFFF)),
     setting(0, "Lights", "graphics.use_diffuse_light", "Another diffuse light", "The light that comes from one side.", Kind::Switch(false)),
     setting(0, "Lights", "graphics.diffuse_color", "Color of the diffuse light", "It shows with Another diffuse light.", Kind::Color(0xFFFFFF)),
-    setting(0, "Pokémon", "graphics.pokemon_filter", "Color filter of the Pokémon", "In battle and in the menus.", Kind::Choice { default: 0, names: &POKEMON_FILTERS }),
+    setting(0, "Pokémon", "graphics.pokemon_filter", "Color filter of the Pokémon", "In battle and in the menus.", Kind::Choice { default: 0, names: &FILTERS }),
+    setting(0, "Trainers", "graphics.trainer_filter", "Color filter of the trainers", "In battle. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
+    setting(0, "Environment", "graphics.environment_filter", "Color filter of the environment", "In battle: the ground, the sky and the platforms. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
+    setting(0, "Map", "graphics.map_filter", "Color filter of the map", "In the overworld: the map, the buildings and the characters. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
     setting(1, "New game", "new_game.skip_intro", "Skip the introduction", "A new game starts without the introduction of the professor and without the choice of a name.", Kind::Switch(false)),
     setting(1, "New game", "new_game.player_gender", "Player of a new game", "With Skip the introduction.", Kind::Choice { default: 0, names: &GENDERS }),
     setting(1, "New game", "new_game.start_zone", "First map", "Where a new game starts. The game starts inside the truck.", Kind::Whole { default: 65535, min: 0, max: 65535 }),

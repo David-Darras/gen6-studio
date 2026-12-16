@@ -70,6 +70,7 @@ pub fn folders() -> Vec<(String, usize)> {
         ("training_battle/bullet".to_string(), 126),
         ("training_battle/goods_prize".to_string(), 127),
         ("training_battle/item_prize".to_string(), 128),
+        ("contest".to_string(), 242),
         ("dexnav".to_string(), 248),
         ("overworld/model".to_string(), 21),
         // The Player page: the PSS icons, the portraits of the introduction and the models of the player in the Soar sequence.
