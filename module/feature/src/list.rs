@@ -107,8 +107,6 @@ pub const FILTERS: [&str; 38] = ["None", "GRB", "BGR", "RBG", "GBR", "BRG", "Inv
 /// The models that the player can take in battle.
 pub const PLAYER_MODELS: [&str; 29] = ["Game Model", "Serena", "Calem", "Malva", "Holocaster", "May", "Brendan", "Wally", "Wally Awake", "Steven", "Maxie", "Archie", "Zinnia", "Shauna", "Tierno", "Trevor", "Sycamore", "Lysandre", "Flare Admin Male", "Flare Admin Female", "Aliana", "Xerosic", "Flare Grunt Male", "Flare Grunt Female", "Celosia", "Bryony", "Mable", "AZ", "Lysandre Final"];
 
-/// The chances of a shiny Pokémon.
-pub const SHINY_RATES: [&str; 22] = ["Chance of the game", "1/1", "1/2", "1/4", "1/8", "1/16", "1/32", "1/64", "1/128", "1/256", "1/512", "1/1024", "1/2048", "1/4096", "1/8192", "1/16384", "1/32768", "1/65536", "1/131072", "1/262144", "1/524288", "1/1048576"];
 
 /// The cameras of the overworld, in the order of the plugin.
 pub const CAMERAS: [&str; 5] = ["Camera of the game", "Third person", "Orbit", "From above", "First person"];
@@ -158,7 +156,7 @@ pub const TITLE_PAGE: usize = usize::MAX;
 pub const TITLE_KEYS: &str = "title.";
 
 /// Every setting, in the order of the page.
-pub const SETTINGS: [Setting; 167] = [
+pub const SETTINGS: [Setting; 168] = [
     setting(TITLE_PAGE, "Title screen", "title.top_video", "Video of the top screen", "Title Alpha Sapphire is the one of the game. The page Title Screen changes the videos of both title screens.", Kind::Choice { default: 3, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.bottom_video", "Video of the bottom screen", "Primo Kyogre is the one of the game; Primo Groudon is the one of Omega Ruby.", Kind::Choice { default: 86, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.cry_species", "Cry when the player presses a button", "Kyogre in the game.", Kind::Species(382)),
@@ -277,7 +275,8 @@ pub const SETTINGS: [Setting; 167] = [
     setting(3, "Marks on the map", "marks.legend", "Legend of the colors", "", Kind::Switch(false)),
     setting(3, "Marks on the map", "marks.radius", "Tiles around the player", "", Kind::Whole { default: 5, min: 1, max: 8 }),
     setting(3, "Marks on the map", "marks.opacity", "Opacity (%)", "", Kind::Whole { default: 80, min: 10, max: 100 }),
-    setting(4, "Pokémon", "pokemon.shiny_rate", "Shiny chance", "The chance that a new Pokémon is shiny.", Kind::Choice { default: 0, names: &SHINY_RATES }),
+    setting(4, "Pokémon", "pokemon.shiny_custom", "Custom shiny chance", "On: a new Pokémon is shiny with the chance below, and the Shiny Charm adds no draw. Off: the chance of the game.", Kind::Switch(false)),
+    setting(4, "Pokémon", "pokemon.shiny_percent", "Shiny chance (%)", "The chance that a new Pokémon is shiny, in percent: 100 is always, 0.002 is 2 out of 100000. The game has 0.0244 (1 out of 4096). The smallest chance is 0.0001.", Kind::Decimal { default: 0.024414063, min: 0.0001, max: 100.0, step: 0.001 }),
     setting(4, "Pokémon", "pokemon.summary_editor", "Pokémon editor in the Summary", "Press Y in the Summary screen. It is the legal editor: nature, ability, form, IVs, EVs and contest values.", Kind::Switch(false)),
     setting(4, "Pokémon", "pokemon.no_ev_limit", "No limit of the base points", "Vitamins and wings raise a base point of a stat up to 255.", Kind::Switch(false)),
     setting(4, "Pokémon", "pokemon.starter_preview", "Real starters on the choice screen", "The starter choice screen shows the Pokémon that the game gives: shiny, form, gender and the random choices.", Kind::Switch(false)),
