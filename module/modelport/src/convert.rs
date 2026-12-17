@@ -304,7 +304,8 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
             }
             let (moved, scale, translation) = relief::unfolded(&prims);
             let moved_refs: Vec<&Prim> = moved.iter().collect();
-            let (rgba, w, h, _) = relief::to_model_space(&moved_refs, &image.rgba, image.width, image.height);
+            let originals: Vec<&[[f64; 2]]> = prims.iter().map(|p| p.uv.as_slice()).collect();
+            let (rgba, w, h, _) = relief::to_model_space(&moved_refs, &originals, material.wrap, &image.rgba, image.width, image.height, relief::output_size(image.width, image.height, scale));
             // The pictures are turned upside down like the colors, when the colors are.
             let rgba = if flip_pictures { rgba.chunks(w * 4).rev().flatten().copied().collect() } else { rgba };
             let name = format!("{model_name}_{}Nor", spec.name);

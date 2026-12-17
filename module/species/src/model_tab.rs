@@ -247,6 +247,12 @@ pub struct ModelTab {
     show_box: bool,
     /// True to draw the bones over the model.
     show_skeleton: bool,
+    /// True to show a grid in place of the color pictures: it shows where the texture positions of each material put a picture.
+    show_uv: bool,
+    /// False to draw the model without the effect of its normal maps.
+    show_relief: bool,
+    /// The pictures of the model with the grid in place of the colors, and what they were made for.
+    uv_pictures: Option<(String, HashMap<String, Texture>)>,
     camera: Camera,
     loaded: Option<Loaded>,
     /// What went wrong when the model was read.
@@ -341,6 +347,47 @@ fn read_loaded(archive: &dyn Files, file: usize, shiny: bool, species: usize, fo
 
 /// The place of the model of a form among the models of a species. A species with a female model has it after the normal model, so the
 /// models of its forms are one place later.
+/// A grid for each color picture of a model: squares that go from dark to light, red along the first texture position and green along
+/// the second one, with a line at each square. The pictures of the model keep their names, so every material draws the grid where it
+/// draws its picture; the pictures of the other units (the normal map) stay as they are.
+fn uv_grid_pictures(model: &Model, pictures: &HashMap<String, Texture>) -> HashMap<String, Texture> {
+    preview_pictures(model, pictures, true, true)
+}
+
+/// The pictures that the view draws: the grid in place of the color pictures (`grid`), and a picture that says nothing in place of the
+/// normal maps (`!relief`). The pictures keep their names.
+fn preview_pictures(model: &Model, pictures: &HashMap<String, Texture>, grid: bool, relief: bool) -> HashMap<String, Texture> {
+    const SIDE: usize = 256;
+    const CELLS: usize = 8;
+    let mut rgba = Vec::with_capacity(SIDE * SIDE * 4);
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            let (cell_x, cell_y) = (x * CELLS / SIDE, y * CELLS / SIDE);
+            let line = x % (SIDE / CELLS) == 0 || y % (SIDE / CELLS) == 0;
+            let light = (cell_x + cell_y) % 2 == 0;
+            let factor = if line { 0.15 } else if light { 1.0 } else { 0.7 };
+            // The first row is the top of the picture: the green goes up with the second texture position of the file.
+            let (red, green) = (x as f32 / SIDE as f32, 1.0 - y as f32 / SIDE as f32);
+            rgba.extend([(red * 255.0 * factor) as u8, (green * 255.0 * factor) as u8, (90.0 * factor) as u8, 255]);
+        }
+    }
+    let mut shown = pictures.clone();
+    for material in &model.materials {
+        if grid {
+            if let Some(own) = shown.get_mut(&material.units[0].texture) {
+                *own = Texture { name: own.name.clone(), width: SIDE, height: SIDE, rgba: rgba.clone() };
+            }
+        }
+        // A white picture is longer than any direction that a normal map holds: the view reads it as no relief.
+        if let (false, Some(unit)) = (relief, material.gpu.as_ref().and_then(|gpu| gpu.lighting.as_ref()).and_then(|lighting| lighting.normal_map)) {
+            if let Some(own) = shown.get_mut(&material.units[unit].texture) {
+                *own = Texture { name: own.name.clone(), width: 2, height: 2, rgba: vec![255; 16] };
+            }
+        }
+    }
+    shown
+}
+
 fn wanted_slot(form: usize, has_female: bool, female: bool) -> usize {
     match (form, has_female) {
         (0, true) if female => 1,
@@ -365,7 +412,7 @@ fn save_picture_file(name: &str) -> Option<PathBuf> {
 
 impl Default for ModelTab {
     fn default() -> Self {
-        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
+        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
     }
 }
 
@@ -877,6 +924,14 @@ impl ModelTab {
         if self.dirty || self.picture.as_ref().map_or(true, |picture| picture.size()[0] != size) || (self.rough && !self.running) {
             self.rough = false;
             if let Some(loaded) = &self.loaded {
+                // The grid is made again when another model is shown.
+                let kind = format!("{}/{}/{}/{}/{}/{}/{}", loaded.species, loaded.form, loaded.shiny, loaded.by_name.len(), loaded.model.materials.len(), self.show_uv, self.show_relief);
+                if !self.show_uv && self.show_relief {
+                    self.uv_pictures = None;
+                } else if self.uv_pictures.as_ref().map_or(true, |(made_for, _)| *made_for != kind) {
+                    self.uv_pictures = Some((kind, preview_pictures(&loaded.model, &loaded.by_name, self.show_uv, self.show_relief)));
+                }
+                let shown_pictures = self.uv_pictures.as_ref().map_or(&loaded.by_name, |(_, pictures)| pictures);
                 let mut moved = self.playing.as_ref().and_then(|playing| loaded.at(playing, self.frame, self.clock));
                 // The glow that stays on is shown when the Pokémon waits: on the waiting motions and when no motion plays.
                 if let (Some(plan), Some((species, slot, _, true))) = (&self.glow_plan, self.glow) {
@@ -897,7 +952,7 @@ impl ModelTab {
                         let start = std::time::Instant::now();
                         let frame = self.focus.unwrap_or_else(|| frame_of(std::slice::from_ref(&moved)));
                         self.rough = self.slow && self.running;
-                        let pixels = render_framed_at(&moved, &loaded.by_name, &self.camera, frame, size, size, if self.rough { 1 } else { 2 });
+                        let pixels = render_framed_at(&moved, shown_pictures, &self.camera, frame, size, size, if self.rough { 1 } else { 2 });
                         // A motion with pictures that take too long (the gas of Gastly and Koffing) loses the smoothing, and
                         // gets it again when the pictures are fast enough for it (it costs about four times as much).
                         let took = start.elapsed().as_millis();
@@ -906,7 +961,7 @@ impl ModelTab {
                         }
                         (pixels, frame, idle_effect::model_height(&moved))
                     }
-                    _ => (render(&loaded.model, &loaded.by_name, &self.camera, size, size), frame_of(std::slice::from_ref(&loaded.model)), idle_effect::model_height(&loaded.model)),
+                    _ => (render(&loaded.model, shown_pictures, &self.camera, size, size), frame_of(std::slice::from_ref(&loaded.model)), idle_effect::model_height(&loaded.model)),
                 };
                 // The idle effect plays with the model.
                 let pixels = match (&self.idle_played, idle) {
@@ -972,6 +1027,12 @@ impl ModelTab {
                     self.dirty = true;
                 }
                 if widget::checkbox(ui, &mut self.show_box, "Hitbox").on_hover_text("Draws the hitbox in red (set in Colors and numbers).").changed() {
+                    self.dirty = true;
+                }
+                if widget::checkbox(ui, &mut self.show_uv, "UV grid").on_hover_text("Shows a grid in place of the color pictures. The red goes up along the first texture position and the green along the second one, so a mirrored or stretched part is easy to see. The normal map keeps its effect.").changed() {
+                    self.dirty = true;
+                }
+                if widget::checkbox(ui, &mut self.show_relief, "Relief").on_hover_text("Shows the relief that the normal maps give to the light. Off, the surface is smooth.").changed() {
                     self.dirty = true;
                 }
                 if widget::checkbox(ui, &mut self.show_skeleton, "Skeleton").on_hover_text("Draws the bones of the model, and a point at each one.").changed() {
@@ -1731,6 +1792,23 @@ fn column(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui)) {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    /// The grid takes the place of the color picture of a material, and the other pictures stay.
+    #[test]
+    fn the_uv_grid_replaces_the_color_pictures_only() {
+        let picture = |name: &str| Texture { name: name.into(), width: 2, height: 2, rgba: vec![9; 16] };
+        let mut material = sango_core::model::Material::default();
+        material.units[0].texture = "color".into();
+        material.units[2].texture = "relief".into();
+        let model = Model { materials: vec![material], ..Model::default() };
+        let pictures: HashMap<String, Texture> = ["color", "relief"].into_iter().map(|n| (n.to_string(), picture(n))).collect();
+        let shown = uv_grid_pictures(&model, &pictures);
+        assert_eq!((shown["color"].width, shown["color"].rgba.len()), (256, 256 * 256 * 4));
+        assert_eq!(shown["relief"], pictures["relief"]);
+        // Without relief the color stays and the normal map goes.
+        let plain = preview_pictures(&model, &pictures, false, false);
+        assert_eq!(plain["color"], pictures["color"]);
+    }
 
     /// With the dump of the game: the frame of the view is the one of the model that is shown, not of the model before.
     #[test]

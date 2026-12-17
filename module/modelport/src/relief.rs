@@ -198,8 +198,9 @@ fn walk(prims: &[&Prim], other: Option<&[&[[f64; 2]]]>, width: usize, height: us
 
 /// The texture positions of a normal map in the space of the model. The color of a model of the game repeats mirrored (the left half
 /// of a body is the right half turned), and a direction in the space of the model cannot be mirrored: the normal map has the whole
-/// range of the positions, not one square. Gives the primitives with the positions moved into the square from 0 to 1, and the
-/// transform of the unit that reads them back: scale and translation, as the file of the game holds them.
+/// range of the positions of the material, not one square. Gives the primitives with the positions moved into the square from 0 to 1
+/// (the box around the positions of the material becomes the whole picture), and the transform of the unit that reads them back: scale
+/// and translation, as the file of the game holds them.
 pub fn unfolded(prims: &[&Prim]) -> (Vec<Prim>, [f64; 2], [f64; 2]) {
     let (mut low, mut high) = ([f64::MAX; 2], [f64::MIN; 2]);
     for prim in prims {
@@ -213,11 +214,11 @@ pub fn unfolded(prims: &[&Prim]) -> (Vec<Prim>, [f64; 2], [f64; 2]) {
     let mut scale = [1.0; 2];
     let mut translation = [0.0; 2];
     for k in 0..2 {
-        if low[k] >= -0.001 && high[k] <= 1.001 {
+        if high[k] < low[k] {
             continue;
         }
-        translation[k] = low[k].floor();
-        scale[k] = 1.0 / (high[k].ceil() - translation[k]).max(1.0);
+        translation[k] = low[k];
+        scale[k] = 1.0 / (high[k] - low[k]).max(1.0 / LARGEST_SIDE as f64);
     }
     let moved = prims
         .iter()
@@ -230,6 +231,14 @@ pub fn unfolded(prims: &[&Prim]) -> (Vec<Prim>, [f64; 2], [f64; 2]) {
         })
         .collect();
     (moved, scale, translation)
+}
+
+/// The size of the normal map of a material: the pixels of the picture of the file that its texture positions cover, as powers of two,
+/// at most `LARGEST_SIDE` along a side. A small part (a mouth) gets a small picture: the memory of the textures of a model is limited,
+/// and a picture that is too big for it is made smaller by the conversion, whatever it shows.
+pub fn output_size(width: usize, height: usize, scale: [f64; 2]) -> (usize, usize) {
+    let side = |n: usize, s: f64| ((n as f64 / s).ceil() as usize).next_power_of_two().clamp(8, LARGEST_SIDE);
+    (side(width, scale[0]), side(height, scale[1]))
 }
 
 /// Fills the pixels that no triangle covers, over a few rows, with the pixels next to them: the game blends the pixels of a picture, and
@@ -254,32 +263,28 @@ fn spread(rgba: &mut [u8], covered: &mut [bool], width: usize, height: usize, ro
     }
 }
 
-/// The picture as it is when the user gives it a size that the game cannot read: halved until it fits.
-fn fitted(rgba: &[u8], width: usize, height: usize) -> (Vec<u8>, usize, usize) {
-    let (mut w, mut h) = (width, height);
-    while w > LARGEST_SIDE || h > LARGEST_SIDE {
-        w = (w / 2).max(8);
-        h = (h / 2).max(8);
-    }
-    if (w, h) == (width, height) {
-        return (rgba.to_vec(), w, h);
-    }
-    let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba.to_vec()).expect("a picture of the right size");
-    (image::imageops::resize(&image, w as u32, h as u32, image::imageops::FilterType::Lanczos3).into_raw(), w, h)
-}
-
-/// A normal map along the surface becomes a normal map in the space of the model, over the texture coordinates of `prims`. The picture
-/// that comes out has the sizes of `fitted`.
-pub fn to_model_space(prims: &[&Prim], rgba: &[u8], width: usize, height: usize) -> (Vec<u8>, usize, usize, Report) {
-    let (source, w, h) = fitted(rgba, width, height);
+/// A normal map along the surface becomes a normal map in the space of the model.
+///
+/// `moved` are the primitives with the texture positions of `unfolded` (the layout of the picture that comes out), `original` gives the
+/// texture positions of the file for each vertex of each primitive: the picture of the file is read there, and repeats as `wrap`
+/// says (`width` x `height` pixels). The picture that comes out is `size` pixels.
+pub fn to_model_space(moved: &[&Prim], original: &[&[[f64; 2]]], wrap: [u8; 2], rgba: &[u8], width: usize, height: usize, size: (usize, usize)) -> (Vec<u8>, usize, usize, Report) {
+    let source = rgba;
+    let (w, h) = size;
     let mut out = vec![128u8; w * h * 4];
     for pixel in out.chunks_exact_mut(4) {
         pixel[3] = 255;
     }
     let mut directions: Vec<Option<V3>> = vec![None; w * h];
     let mut conflicts = 0usize;
-    let stats = walk(prims, None, w, h, [0, 0], |at, frame, _| {
-        let held = [0, 1, 2].map(|k| source[at * 4 + k] as f64 / 255.0 * 2.0 - 1.0);
+    let (source_w, source_h) = (width, height);
+    let place = |c: f64, n: usize, wrap: u8| -> usize {
+        let i = (c * n as f64).floor() as i64;
+        folded(i, n, wrap).unwrap_or_else(|| i.clamp(0, n as i64 - 1) as usize)
+    };
+    let stats = walk(moved, Some(original), w, h, [0, 0], |at, frame, uv| {
+        let from = (place(uv[1], source_h, wrap[1]) * source_w + place(uv[0], source_w, wrap[0])) * 4;
+        let held = [0, 1, 2].map(|k| source[from + k] as f64 / 255.0 * 2.0 - 1.0);
         let along = normalized(held);
         let direction = normalized([0, 1, 2].map(|k| frame.tangent[k] * along[0] + frame.across[k] * along[1] + frame.normal[k] * along[2]));
         match directions[at] {
@@ -384,9 +389,10 @@ pub fn check(source: &Source) -> Vec<Issue> {
             issues.push(Issue { is_error: true, message: format!("The picture that the material \"{name}\" uses as a normal map is not blue enough to be one ({:.0}% of its pixels have a blue above the middle). Use a normal map along the surface (\"Tangent\" in the bake of Blender), saved as a \"Non-Color\" picture.", blue * 100.0) });
             continue;
         }
-        let (moved, ..) = unfolded(&refs);
+        let (moved, scale, _) = unfolded(&refs);
         let moved_refs: Vec<&Prim> = moved.iter().collect();
-        let (_, _, _, report) = to_model_space(&moved_refs, &image.rgba, image.width, image.height);
+        let originals: Vec<&[[f64; 2]]> = prims.iter().map(|p| p.uv.as_slice()).collect();
+        let (_, _, _, report) = to_model_space(&moved_refs, &originals, material.wrap, &image.rgba, image.width, image.height, output_size(image.width, image.height, scale));
         if report.texels == 0 {
             issues.push(Issue { is_error: true, message: format!("The normal map of the material \"{name}\" does not touch any triangle: its texture coordinates are outside of the picture, or have no area.") });
             continue;
@@ -433,7 +439,7 @@ mod test {
     #[test]
     fn a_flat_normal_map_gives_the_normal_of_the_surface_at_half_its_length() {
         let prim = square(false);
-        let (out, w, h, report) = to_model_space(&[&prim], &picture(16, 16, [128, 128, 255, 255]), 16, 16);
+        let (out, w, h, report) = to_model_space(&[&prim], &[&prim.uv], [2, 2], &picture(16, 16, [128, 128, 255, 255]), 16, 16, (16, 16));
         assert_eq!((w, h, report.conflicts), (16, 16, 0));
         // The direction (0, 0, 1) at half its length: 0.5 * 0.5 + 0.5 = 0.75 of the blue, the middle for the others.
         let [r, g, b] = at(&out, 16, 8, 8);
@@ -444,7 +450,7 @@ mod test {
     fn the_red_channel_goes_along_the_first_texture_coordinate_and_the_green_channel_up_the_picture() {
         let prim = square(false);
         // A direction tilted to the right (red high) and up (green high).
-        let (out, ..) = to_model_space(&[&prim], &picture(16, 16, [255, 255, 128, 255]), 16, 16);
+        let (out, ..) = to_model_space(&[&prim], &[&prim.uv], [2, 2], &picture(16, 16, [255, 255, 128, 255]), 16, 16, (16, 16));
         let [r, g, _] = at(&out, 16, 8, 8);
         // The right of the square is +x and the top of the picture is +y.
         assert!(r > 150 && g > 150, "{r} {g}");
@@ -452,8 +458,9 @@ mod test {
 
     #[test]
     fn a_mirrored_part_keeps_the_relief_of_the_picture_on_its_own_side() {
-        let flat = to_model_space(&[&square(false)], &picture(16, 16, [255, 128, 200, 255]), 16, 16).0;
-        let mirrored = to_model_space(&[&square(true)], &picture(16, 16, [255, 128, 200, 255]), 16, 16).0;
+        let (plain, turned) = (square(false), square(true));
+        let flat = to_model_space(&[&plain], &[&plain.uv], [2, 2], &picture(16, 16, [255, 128, 200, 255]), 16, 16, (16, 16)).0;
+        let mirrored = to_model_space(&[&turned], &[&turned.uv], [2, 2], &picture(16, 16, [255, 128, 200, 255]), 16, 16, (16, 16)).0;
         let (a, b) = (at(&flat, 16, 8, 8), at(&mirrored, 16, 8, 8));
         // Red goes along the first texture coordinate, which points the other way in the mirrored part.
         assert!(a[0] > 128 && b[0] < 128, "{a:?} {b:?}");
@@ -464,7 +471,7 @@ mod test {
         let prim = square(false);
         let size = 32;
         let original: Vec<u8> = (0..size * size).flat_map(|i| [((i * 5) % 90 + 90) as u8, ((i * 3) % 60 + 100) as u8, 220, 255]).collect();
-        let (model, w, h, _) = to_model_space(&[&prim], &original, size, size);
+        let (model, w, h, _) = to_model_space(&[&prim], &[&prim.uv], [2, 2], &original, size, size, (size, size));
         let back = to_surface_space(&[&prim], &[&prim.uv], [2, 2], &model, w, h, [2, 2], w, h);
         for y in 2..size - 2 {
             for x in 2..size - 2 {
@@ -484,7 +491,7 @@ mod test {
         b.n = vec![[0.0, 0.0, -1.0]; 4];
         b.tris = vec![[0, 2, 1], [0, 3, 2]];
         a.jw = Vec::new();
-        let (_, _, _, report) = to_model_space(&[&a, &b], &picture(16, 16, [128, 128, 255, 255]), 16, 16);
+        let (_, _, _, report) = to_model_space(&[&a, &b], &[&a.uv, &b.uv], [2, 2], &picture(16, 16, [128, 128, 255, 255]), 16, 16, (16, 16));
         assert!(report.conflict_share() > 0.5, "{report:?}");
     }
 
@@ -494,11 +501,11 @@ mod test {
         prim.uv[3] = [0.0, 0.0];
         prim.uv[2] = [0.0, 0.0];
         prim.uv[1] = [0.0, 0.0];
-        let (_, _, _, report) = to_model_space(&[&prim], &picture(16, 16, [128, 128, 255, 255]), 16, 16);
+        let (_, _, _, report) = to_model_space(&[&prim], &[&prim.uv], [2, 2], &picture(16, 16, [128, 128, 255, 255]), 16, 16, (16, 16));
         assert_eq!(report.walk.flat, 2);
         let mut outside = square(false);
         outside.uv[2] = [1.5, 0.0];
-        let (_, _, _, report) = to_model_space(&[&outside], &picture(16, 16, [128, 128, 255, 255]), 16, 16);
+        let (_, _, _, report) = to_model_space(&[&outside], &[&outside.uv], [2, 2], &picture(16, 16, [128, 128, 255, 255]), 16, 16, (16, 16));
         assert!(report.walk.outside > 0);
     }
 }
