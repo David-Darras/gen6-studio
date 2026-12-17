@@ -20,6 +20,7 @@
 //! | The sky map, the island, the ship, the flock of birds | 251 | 3 (map), 0 (the others) | `soaring/field/<file>.bin` |
 //! | The speed lines, the storm cloud, the dimensional rift | 253 | 0 | `soaring/effect/<file>.bin` |
 //! | Latias, Latios, May and Brendan on them | 254 | 0, 1, 2, 3 | `player/soaring_model/<file>.bin` |
+//! | The bird of the move Fly | 291 | 0 | `soaring/bird/<file>.bin` |
 //!
 //! A file of the archive is a pack of parts: the 3D models and the animations (BCH files), the particles and the data of the places.
 //! A model of the page is one part of a pack. The animations of a model are the parts of the same pack that move bones of the model
@@ -57,7 +58,7 @@ const fn piece(name: &'static str, group: &'static str, note: &'static str, arch
 }
 
 /// The models, in the order of the list.
-pub const PIECES: [Piece; 12] = [
+pub const PIECES: [Piece; 13] = [
     piece("Latias", "Latias and Latios", "The Pokémon that the player rides in the Soaring. It has twelve bones and fourteen animations: wait, walk, turns, up, down, brake, flip and the others.", 254, 0, 17),
     piece("Latios", "Latias and Latios", "The same animations as Latias, on the model of Latios.", 254, 1, 17),
     piece("May", "Riders", "The rider on Latias or Latios, with the same animations of flight.", 254, 2, 15),
@@ -70,6 +71,7 @@ pub const PIECES: [Piece; 12] = [
     piece("Speed lines 2", "Effects", "The second effect of speed.", 253, 0, 4),
     piece("Storm cloud", "Effects", "The cloud of the storm, with its lightning.", 253, 0, 3),
     piece("Dimensional rift", "Effects", "The rift in the sky that leads to a Legendary Pokémon.", 253, 0, 5),
+    piece("Fly bird", "Fly", "The bird that carries the player when a Pokémon uses the move Fly outside of a battle. The animations of its flight are in the same file.", 291, 0, 0),
 ];
 
 /// The number of models.
@@ -80,6 +82,7 @@ pub fn folder(archive: usize) -> &'static str {
     match archive {
         251 => "soaring/field",
         253 => "soaring/effect",
+        291 => "soaring/bird",
         // The models of the player on Latias and Latios were replaced by the Player page first: the same files.
         _ => "player/soaring_model",
     }
@@ -128,7 +131,7 @@ pub fn parts(pack: &[u8]) -> Result<Vec<&[u8]>, String> {
 impl Store {
     pub fn open(dump: &Dump) -> Result<Store, String> {
         let mut archives = HashMap::new();
-        for archive in [251, 253, 254] {
+        for archive in [251, 253, 254, 291] {
             archives.insert(archive, Garc::open(&dump.archive(archive))?);
         }
         Ok(Store { archives })

@@ -83,6 +83,7 @@ pub fn folders() -> Vec<(String, usize)> {
         // player/soaring_model).
         ("soaring/field".to_string(), 251),
         ("soaring/effect".to_string(), 253),
+        ("soaring/bird".to_string(), 291),
         // The Title Screen page: the models of the scene and the two sequences. The logo is in the layouts of the archive 152.
         ("title/data".to_string(), 152),
         ("title/sequence".to_string(), 162),
