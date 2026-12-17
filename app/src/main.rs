@@ -22,8 +22,20 @@ use sango_ui::{widget, Module, Session};
 /// The width of the side bar, in points.
 const SIDE_BAR_WIDTH: f32 = 184.0;
 
-/// The sections of the side bar: the place of their first page in [`App::pages`], and their title.
-const SECTIONS: [(usize, &str); 5] = [(1, "Tools"), (8, "Database"), (18, "Overworld"), (34, "Battle"), (42, "Look and sound")];
+/// The sections of the side bar: the place of their first page in [`App::pages`], and their title. They come from [`App::layout`], where
+/// each page names its section: a new page can never shift a section.
+fn sections() -> &'static [(usize, &'static str)] {
+    static SECTIONS: std::sync::OnceLock<Vec<(usize, &'static str)>> = std::sync::OnceLock::new();
+    SECTIONS.get_or_init(|| {
+        let mut found: Vec<(usize, &'static str)> = Vec::new();
+        for (place, (section, _)) in App::layout().iter().enumerate() {
+            if !section.is_empty() && found.last().is_none_or(|(_, last)| last != section) {
+                found.push((place, section));
+            }
+        }
+        found
+    })
+}
 
 struct App {
     modules: Vec<Box<dyn Module>>,
@@ -150,7 +162,7 @@ fn entry_hits(wanted: &str) -> Vec<EntryHit> {
 
 /// The section of the side bar that holds a page, when it is in one.
 fn section_of(place: usize) -> &'static str {
-    SECTIONS.iter().rev().find(|(first, _)| *first <= place).map_or("", |(_, title)| title)
+    sections().iter().rev().find(|(first, _)| *first <= place).map_or("", |(_, title)| title)
 }
 
 impl App {
@@ -171,64 +183,69 @@ impl App {
             pending_page: None, remembered: String::new(), in_sight: None, jump: None, trail: Trail::default(), saving: Saving::default() }
     }
 
-    /// All the pages, new and empty. The first one is Home. The pages go by section (see [`SECTIONS`]): the tools, the database,
-    /// the battle, the overworld, then the look and the sound.
-    fn pages() -> Vec<Box<dyn Module>> {
+    /// All the pages, new and empty, each with the title of its section. The first one is Home, which has none. A section is the run of
+    /// pages with the same title: to add a page, write it in the right run with the title of its section.
+    fn layout() -> Vec<(&'static str, Box<dyn Module>)> {
         vec![
-            Box::new(sango_home::Home::default()),
+            ("", Box::new(sango_home::Home::default())),
             // Tools. The save of the player is used all the time: it comes first.
-            Box::new(sango_save::SavePage::default()),
-            Box::new(sango_feature::FeaturePage::default()),
-            Box::new(sango_menu::MenuPage::default()),
-            Box::new(sango_check::ChangesPage::default()),
-            Box::new(sango_check::CheckPage::default()),
-            Box::new(sango_packs::Packs::default()),
-            Box::new(sango_archive::Archive::default()),
+            ("Tools", Box::new(sango_save::SavePage::default())),
+            ("Tools", Box::new(sango_feature::FeaturePage::default())),
+            ("Tools", Box::new(sango_menu::MenuPage::default())),
+            ("Tools", Box::new(sango_check::ChangesPage::default())),
+            ("Tools", Box::new(sango_check::CheckPage::default())),
+            ("Tools", Box::new(sango_packs::Packs::default())),
+            ("Tools", Box::new(sango_archive::Archive::default())),
             // Database.
-            Box::new(sango_species::Species::default()),
-            Box::new(sango_move::Move::default()),
-            Box::new(sango_ability::Ability::default()),
-            Box::new(sango_item::Item::default()),
-            Box::new(sango_type::Type::default()),
-            Box::new(sango_status::StatusPage::default()),
-            Box::new(sango_nature::Nature::default()),
-            Box::new(sango_leveling_rate::LevelingRate::default()),
-            Box::new(sango_formula::Formula::default()),
-            Box::new(sango_machine::MachinePage::default()),
+            ("Database", Box::new(sango_species::Species::default())),
+            ("Database", Box::new(sango_move::Move::default())),
+            ("Database", Box::new(sango_ability::Ability::default())),
+            ("Database", Box::new(sango_item::Item::default())),
+            ("Database", Box::new(sango_type::Type::default())),
+            ("Database", Box::new(sango_status::StatusPage::default())),
+            ("Database", Box::new(sango_nature::Nature::default())),
+            ("Database", Box::new(sango_leveling_rate::LevelingRate::default())),
+            ("Database", Box::new(sango_formula::Formula::default())),
+            ("Database", Box::new(sango_machine::MachinePage::default())),
             // Overworld.
-            Box::new(sango_overworld::Overworld::default()),
-            Box::new(sango_zone::ZonePage::default()),
-            Box::new(sango_encounter::EncounterPage::default()),
-            Box::new(sango_trainer::Trainer::default()),
-            Box::new(sango_fixed::FixedPage::default()),
-            Box::new(sango_player::PlayerPage::default()),
-            Box::new(sango_soaring::SoaringPage::default()),
-            Box::new(sango_character::Character::default()),
-            Box::new(sango_special_motion::SpecialMotionPage::default()),
-            Box::new(sango_weather::WeatherPage::overworld()),
-            Box::new(sango_script::ScriptPage::default()),
-            Box::new(sango_story::StoryPage::default()),
-            Box::new(sango_hidden_item::HiddenItemPage::default()),
-            Box::new(sango_berry_tree::BerryTreePage::default()),
-            Box::new(sango_shop::ShopPage::default()),
-            Box::new(sango_amie::AmiePage::default()),
-            Box::new(sango_training::TrainingPage::default()),
+            ("Overworld", Box::new(sango_overworld::Overworld::default())),
+            ("Overworld", Box::new(sango_zone::ZonePage::default())),
+            ("Overworld", Box::new(sango_encounter::EncounterPage::default())),
+            ("Overworld", Box::new(sango_trainer::Trainer::default())),
+            ("Overworld", Box::new(sango_fixed::FixedPage::default())),
+            ("Overworld", Box::new(sango_player::PlayerPage::default())),
+            ("Overworld", Box::new(sango_soaring::SoaringPage::default())),
+            ("Overworld", Box::new(sango_character::Character::default())),
+            ("Overworld", Box::new(sango_special_motion::SpecialMotionPage::default())),
+            ("Overworld", Box::new(sango_weather::WeatherPage::overworld())),
+            ("Overworld", Box::new(sango_script::ScriptPage::default())),
+            ("Overworld", Box::new(sango_story::StoryPage::default())),
+            ("Overworld", Box::new(sango_hidden_item::HiddenItemPage::default())),
+            ("Overworld", Box::new(sango_berry_tree::BerryTreePage::default())),
+            ("Overworld", Box::new(sango_shop::ShopPage::default())),
+            ("Overworld", Box::new(sango_amie::AmiePage::default())),
+            ("Overworld", Box::new(sango_training::TrainingPage::default())),
             // Battle.
-            Box::new(sango_choreography::Choreography::with_viewer(Box::new(sango_stage::StageViewer::default()))),
-            Box::new(sango_effect::EffectPage::default()),
-            Box::new(sango_battle::BattlePage::default()),
-            Box::new(sango_weather::WeatherPage::battle()),
-            Box::new(sango_camera::CameraPage::default()),
-            Box::new(sango_maison::MaisonPage::default()),
-            Box::new(sango_contest::ContestPage::default()),
-            Box::new(sango_training_battle::TrainingBattlePage::default()),
+            ("Battle", Box::new(sango_choreography::Choreography::with_viewer(Box::new(sango_stage::StageViewer::default())))),
+            ("Battle", Box::new(sango_effect::EffectPage::default())),
+            ("Battle", Box::new(sango_battle::BattlePage::default())),
+            ("Battle", Box::new(sango_weather::WeatherPage::battle())),
+            ("Battle", Box::new(sango_camera::CameraPage::default())),
+            ("Battle", Box::new(sango_maison::MaisonPage::default())),
+            ("Battle", Box::new(sango_contest::ContestPage::default())),
+            ("Battle", Box::new(sango_training_battle::TrainingBattlePage::default())),
             // Look and sound.
-            Box::new(sango_font::FontPage::default()),
-            Box::new(sango_music::MusicPage::default()),
-            Box::new(sango_layout::LayoutPage::default()),
-            Box::new(sango_choreography::Choreography::cutscenes_with_viewer(Box::new(sango_stage::CutsceneViewer::default()))),
-            Box::new(sango_title::TitlePage::default()),
+            ("Look and sound", Box::new(sango_font::FontPage::default())),
+            ("Look and sound", Box::new(sango_music::MusicPage::default())),
+            ("Look and sound", Box::new(sango_layout::LayoutPage::default())),
+            ("Look and sound", Box::new(sango_choreography::Choreography::cutscenes_with_viewer(Box::new(sango_stage::CutsceneViewer::default())))),
+            ("Look and sound", Box::new(sango_title::TitlePage::default())),
         ]
+    }
+
+    /// All the pages, new and empty, in the order of the side bar.
+    fn pages() -> Vec<Box<dyn Module>> {
+        Self::layout().into_iter().map(|(_, page)| page).collect()
     }
 
     /// After "Start from zero": the pages keep a copy of the files in memory, so they are made again (Home stays, it shows the result).
@@ -281,7 +298,7 @@ impl App {
             let mut clicked = None;
             egui::ScrollArea::vertical().id_salt("side_bar_scroll").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
                 for (i, module) in self.modules.iter().enumerate() {
-                    if let Some((_, title)) = SECTIONS.iter().find(|(first, _)| *first == i) {
+                    if let Some((_, title)) = sections().iter().find(|(first, _)| *first == i) {
                         ui.add_space(10.0);
                         ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).strong().color(color::MUTED));
                         ui.add_space(2.0);
@@ -1719,10 +1736,9 @@ mod side_bar_test {
     #[test]
     fn the_sections_start_at_their_first_page() {
         let pages = App::pages();
-        let first: Vec<&str> = SECTIONS.iter().map(|(place, _)| pages[*place].title()).collect();
+        let first: Vec<&str> = sections().iter().map(|(place, _)| pages[*place].title()).collect();
         assert_eq!(first, ["Save", "Species", "World", "Choreography", "Font"]);
         assert_eq!(pages[0].title(), "Home");
-        assert_eq!(pages.len(), 46);
         let section = |title: &str| section_of(pages.iter().position(|page| page.title() == title).expect(title));
         assert_eq!((section("Formula"), section("World"), section("Map Properties")), ("Database", "Overworld", "Overworld"));
         assert_eq!((section("Battle Weather"), section("Overworld Weather")), ("Battle", "Overworld"));
