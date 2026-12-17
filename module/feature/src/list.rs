@@ -156,7 +156,7 @@ pub const TITLE_PAGE: usize = usize::MAX;
 pub const TITLE_KEYS: &str = "title.";
 
 /// Every setting, in the order of the page.
-pub const SETTINGS: [Setting; 168] = [
+pub const SETTINGS: [Setting; 169] = [
     setting(TITLE_PAGE, "Title screen", "title.top_video", "Video of the top screen", "Title Alpha Sapphire is the one of the game. The page Title Screen changes the videos of both title screens.", Kind::Choice { default: 3, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.bottom_video", "Video of the bottom screen", "Primo Kyogre is the one of the game; Primo Groudon is the one of Omega Ruby.", Kind::Choice { default: 86, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.cry_species", "Cry when the player presses a button", "Kyogre in the game.", Kind::Species(382)),
@@ -177,7 +177,8 @@ pub const SETTINGS: [Setting; 168] = [
     setting(0, "Pokémon", "graphics.pokemon_filter", "Color filter of the Pokémon", "In battle and in the menus.", Kind::Choice { default: 0, names: &FILTERS }),
     setting(0, "Trainers", "graphics.trainer_filter", "Color filter of the trainers", "In battle. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
     setting(0, "Environment", "graphics.environment_filter", "Color filter of the environment", "In battle: the ground, the sky and the platforms. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
-    setting(0, "Map", "graphics.map_filter", "Color filter of the map", "In the overworld: the map, the buildings and the characters. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
+    setting(0, "Map", "graphics.map_filter", "Color filter of the map", "In the overworld: the map and the buildings. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
+    setting(0, "Characters", "graphics.character_filter", "Color filter of the characters", "In the overworld: the player and the characters. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
     setting(1, "New game", "new_game.skip_intro", "Skip the introduction", "A new game starts without the introduction of the professor and without the choice of a name.", Kind::Switch(false)),
     setting(1, "New game", "new_game.player_gender", "Player of a new game", "With Skip the introduction.", Kind::Choice { default: 0, names: &GENDERS }),
     setting(1, "New game", "new_game.start_zone", "First map", "Where a new game starts. The game starts inside the truck.", Kind::Whole { default: 65535, min: 0, max: 65535 }),
