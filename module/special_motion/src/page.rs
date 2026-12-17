@@ -64,6 +64,8 @@ pub struct SpecialMotionPage {
     names: Vec<String>,
     chosen: u16,
     character: usize,
+    /// The file that the character belongs to: a new file starts with its first character.
+    character_of: Option<usize>,
     shown: Option<Shown>,
     load_error: Option<String>,
     camera: Camera,
@@ -96,6 +98,7 @@ impl Default for SpecialMotionPage {
             names: Vec::new(),
             chosen: 0,
             character: 0,
+            character_of: None,
             shown: None,
             load_error: None,
             camera: Camera::default(),
@@ -183,8 +186,9 @@ impl SpecialMotionPage {
         if self.shown.as_ref().is_some_and(|shown| shown.file == file && shown.character == self.character) {
             return;
         }
-        if self.shown.as_ref().is_none_or(|shown| shown.file != file) {
+        if self.character_of != Some(file) {
             self.character = 0;
+            self.character_of = Some(file);
         }
         self.shown = None;
         self.load_error = None;
@@ -661,6 +665,35 @@ mod test {
         let (good, message) = page.status.clone().unwrap();
         assert!(good, "{message}");
         assert!(!store.changed(Some(&sd), 6), "nothing is written");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// With the dump: in a file with two characters (the player), the second one stays chosen.
+    #[test]
+    fn the_second_character_stays_chosen() {
+        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("sango_special_motion_second_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut session = session_with(&root, &folder);
+        let mut page = SpecialMotionPage::default();
+        let ctx = egui::Context::default();
+        let mut frame = |page: &mut SpecialMotionPage| {
+            ctx.run(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1326.0, 785.0))), ..Default::default() }, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
+            });
+        };
+        page.chosen = 27;
+        for _ in 0..3 {
+            frame(&mut page);
+        }
+        page.character = 1;
+        page.shown = None;
+        for _ in 0..4 {
+            frame(&mut page);
+        }
+        assert_eq!(page.character, 1);
+        assert_eq!(page.shown.as_ref().map(|s| s.character), Some(1));
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
