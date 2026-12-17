@@ -74,6 +74,9 @@ pub struct Material {
     /// How the picture repeats outside of the square of the texture coordinates (horizontally, vertically), as the GPU numbers it: 0 clamp
     /// to the edge, 1 clamp to the border, 2 repeat, 3 mirrored repeat.
     pub wrap: [u8; 2],
+    /// The place in `Source::images` of the normal map (`normalTexture`): the direction of the surface in the space of the surface, as
+    /// Blender and the other programs write it. `None` without one.
+    pub normal_image: Option<usize>,
 }
 
 /// A picture, as 8-bit RGBA.
@@ -347,6 +350,11 @@ fn build(binary: &Binary, folder: Option<&Path>) -> Result<Source, String> {
             blend: mode == "BLEND" || mode == "MASK",
             mask: mode == "MASK",
             unlit: material["extensions"].get("KHR_materials_unlit").is_some(),
+            // A normal map that reads another set of texture coordinates than the color cannot be baked on the same surface.
+            normal_image: number(&material["normalTexture"], "index")
+                .filter(|_| number(&material["normalTexture"], "texCoord").unwrap_or(0) == 0)
+                .and_then(|t| json["textures"].get(t))
+                .and_then(|t| number(t, "source")),
         });
     }
 
@@ -594,7 +602,7 @@ mod test {
         let mesh = &source.primitives[0];
         assert_eq!((mesh.positions.len(), mesh.indices.clone()), (3, vec![0, 1, 2]));
         assert_eq!((mesh.joints[1], mesh.weights[2]), ([1, 0, 0, 0], [0.25, 0.75, 0.0, 0.0]));
-        assert_eq!(source.materials[0], Material { name: "Body".into(), base_color: [0.8, 0.8, 0.8, 1.0], image: Some(0), blend: true, mask: false, unlit: false, wrap: [2, 2] });
+        assert_eq!(source.materials[0], Material { name: "Body".into(), base_color: [0.8, 0.8, 0.8, 1.0], image: Some(0), blend: true, mask: false, unlit: false, wrap: [2, 2], normal_image: None });
         assert_eq!((source.images[0].width, source.images[0].rgba.clone()), (1, vec![255, 0, 0, 255]));
         let animation = &source.animations[0];
         assert_eq!((animation.name.as_str(), animation.channels[0].path, animation.channels[0].times.clone()), ("move", Path3::Translation, vec![0.0, 1.0]));

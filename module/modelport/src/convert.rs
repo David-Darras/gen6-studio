@@ -18,6 +18,7 @@
 use crate::geometry::{self, Prim};
 use crate::gltf::Source;
 use crate::model::{self, Cover, Finish, Layout, MaterialSpec, MeshSpec, ModelSpec, Unit};
+use crate::relief;
 use crate::skeleton;
 use crate::template::Template;
 use crate::texture::{self, Texture};
@@ -289,6 +290,31 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
         }
         let refs: Vec<&Prim> = datas.iter().collect();
         meshes.push(MeshSpec { name: name.clone(), aabb: geometry::bounds(&refs), faces });
+    }
+    // The normal maps: the game keeps the direction of the surface in the space of the model, the file gives it along the surface.
+    // A model that keeps the materials of the original model (a trainer) has none of them.
+    let mut texture_names = texture_names;
+    if original.is_none() {
+        for (place, material) in source.materials.iter().enumerate() {
+            let Some(image) = material.normal_image.and_then(|i| source.images.get(i)) else { continue };
+            let Some(spec) = materials.get_mut(place) else { continue };
+            let prims: Vec<&Prim> = all.iter().filter(|(_, name, _)| *name == spec.name).map(|(p, _, _)| p).collect();
+            if prims.is_empty() {
+                continue;
+            }
+            let (moved, scale, translation) = relief::unfolded(&prims);
+            let moved_refs: Vec<&Prim> = moved.iter().collect();
+            let (rgba, w, h, _) = relief::to_model_space(&moved_refs, &image.rgba, image.width, image.height);
+            // The pictures are turned upside down like the colors, when the colors are.
+            let rgba = if flip_pictures { rgba.chunks(w * 4).rev().flatten().copied().collect() } else { rgba };
+            let name = format!("{model_name}_{}Nor", spec.name);
+            // Not compressed: a normal map that loses bits turns the lighting into blocks.
+            let at = textures.len() - 1;
+            textures.insert(at, make_texture_with(&name, &rgba, w, h, false, None, false));
+            spec.slots[2] = Some(format!("{name}.tga"));
+            spec.uv[2] = Some([scale[0], scale[1], 0.0, translation[0], translation[1]]);
+        }
+        texture_names = textures.iter().map(|t| (format!("{}.tga", t.name), t.name.clone())).collect();
     }
     let all_refs: Vec<&Prim> = all.iter().map(|(p, _, _)| p).collect();
     let aabb = geometry::bounds(&all_refs);

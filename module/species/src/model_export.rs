@@ -209,6 +209,8 @@ struct Look {
     name: String,
     /// The picture, with the key that tells two pictures apart.
     picture: Option<(String, Texture)>,
+    /// The normal map of the material, along the surface (the way the other programs read it), with its key.
+    relief: Option<(String, Texture)>,
     /// The place in the picture of a texture position of a mesh: `scale * (position - translation)`.
     scale: [f32; 2],
     translation: [f32; 2],
@@ -261,7 +263,7 @@ fn looks(model: &Model, textures: &HashMap<String, Texture>, drawn: &[usize]) ->
             number += 1;
             name = format!("{} {number}", material.name);
         }
-        let mut look = Look { name, picture: None, scale: material.texture_scale, translation: material.texture_translation, wrap: material.texture_wrap, mode: "OPAQUE", unlit: material.unlit };
+        let mut look = Look { name, picture: None, relief: None, scale: material.texture_scale, translation: material.texture_translation, wrap: material.texture_wrap, mode: "OPAQUE", unlit: material.unlit };
         if !combined && eye.is_none() {
             if let Some(texture) = textures.get(&material.texture) {
                 let mut picture = texture.clone();
@@ -273,6 +275,7 @@ fn looks(model: &Model, textures: &HashMap<String, Texture>, drawn: &[usize]) ->
                     }
                 }
                 look.picture = Some((format!("{} {}", texture.name, material.transparent), picture));
+                look.relief = relief_of(model, textures, material, places, &look);
             }
         } else {
             bake(model, textures, material, &surface, places, &mut look);
@@ -280,6 +283,47 @@ fn looks(model: &Model, textures: &HashMap<String, Texture>, drawn: &[usize]) ->
         out.push(look);
     }
     Ok((out, group_of))
+}
+
+/// The normal map of a material, turned from the space of the model (the way the game keeps it) to the space of the surface (the way
+/// the other programs read it), over the texture positions that the meshes of the look use. `None` when the material has no normal
+/// map, or when it is not read with the texture positions of the mesh.
+fn relief_of(model: &Model, textures: &HashMap<String, Texture>, material: &Material, places: &[usize], look: &Look) -> Option<(String, Texture)> {
+    let gpu = material.gpu.as_ref()?;
+    let unit = gpu.lighting.as_ref()?.normal_map?;
+    let (placed, texture) = (&material.units[unit], textures.get(&material.units[unit].texture)?);
+    // A normal map that is read with the position of the surface in space (not a texture position) cannot go to a file.
+    if gpu.mappings[unit] != sango_core::gpu::Mapping::Position(0) {
+        return None;
+    }
+    // The color picture decides the size and the positions of the normal map that comes out; the normal map of the game is read
+    // with its own transform, which is often another one (the color of a body repeats mirrored, the normal map does not).
+    let (_, color) = look.picture.as_ref()?;
+    let prims: Vec<sango_modelport::geometry::Prim> = places
+        .iter()
+        .map(|&place| {
+            let mesh = &model.meshes[place];
+            sango_modelport::geometry::Prim {
+                p: mesh.vertices.iter().map(|v| v.position.map(f64::from)).collect(),
+                n: mesh.vertices.iter().map(|v| v.normal.map(f64::from)).collect(),
+                uv: mesh.vertices.iter().map(|v| [f64::from(look.scale[0] * (v.uv[0] - look.translation[0])), f64::from(look.scale[1] * (v.uv[1] - look.translation[1]))]).collect(),
+                jw: Vec::new(),
+                tris: mesh.triangles.iter().map(|t| t.map(|i| i as usize)).collect(),
+            }
+        })
+        .collect();
+    let refs: Vec<&sango_modelport::geometry::Prim> = prims.iter().collect();
+    let other: Vec<Vec<[f64; 2]>> = places
+        .iter()
+        .map(|&place| model.meshes[place].vertices.iter().map(|v| [f64::from(placed.scale[0] * (v.uv[0] - placed.translation[0])), f64::from(placed.scale[1] * (v.uv[1] - placed.translation[1]))]).collect())
+        .collect();
+    let other_refs: Vec<&[[f64; 2]]> = other.iter().map(Vec::as_slice).collect();
+    let mut picture = texture.clone();
+    picture.width = color.width;
+    picture.height = color.height;
+    picture.rgba = sango_modelport::relief::to_surface_space(&refs, &other_refs, look.wrap, &texture.rgba, texture.width, texture.height, placed.wrap, color.width, color.height);
+    // The picture is opaque.
+    Some((format!("{} relief", texture.name), picture))
 }
 
 /// Makes the picture of a look: what the surface shows over the texture positions that the meshes use.
@@ -459,10 +503,25 @@ pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -
             pbr.push_str(&format!(",\"baseColorTexture\":{{\"index\":{}}}", gltf_textures.len() - 1));
         }
         pbr.push('}');
+        let mut normal_texture = String::new();
+        if let Some((key, picture)) = &look.relief {
+            let image = match image_of.get(key) {
+                Some(&i) => i,
+                None => {
+                    let view = buffer.view(&png(picture)?, None);
+                    images.push(format!("{{\"name\":{},\"bufferView\":{view},\"mimeType\":\"image/png\"}}", json_text(&format!("{} (normal map)", picture.name))));
+                    image_of.insert(key.clone(), images.len() - 1);
+                    images.len() - 1
+                }
+            };
+            // The same way of repeating as the color: the sampler that was just made for it.
+            gltf_textures.push(format!("{{\"source\":{image},\"sampler\":{}}}", samplers.len() - 1));
+            normal_texture = format!(",\"normalTexture\":{{\"index\":{}}}", gltf_textures.len() - 1);
+        }
         let cutoff = if look.mode == "MASK" { ",\"alphaCutoff\":0.5" } else { "" };
         // A material that the light of the game does not touch shows its colors as they are.
         let unlit = if look.shows_as_it_is() { ",\"extensions\":{\"KHR_materials_unlit\":{}}" } else { "" };
-        materials.push(format!("{{\"name\":{},{pbr},\"alphaMode\":\"{}\"{cutoff},\"doubleSided\":true{unlit}}}", json_text(&look.name), look.mode));
+        materials.push(format!("{{\"name\":{},{pbr}{normal_texture},\"alphaMode\":\"{}\"{cutoff},\"doubleSided\":true{unlit}}}", json_text(&look.name), look.mode));
     }
 
     // The meshes.

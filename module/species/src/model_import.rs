@@ -211,6 +211,13 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
     let message = match request {
         Request::Import { file, model_name, scale, .. } | Request::ImportGame { file, model_name, scale, .. } => {
             let source = sango_modelport::gltf::read(file)?;
+            // The normal maps: what the user can fix is said before anything is written.
+            let issues = sango_modelport::relief::check(&source);
+            let errors: Vec<&str> = issues.iter().filter(|i| i.is_error).map(|i| i.message.as_str()).collect();
+            if !errors.is_empty() {
+                return Err(errors.join(" "));
+            }
+            let notes: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
             let archive = Garc::open(&dump.archive(8))?;
             let (templates, packs) = templates(&archive)?;
             let mut files = sango_modelport::files::model_files(&source, &templates, &packs, model_name, *scale)?;
@@ -232,7 +239,8 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
                 0 => "Its shiny colors are the normal ones: no picture of the model before has the same name.".to_string(),
                 kept => format!("The shiny colors of the model before were kept ({kept} picture(s))."),
             };
-            format!("Imported {}. {colours}", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+            let notes = if notes.is_empty() { String::new() } else { format!(" Check: {}", notes.join(" ")) };
+            format!("Imported {}. {colours}{notes}", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
         }
         Request::Reset { species, form } => {
             library.set_form_model(&sd, species, *form, None, "")?;
@@ -447,6 +455,81 @@ mod test {
             let image = image::RgbaImage::from_raw(t.width as u32, t.height as u32, t.rgba.clone()).unwrap();
             image.save(format!("{output}_tex_{}.png", t.name)).unwrap();
         }
+    }
+
+    /// With the dump of the game (`SANGO_DUMP`): the relief of a model of the game goes to the glTF file as a normal map along the
+    /// surface, and comes back in the game as a normal map in the space of the model that points the same way.
+    #[test]
+    fn the_relief_of_a_model_survives_the_export_and_the_import() {
+        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
+        let dump = Dump::open(&dump_root).unwrap();
+        let archive = Garc::open(&dump.archive(8)).unwrap();
+        let (templates, packs) = templates(&archive).unwrap();
+        let glb = crate::model_tab::glb_of_game_model(&archive, 25).unwrap();
+        let source = sango_modelport::gltf::read_bytes(&glb, None).unwrap();
+        let with_relief: Vec<_> = source.materials.iter().filter(|m| m.normal_image.is_some()).collect();
+        assert!(!with_relief.is_empty(), "the export has no normal map");
+        let issues = sango_modelport::relief::check(&source);
+        assert!(issues.iter().all(|i| !i.is_error), "{issues:?}");
+        let files = VecFiles(sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
+        let (model, textures) = crate::model_tab::read_model_for_test(&files, 0, false).unwrap();
+        let drawn: Vec<_> = model.materials.iter().filter(|m| m.gpu.as_ref().and_then(|g| g.lighting.as_ref()).map_or(false, |l| l.normal_map.is_some())).collect();
+        assert!(!drawn.is_empty(), "no material of the imported model reads a normal map");
+        for material in drawn {
+            let unit = material.gpu.as_ref().unwrap().lighting.as_ref().unwrap().normal_map.unwrap();
+            let picture = textures.iter().find(|t| t.name == material.units[unit].texture).expect("the normal map is in the model");
+            // The picture of the game holds the direction at half its length: about the middle of the cube of colors, in the mean.
+            let mean: f64 = picture.rgba.chunks_exact(4).map(|p| (f64::from(p[0]) + f64::from(p[1])) / 510.0).sum::<f64>() / (picture.rgba.len() / 4) as f64;
+            assert!((0.35..0.65).contains(&mean), "{}: the mean of red and green is {mean}", picture.name);
+        }
+
+        // The direction of the relief at the same point of the surface, before and after: the vertices that stay at the same place
+        // give the same direction when the normal map is read at their texture position.
+        let (original, original_textures) = crate::model_tab::read_model_for_test(&archive, first_file(&archive, 25).unwrap(), false).unwrap();
+        let read = |model: &sango_core::model::Model, textures: &[sango_core::model::Texture], mesh: &sango_core::model::Mesh, v: &sango_core::model::Vertex| -> Option<[f64; 3]> {
+            let material = &model.materials[mesh.material];
+            let unit = material.gpu.as_ref()?.lighting.as_ref()?.normal_map?;
+            let placed = &material.units[unit];
+            let picture = textures.iter().find(|t| t.name == placed.texture)?;
+            let fold = |c: f64, n: usize, wrap: u8| -> usize {
+                let i = (c * n as f64).floor() as i64;
+                let n = n as i64;
+                (match wrap {
+                    3 => {
+                        let m = i.rem_euclid(2 * n);
+                        if m >= n { 2 * n - 1 - m } else { m }
+                    }
+                    2 => i.rem_euclid(n),
+                    _ => i.clamp(0, n - 1),
+                }) as usize
+            };
+            let x = fold(f64::from(placed.scale[0] * (v.uv[0] - placed.translation[0])), picture.width, placed.wrap[0]);
+            let y = fold(f64::from(placed.scale[1] * (v.uv[1] - placed.translation[1])), picture.height, placed.wrap[1]);
+            let p = &picture.rgba[(y * picture.width + x) * 4..];
+            let d = [0, 1, 2].map(|k| f64::from(p[k]) / 255.0 * 2.0 - 1.0);
+            let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            (length > 0.05).then(|| d.map(|c| c / length))
+        };
+        let key = |v: &sango_core::model::Vertex| v.position.map(|c| (c * 20.0).round() as i32);
+        let mut before: std::collections::HashMap<[i32; 3], [f64; 3]> = std::collections::HashMap::new();
+        for mesh in &original.meshes {
+            for v in &mesh.vertices {
+                if let Some(d) = read(&original, &original_textures, mesh, v) {
+                    before.insert(key(v), d);
+                }
+            }
+        }
+        let (mut compared, mut agree) = (0usize, 0.0f64);
+        for mesh in &model.meshes {
+            for v in &mesh.vertices {
+                if let (Some(a), Some(b)) = (before.get(&key(v)), read(&model, &textures, mesh, v)) {
+                    compared += 1;
+                    agree += (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).max(-1.0);
+                }
+            }
+        }
+        assert!(compared > 100, "only {compared} vertices could be compared");
+        assert!(agree / compared as f64 > 0.85, "the relief points the other way: mean cosine {} over {compared} vertices", agree / compared as f64);
     }
 
     /// With the dump of the game (`SANGO_DUMP`): small models (Joltik, Diglett, Flabébé) that are exported and imported again
