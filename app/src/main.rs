@@ -204,6 +204,7 @@ impl App {
             Box::new(sango_player::PlayerPage::default()),
             Box::new(sango_soaring::SoaringPage::default()),
             Box::new(sango_character::Character::default()),
+            Box::new(sango_special_motion::SpecialMotionPage::default()),
             Box::new(sango_weather::WeatherPage::overworld()),
             Box::new(sango_script::ScriptPage::default()),
             Box::new(sango_story::StoryPage::default()),

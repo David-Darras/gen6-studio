@@ -56,6 +56,7 @@ sango-camera = { path = "module/camera" }
 sango-font = { path = "module/font" }
 sango-player = { path = "module/player" }
 sango-soaring = { path = "module/soaring" }
+sango-special-motion = { path = "module/special_motion" }
 sango-zone = { path = "module/zone" }
 sango-title = { path = "module/title" }
 sango-menu = { path = "module/menu" }

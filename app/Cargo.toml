@@ -50,6 +50,7 @@ sango-battle.workspace = true
 sango-character.workspace = true
 sango-player.workspace = true
 sango-soaring.workspace = true
+sango-special-motion.workspace = true
 sango-zone.workspace = true
 sango-title.workspace = true
 sango-menu.workspace = true

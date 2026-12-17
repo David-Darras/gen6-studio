@@ -73,6 +73,8 @@ pub fn folders() -> Vec<(String, usize)> {
         ("contest".to_string(), 242),
         ("dexnav".to_string(), 248),
         ("overworld/model".to_string(), 21),
+        // The Special Motions page: the motions that the characters play in some scenes (a file for each scene).
+        ("overworld/special_motion".to_string(), 169),
         // The Player page: the PSS icons, the portraits of the introduction and the models of the player in the Soar sequence.
         ("player/icon".to_string(), 108),
         ("player/intro".to_string(), 269),

@@ -1,0 +1,14 @@
+[package]
+name = "sango-special-motion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Special Motions page of Sango Studio: the motions that the characters of the overworld play in some scenes (ladders, gym puzzles, the laughs and the rages of the leaders of the teams)."
+
+[dependencies]
+sango-core.workspace = true
+sango-ui.workspace = true
+sango-species.workspace = true
+sango-modelport.workspace = true
+sango-character.workspace = true
+sango-overworld.workspace = true
