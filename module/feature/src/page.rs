@@ -485,14 +485,14 @@ mod test {
         let (sd, folder) = card("parts");
         let mut title = crate::TitleOptions::default();
         title.read(Some(&sd));
-        title.choices.insert("title.skip_menu".to_string(), Value::Switch(true));
+        title.choices.insert("title.skip_screen".to_string(), Value::Switch(true));
         let mut page = FeaturePage::default();
         page.load(Some(&sd));
         page.choices.insert("battle.hp_gradient".to_string(), Value::Switch(true));
         title.save(&sd).unwrap();
         // The page Features read the card before the other save: it still keeps it.
         page.save(&sd);
-        assert_eq!(read(&sd).keys().collect::<Vec<_>>(), ["battle.hp_gradient", "title.skip_menu"]);
+        assert_eq!(read(&sd).keys().collect::<Vec<_>>(), ["battle.hp_gradient", "title.skip_screen"]);
         title.reset();
         title.save(&sd).unwrap();
         assert_eq!(read(&sd).keys().collect::<Vec<_>>(), ["battle.hp_gradient"]);
