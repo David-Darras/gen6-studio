@@ -98,7 +98,7 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
                 });
             }
             State::Found => widget::badge(ui, "Ready", color::GREEN),
-            State::Empty => widget::badge(ui, "Missing", color::AMBER),
+            State::Empty => widget::badge(ui, "Missing", color::amber()),
         }
     });
     apply
@@ -268,11 +268,11 @@ impl Home {
                     ui.horizontal(|ui| {
                         ui.label(widget::title(&format!("{}. {title}", index + 1)));
                         if index == 0 || index == 3 {
-                            widget::badge(ui, "Check yourself", color::AMBER);
+                            widget::badge(ui, "Check yourself", color::amber());
                         } else if done[index] {
                             widget::badge(ui, "Done", color::GREEN);
                         } else {
-                            widget::badge(ui, "To do", color::AMBER);
+                            widget::badge(ui, "To do", color::amber());
                         }
                     });
                     for line in lines.iter() {

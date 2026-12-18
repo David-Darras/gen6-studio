@@ -301,7 +301,7 @@ impl PlayerPage {
                 // Whole pixels, up to 320 points.
                 let zoom = (320.0 / size.x.max(size.y)).floor().max(1.0);
                 let (rect, _) = ui.allocate_exact_size(size * zoom + egui::vec2(16.0, 16.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE_STRONG);
+                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface_strong());
                 paint_picture(ui, rect.shrink(8.0), &texture);
                 ui.label(widget::hint(&format!("{} × {} pixels", size.x, size.y)));
             }
@@ -382,8 +382,8 @@ impl PlayerPage {
                 shown.picture = Some(sango_ui::textures::load(ui.ctx(), "player_model_view", image, egui::TextureOptions::LINEAR));
             }
         }
-        ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE);
-        ui.painter().rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::BORDER));
+        ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface());
+        ui.painter().rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::border()));
         match (&shown.model, &shown.picture) {
             (Ok(_), Some(texture)) => {
                 ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
@@ -431,7 +431,7 @@ impl PlayerPage {
         match self.joints.as_ref().map(|(_, joints)| joints) {
             Some(Ok(_)) => {}
             Some(Err(message)) => {
-                ui.label(egui::RichText::new(message).color(color::AMBER));
+                ui.label(egui::RichText::new(message).color(color::amber()));
             }
             None => {}
         }
@@ -498,7 +498,7 @@ impl PlayerPage {
                 }
             });
             if sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: you can look and export, but nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: you can look and export, but nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));

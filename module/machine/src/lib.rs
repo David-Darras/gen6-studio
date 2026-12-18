@@ -150,7 +150,7 @@ impl MachinePage {
                     self.import();
                 }
                 if self.changed() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if different {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -184,7 +184,7 @@ impl MachinePage {
             // Two machines with one move make a Pokémon learn it twice: the page says it.
             let twice: Vec<String> = (0..MACHINE_ALL).filter(|&other| other != bit && (other < MACHINE_COUNT) == (bit < MACHINE_COUNT) && self.moves[other] == self.moves[bit]).map(machine_name).collect();
             if !twice.is_empty() {
-                ui.label(egui::RichText::new(format!("{} teaches this move too.", twice.join(", "))).color(color::AMBER));
+                ui.label(egui::RichText::new(format!("{} teaches this move too.", twice.join(", "))).color(color::amber()));
             }
         });
     }

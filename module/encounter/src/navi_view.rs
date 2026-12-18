@@ -172,7 +172,7 @@ impl NaviView {
             ui.horizontal_wrapped(|ui| {
                 clicks = widget::action_bar(ui, widget::ActionBar { reset: Some(from_card || changed), ..Default::default() });
                 if unsaved {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -271,7 +271,7 @@ impl NaviView {
                 ui.painter().rect_filled(rect, 4.0, egui::Color32::from_gray(70));
                 ui.painter().image(texture.id(), rect.shrink(4.0), egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
             } else {
-                ui.label(egui::RichText::new("This picture cannot be shown or changed.").color(color::AMBER));
+                ui.label(egui::RichText::new("This picture cannot be shown or changed.").color(color::amber()));
             }
             ui.add_space(6.0);
             let editable = texture.is_some();
@@ -452,7 +452,7 @@ impl NaviView {
                     "This map lists {} Pokémon on the ground (limit 15), {} in the water (limit 9), {} with the rods (limit 6), {} in all (limit 20). The game has no place for the others and can crash.",
                     ground.len(), water.len(), fishing.len(), ground.len() + water.len() + fishing.len()
                 ))
-                .color(color::AMBER),
+                .color(color::amber()),
             );
         }
         let numbers = |group: &str| PARTS.iter().filter(|p| p.2 == group).map(|p| p.0).collect::<Vec<u32>>();

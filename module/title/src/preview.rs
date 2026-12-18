@@ -111,7 +111,7 @@ impl Preview {
                     if let Some(texture) = &self.textures[screen] {
                         let (rect, _) = ui.allocate_exact_size(egui::vec2(size.0 as f32 * scale, size.1 as f32 * scale), egui::Sense::hover());
                         ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
-                        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, color::BORDER));
+                        ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, color::border()));
                     }
                 }
             });

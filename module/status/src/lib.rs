@@ -348,7 +348,7 @@ impl StatusPage {
                     },
                 );
                 if self.changed() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.icons.from_card() || !self.reactions.is_game() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -448,7 +448,7 @@ impl StatusPage {
         widget::card(ui, |ui| {
             if let (Some(texture), Some((width, height))) = (self.icons.texture(ui.ctx(), number, language), icons::game_size(number)) {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(width as f32, height as f32) * ZOOM, egui::Sense::hover());
-                ui.painter().rect_filled(rect, 4.0, color::BORDER);
+                ui.painter().rect_filled(rect, 4.0, color::border());
                 ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
             }
             ui.add_space(4.0);
@@ -463,7 +463,7 @@ impl StatusPage {
             }
             if self.icons.has_override(number, language) {
                 ui.add_space(4.0);
-                widget::badge(ui, "Changed in this language", color::AMBER);
+                widget::badge(ui, "Changed in this language", color::amber());
             }
         });
     }

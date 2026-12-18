@@ -204,7 +204,7 @@ fn signature(native: &natives::Native) -> String {
 /// A list of values: the number, the name of the enumerator of the plugin and what it means.
 fn values_list(ui: &mut egui::Ui, what: &str, list: &natives::ValueList, id: (&str, &str)) {
     let title = if list.enums.is_empty() { format!("      {what} ({})", list.items.len()) } else { format!("      {what} ({}, {})", list.items.len(), list.enums) };
-    egui::CollapsingHeader::new(egui::RichText::new(title).size(13.0).color(color::MUTED)).id_salt(id).show(ui, |ui| {
+    egui::CollapsingHeader::new(egui::RichText::new(title).size(13.0).color(color::muted())).id_salt(id).show(ui, |ui| {
         for (value, name, text) in list.items {
             let line = if name.is_empty() { format!("{value} — {text}") } else { format!("{value} — {name} — {text}") };
             ui.label(egui::RichText::new(line).monospace().size(12.5));
@@ -485,7 +485,7 @@ impl ScriptPage {
                 }
                 self.reset_open |= clicks.reset;
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -505,7 +505,7 @@ impl ScriptPage {
                 }
             }
             if session.sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: you can read the scripts, but nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: you can read the scripts, but nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));

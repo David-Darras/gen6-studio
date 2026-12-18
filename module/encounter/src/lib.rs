@@ -283,7 +283,7 @@ impl EncounterPage {
                 }
                 self.reset_open |= clicks.reset;
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_sd {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

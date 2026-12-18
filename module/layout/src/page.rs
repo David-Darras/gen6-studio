@@ -648,7 +648,7 @@ impl Module for LayoutPage {
             }
             reset_asked = clicks.reset;
             if open.dirty {
-                widget::badge(ui, "Not saved", color::AMBER);
+                widget::badge(ui, "Not saved", color::amber());
             } else if open.replaced {
                 widget::badge(ui, "From the SD card", color::TEAL);
             } else {
@@ -670,7 +670,7 @@ impl Module for LayoutPage {
         ui.label(widget::hint(&format!("{} · {}", open.entry.path(), open.entry.layout)))
             .on_hover_text("Drag a pane to move it, drag a handle to resize. Arrow keys move by 1 (Shift: 8). Delete removes. Ctrl+Z goes back, Ctrl+Y goes forward.");
         if posed.is_some() {
-            ui.colored_label(color::AMBER, format!("The screen shows the animation at frame {}. Choose “No animation” under the screen to move the panes.", open.play.frame.round()));
+            ui.colored_label(color::amber(), format!("The screen shows the animation at frame {}. Choose “No animation” under the screen to move the panes.", open.play.frame.round()));
         }
 
         canvas(ui, open, self.zoom, self.show_hidden, self.show_text, &mut self.drag, &mut action, posed);

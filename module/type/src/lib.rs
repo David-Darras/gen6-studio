@@ -221,7 +221,7 @@ impl Type {
                 (add, export, import, reset_more) = (clicks.new, clicks.export, clicks.import, clicks.reset);
                 self.history.buttons(ui, true);
                 if self.dirty() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.chart_baseline != Chart::original() || !self.list_baseline.custom.is_empty() || self.icons.from_card() || self.texts.from_card() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -255,7 +255,7 @@ impl Type {
             chart::DOUBLE => (egui::Color32::from_rgb(126, 211, 130), egui::Color32::from_rgb(20, 70, 30)),
             chart::HALF => (egui::Color32::from_rgb(245, 150, 150), egui::Color32::from_rgb(100, 20, 20)),
             chart::NONE => (egui::Color32::from_rgb(70, 70, 82), egui::Color32::WHITE),
-            _ => (egui::Color32::TRANSPARENT, color::MUTED),
+            _ => (egui::Color32::TRANSPARENT, color::muted()),
         }
     }
 
@@ -449,7 +449,7 @@ impl Type {
                 let (fill, ink) = Self::cell_colours(value);
                 let on_line = hovered.is_some_and(|(r, c)| r == row || c == column);
                 if on_line {
-                    ui.painter().rect_filled(cell, 3.0, color::ACCENT_SOFT);
+                    ui.painter().rect_filled(cell, 3.0, color::accent_soft());
                 }
                 ui.painter().rect_filled(cell, 3.0, fill);
                 if value != chart::NORMAL || on_line {

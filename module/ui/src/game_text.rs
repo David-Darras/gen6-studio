@@ -116,11 +116,11 @@ fn layout(ui: &egui::Ui, text: &str, wrap: f32) -> LayoutJob {
         let piece = &text[span.start..span.end];
         let format = if span.mark {
             let valid = mark_is_valid(piece);
-            TextFormat { font_id: egui::FontId::monospace(base.size * 0.72), color: if valid { color::MUTED } else { color::ROSE }, background: if valid { color::SURFACE_STRONG } else { egui::Color32::TRANSPARENT }, ..Default::default() }
+            TextFormat { font_id: egui::FontId::monospace(base.size * 0.72), color: if valid { color::muted() } else { color::ROSE }, background: if valid { color::surface_strong() } else { egui::Color32::TRANSPARENT }, ..Default::default() }
         } else {
             let scale = (span.size as f32 / 100.0).clamp(0.6, 1.8);
             let color = match span.paint {
-                Paint::Normal => color::TEXT,
+                Paint::Normal => color::text(),
                 Paint::Color(rgb) => rgb32(rgb),
             };
             TextFormat { font_id: egui::FontId::new(base.size * scale, base.family.clone()), color, ..Default::default() }
@@ -326,13 +326,13 @@ fn mark_tooltip(ui: &mut egui::Ui, mark: &str) {
         [code] => {
             ui.horizontal(|ui| {
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(48.0, 60.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE);
+                ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface());
                 match game_font().and_then(|font| glyph_texture(ui.ctx(), &font, *code)) {
                     Some(texture) => {
-                        ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), color::TEXT);
+                        ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), color::text());
                     }
                     None => {
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(28.0), color::MUTED);
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "?", egui::FontId::proportional(28.0), color::muted());
                     }
                 }
                 ui.vertical(|ui| {
@@ -372,7 +372,7 @@ fn keyboard_button(field: egui::Rect, large: bool) -> egui::Rect {
 /// A small keyboard: a frame and two rows of keys.
 fn paint_keyboard_icon(ui: &egui::Ui, rect: egui::Rect, strong: bool) {
     let painter = ui.painter();
-    let ink = if strong { color::ACCENT } else { color::MUTED };
+    let ink = if strong { color::ACCENT } else { color::muted() };
     let body = rect.shrink2(egui::vec2(1.0, 2.0));
     painter.rect_stroke(body, egui::Rounding::same(2.0), egui::Stroke::new(1.2_f32, ink));
     for row in 0..2 {
@@ -391,7 +391,7 @@ fn color_swatches(ui: &mut egui::Ui, id: egui::Id, text: &mut String) {
         let (rect, swatch) = ui.allocate_exact_size(egui::vec2(16.0, 16.0), egui::Sense::click());
         ui.painter().rect_filled(rect, egui::Rounding::same(4.0), rgb32(rgb));
         if swatch.hovered() {
-            ui.painter().rect_stroke(rect.expand(1.5), egui::Rounding::same(5.0), egui::Stroke::new(1.5_f32, color::TEXT));
+            ui.painter().rect_stroke(rect.expand(1.5), egui::Rounding::same(5.0), egui::Stroke::new(1.5_f32, color::text()));
         }
         if swatch.on_hover_text(format!("Color: {name}. Needs the plugin.")).clicked() {
             wrap_selection(&ctx, id, text, &format!("[{name}]"), "[normal]");
@@ -548,11 +548,11 @@ fn keyboard_window(ctx: &egui::Context, id: egui::Id, text: &mut String, field: 
                 ui.horizontal(|ui| {
                     for &code in codes.iter().skip(row * columns).take(columns) {
                         let (rect, cell) = ui.allocate_exact_size(egui::vec2(30.0, 34.0), egui::Sense::click());
-                        let fill = if cell.hovered() { color::ACCENT_SOFT } else { color::SURFACE };
+                        let fill = if cell.hovered() { color::accent_soft() } else { color::surface() };
                         ui.painter().rect_filled(rect, egui::Rounding::same(5.0), fill);
                         if let Some(texture) = glyph_texture(ui.ctx(), font, code) {
                             let picture = egui::Rect::from_center_size(rect.center(), egui::vec2(24.0, 30.0));
-                            ui.painter().image(texture.id(), picture, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), color::TEXT);
+                            ui.painter().image(texture.id(), picture, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), color::text());
                         }
                         let name = font::sign_name(code).map(|n| format!(" ({n})")).unwrap_or_default();
                         if cell.on_hover_text(format!("U+{code:04X}{name}")).clicked() {

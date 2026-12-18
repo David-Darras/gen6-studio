@@ -209,7 +209,7 @@ impl Module for CheckPage {
             egui::ScrollArea::vertical().id_salt("check_list").show(ui, |ui| {
                 for problem in &self.problems {
                     ui.horizontal_wrapped(|ui| {
-                        widget::badge(ui, problem.area, color::AMBER);
+                        widget::badge(ui, problem.area, color::amber());
                         ui.label(egui::RichText::new(&problem.subject).strong());
                         ui.label(&problem.text);
                     });

@@ -302,7 +302,7 @@ impl StoryPage {
                     self.import(key);
                 }
                 if any {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_card.contains(&key) {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

@@ -300,15 +300,15 @@ impl Builder {
                 let pokemon = team.pokemon[place];
                 let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
                 let chosen = place == self.selected;
-                let fill = if chosen { color::ACCENT_SOFT } else { color::WHITE };
-                ui.painter().rect(rect, 10.0, fill, egui::Stroke::new(if chosen { 2.0_f32 } else { 1.0_f32 }, if chosen { color::ACCENT } else { color::BORDER }));
+                let fill = if chosen { color::accent_soft() } else { color::bg() };
+                ui.painter().rect(rect, 10.0, fill, egui::Stroke::new(if chosen { 2.0_f32 } else { 1.0_f32 }, if chosen { color::ACCENT } else { color::border() }));
                 if let Some(texture) = self.icons.get(ui.ctx(), pokemon.species as usize) {
                     let icon = egui::Rect::from_min_size(egui::pos2(rect.left() + 6.0, rect.center().y - 15.0), egui::vec2(40.0, 30.0));
                     ui.painter().image(texture.id(), icon, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                 }
                 let name = extras.pokemon.get(place).map(|m| m.nickname.clone()).filter(|n| !n.is_empty()).unwrap_or_else(|| species_name(pokemon.species as usize));
-                ui.painter().text(egui::pos2(rect.left() + 52.0, rect.center().y - 8.0), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(14.0), color::TEXT);
-                ui.painter().text(egui::pos2(rect.left() + 52.0, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, format!("Lv. {} · {}", pokemon.level, gen6::TIER_NAMES[tier_of(pokemon.species as usize)]), egui::FontId::proportional(12.0), color::MUTED);
+                ui.painter().text(egui::pos2(rect.left() + 52.0, rect.center().y - 8.0), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(14.0), color::text());
+                ui.painter().text(egui::pos2(rect.left() + 52.0, rect.center().y + 9.0), egui::Align2::LEFT_CENTER, format!("Lv. {} · {}", pokemon.level, gen6::TIER_NAMES[tier_of(pokemon.species as usize)]), egui::FontId::proportional(12.0), color::muted());
                 if response.clicked() {
                     self.selected = place;
                     widget::set_active_id(ui, strip_id);
@@ -316,7 +316,7 @@ impl Builder {
             }
             if team.pokemon.len() < data::MAX_TEAM {
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(size.x * 0.6, size.y), egui::Sense::click());
-                ui.painter().rect(rect, 10.0, color::SURFACE, egui::Stroke::new(1.0_f32, color::BORDER));
+                ui.painter().rect(rect, 10.0, color::surface(), egui::Stroke::new(1.0_f32, color::border()));
                 ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "+ Add", egui::FontId::proportional(14.0), color::ACCENT);
                 if response.clicked() {
                     let level = team.pokemon.last().map_or(50, |last| last.level);
@@ -607,7 +607,7 @@ impl Builder {
                 ui.label(name);
                 ui.label(base[stat].to_string());
                 let (bar, _) = ui.allocate_exact_size(egui::vec2(80.0, 8.0), egui::Sense::hover());
-                ui.painter().rect_filled(bar, 4.0, color::SURFACE_STRONG);
+                ui.painter().rect_filled(bar, 4.0, color::surface_strong());
                 let filled = egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * (f32::from(base[stat]) / 200.0).min(1.0), bar.height()));
                 ui.painter().rect_filled(filled, 4.0, widget::stat_color(f32::from(base[stat])));
                 let ev_max = if legal { EV_STAT_MAX as u8 } else { 255 };

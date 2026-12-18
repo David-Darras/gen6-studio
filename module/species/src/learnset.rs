@@ -398,14 +398,14 @@ pub(crate) fn choose(ui: &mut egui::Ui, id: egui::Id, anchor: &egui::Response, o
                     let choice = found[at];
                     let (rect, response) = ui.allocate_exact_size(egui::vec2(WIDTH - 14.0, CHOICE_HEIGHT), egui::Sense::click());
                     if at == place && (of_value.is_some() || current.is_none()) {
-                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::accent_soft());
                     } else if response.hovered() {
-                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
                     }
                     if response.hovered() {
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
-                    ui.painter().text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, &choice.label, egui::FontId::proportional(13.5), color::TEXT);
+                    ui.painter().text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, &choice.label, egui::FontId::proportional(13.5), color::text());
                     if let Some(kind) = choice.kind {
                         let width = if crate::battle_icons::type_texture(ui.ctx(), kind).is_some() {
                             crate::battle_icons::ICON_SIZE.x
@@ -627,10 +627,10 @@ impl Learnset {
             let response = ui.interact(cell, ui.make_persistent_id(("learnset_header", self.group, place)), egui::Sense::click());
             if response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                ui.painter().rect_filled(cell.shrink2(egui::vec2(2.0, 2.0)), egui::Rounding::same(4.0), color::SURFACE_STRONG.linear_multiply(0.5));
+                ui.painter().rect_filled(cell.shrink2(egui::vec2(2.0, 2.0)), egui::Rounding::same(4.0), color::surface_strong().linear_multiply(0.5));
             }
             let active = *sort_column == *col;
-            let ink = if active { color::ACCENT } else { color::MUTED };
+            let ink = if active { color::ACCENT } else { color::muted() };
             let (anchor, position) = if place >= 4 {
                 (egui::Align2::RIGHT_CENTER, egui::pos2(cell.right(), cell.center().y))
             } else {
@@ -681,7 +681,7 @@ impl Learnset {
     fn row(ui: &mut egui::Ui) -> egui::Rect {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(TABLE_WIDTH - 36.0, ROW_HEIGHT), egui::Sense::hover());
         if ui.rect_contains_pointer(rect) {
-            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), color::SURFACE_STRONG.linear_multiply(0.6));
+            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), color::surface_strong().linear_multiply(0.6));
         }
         rect
     }
@@ -700,11 +700,11 @@ impl Learnset {
             }
             None => {
                 painter.circle_filled(egui::pos2(cell.left() + 6.0, y), 4.5, category_color(info.category));
-                painter.text(egui::pos2(cell.left() + 18.0, y), egui::Align2::LEFT_CENTER, info.category.name(), egui::FontId::proportional(13.5), color::TEXT);
+                painter.text(egui::pos2(cell.left() + 18.0, y), egui::Align2::LEFT_CENTER, info.category.name(), egui::FontId::proportional(13.5), color::text());
             }
         }
         let number = |place: usize, text: String| {
-            let ink = if text == "—" { color::MUTED } else { color::TEXT };
+            let ink = if text == "—" { color::muted() } else { color::text() };
             painter.text(egui::pos2(column(row, place).right(), y), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(13.5), ink);
         };
         number(4, info.power_text());
@@ -720,7 +720,7 @@ impl Learnset {
             let response = ui.interact(cell, ui.make_persistent_id(("move_picker_header", label)), egui::Sense::click());
             if response.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-                ui.painter().rect_filled(cell.shrink2(egui::vec2(1.0, 1.0)), egui::Rounding::same(4.0), color::SURFACE_STRONG.linear_multiply(0.5));
+                ui.painter().rect_filled(cell.shrink2(egui::vec2(1.0, 1.0)), egui::Rounding::same(4.0), color::surface_strong().linear_multiply(0.5));
             }
             let active = *sort_column == col;
             let is_numeric = matches!(col, MoveSortColumn::Power | MoveSortColumn::Accuracy | MoveSortColumn::Pp);
@@ -729,7 +729,7 @@ impl Learnset {
             } else {
                 (egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER)
             };
-            let ink = if active { color::ACCENT } else { color::MUTED };
+            let ink = if active { color::ACCENT } else { color::muted() };
             let text_rect = ui.painter().text(position, anchor, label, egui::FontId::proportional(12.0), ink);
             if active {
                 let centre_x = if is_numeric { text_rect.left() - 8.0 } else { text_rect.right() + 8.0 };
@@ -757,7 +757,7 @@ impl Learnset {
     fn paint_move_picker_row(ui: &egui::Ui, rect: egui::Rect, id: u16, info: Option<sango_core::moves::Move>) {
         let y = rect.center().y;
         let left = rect.left();
-        ui.painter().text(egui::pos2(left + 8.0, y), egui::Align2::LEFT_CENTER, move_name(id), egui::FontId::proportional(13.5), color::TEXT);
+        ui.painter().text(egui::pos2(left + 8.0, y), egui::Align2::LEFT_CENTER, move_name(id), egui::FontId::proportional(13.5), color::text());
         if let Some(kind) = info.map(|m| m.kind) {
             type_pill(ui.painter(), egui::pos2(left + 190.0, y), kind, 11.5);
         }
@@ -769,20 +769,20 @@ impl Learnset {
                 }
                 None => {
                     ui.painter().circle_filled(egui::pos2(cat_left + 6.0, y), 4.5, category_color(category));
-                    ui.painter().text(egui::pos2(cat_left + 16.0, y), egui::Align2::LEFT_CENTER, category.name(), egui::FontId::proportional(12.5), color::TEXT);
+                    ui.painter().text(egui::pos2(cat_left + 16.0, y), egui::Align2::LEFT_CENTER, category.name(), egui::FontId::proportional(12.5), color::text());
                 }
             }
         }
         let power_str = info.map_or("—".to_string(), |m| m.power_text());
-        let ink = if power_str == "—" { color::MUTED } else { color::TEXT };
+        let ink = if power_str == "—" { color::muted() } else { color::text() };
         ui.painter().text(egui::pos2(left + 378.0 + 52.0 - 4.0, y), egui::Align2::RIGHT_CENTER, power_str, egui::FontId::proportional(13.0), ink);
 
         let acc_str = info.map_or("—".to_string(), |m| m.accuracy_text());
-        let ink = if acc_str == "—" { color::MUTED } else { color::TEXT };
+        let ink = if acc_str == "—" { color::muted() } else { color::text() };
         ui.painter().text(egui::pos2(left + 434.0 + 64.0 - 4.0, y), egui::Align2::RIGHT_CENTER, acc_str, egui::FontId::proportional(13.0), ink);
 
         let pp_str = info.map_or("—".to_string(), |m| m.pp.to_string());
-        let ink = if pp_str == "—" { color::MUTED } else { color::TEXT };
+        let ink = if pp_str == "—" { color::muted() } else { color::text() };
         ui.painter().text(egui::pos2(left + 502.0 + 42.0 - 4.0, y), egui::Align2::RIGHT_CENTER, pp_str, egui::FontId::proportional(13.0), ink);
     }
 
@@ -1004,9 +1004,9 @@ impl Learnset {
                                     continue;
                                 }
                                 if at == place && (of_value.is_some() || current.is_none()) {
-                                    ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                                    ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::accent_soft());
                                 } else if response.hovered() {
-                                    ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                                    ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
                                 }
                                 if response.hovered() {
                                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -1048,14 +1048,14 @@ impl Learnset {
         let editable = popup_id.is_some();
         if editable && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            ui.painter().rect_stroke(cell.shrink2(egui::vec2(0.0, 6.0)), egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, color::BORDER));
+            ui.painter().rect_stroke(cell.shrink2(egui::vec2(0.0, 6.0)), egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, color::border()));
         }
-        ui.painter().text(egui::pos2(cell.left() + 8.0, cell.center().y), egui::Align2::LEFT_CENTER, move_name(id), egui::FontId::proportional(15.0), color::TEXT);
+        ui.painter().text(egui::pos2(cell.left() + 8.0, cell.center().y), egui::Align2::LEFT_CENTER, move_name(id), egui::FontId::proportional(15.0), color::text());
         // The link to the move, at the right of its name.
         if id != 0 {
             let at = egui::Rect::from_min_max(egui::pos2(cell.right() - 24.0, cell.top() + 6.0), egui::pos2(cell.right(), cell.bottom() - 6.0));
             let link = ui.interact(at, interact_id.with("link"), egui::Sense::click());
-            let ink = if link.hovered() { color::ACCENT } else { color::MUTED };
+            let ink = if link.hovered() { color::ACCENT } else { color::muted() };
             ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, "↗", egui::FontId::proportional(14.0), ink);
             if link.on_hover_text("Open it in the page Move").clicked() {
                 widget::open_entry(ui.ctx(), "Move", id as usize);
@@ -1121,7 +1121,7 @@ impl Learnset {
             let old_level = entry.level;
             // The level: a number that is dragged or typed.
             let level_rect = egui::Rect::from_center_size(column(row, 0).left_center() + egui::vec2(28.0, 0.0), egui::vec2(56.0, 26.0));
-            ui.painter().rect_filled(level_rect, egui::Rounding::same(13.0), color::SURFACE_STRONG);
+            ui.painter().rect_filled(level_rect, egui::Rounding::same(13.0), color::surface_strong());
             let mut level = entry.level as u32;
             ui.scope(|ui| {
                 let widgets = &mut ui.visuals_mut().widgets;
@@ -1200,7 +1200,7 @@ impl Learnset {
                 egui::Align2::LEFT_CENTER,
                 format!("#{}", index + 1),
                 egui::FontId::proportional(13.0),
-                color::MUTED,
+                color::muted(),
             );
             let new = self.move_cell(ui, row, id, Some(egui::Id::new(("learnset_egg_move", index))));
             self.move_columns(ui, row, new.unwrap_or(id));
@@ -1275,8 +1275,8 @@ impl Learnset {
         Self::rows_area(ui, "tutor", learned.len(), |ui, range| {
           for &(_, slot, id) in &learned[range] {
             let row = Self::row(ui);
-            ui.painter().rect_filled(egui::Rect::from_center_size(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::vec2(62.0, 24.0)), egui::Rounding::same(12.0), color::SURFACE_STRONG);
-            ui.painter().text(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::Align2::CENTER_CENTER, slot.label(), egui::FontId::proportional(12.5), color::TEXT);
+            ui.painter().rect_filled(egui::Rect::from_center_size(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::vec2(62.0, 24.0)), egui::Rounding::same(12.0), color::surface_strong());
+            ui.painter().text(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::Align2::CENTER_CENTER, slot.label(), egui::FontId::proportional(12.5), color::text());
             self.move_cell(ui, row, id, None);
             self.move_columns(ui, row, id);
             if trash_button(ui, column(row, 7)) {
@@ -1341,8 +1341,8 @@ impl Learnset {
         Self::rows_area(ui, "machine", learned.len(), |ui, range| {
           for &bit in &learned[range] {
             let row = Self::row(ui);
-            ui.painter().rect_filled(egui::Rect::from_center_size(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::vec2(62.0, 24.0)), egui::Rounding::same(12.0), color::SURFACE_STRONG);
-            ui.painter().text(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::Align2::CENTER_CENTER, machine_name(bit), egui::FontId::proportional(12.5), color::TEXT);
+            ui.painter().rect_filled(egui::Rect::from_center_size(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::vec2(62.0, 24.0)), egui::Rounding::same(12.0), color::surface_strong());
+            ui.painter().text(column(row, 0).left_center() + egui::vec2(31.0, 0.0), egui::Align2::CENTER_CENTER, machine_name(bit), egui::FontId::proportional(12.5), color::text());
             self.move_cell(ui, row, machines[bit], None);
             self.move_columns(ui, row, machines[bit]);
             if trash_button(ui, column(row, 7)) {
@@ -1385,7 +1385,7 @@ pub(crate) fn trash_button(ui: &mut egui::Ui, cell: egui::Rect) -> bool {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         ui.painter().rect_filled(rect, egui::Rounding::same(7.0), color::ROSE.linear_multiply(0.15));
     }
-    let ink = if response.hovered() { color::ROSE } else { color::MUTED };
+    let ink = if response.hovered() { color::ROSE } else { color::muted() };
     let stroke = egui::Stroke::new(1.6_f32, ink);
     let c = rect.center();
     let painter = ui.painter();

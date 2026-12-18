@@ -723,7 +723,7 @@ pub fn paint_type_or_name(ui: &egui::Ui, kind: u8, left_center: egui::Pos2) {
     }
     if let Some(name) = battle_icons::custom_type_name(kind) {
         let rect = egui::Rect::from_min_size(egui::pos2(left_center.x, left_center.y - battle_icons::ICON_SIZE.y / 2.0), battle_icons::ICON_SIZE);
-        ui.painter().rect_filled(rect, 6.0, color::MUTED.gamma_multiply(0.6));
+        ui.painter().rect_filled(rect, 6.0, color::muted().gamma_multiply(0.6));
         ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, name, egui::FontId::proportional(11.0), color::WHITE);
     }
 }
@@ -756,7 +756,7 @@ pub fn type_menu_of(ui: &mut egui::Ui, id: &str, value: &mut u8, first: Option<u
                         if *value == place {
                             widget::glow(ui, rect, 5.0);
                         } else if response.hovered() {
-                            ui.painter().rect_filled(rect, 4.0, color::MUTED.gamma_multiply(0.25));
+                            ui.painter().rect_filled(rect, 4.0, color::muted().gamma_multiply(0.25));
                         }
                         paint_type_or_name(ui, place, rect.left_center() + egui::vec2(3.0, 0.0));
                         response
@@ -819,7 +819,7 @@ pub fn shape_menu(ui: &mut egui::Ui, id: &str, value: &mut u8) {
                         if *value == shape {
                             widget::glow(ui, rect, 5.0);
                         } else if response.hovered() {
-                            ui.painter().rect_filled(rect, 4.0, color::MUTED.gamma_multiply(0.25));
+                            ui.painter().rect_filled(rect, 4.0, color::muted().gamma_multiply(0.25));
                         }
                         picture(ui, shape, egui::Rect::from_min_size(rect.min + egui::vec2(3.0, 3.0), size));
                         response.on_hover_text(names::SHAPE[usize::from(shape)])

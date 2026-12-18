@@ -19,8 +19,8 @@ use eframe::egui::{self, Rounding, Stroke};
 /// A white card with a thin border.
 pub fn card<R>(ui: &mut egui::Ui, add_contents: impl FnOnce(&mut egui::Ui) -> R) -> R {
     egui::Frame::none()
-        .fill(color::WHITE)
-        .stroke(Stroke::new(1.0_f32, color::BORDER))
+        .fill(color::bg())
+        .stroke(Stroke::new(1.0_f32, color::border()))
         .rounding(Rounding::same(10.0))
         .inner_margin(egui::Margin::symmetric(10.0, 7.0))
         .show(ui, add_contents)
@@ -41,7 +41,7 @@ pub fn move_entry<T>(entries: &mut Vec<T>, from: usize, to: usize) {
 /// The handle of a row of a list, to drag the row with the mouse (see [`drag_rows`]).
 pub fn drag_handle(ui: &mut egui::Ui, help: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(16.0, ui.spacing().interact_size.y), egui::Sense::drag());
-    let tint = if response.hovered() || response.dragged() { color::ACCENT } else { color::MUTED };
+    let tint = if response.hovered() || response.dragged() { color::ACCENT } else { color::muted() };
     for line in [-4.0, 0.0, 4.0] {
         ui.painter().hline(rect.center().x - 6.0..=rect.center().x + 6.0, rect.center().y + line, egui::Stroke::new(1.5_f32, tint));
     }
@@ -160,12 +160,12 @@ pub fn keep_together(ui: &mut egui::Ui, width: f32) {
 
 /// The title of a section.
 pub fn title(text: &str) -> egui::RichText {
-    egui::RichText::new(text).strong().size(14.5).color(color::TEXT)
+    egui::RichText::new(text).strong().size(14.5).color(color::text())
 }
 
 /// A grey line of explanation.
 pub fn hint(text: &str) -> egui::RichText {
-    egui::RichText::new(text).color(color::MUTED).size(13.5)
+    egui::RichText::new(text).color(color::muted()).size(13.5)
 }
 
 /// A small colored label.
@@ -212,11 +212,11 @@ pub fn side_button(ui: &mut egui::Ui, icon: &str, label: &str, selected: bool) -
     let fill = if selected {
         color::ACCENT
     } else if response.hovered() {
-        color::ACCENT_SOFT
+        color::accent_soft()
     } else {
         egui::Color32::TRANSPARENT
     };
-    let text = if selected { color::WHITE } else { color::TEXT };
+    let text = if selected { color::WHITE } else { color::text() };
     ui.painter().rect_filled(rect, Rounding::same(10.0), fill);
     let centre_y = rect.center().y;
     ui.painter().text(egui::pos2(rect.left() + 28.0, centre_y), egui::Align2::CENTER_CENTER, icon, egui::FontId::proportional(15.0), if selected { color::WHITE } else { color::ACCENT });
@@ -374,7 +374,7 @@ pub fn placeholder(ui: &mut egui::Ui, name: &str, text: &str, session: &sango_co
     }
     card(ui, |ui| {
         ui.set_width(420.0_f32.min(ui.available_width()));
-        badge(ui, "Not started", color::AMBER);
+        badge(ui, "Not started", color::amber());
         ui.add_space(4.0);
         ui.label(hint("..."));
         ui.add_space(8.0);
@@ -949,7 +949,7 @@ pub fn tab_button(ui: &mut egui::Ui, text: &str, selected: bool, has_glow: bool)
     let fill = if selected {
         color::ACCENT
     } else if response.hovered() {
-        color::ACCENT_SOFT
+        color::accent_soft()
     } else {
         egui::Color32::TRANSPARENT
     };
@@ -959,7 +959,7 @@ pub fn tab_button(ui: &mut egui::Ui, text: &str, selected: bool, has_glow: bool)
     } else if response.hovered() {
         color::ACCENT
     } else {
-        color::TEXT
+        color::text()
     };
 
     ui.painter().rect_filled(rect, rounding, fill);
@@ -1140,13 +1140,13 @@ pub fn chip(ui: &mut egui::Ui, text: &str, on: &mut bool) -> egui::Response {
     let (fill, ink) = if *on {
         (color::ACCENT, color::WHITE)
     } else if response.hovered() {
-        (color::ACCENT_SOFT, color::ACCENT)
+        (color::accent_soft(), color::ACCENT)
     } else {
-        (color::SURFACE_STRONG, color::MUTED)
+        (color::surface_strong(), color::muted())
     };
     ui.painter().rect_filled(rect, rounding, fill);
     if !*on {
-        ui.painter().rect_stroke(rect, rounding, Stroke::new(1.0_f32, color::BORDER));
+        ui.painter().rect_stroke(rect, rounding, Stroke::new(1.0_f32, color::border()));
     }
     ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, text, font_id, ink);
     response
@@ -1179,8 +1179,8 @@ pub fn value_bar_sized(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, w
         }
     }
     let rounding = Rounding::same(bar_height / 2.0);
-    ui.painter().rect_filled(track, rounding, color::SURFACE_STRONG);
-    ui.painter().rect_stroke(track, rounding, Stroke::new(1.0_f32, color::BORDER));
+    ui.painter().rect_filled(track, rounding, color::surface_strong());
+    ui.painter().rect_stroke(track, rounding, Stroke::new(1.0_f32, color::border()));
     let place = |v: i32| track.left() + ((v - min) as f32 / span).clamp(0.0, 1.0) * track.width();
     let origin = if min < 0 { place(0) } else { track.left() };
     let at = place(*value);
@@ -1190,7 +1190,7 @@ pub fn value_bar_sized(ui: &mut egui::Ui, value: &mut i32, min: i32, max: i32, w
         ui.painter().rect_filled(egui::Rect::from_min_max(egui::pos2(left, track.top()), egui::pos2(right, track.bottom())), Rounding::same(bar_height / 2.0), fill);
     }
     if min < 0 {
-        ui.painter().line_segment([egui::pos2(origin, track.top() - 3.0), egui::pos2(origin, track.bottom() + 3.0)], Stroke::new(1.0_f32, color::MUTED));
+        ui.painter().line_segment([egui::pos2(origin, track.top() - 3.0), egui::pos2(origin, track.bottom() + 3.0)], Stroke::new(1.0_f32, color::muted()));
     }
     let radius = if response.dragged() { 7.5 } else if response.hovered() { 7.0 } else { 6.0 };
     ui.painter().circle_filled(egui::pos2(at, track.center().y), radius, color::WHITE);
@@ -1212,11 +1212,11 @@ pub fn spin<T: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut T, min: f64,
         let drag_response = ui
             .scope(|ui| {
                 let widgets = &mut ui.visuals_mut().widgets;
-                widgets.inactive.weak_bg_fill = color::WHITE;
-                widgets.inactive.bg_fill = color::WHITE;
-                widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::FIELD_BORDER);
-                widgets.hovered.weak_bg_fill = color::WHITE;
-                widgets.hovered.bg_fill = color::WHITE;
+                widgets.inactive.weak_bg_fill = color::bg();
+                widgets.inactive.bg_fill = color::bg();
+                widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::field_border());
+                widgets.hovered.weak_bg_fill = color::bg();
+                widgets.hovered.bg_fill = color::bg();
                 let height = ui.spacing().interact_size.y.min(24.0);
                 ui.add_sized([drag_width, height], egui::DragValue::new(value).range(min..=max).speed(0.5))
             })
@@ -1317,8 +1317,8 @@ pub fn stat_bar<T: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut T, max: 
     let rounding = Rounding::same(bar_height / 2.0);
 
     // Track background and border
-    ui.painter().rect_filled(track_rect, rounding, color::SURFACE_STRONG);
-    ui.painter().rect_stroke(track_rect, rounding, Stroke::new(1.0_f32, color::BORDER));
+    ui.painter().rect_filled(track_rect, rounding, color::surface_strong());
+    ui.painter().rect_stroke(track_rect, rounding, Stroke::new(1.0_f32, color::border()));
 
     // Filled portion
     let val_f64 = value.to_f64();
@@ -1852,7 +1852,7 @@ const AFTER_THE_BUTTONS: f32 = 190.0;
 /// The width of a button with these words, with the room before the next widget.
 fn button_width(ui: &egui::Ui, text: &str) -> f32 {
     let font = egui::TextStyle::Button.resolve(ui.style());
-    let words = ui.fonts(|fonts| fonts.layout_no_wrap(text.to_string(), font, color::TEXT).size().x);
+    let words = ui.fonts(|fonts| fonts.layout_no_wrap(text.to_string(), font, color::text()).size().x);
     words + 2.0 * ui.spacing().button_padding.x + ui.spacing().item_spacing.x
 }
 

@@ -157,7 +157,7 @@ impl Dynamic {
                     self.status = Some((true, "The file of the game is back.".to_string()));
                 }
                 if changed {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -309,7 +309,7 @@ pub(crate) fn plot(ui: &mut egui::Ui, title: &str, shots: &[sango_stage::Shot], 
         ui.label(widget::hint(title));
         let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size * 0.75), egui::Sense::hover());
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 6.0, color::SURFACE);
+        painter.rect_filled(rect, 6.0, color::surface());
         let points = |pick: &dyn Fn(&sango_stage::Shot) -> [f32; 3]| -> Vec<[f32; 2]> { shots.iter().map(|s| [pick(s)[across], pick(s)[up]]).collect() };
         let position = points(&|s| s.position);
         let target = points(&|s| s.target);
@@ -337,10 +337,10 @@ pub(crate) fn plot(ui: &mut egui::Ui, title: &str, shots: &[sango_stage::Shot], 
         line(&position, color::GREEN);
         line(&target, color::ROSE);
         let cross = at([0.0, 0.0]);
-        painter.line_segment([cross + egui::vec2(-5.0, 0.0), cross + egui::vec2(5.0, 0.0)], egui::Stroke::new(1.0_f32, color::MUTED));
-        painter.line_segment([cross + egui::vec2(0.0, -5.0), cross + egui::vec2(0.0, 5.0)], egui::Stroke::new(1.0_f32, color::MUTED));
+        painter.line_segment([cross + egui::vec2(-5.0, 0.0), cross + egui::vec2(5.0, 0.0)], egui::Stroke::new(1.0_f32, color::muted()));
+        painter.line_segment([cross + egui::vec2(0.0, -5.0), cross + egui::vec2(0.0, 5.0)], egui::Stroke::new(1.0_f32, color::muted()));
         let (p, t) = (at([now.position[across], now.position[up]]), at([now.target[across], now.target[up]]));
-        painter.line_segment([p, t], egui::Stroke::new(1.0_f32, color::MUTED));
+        painter.line_segment([p, t], egui::Stroke::new(1.0_f32, color::muted()));
         painter.circle_filled(p, 4.0, color::GREEN);
         painter.circle_filled(t, 4.0, color::ROSE);
     });

@@ -369,7 +369,7 @@ impl ZonePage {
                 );
                 self.history.buttons(ui, self.edit.is_some());
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if new || self.changed.contains(&self.zone) {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -377,7 +377,7 @@ impl ZonePage {
                 }
             });
             if sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: you can look and export, but nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: you can look and export, but nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));
@@ -626,7 +626,7 @@ impl ZonePage {
     }
 
     fn advanced_tab(&self, ui: &mut egui::Ui, edit: &mut Edit, game: &Edit) {
-        ui.label(egui::RichText::new("These values choose the files of the map. A wrong value can stop the game.").color(color::AMBER));
+        ui.label(egui::RichText::new("These values choose the files of the map. A wrong value can stop the game.").color(color::amber()));
         let areas = self.store.as_ref().map_or(0, Store::area_count) as i64;
         let (settings, game) = (&mut edit.settings, &game.settings);
         grid(ui, "zone_advanced", |ui| {

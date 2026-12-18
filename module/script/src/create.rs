@@ -189,7 +189,7 @@ impl Creator {
                 let changed = self.events[number] != self.saved[number];
                 self.history.buttons(ui, true);
                 if changed {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -388,7 +388,7 @@ fn blocks_ui(ui: &mut egui::Ui, blocks: &mut Vec<Block>) {
     let mut dragged = None;
     for (place, block) in blocks.iter_mut().enumerate() {
         ui.push_id(place, |ui| {
-            let frame = egui::Frame::none().fill(color::SURFACE).rounding(6.0).inner_margin(egui::Margin::same(8.0)).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).show(ui, |ui| {
+            let frame = egui::Frame::none().fill(color::surface()).rounding(6.0).inner_margin(egui::Margin::same(8.0)).stroke(egui::Stroke::new(1.0_f32, color::border())).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let grip = widget::drag_handle(ui, "Drag the block to another place");
                     if grip.dragged() || grip.drag_stopped() {

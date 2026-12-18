@@ -404,7 +404,7 @@ impl ShopPage {
                     self.import(Some(sd), at);
                 }
                 if any {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if different {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

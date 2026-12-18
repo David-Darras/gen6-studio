@@ -113,13 +113,13 @@ impl ModelPair {
                     }
                     shown.picture = Some(textures::load(&ctx, format!("pack_model_{after}"), image, egui::TextureOptions::LINEAR));
                 }
-                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE);
+                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface());
                 if let Some(picture) = &shown.picture {
                     let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                     ui.painter().image(picture.id(), rect, full, egui::Color32::WHITE);
                 }
             } else {
-                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE_STRONG);
+                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface_strong());
             }
             answer
         })
@@ -170,7 +170,7 @@ impl ModelPair {
             self.dirty = false;
         }
         if let Some(message) = &self.before_error {
-            ui.label(egui::RichText::new(format!("The old model is not shown: {message}")).color(color::AMBER));
+            ui.label(egui::RichText::new(format!("The old model is not shown: {message}")).color(color::amber()));
         }
     }
 }

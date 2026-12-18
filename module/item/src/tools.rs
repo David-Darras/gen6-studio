@@ -313,7 +313,7 @@ impl Item {
                 }
                 ui.add_space(12.0);
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 96.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE_STRONG);
+                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface_strong());
                 if let Some(texture) = self.icons.texture(ui.ctx(), self.item) {
                     let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                     ui.painter().image(texture.id(), rect.shrink(3.0), full, egui::Color32::WHITE);

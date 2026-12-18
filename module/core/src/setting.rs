@@ -32,6 +32,8 @@ pub struct Settings {
     pub save: Option<String>,
     /// The title of the page that was open at the last run.
     pub page: Option<String>,
+    /// true: the dark mode. false: the light mode.
+    pub dark: bool,
 }
 
 fn base() -> Option<PathBuf> {
@@ -80,6 +82,7 @@ pub fn parse(text: &str) -> Settings {
             "devkitpro" => settings.devkitpro = Some(value.to_string()),
             "save" => settings.save = Some(value.to_string()),
             "page" => settings.page = Some(value.to_string()),
+            "dark" => settings.dark = value == "1",
             _ => {}
         }
     }
@@ -110,6 +113,9 @@ pub fn format(settings: &Settings) -> String {
     }
     if let Some(page) = &settings.page {
         text.push_str(&format!("page={page}\n"));
+    }
+    if settings.dark {
+        text.push_str("dark=1\n");
     }
     text
 }
@@ -144,7 +150,7 @@ mod test {
 
     #[test]
     fn the_settings_are_read_back() {
-        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/sango-studio".into()), plugin: Some("C:/work/sango_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None };
+        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/sango-studio".into()), plugin: Some("C:/work/sango_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true };
         assert_eq!(parse(&format(&settings)), settings);
     }
 
@@ -164,6 +170,20 @@ mod test {
 /// The title of the page that was open at the last run, when there is one.
 pub fn remembered_page() -> Option<String> {
     read().page
+}
+
+/// true when the last run was in the dark mode.
+pub fn remembered_dark() -> bool {
+    read().dark
+}
+
+/// Keeps the mode (dark or light). The other settings stay as they are.
+pub fn save_dark(dark: bool) {
+    let mut settings = read();
+    if settings.dark != dark {
+        settings.dark = dark;
+        write(&settings);
+    }
 }
 
 /// Keeps the title of the page that is open. The other settings stay as they are.

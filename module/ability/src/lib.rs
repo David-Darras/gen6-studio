@@ -228,7 +228,7 @@ impl Ability {
                 // The reaction of the game as rules: a change makes a file at the next save.
                 Some(draft) => custom::reactions_ui(ui, draft),
                 None => {
-                    ui.label(egui::RichText::new(rules::reasons::ability_reason(id as u8)).color(color::AMBER));
+                    ui.label(egui::RichText::new(rules::reasons::ability_reason(id as u8)).color(color::amber()));
                     own_rules = session.sd.is_some() && ui.small_button("Replace with my own rules").on_hover_text("The ability then loses its effect of the game.").clicked();
                 }
             }
@@ -315,7 +315,7 @@ impl Ability {
                 self.tools.import_open |= clicks.import;
                 self.history.buttons(ui, true);
                 if self.texts.changed() || self.store.changed() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.texts.from_card() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

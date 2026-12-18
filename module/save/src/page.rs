@@ -324,7 +324,7 @@ impl SavePage {
             self.history.buttons(ui, ready);
             again = ui.add_enabled_ui(session.save_file.is_some(), |ui| widget::button_response(ui, "Read again", None)).inner.0.on_hover_text("Reads the file of the save again: the changes of the page are lost.").clicked();
             if changed {
-                widget::badge(ui, "Not saved", color::AMBER);
+                widget::badge(ui, "Not saved", color::amber());
             }
             if self.outdated {
                 widget::badge(ui, "The game saved: press Read again", color::ROSE);

@@ -127,7 +127,7 @@ fn trash_button(ui: &mut egui::Ui, cell: egui::Rect, hover: &str) -> bool {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         ui.painter().rect_filled(rect, egui::Rounding::same(7.0), color::ROSE.linear_multiply(0.15));
     }
-    let ink = if response.hovered() { color::ROSE } else { color::MUTED };
+    let ink = if response.hovered() { color::ROSE } else { color::muted() };
     let stroke = egui::Stroke::new(1.6_f32, ink);
     let c = rect.center();
     let painter = ui.painter();
@@ -215,7 +215,7 @@ impl Species {
                 let (header_rect, _) = ui.allocate_exact_size(egui::vec2(TABLE_WIDTH - 36.0, 24.0), egui::Sense::hover());
                 for (place, name) in ["Mega evolves into", "Method", "Needs"].iter().enumerate() {
                     let cell = column(header_rect, place);
-                    ui.painter().text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(12.0), color::MUTED);
+                    ui.painter().text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(12.0), color::muted());
                 }
                 ui.separator();
 
@@ -249,7 +249,7 @@ impl Species {
 
                     let (row, _) = ui.allocate_exact_size(egui::vec2(TABLE_WIDTH - 36.0, ROW_HEIGHT), egui::Sense::hover());
                     if ui.rect_contains_pointer(row) {
-                        ui.painter().rect_filled(row, egui::Rounding::same(8.0), color::SURFACE_STRONG.linear_multiply(0.6));
+                        ui.painter().rect_filled(row, egui::Rounding::same(8.0), color::surface_strong().linear_multiply(0.6));
                     }
 
                     // Column 0: Icon + Name
@@ -265,7 +265,7 @@ impl Species {
                         egui::Align2::LEFT_CENTER,
                         &full_name,
                         egui::FontId::proportional(14.0),
-                        color::TEXT,
+                        color::text(),
                     );
 
                     let cell1 = column(row, 1);
@@ -335,7 +335,7 @@ impl Species {
                                         game_entry.argument = mv;
                                     }
                                     MegaMethod::None => {
-                                        ui.label(egui::RichText::new("—").color(color::MUTED));
+                                        ui.label(egui::RichText::new("—").color(color::muted()));
                                     }
                                 }
                             });
@@ -397,7 +397,7 @@ impl Species {
                                         *number = u16::from(ability);
                                     }
                                     MegaCondition::Always | MegaCondition::Never => {
-                                        ui.label(egui::RichText::new("—").color(color::MUTED));
+                                        ui.label(egui::RichText::new("—").color(color::muted()));
                                     }
                                 }
                             });

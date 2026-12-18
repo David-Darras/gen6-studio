@@ -135,11 +135,11 @@ fn step_color(kind: u16) -> egui::Color32 {
     match name.split(':').next().unwrap_or("") {
         "Pokémon" => color::ACCENT,
         "Camera" | "Light" | "3D" => egui::Color32::from_rgb(14, 165, 233),
-        "Particles" => color::AMBER,
+        "Particles" => color::amber(),
         "Model" => egui::Color32::from_rgb(168, 85, 247),
         "Music" | "Sound effect" => color::TEAL,
         "Logo and menus" | "Screen" => egui::Color32::from_rgb(236, 72, 153),
-        _ => color::MUTED,
+        _ => color::muted(),
     }
 }
 
@@ -489,7 +489,7 @@ impl TitlePage {
                     self.history.buttons(ui, self.doc.is_some());
                 }
                 if unsaved {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if changed {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -497,7 +497,7 @@ impl TitlePage {
                 }
             });
             if sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: you can look and export, but nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: you can look and export, but nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));
@@ -658,7 +658,7 @@ impl TitlePage {
                     }
                     painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                     // A white picture shows its edges.
-                    ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, color::FIELD_BORDER));
+                    ui.painter().rect_stroke(rect, 0.0, egui::Stroke::new(1.0_f32, color::field_border()));
                 });
             });
         });
@@ -768,8 +768,8 @@ impl TitlePage {
                 let mark = if zoom < 0.6 { 300 } else if zoom < 2.0 { 90 } else { 30 };
                 for frame in (0..=length).step_by(mark) {
                     let x = origin + frame as f32 * zoom;
-                    painter.line_segment([egui::pos2(x, rect.top() + 16.0), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, color::BORDER));
-                    painter.text(egui::pos2(x + 2.0, rect.top()), egui::Align2::LEFT_TOP, frame.to_string(), egui::FontId::proportional(11.0), color::MUTED);
+                    painter.line_segment([egui::pos2(x, rect.top() + 16.0), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, color::border()));
+                    painter.text(egui::pos2(x + 2.0, rect.top()), egui::Align2::LEFT_TOP, frame.to_string(), egui::FontId::proportional(11.0), color::muted());
                 }
                 let button = origin + BUTTON_FRAMES[screen] as f32 * zoom;
                 painter.line_segment([egui::pos2(button, rect.top() + 16.0), egui::pos2(button, rect.bottom())], egui::Stroke::new(2.0_f32, color::ROSE));
@@ -781,12 +781,12 @@ impl TitlePage {
                     let response = ui.interact(row, ui.id().with(("title_step", screen, place)), egui::Sense::click_and_drag());
                     let is_chosen = chosen == Some(place);
                     if is_chosen {
-                        painter.rect_filled(row, 3.0, color::ACCENT_SOFT);
+                        painter.rect_filled(row, 3.0, color::accent_soft());
                     } else if response.hovered() {
-                        painter.rect_filled(row, 3.0, color::SURFACE);
+                        painter.rect_filled(row, 3.0, color::surface());
                     }
                     let label_zone = egui::Rect::from_min_size(row.min, egui::vec2(LABEL_WIDTH - 6.0, ROW));
-                    painter.with_clip_rect(label_zone.intersect(painter.clip_rect())).text(egui::pos2(rect.left() + 4.0, top + ROW / 2.0), egui::Align2::LEFT_CENTER, step_label(step), egui::FontId::proportional(12.5), if is_chosen { color::ACCENT } else { color::TEXT });
+                    painter.with_clip_rect(label_zone.intersect(painter.clip_rect())).text(egui::pos2(rect.left() + 4.0, top + ROW / 2.0), egui::Align2::LEFT_CENTER, step_label(step), egui::FontId::proportional(12.5), if is_chosen { color::ACCENT } else { color::text() });
                     let (x0, x1) = (origin + step.start as f32 * zoom, origin + step.end.max(step.start) as f32 * zoom);
                     let bar = egui::Rect::from_min_max(egui::pos2(x0, top + 4.0), egui::pos2(x1.max(x0 + 4.0), top + ROW - 4.0));
                     painter.rect_filled(bar, 3.0, step_color(step.kind).gamma_multiply(if step.condition != 0 { 0.6 } else { 1.0 }));

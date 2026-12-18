@@ -394,7 +394,7 @@ impl Item {
                 (add, delete, export, import, reset_more) = (clicks.new, clicks.delete, clicks.export, clicks.import, clicks.reset);
                 self.history.buttons(ui, self.loaded.is_some() && self.data.is_some());
                 if self.data.is_some() && self.dirty() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_sd || self.texts.from_card() || self.icons.from_card() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else if self.data.is_some() {
@@ -975,10 +975,10 @@ fn type_picker(ui: &mut egui::Ui, id: &str, value: &mut u8) {
                         if *value == place as u8 {
                             widget::glow(ui, rect, 5.0);
                         } else if response.hovered() {
-                            ui.painter().rect_filled(rect, 4.0, color::MUTED.gamma_multiply(0.25));
+                            ui.painter().rect_filled(rect, 4.0, color::muted().gamma_multiply(0.25));
                         }
                         if battle_icons::paint_type(ui.painter(), place as u8, rect.left_center() + egui::vec2(3.0, 0.0)).is_none() {
-                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, names[place], egui::FontId::proportional(12.0), color::TEXT);
+                            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, names[place], egui::FontId::proportional(12.0), color::text());
                         }
                         response
                     });

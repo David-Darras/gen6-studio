@@ -120,15 +120,15 @@ const ROW_HEIGHT: f32 = 26.0;
 fn row_button(ui: &mut egui::Ui, text: &str, selected: bool, muted: bool, glow: bool) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), ROW_HEIGHT), egui::Sense::click());
     if selected {
-        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::accent_soft());
         ui.painter().rect_stroke(rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, color::ACCENT));
         if glow {
             widget::glow(ui, rect, 6.0);
         }
     } else if response.hovered() {
-        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
     }
-    let text_color = if muted { color::MUTED } else { color::TEXT };
+    let text_color = if muted { color::muted() } else { color::text() };
     ui.painter().text(egui::pos2(rect.left() + 8.0, rect.center().y), egui::Align2::LEFT_CENTER, text, egui::FontId::monospace(14.0), text_color);
     response
 }
@@ -823,7 +823,7 @@ impl Archive {
             let fit = (PICTURE_SIDE / height).min(ui.available_width() / width);
             let scale = if fit >= 1.0 { fit.floor().min(4.0) } else { fit };
             ui.label(widget::hint(&format!("Picture, {width} × {height} pixels")));
-            ui.add(egui::Image::new((texture.id(), egui::vec2(width * scale, height * scale))).bg_fill(color::SURFACE_STRONG));
+            ui.add(egui::Image::new((texture.id(), egui::vec2(width * scale, height * scale))).bg_fill(color::surface_strong()));
             ui.add_space(4.0);
         }
         ui.horizontal(|ui| {

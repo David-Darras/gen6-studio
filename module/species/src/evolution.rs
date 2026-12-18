@@ -240,7 +240,7 @@ impl EvolutionTab {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(TABLE_WIDTH - 36.0, 24.0), egui::Sense::hover());
         for (place, name) in ["Evolves into", "Method", "Needs"].iter().enumerate() {
             let cell = column(rect, place);
-            ui.painter().text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(12.0), color::MUTED);
+            ui.painter().text(egui::pos2(cell.left() + 4.0, cell.center().y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(12.0), color::muted());
         }
         ui.separator();
     }
@@ -256,7 +256,7 @@ impl EvolutionTab {
             let mut entry = self.evolutions.list[index];
             let (row, _) = ui.allocate_exact_size(egui::vec2(TABLE_WIDTH - 36.0, ROW_HEIGHT), egui::Sense::hover());
             if ui.rect_contains_pointer(row) {
-                ui.painter().rect_filled(row, egui::Rounding::same(8.0), color::SURFACE_STRONG.linear_multiply(0.6));
+                ui.painter().rect_filled(row, egui::Rounding::same(8.0), color::surface_strong().linear_multiply(0.6));
             }
             self.species_cell(ui, row, index, &mut entry);
             self.method_cell(ui, row, index, &mut entry);
@@ -281,7 +281,7 @@ impl EvolutionTab {
         let response = ui.interact(cell.shrink2(egui::vec2(0.0, 7.0)), id, egui::Sense::click());
         if response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            ui.painter().rect_stroke(response.rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, color::BORDER));
+            ui.painter().rect_stroke(response.rect, egui::Rounding::same(6.0), egui::Stroke::new(1.0_f32, color::border()));
         }
         response
     }
@@ -306,7 +306,7 @@ impl EvolutionTab {
         let cell = column(row, 1);
         let id = egui::Id::new(("evolution_method", index));
         let response = Self::click_area(ui, cell, id);
-        ui.painter().text(egui::pos2(cell.left() + 8.0, cell.center().y), egui::Align2::LEFT_CENTER, method_name(entry.method), egui::FontId::proportional(14.0), color::TEXT);
+        ui.painter().text(egui::pos2(cell.left() + 8.0, cell.center().y), egui::Align2::LEFT_CENTER, method_name(entry.method), egui::FontId::proportional(14.0), color::text());
         let choices: Vec<Choice> = METHODS.iter().map(|(number, name, _)| Choice { label: name.to_string(), kind: None, value: *number as usize }).collect();
         if let Some(value) = choose(ui, id, &response, &choices, Some(entry.method as usize)) {
             let method = value as u16;
@@ -355,16 +355,16 @@ impl EvolutionTab {
         match (kind, list) {
             (_, Some((choices, name))) => {
                 let response = Self::click_area(ui, cell, id);
-                text_at(ui, &name, color::TEXT);
+                text_at(ui, &name, color::text());
                 if let Some(value) = choose(ui, id, &response, &choices, Some(entry.argument as usize)) {
                     entry.argument = value as u16;
                 }
             }
             (Argument::Level | Argument::Beauty, None) => {
                 let (label, max) = if kind == Argument::Level { ("Level", 100) } else { ("Beauty", 255) };
-                ui.painter().text(egui::pos2(cell.left() + 8.0, cell.center().y), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.0), color::MUTED);
+                ui.painter().text(egui::pos2(cell.left() + 8.0, cell.center().y), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(13.0), color::muted());
                 let pill = egui::Rect::from_center_size(egui::pos2(cell.left() + 100.0, cell.center().y), egui::vec2(60.0, 26.0));
-                ui.painter().rect_filled(pill, egui::Rounding::same(13.0), color::SURFACE_STRONG);
+                ui.painter().rect_filled(pill, egui::Rounding::same(13.0), color::surface_strong());
                 let mut value = entry.argument as u32;
                 ui.scope(|ui| {
                     let widgets = &mut ui.visuals_mut().widgets;
@@ -377,7 +377,7 @@ impl EvolutionTab {
                 });
                 entry.argument = value as u16;
             }
-            _ => text_at(ui, "—", color::MUTED),
+            _ => text_at(ui, "—", color::muted()),
         }
     }
 }

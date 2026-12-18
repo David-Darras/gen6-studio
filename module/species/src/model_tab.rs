@@ -967,7 +967,7 @@ impl ModelTab {
                 let pixels = match (&self.idle_played, idle) {
                     (Some(played), Some(entry)) => {
                         let at = idle_effect::frame_at(self.idle_time, entry.frames, played.length);
-                        let surface = color::SURFACE;
+                        let surface = color::surface();
                         idle_effect::over_model(&pixels, size, &self.camera, frame, height, played, &entry, at, [surface.r(), surface.g(), surface.b()])
                     }
                     _ => pixels,
@@ -996,8 +996,8 @@ impl ModelTab {
             self.dirty = false;
         }
         let painter = ui.painter();
-        painter.rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE);
-        painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::BORDER));
+        painter.rect_filled(rect, egui::Rounding::same(10.0), color::surface());
+        painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::border()));
         if let (Some(texture), Some(_)) = (&self.picture, &self.loaded) {
             let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             // On whole pixels of the screen, so that no pixel is mixed with its neighbor.
@@ -1613,7 +1613,7 @@ impl ModelTab {
                         section = Some(battle);
                         ui.add_space(4.0);
                         ui.separator();
-                        ui.label(egui::RichText::new(if battle { "Battle" } else { "Pokémon-Amie" }).strong().size(12.0).color(color::MUTED));
+                        ui.label(egui::RichText::new(if battle { "Battle" } else { "Pokémon-Amie" }).strong().size(12.0).color(color::muted()));
                     }
                     let is_selected = self.playing.as_ref().is_some_and(|p| p.battle == battle && p.index == index);
                     if sango_ui::widget::menu_row(ui, is_selected, short_motion(battle, index)).clicked() {
@@ -1714,7 +1714,7 @@ impl ModelTab {
                             sango_ui::textures::load(ui.ctx(), format!("model_picture_{}", texture.name), image, egui::TextureOptions::LINEAR)
                         });
                         let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(56.0), egui::Sense::click());
-                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
                         let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                         ui.painter().image(handle.id(), rect.shrink(2.0), full, egui::Color32::WHITE);
                         if self.picture_selected.as_deref() == Some(texture.name.as_str()) || response.has_focus() {

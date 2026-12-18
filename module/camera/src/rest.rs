@@ -120,7 +120,7 @@ impl Static {
                     self.status = Some((true, "The numbers of the game are back.".to_string()));
                 }
                 if changed {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.places == Places::game() {
                     widget::badge(ui, "Numbers of the game", color::GREEN);
                 } else {

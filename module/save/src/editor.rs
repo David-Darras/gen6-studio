@@ -245,7 +245,7 @@ pub fn show(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, items: &A
         widget::badge(ui, "The checksum of this Pokémon is wrong: the game shows a bad Egg. A change writes a good checksum.", color::ROSE);
     }
     if data.species(pokemon.species(), pokemon.form()).is_none() {
-        widget::badge(ui, "Species not known: its pack is not on the SD card", color::AMBER);
+        widget::badge(ui, "Species not known: its pack is not on the SD card", color::amber());
     }
     tools(ui, data, lists, pokemon);
     ui.add_space(3.0);
@@ -640,7 +640,7 @@ fn statistics(ui: &mut egui::Ui, data: &mut GameData, pokemon: &mut Pokemon, fil
         let total = pokemon.ev_total();
         let text = format!("Total of the effort values: {total} / {MAX_EV_TOTAL}");
         if total > MAX_EV_TOTAL || (0..6).any(|stat| pokemon.ev(stat) > MAX_EV) {
-            widget::badge(ui, &text, color::AMBER);
+            widget::badge(ui, &text, color::amber());
         } else {
             ui.label(widget::hint(&text));
         }
@@ -666,7 +666,7 @@ fn statistics(ui: &mut egui::Ui, data: &mut GameData, pokemon: &mut Pokemon, fil
             }
             ui.label(widget::hint(&format!("/ {}", pokemon.stat(0))));
             if pokemon.status() != 0 {
-                widget::badge(ui, "Status condition", color::AMBER);
+                widget::badge(ui, "Status condition", color::amber());
             }
             if widget::button(ui, "Heal") {
                 heal(data, pokemon);

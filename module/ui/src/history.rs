@@ -87,7 +87,7 @@ pub fn buttons(ui: &mut egui::Ui, can_undo: bool, can_redo: bool) -> Option<Step
     for (step, enabled, hover) in [(Step::Undo, can_undo, "Undo (Ctrl+Z)"), (Step::Redo, can_redo, "Redo (Ctrl+Y)")] {
         let button = egui::Button::new("").min_size(egui::vec2(30.0, 0.0));
         let response = ui.add_enabled(enabled, button).on_hover_text(hover).on_disabled_hover_text(hover);
-        paint_arrow(ui, response.rect, step, if enabled { color::TEXT } else { color::MUTED.gamma_multiply(0.5) });
+        paint_arrow(ui, response.rect, step, if enabled { color::text() } else { color::muted().gamma_multiply(0.5) });
         if response.clicked() {
             clicked = Some(step);
         }

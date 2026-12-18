@@ -149,7 +149,7 @@ impl Nature {
                     ui.label(widget::hint("The table has the most natures that the game can use."));
                 }
                 if changed {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

@@ -94,7 +94,7 @@ impl Limit {
             shown += &format!(", {lines} / {} lines", self.lines);
         }
         let over = characters > self.characters || lines > self.lines;
-        let color = if over { color::ROSE } else if characters > self.warn { color::AMBER } else { color::MUTED };
+        let color = if over { color::ROSE } else if characters > self.warn { color::amber() } else { color::muted() };
         let label = ui.label(egui::RichText::new(shown).color(color).size(12.5));
         if characters > self.warn {
             label.on_hover_text(self.why);
@@ -234,7 +234,7 @@ impl TextTab {
             ui.horizontal(|ui| {
                 ui.label(widget::title("Texts"));
                 if self.changed() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 }
             });
             // The language of these texts.

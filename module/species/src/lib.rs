@@ -661,7 +661,7 @@ fn list_header(ui: &mut egui::Ui, sort_column: &mut SortColumn, sort_descending:
         } else {
             (egui::pos2(cell.left(), cell.center().y), egui::Align2::LEFT_CENTER)
         };
-        let ink = if active { color::ACCENT } else { color::MUTED };
+        let ink = if active { color::ACCENT } else { color::muted() };
         let text_rect = ui.painter().text(position, anchor, label, egui::FontId::proportional(12.0), ink);
         if active {
             // A small triangle drawn by hand: the font has no arrow glyph.
@@ -695,9 +695,9 @@ fn paint_named_row(ui: &egui::Ui, rect: egui::Rect, number: usize, name: &str, r
     }
     let y = rect.center().y;
     let left = rect.left();
-    ui.painter().text(egui::pos2(left + 46.0, y), egui::Align2::LEFT_CENTER, format!("#{:03}", number), egui::FontId::proportional(12.0), color::MUTED);
+    ui.painter().text(egui::pos2(left + 46.0, y), egui::Align2::LEFT_CENTER, format!("#{:03}", number), egui::FontId::proportional(12.0), color::muted());
     let modified = row.is_some_and(|row| row.modified);
-    let name_rect = ui.painter().text(egui::pos2(left + 96.0, y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.5), if modified { color::ACCENT } else { color::TEXT });
+    let name_rect = ui.painter().text(egui::pos2(left + 96.0, y), egui::Align2::LEFT_CENTER, name, egui::FontId::proportional(13.5), if modified { color::ACCENT } else { color::text() });
     if modified {
         ui.painter().circle_filled(egui::pos2(name_rect.right() + 8.0, y), 3.0, color::ACCENT);
     }
@@ -705,20 +705,20 @@ fn paint_named_row(ui: &egui::Ui, rect: egui::Rect, number: usize, name: &str, r
         // The icons of the types; the text when the dump has no icons.
         if battle_icons::paint_type(ui.painter(), row.types[0], egui::pos2(left + 236.0, y)).is_none() {
             let type_1 = sango_species_base::type_name(row.types[0]);
-            ui.painter().text(egui::pos2(left + 240.0, y), egui::Align2::LEFT_CENTER, type_1, egui::FontId::proportional(12.5), color::TEXT);
+            ui.painter().text(egui::pos2(left + 240.0, y), egui::Align2::LEFT_CENTER, type_1, egui::FontId::proportional(12.5), color::text());
         }
         let type_2 = second_type(row);
         if type_2 != "-" && battle_icons::paint_type(ui.painter(), row.types[1], egui::pos2(left + 292.0, y)).is_some() {
             // Drawn.
         } else {
-            let ink = if type_2 == "-" { color::MUTED } else { color::TEXT };
+            let ink = if type_2 == "-" { color::muted() } else { color::text() };
             ui.painter().text(egui::pos2(left + 302.0, y), egui::Align2::LEFT_CENTER, type_2, egui::FontId::proportional(12.5), ink);
         }
         for (stat, &value) in row.stats.iter().enumerate() {
             let x = left + 364.0 + 36.0 * stat as f32;
             ui.painter().text(egui::pos2(x + 32.0, y), egui::Align2::RIGHT_CENTER, value.to_string(), egui::FontId::proportional(12.5), widget::stat_color(value as f32));
         }
-        ui.painter().text(egui::pos2(left + 620.0, y), egui::Align2::RIGHT_CENTER, row.total.to_string(), egui::FontId::proportional(12.5), color::TEXT);
+        ui.painter().text(egui::pos2(left + 620.0, y), egui::Align2::RIGHT_CENTER, row.total.to_string(), egui::FontId::proportional(12.5), color::text());
     }
 }
 
@@ -1015,10 +1015,10 @@ impl Species {
                                         continue;
                                     }
                                     if row_place == highlighted_place {
-                                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::accent_soft());
                                         widget::glow(ui, rect, 6.0);
                                     } else if response.hovered() {
-                                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
                                     }
                                     if response.hovered() {
                                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -1098,7 +1098,7 @@ impl Species {
                 // The history is for the data of the first tab.
                 self.history.buttons(ui, self.tab == 0 && self.loaded.is_some() && self.data.is_some());
                 if self.data.is_some() && (self.data != self.baseline || self.shape != self.shape_baseline || self.learnset.changed() || self.evolution.changed() || self.text.changed() || self.icon_tab.changed() || self.cry_tab.changed() || self.picture_tab.changed()) {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_sd || self.pokedex_from_sd || self.mega_from_sd || self.learnset.from_card() || self.evolution.from_card() || self.text.from_card() || self.icon_tab.from_card() || self.cry_tab.from_card() || self.picture_tab.from_card() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else if self.data.is_some() {
@@ -1488,7 +1488,7 @@ fn gender_widget(ui: &mut egui::Ui, value: &mut u8) {
         }
     }
 
-    ui.painter().rect_filled(track_rect, track_rounding, color::SURFACE_STRONG);
+    ui.painter().rect_filled(track_rect, track_rounding, color::surface_strong());
 
     let (male_pct, female_pct) = match *value {
         0 => (100.0, 0.0),
@@ -1501,7 +1501,7 @@ fn gender_widget(ui: &mut egui::Ui, value: &mut u8) {
     };
 
     if *value == 255 {
-        ui.painter().rect_filled(track_rect, track_rounding, color::MUTED.linear_multiply(0.35));
+        ui.painter().rect_filled(track_rect, track_rounding, color::muted().linear_multiply(0.35));
     } else {
         let male_w = (male_pct / 100.0 * track_rect.width()).round();
         let female_w = track_rect.width() - male_w;
@@ -1549,7 +1549,7 @@ fn gender_widget(ui: &mut egui::Ui, value: &mut u8) {
     }
 
     if *value == 255 {
-        ui.label(egui::RichText::new("Genderless").color(color::MUTED).strong());
+        ui.label(egui::RichText::new("Genderless").color(color::muted()).strong());
         if widget::button(ui, "Male and female (50/50)") {
             *value = 127;
         }
@@ -1902,7 +1902,7 @@ fn color_menu(ui: &mut egui::Ui, id: &str, value: &mut u8) {
                 if *value == place as u8 {
                     widget::glow(ui, rect, 5.0);
                 } else if response.hovered() {
-                    ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(2.0_f32, color::MUTED));
+                    ui.painter().rect_stroke(rect, 4.0, egui::Stroke::new(2.0_f32, color::muted()));
                 }
                 response.on_hover_text(names::COLOR[place])
             });
@@ -2004,8 +2004,8 @@ fn group_statistics(ui: &mut egui::Ui, d: &mut SpeciesData, _shape: &mut u8) {
         // The summary is as wide as the lines above it (the card has no other width than the one of its content).
         let lines_width = ui.min_rect().width();
         egui::Frame::none()
-            .fill(color::SURFACE)
-            .stroke(egui::Stroke::new(1.0_f32, color::BORDER))
+            .fill(color::surface())
+            .stroke(egui::Stroke::new(1.0_f32, color::border()))
             .rounding(egui::Rounding::same(8.0))
             .inner_margin(egui::Margin::symmetric(10.0, 8.0))
             .show(ui, |ui| {
@@ -2343,7 +2343,7 @@ fn ev_graduated_bar(ui: &mut egui::Ui, value: &mut u8) {
         }
     }
 
-    ui.painter().rect_filled(track_rect, track_rounding, color::SURFACE_STRONG);
+    ui.painter().rect_filled(track_rect, track_rounding, color::surface_strong());
 
     if *value > 0 {
         let fill_w = (*value as f32 / 3.0) * track_rect.width();
@@ -2354,11 +2354,11 @@ fn ev_graduated_bar(ui: &mut egui::Ui, value: &mut u8) {
     let step_x = |s: u8| track_rect.left() + (s as f32 / 3.0) * track_rect.width();
     for s in 0..=3 {
         let x = step_x(s);
-        let dot_color = if s <= *value { color::WHITE } else { color::MUTED.linear_multiply(0.6) };
+        let dot_color = if s <= *value { color::WHITE } else { color::muted().linear_multiply(0.6) };
         ui.painter().circle_filled(egui::pos2(x, track_rect.center().y), 2.0, dot_color);
 
         let is_selected = s == *value;
-        let num_color = if is_selected { color::ACCENT } else { color::MUTED };
+        let num_color = if is_selected { color::ACCENT } else { color::muted() };
         ui.painter().text(
             egui::pos2(x, track_rect.bottom() + 4.0),
             egui::Align2::CENTER_TOP,
@@ -2379,7 +2379,7 @@ fn ev_graduated_bar(ui: &mut egui::Ui, value: &mut u8) {
 
     ui.label(
         egui::RichText::new(format!("+{value}"))
-            .color(if *value > 0 { color::ACCENT } else { color::MUTED })
+            .color(if *value > 0 { color::ACCENT } else { color::muted() })
             .strong()
             .size(13.5),
     );
@@ -2418,8 +2418,8 @@ fn group_ev_yield(ui: &mut egui::Ui, d: &mut SpeciesData, _shape: &mut u8) {
         ui.add_space(8.0);
         let total = d.ev_total();
         egui::Frame::none()
-            .fill(color::SURFACE)
-            .stroke(egui::Stroke::new(1.0_f32, color::BORDER))
+            .fill(color::surface())
+            .stroke(egui::Stroke::new(1.0_f32, color::border()))
             .rounding(egui::Rounding::same(8.0))
             .inner_margin(egui::Margin::symmetric(10.0, 6.0))
             .show(ui, |ui| {
@@ -2647,8 +2647,8 @@ impl Module for Species {
         ui.add_space(8.0);
         let mut clicked_tab = None;
         egui::Frame::none()
-            .fill(color::SURFACE)
-            .stroke(egui::Stroke::new(1.0_f32, color::BORDER))
+            .fill(color::surface())
+            .stroke(egui::Stroke::new(1.0_f32, color::border()))
             .rounding(egui::Rounding::same(12.0))
             .inner_margin(egui::Margin::same(6.0))
             .show(ui, |ui| {

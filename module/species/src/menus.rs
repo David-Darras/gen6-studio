@@ -187,9 +187,9 @@ pub fn pokemon_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usi
         if none.is_some() {
             let (row, response) = ui.allocate_exact_size(egui::vec2(LIST_WIDTH, 26.0), egui::Sense::click());
             if response.hovered() {
-                ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::surface_strong());
             }
-            ui.painter().text(egui::pos2(row.left() + 46.0, row.center().y), egui::Align2::LEFT_CENTER, none.unwrap_or("No Pokémon"), egui::FontId::proportional(13.5), color::MUTED);
+            ui.painter().text(egui::pos2(row.left() + 46.0, row.center().y), egui::Align2::LEFT_CENTER, none.unwrap_or("No Pokémon"), egui::FontId::proportional(13.5), color::muted());
             if response.clicked() {
                 chosen = Some((0, 0));
             }
@@ -237,16 +237,16 @@ pub fn pokemon_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usi
                     continue;
                 }
                 if row_place == highlighted && current.is_some() {
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::accent_soft());
                 } else if response.hovered() && enabled {
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::surface_strong());
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 let icon = form_icon(&mut catalog.icons, catalog.icon_garc.as_ref(), sd.as_ref(), ui.ctx(), entry.species, entry.form);
                 paint_named_row(ui, row, entry.species, &entry.name, Some(&entry.row), icon);
                 if !enabled {
                     // A line that cannot be chosen is greyed out.
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::WHITE.gamma_multiply(0.6));
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::bg().gamma_multiply(0.6));
                 }
                 if response.clicked() && enabled {
                     chosen = Some((entry.species, entry.form));

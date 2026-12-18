@@ -141,7 +141,7 @@ impl Formula {
                 }
                 self.reset_open |= clicks.reset;
                 if changed {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

@@ -299,7 +299,7 @@ impl HiddenItemPage {
                     self.status = Some((true, "The hidden items of the game are back.".to_string()));
                 }
                 if self.changed() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if different {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

@@ -390,7 +390,7 @@ impl Move {
                 (add, delete, export, import, reset_more) = (clicks.new, clicks.delete, clicks.export, clicks.import, clicks.reset);
                 self.history.buttons(ui, self.loaded.is_some() && self.data.is_some());
                 if self.data.is_some() && self.dirty() {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_sd || self.texts.from_card() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else if self.data.is_some() {

@@ -422,7 +422,7 @@ impl PixelEditor {
     fn swatch(ui: &mut egui::Ui, colour: [u8; 3], size: f32) -> egui::Response {
         let (rect, response) = ui.allocate_exact_size(egui::vec2(size, size), egui::Sense::click());
         ui.painter().rect_filled(rect, 3.0, egui::Color32::from_rgb(spread(colour[0]), spread(colour[1]), spread(colour[2])));
-        ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(1.0_f32, color::BORDER));
+        ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(1.0_f32, color::border()));
         response
     }
 
@@ -488,7 +488,7 @@ impl PixelEditor {
                     ui.set_width(210.0);
                     ui.horizontal_wrapped(|ui| {
                         for (tool, name, help, _) in Tool::ALL {
-                            if ui.add(egui::Button::new(name).fill(if self.tool == tool { color::ACCENT_SOFT } else { color::SURFACE_STRONG })).on_hover_text(help).clicked() {
+                            if ui.add(egui::Button::new(name).fill(if self.tool == tool { color::accent_soft() } else { color::surface_strong() })).on_hover_text(help).clicked() {
                                 self.tool = tool;
                             }
                         }

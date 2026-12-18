@@ -131,14 +131,14 @@ pub fn grid(ui: &mut egui::Ui, id_salt: &str, cells: &[Cell], columns: usize, ch
             clicked = true;
         }
         let selected = *chosen == at;
-        let fill = if selected { color::ACCENT.gamma_multiply(0.18) } else if response.hovered() { color::SURFACE } else { color::WHITE };
-        let line = if selected { color::ACCENT } else { color::FIELD_BORDER };
+        let fill = if selected { color::ACCENT.gamma_multiply(0.18) } else if response.hovered() { color::surface() } else { color::bg() };
+        let line = if selected { color::ACCENT } else { color::field_border() };
         ui.painter().rect(rect, 6.0, fill, egui::Stroke::new(if selected { 2.0_f32 } else { 1.0 }, line));
         if let Some(icon) = &cell.icon {
             let place = egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, 9.0), egui::vec2(48.0, 36.0));
             ui.painter().image(icon.id(), place, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         }
-        let ink = if cell.changed { color::ACCENT } else { color::TEXT };
+        let ink = if cell.changed { color::ACCENT } else { color::text() };
         let font = egui::FontId::proportional(11.5);
         let text = ui.painter().layout(cell.text.clone(), font, ink, CELL.x - 6.0);
         // One line only: the end of a long name is cut by the place.

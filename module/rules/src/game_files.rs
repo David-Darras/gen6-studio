@@ -257,7 +257,7 @@ pub fn reactions_tab(ui: &mut egui::Ui, store: &mut Store, draft: &mut Option<(u
             // The code of the game as rules: a change makes a file at the next save.
             Some((_, rules)) => rules_ui(ui, kind, id, rules),
             None => {
-                ui.label(egui::RichText::new(reason).color(color::AMBER));
+                ui.label(egui::RichText::new(reason).color(color::amber()));
                 let hover = format!("The {} then loses the code of the game. Its data stays.", kind.what);
                 own_rules = sd.is_some() && ui.small_button("Replace with my own rules").on_hover_text(hover).clicked();
             }

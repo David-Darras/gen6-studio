@@ -807,7 +807,7 @@ fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::Sd
                         *won ^= 1 << at;
                     }
                 }
-                ui.label(egui::RichText::new(*badge).color(if on { color::TEXT } else { color::MUTED }));
+                ui.label(egui::RichText::new(*badge).color(if on { color::text() } else { color::muted() }));
                 ui.horizontal(|ui| {
                     if widget::button(ui, "Export") {
                         if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the badge").set_file_name(format!("badge_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {

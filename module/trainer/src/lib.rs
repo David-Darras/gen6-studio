@@ -882,7 +882,7 @@ impl Trainer {
                 );
                 self.history.buttons(ui, self.open.is_some());
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.changed.contains(&self.trainer) {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {

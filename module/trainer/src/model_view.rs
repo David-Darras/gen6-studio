@@ -132,8 +132,8 @@ impl ModelView {
             self.dirty = false;
         }
         let painter = ui.painter();
-        painter.rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE);
-        painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::BORDER));
+        painter.rect_filled(rect, egui::Rounding::same(10.0), color::surface());
+        painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::border()));
         if let (Some(texture), Some(_)) = (&self.picture, &self.loaded) {
             painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         }

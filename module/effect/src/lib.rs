@@ -295,11 +295,11 @@ fn plain(bytes: Vec<u8>) -> Vec<u8> {
 fn field<R>(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
     ui.scope(|ui| {
         let widgets = &mut ui.visuals_mut().widgets;
-        widgets.inactive.weak_bg_fill = color::WHITE;
-        widgets.inactive.bg_fill = color::WHITE;
-        widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, color::FIELD_BORDER);
-        widgets.hovered.weak_bg_fill = color::WHITE;
-        widgets.hovered.bg_fill = color::WHITE;
+        widgets.inactive.weak_bg_fill = color::bg();
+        widgets.inactive.bg_fill = color::bg();
+        widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, color::field_border());
+        widgets.hovered.weak_bg_fill = color::bg();
+        widgets.hovered.bg_fill = color::bg();
         add(ui)
     })
     .inner
@@ -356,7 +356,7 @@ fn life_strip(ui: &mut egui::Ui, color_curve: Option<&ColorCurve>, alpha_curve: 
         let cell = egui::Rect::from_min_max(egui::pos2(left, rect.top()), egui::pos2(left + rect.width() / steps as f32 + 0.5, rect.bottom()));
         painter.rect_filled(cell, 0.0, egui::Color32::from_rgba_unmultiplied(base.r(), base.g(), base.b(), (alpha * 255.0) as u8));
     }
-    painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.0_f32, color::BORDER));
+    painter.rect_stroke(rect, 4.0, egui::Stroke::new(1.0_f32, color::border()));
 }
 
 impl EffectPage {
@@ -835,7 +835,7 @@ impl EffectPage {
                 }
                 self.reset_open |= clicks.reset;
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -843,7 +843,7 @@ impl EffectPage {
                 }
             });
             if session.sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: you can look at the effects, but nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: you can look at the effects, but nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));
@@ -1189,13 +1189,13 @@ fn shape_diagram(ui: &mut egui::Ui, effect: &Effect, layer: usize) {
                 ui.label(widget::hint(title));
                 let (rect, _) = ui.allocate_exact_size(panel, egui::Sense::hover());
                 let painter = ui.painter_at(rect);
-                painter.rect_filled(rect, 6.0, color::SURFACE_STRONG);
+                painter.rect_filled(rect, 6.0, color::surface_strong());
                 let factor = 0.42 * panel.x.min(panel.y) / far;
                 // The two axes of the picture: x and y from the front, x and z from above.
                 let at = |p: [f32; 3]| rect.center() + egui::vec2(p[0] * factor, if top_view { p[2] } else { -p[1] } * factor);
-                painter.line_segment([egui::pos2(rect.left(), rect.center().y), egui::pos2(rect.right(), rect.center().y)], egui::Stroke::new(0.5_f32, color::BORDER));
-                painter.line_segment([egui::pos2(rect.center().x, rect.top()), egui::pos2(rect.center().x, rect.bottom())], egui::Stroke::new(0.5_f32, color::BORDER));
-                let outline = egui::Stroke::new(1.5_f32, color::TEXT);
+                painter.line_segment([egui::pos2(rect.left(), rect.center().y), egui::pos2(rect.right(), rect.center().y)], egui::Stroke::new(0.5_f32, color::border()));
+                painter.line_segment([egui::pos2(rect.center().x, rect.top()), egui::pos2(rect.center().x, rect.bottom())], egui::Stroke::new(0.5_f32, color::border()));
+                let outline = egui::Stroke::new(1.5_f32, color::text());
                 let rectangle = |painter: &egui::Painter, half: [f32; 2], stroke: egui::Stroke| {
                     let (a, b) = (rect.center() + egui::vec2(-half[0] * factor, -half[1] * factor), rect.center() + egui::vec2(half[0] * factor, half[1] * factor));
                     painter.rect_stroke(egui::Rect::from_two_pos(a, b), 0.0, stroke);
@@ -1264,19 +1264,19 @@ fn emission_diagram(ui: &mut egui::Ui, effect: &Effect, layer: usize) {
     let size = egui::vec2(ui.available_width().clamp(200.0, 420.0), 86.0);
     let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 6.0, color::SURFACE_STRONG);
+    painter.rect_filled(rect, 6.0, color::surface_strong());
     let plot = egui::Rect::from_min_max(rect.min + egui::vec2(8.0, 6.0), rect.max - egui::vec2(8.0, 18.0));
     let x = |frame: f32| plot.left() + frame / last.max(1) as f32 * plot.width();
     // The frames where the layer works.
     let (from, to) = (emission.start.max(0) as f32, if emission.infinite { last as f32 } else { (emission.start.max(0) + emission.span.max(0)) as f32 });
-    painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x(from), plot.top()), egui::pos2(x(to).max(x(from) + 1.0), plot.bottom())), 0.0, color::ACCENT_SOFT);
+    painter.rect_filled(egui::Rect::from_min_max(egui::pos2(x(from), plot.top()), egui::pos2(x(to).max(x(from) + 1.0), plot.bottom())), 0.0, color::accent_soft());
     for (frame, count) in &births {
         let height = plot.height() * (*count as f32 / most as f32).clamp(0.08, 1.0);
         painter.line_segment([egui::pos2(x(*frame as f32), plot.bottom()), egui::pos2(x(*frame as f32), plot.bottom() - height)], egui::Stroke::new(2.0_f32, color::ACCENT));
     }
-    painter.line_segment([plot.left_bottom(), plot.right_bottom()], egui::Stroke::new(1.0_f32, color::TEXT));
+    painter.line_segment([plot.left_bottom(), plot.right_bottom()], egui::Stroke::new(1.0_f32, color::text()));
     for frame in (0..=last).step_by(30) {
-        painter.text(egui::pos2(x(frame as f32), plot.bottom() + 2.0), egui::Align2::CENTER_TOP, frame.to_string(), egui::FontId::proportional(10.0), color::MUTED);
+        painter.text(egui::pos2(x(frame as f32), plot.bottom() + 2.0), egui::Align2::CENTER_TOP, frame.to_string(), egui::FontId::proportional(10.0), color::muted());
     }
     ui.label(widget::hint(&format!(
         "Each bar is an emission, as high as its number of particles. The colored band is the time that the layer works. {total} particles in the first {last} frames; the numbers under the line are frames (30 are one second)."

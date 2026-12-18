@@ -205,7 +205,7 @@ impl TypeIcons {
                 let at = (10 * width + 8) * 4;
                 egui::Color32::from_rgb(rgba[at], rgba[at + 1], rgba[at + 2])
             }
-            None => color::MUTED,
+            None => color::muted(),
         }
     }
 
@@ -219,7 +219,7 @@ impl TypeIcons {
         }
         let fill = Self::pill_colour(colour_type);
         ui.painter().rect_filled(rect, egui::Rounding::same(rect.height() / 2.0), fill);
-        ui.painter().rect_stroke(rect, egui::Rounding::same(rect.height() / 2.0), egui::Stroke::new(1.0_f32, color::BORDER));
+        ui.painter().rect_stroke(rect, egui::Rounding::same(rect.height() / 2.0), egui::Stroke::new(1.0_f32, color::border()));
         let size = (rect.height() * 0.6).clamp(8.0, 13.0);
         let font = egui::FontId::proportional(size);
         let dark = egui::Color32::from_rgba_unmultiplied(20, 20, 30, 220);
@@ -253,7 +253,7 @@ impl TypeIcons {
         }
         let fill = Self::pill_colour(colour_type);
         ui.painter().rect_filled(rect, egui::Rounding::same(short / 2.0), fill);
-        ui.painter().rect_stroke(rect, egui::Rounding::same(short / 2.0), egui::Stroke::new(1.0_f32, color::BORDER));
+        ui.painter().rect_stroke(rect, egui::Rounding::same(short / 2.0), egui::Stroke::new(1.0_f32, color::border()));
         if !name.is_empty() {
             let galley = ui.painter().layout_no_wrap(name.to_string(), egui::FontId::proportional((short * 0.55).clamp(8.0, 12.0)), egui::Color32::WHITE);
             let at = centre + egui::vec2(-galley.size().y / 2.0, galley.size().x / 2.0);

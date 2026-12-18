@@ -496,7 +496,7 @@ impl Module for BattlePage {
             }
             self.reset_open |= clicks.reset;
             if open.dirty {
-                widget::badge(ui, "Not saved", color::AMBER);
+                widget::badge(ui, "Not saved", color::amber());
             } else if open.replaced {
                 widget::badge(ui, "From the SD card", color::TEAL);
             } else {
@@ -577,7 +577,7 @@ impl Module for BattlePage {
             for i in 0..count {
                 let selected = open.selected_picture == i;
                 let p = &open.pictures[i];
-                let fill = if selected { color::ACCENT_SOFT } else { egui::Color32::TRANSPARENT };
+                let fill = if selected { color::accent_soft() } else { egui::Color32::TRANSPARENT };
                 let row = egui::Frame::group(ui.style()).fill(fill).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {

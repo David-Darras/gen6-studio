@@ -494,7 +494,7 @@ impl IconTab {
                     ui.horizontal(|ui| {
                         ui.label(widget::title("Icon"));
                         if self.pending.contains_key(&file) {
-                            widget::badge(ui, "Not saved", color::AMBER);
+                            widget::badge(ui, "Not saved", color::amber());
                         } else if self.from_card.contains(&file) {
                             widget::badge(ui, "From the SD card", color::TEAL);
                         }
@@ -548,7 +548,7 @@ impl IconTab {
                 });
                 ui.add_space(12.0);
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 96.0), egui::Sense::hover());
-                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE_STRONG);
+                ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface_strong());
                 if let Some(texture) = &self.texture {
                     let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
                     let image = egui::Rect::from_center_size(rect.center(), egui::vec2(WIDTH as f32 * 2.0, HEIGHT as f32 * 2.0));

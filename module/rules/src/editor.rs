@@ -260,7 +260,7 @@ pub fn rules_editor(ui: &mut egui::Ui, id: &str, rules: &mut Vec<Rule>, context:
     let mut dragged = None;
     for (number, rule) in rules.iter_mut().enumerate() {
         ui.add_space(8.0);
-        let frame = egui::Frame::none().fill(color::SURFACE).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| {
+        let frame = egui::Frame::none().fill(color::surface()).stroke(egui::Stroke::new(1.0_f32, color::border())).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
                 let grip = sango_ui::widget::drag_handle(ui, "Drag the reaction to another place");
                 if grip.dragged() || grip.drag_stopped() {

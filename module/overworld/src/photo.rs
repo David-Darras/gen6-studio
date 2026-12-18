@@ -254,7 +254,7 @@ fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
     let side = 132.0;
     let (rect, response) = ui.allocate_exact_size(egui::vec2(side, side), egui::Sense::click());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, color::FIELD_BORDER.gamma_multiply(0.25));
+    painter.rect_filled(rect, 4.0, color::field_border().gamma_multiply(0.25));
     match &texture {
         Ok(texture) => {
             painter.image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
@@ -264,10 +264,10 @@ fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
         Err(reason) => {
             // Why: the tile is not on the ground of the map, or the files of the game are not there.
             let text = if reason.contains("no ground") { "Outside the map" } else { "No picture" };
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(12.0), color::FIELD_BORDER);
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, egui::FontId::proportional(12.0), color::field_border());
         }
     }
-    let stroke = if response.hovered() { egui::Stroke::new(2.0_f32, color::ACCENT) } else { egui::Stroke::new(1.0_f32, color::FIELD_BORDER) };
+    let stroke = if response.hovered() { egui::Stroke::new(2.0_f32, color::ACCENT) } else { egui::Stroke::new(1.0_f32, color::field_border()) };
     painter.rect_stroke(rect, 4.0, stroke);
     let why = texture.as_ref().err().map_or(String::new(), |reason| format!("\n{reason}"));
     let response = response.on_hover_text(format!("Click to choose the place on the map{why}")).on_hover_cursor(egui::CursorIcon::PointingHand);

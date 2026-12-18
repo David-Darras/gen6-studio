@@ -15,26 +15,70 @@
 
 use eframe::egui::{self, Color32, FontId, Rounding, Stroke, TextStyle};
 
-/// The colors of the application. The background is white.
+/// The colors of the application. The light mode has a white background, the dark mode a dark blue one. Both have the same indigo.
+/// The colors that change with the mode are functions; the others are constants.
 pub mod color {
     use super::Color32;
+    use std::sync::atomic::{AtomicBool, Ordering};
 
+    static DARK: AtomicBool = AtomicBool::new(false);
+
+    /// true in the dark mode.
+    pub fn is_dark() -> bool {
+        DARK.load(Ordering::Relaxed)
+    }
+
+    /// Chooses the dark mode (true) or the light mode (false). Call `apply_mode` after it, so that the window uses it.
+    pub fn set_dark(dark: bool) {
+        DARK.store(dark, Ordering::Relaxed);
+    }
+
+    /// The color of the light mode, or the one of the dark mode.
+    fn pick(light: Color32, dark: Color32) -> Color32 {
+        if is_dark() {
+            dark
+        } else {
+            light
+        }
+    }
+
+    /// White, for a text on a colored button and for the handles. It does not change with the mode.
     pub const WHITE: Color32 = Color32::from_rgb(255, 255, 255);
+    /// The background of the pages.
+    pub fn bg() -> Color32 {
+        pick(WHITE, Color32::from_rgb(17, 19, 30))
+    }
     /// Side bars and panels.
-    pub const SURFACE: Color32 = Color32::from_rgb(246, 247, 252);
+    pub fn surface() -> Color32 {
+        pick(Color32::from_rgb(246, 247, 252), Color32::from_rgb(24, 27, 41))
+    }
     /// A button at rest, a field.
-    pub const SURFACE_STRONG: Color32 = Color32::from_rgb(237, 240, 248);
+    pub fn surface_strong() -> Color32 {
+        pick(Color32::from_rgb(237, 240, 248), Color32::from_rgb(36, 40, 59))
+    }
     /// The outline of a field that can be edited (a number box, a text box).
-    pub const FIELD_BORDER: Color32 = Color32::from_rgb(176, 183, 208);
-    pub const BORDER: Color32 = Color32::from_rgb(225, 229, 240);
-    pub const TEXT: Color32 = Color32::from_rgb(28, 32, 48);
-    pub const MUTED: Color32 = Color32::from_rgb(110, 118, 140);
-    /// The main color: indigo.
+    pub fn field_border() -> Color32 {
+        pick(Color32::from_rgb(176, 183, 208), Color32::from_rgb(84, 91, 124))
+    }
+    pub fn border() -> Color32 {
+        pick(Color32::from_rgb(225, 229, 240), Color32::from_rgb(46, 51, 74))
+    }
+    pub fn text() -> Color32 {
+        pick(Color32::from_rgb(28, 32, 48), Color32::from_rgb(230, 232, 242))
+    }
+    pub fn muted() -> Color32 {
+        pick(Color32::from_rgb(110, 118, 140), Color32::from_rgb(142, 150, 175))
+    }
+    /// The main color: indigo. It is the same in both modes.
     pub const ACCENT: Color32 = Color32::from_rgb(79, 70, 229);
-    pub const ACCENT_SOFT: Color32 = Color32::from_rgb(238, 236, 254);
+    pub fn accent_soft() -> Color32 {
+        pick(Color32::from_rgb(238, 236, 254), Color32::from_rgb(45, 43, 94))
+    }
     pub const TEAL: Color32 = Color32::from_rgb(20, 184, 166);
-    /// The color of a warning. It is dark enough to be read as a text on white.
-    pub const AMBER: Color32 = Color32::from_rgb(180, 83, 9);
+    /// The color of a warning. It is dark enough to be read as a text on white; the dark mode has a lighter one.
+    pub fn amber() -> Color32 {
+        pick(Color32::from_rgb(180, 83, 9), Color32::from_rgb(245, 158, 11))
+    }
     pub const ROSE: Color32 = Color32::from_rgb(244, 63, 94);
     pub const GREEN: Color32 = Color32::from_rgb(34, 197, 94);
 }
@@ -70,21 +114,26 @@ fn add_system_fonts(ctx: &egui::Context) {
     }
 }
 
-/// Gives the window the white theme.
+/// Gives the window the fonts and the colors of the current mode.
 pub fn apply(ctx: &egui::Context) {
     add_system_fonts(ctx);
-    let mut v = egui::Visuals::light();
-    v.panel_fill = color::WHITE;
-    v.window_fill = color::WHITE;
-    v.extreme_bg_color = color::WHITE;
-    v.faint_bg_color = color::SURFACE;
-    v.override_text_color = Some(color::TEXT);
+    apply_mode(ctx);
+}
+
+/// Gives the window the colors of the current mode (see `color::set_dark`). Only the colors change: the sizes are the same in both modes.
+pub fn apply_mode(ctx: &egui::Context) {
+    let mut v = if color::is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
+    v.panel_fill = color::bg();
+    v.window_fill = color::bg();
+    v.extreme_bg_color = color::bg();
+    v.faint_bg_color = color::surface();
+    v.override_text_color = Some(color::text());
     v.window_rounding = Rounding::same(12.0);
     v.menu_rounding = Rounding::same(10.0);
-    v.window_stroke = Stroke::new(1.0_f32, color::BORDER);
-    v.window_shadow = egui::epaint::Shadow { offset: egui::vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(28) };
+    v.window_stroke = Stroke::new(1.0_f32, color::border());
+    v.window_shadow = egui::epaint::Shadow { offset: egui::vec2(0.0, 8.0), blur: 24.0, spread: 0.0, color: Color32::from_black_alpha(if color::is_dark() { 90 } else { 28 }) };
     v.popup_shadow = v.window_shadow;
-    v.selection.bg_fill = color::ACCENT_SOFT;
+    v.selection.bg_fill = color::accent_soft();
     v.selection.stroke = Stroke::new(1.0_f32, color::ACCENT);
     v.hyperlink_color = color::ACCENT;
 
@@ -92,12 +141,12 @@ pub fn apply(ctx: &egui::Context) {
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.rounding = rounding;
     }
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, color::BORDER);
-    v.widgets.inactive.weak_bg_fill = color::SURFACE_STRONG;
-    v.widgets.inactive.bg_fill = color::SURFACE_STRONG;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::FIELD_BORDER);
-    v.widgets.hovered.weak_bg_fill = color::ACCENT_SOFT;
-    v.widgets.hovered.bg_fill = color::ACCENT_SOFT;
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, color::border());
+    v.widgets.inactive.weak_bg_fill = color::surface_strong();
+    v.widgets.inactive.bg_fill = color::surface_strong();
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::field_border());
+    v.widgets.hovered.weak_bg_fill = color::accent_soft();
+    v.widgets.hovered.bg_fill = color::accent_soft();
     v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, color::ACCENT);
     v.widgets.active.weak_bg_fill = color::ACCENT;
     v.widgets.active.bg_fill = color::ACCENT;
@@ -121,7 +170,7 @@ pub fn apply(ctx: &egui::Context) {
     // egui: both get it).
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         ctx.style_mut_of(theme, |style| {
-            style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::FIELD_BORDER);
+            style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::field_border());
             style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, color::ACCENT);
         });
     }

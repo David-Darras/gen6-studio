@@ -167,6 +167,8 @@ fn section_of(place: usize) -> &'static str {
 
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        // The mode of the last run (light or dark), before the window gets its colors.
+        color::set_dark(sango_core::remembered_dark());
         sango_ui::theme::apply(&cc.egui_ctx);
         // The World page draws in 3D with the graphics of the window.
         if let Some(state) = cc.wgpu_render_state.clone() {
@@ -264,12 +266,21 @@ impl App {
     }
 
     fn side_bar(&mut self, ctx: &egui::Context) {
-        let frame = egui::Frame::none().fill(color::SURFACE).inner_margin(egui::Margin::same(14.0)).stroke(egui::Stroke::new(1.0_f32, color::BORDER));
+        let frame = egui::Frame::none().fill(color::surface()).inner_margin(egui::Margin::same(14.0)).stroke(egui::Stroke::new(1.0_f32, color::border()));
         egui::SidePanel::left("side_bar").exact_width(SIDE_BAR_WIDTH).resizable(false).frame(frame).show(ctx, |ui| {
             ui.add_space(4.0);
             ui.label(egui::RichText::new("Sango Studio").strong().size(22.0).color(color::ACCENT));
             ui.label(widget::hint("Created By ZettaD"));
-            ui.label(widget::hint(&format!("v{}", sango_core::VERSION)));
+            // The version, and a small button on the same line: it changes the colors only (light or dark), and the choice is kept.
+            ui.horizontal(|ui| {
+                ui.label(widget::hint(&format!("v{}", sango_core::VERSION)));
+                let (label, hint) = if color::is_dark() { ("Light", "Changes the colors to the light mode.") } else { ("Dark", "Changes the colors to the dark mode.") };
+                if ui.add(egui::Button::new(egui::RichText::new(label).size(11.0)).small()).on_hover_text(hint).clicked() {
+                    color::set_dark(!color::is_dark());
+                    sango_core::save_dark(color::is_dark());
+                    sango_ui::theme::apply_mode(ctx);
+                }
+            });
             ui.add_space(8.0);
             // A button for the mouse: the keys use Ctrl+K, so it does not take the focus of the page.
             let button = ui.add(egui::Button::new("Go to...").min_size(egui::vec2(ui.available_width(), 0.0)).shortcut_text("Ctrl+K"));
@@ -300,7 +311,7 @@ impl App {
                 for (i, module) in self.modules.iter().enumerate() {
                     if let Some((_, title)) = sections().iter().find(|(first, _)| *first == i) {
                         ui.add_space(10.0);
-                        ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).strong().color(color::MUTED));
+                        ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).strong().color(color::muted()));
                         ui.add_space(2.0);
                     }
                     let selected = i == self.current;
@@ -733,7 +744,7 @@ impl App {
         self.side_bar(ctx);
         // The World page uses all the area, for the 3D view.
         let margin = if self.modules.get(self.current).is_some_and(|module| module.title() == "World") { 0.0 } else { 18.0 };
-        let frame = egui::Frame::none().fill(color::WHITE).inner_margin(egui::Margin::same(margin));
+        let frame = egui::Frame::none().fill(color::bg()).inner_margin(egui::Margin::same(margin));
         // The menus of Pokémon, items and moves read the dump and the SD card of the session.
         // The names that the user changed show in every page.
         sango_species_base::live::refresh(&self.session);

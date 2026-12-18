@@ -270,7 +270,7 @@ impl StageViewer {
                     ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                 }
                 None => {
-                    ui.painter().rect_filled(rect, 6.0, color::SURFACE_STRONG);
+                    ui.painter().rect_filled(rect, 6.0, color::surface_strong());
                 }
             }
             let id = egui::Id::new("choreography_stage");
@@ -293,10 +293,10 @@ impl StageViewer {
         let place = |frame: i32| rect.left() + (frame - first) as f32 / span * rect.width();
         let painter = ui.painter();
         let track = egui::Rect::from_center_size(rect.center(), egui::vec2(rect.width(), 6.0));
-        painter.rect_filled(track, 3.0, color::SURFACE_STRONG);
+        painter.rect_filled(track, 3.0, color::surface_strong());
         if first < 0 {
             // The frames before the first step: the attack starts.
-            painter.rect_filled(egui::Rect::from_min_max(track.min, egui::pos2(place(0), track.max.y)), 3.0, color::BORDER);
+            painter.rect_filled(egui::Rect::from_min_max(track.min, egui::pos2(place(0), track.max.y)), 3.0, color::border());
         }
         painter.rect_filled(egui::Rect::from_min_max(track.min, egui::pos2(place(self.frame), track.max.y)), 3.0, color::ACCENT);
         painter.circle_filled(egui::pos2(place(self.frame), rect.center().y), 7.0, color::ACCENT);
@@ -334,7 +334,7 @@ impl StageViewer {
             }
             ui.label(widget::hint(&format!("of {last}  ·  {:.2} s", self.frame as f32 / FRAMES_PER_SECOND)));
             if self.frame < 0 {
-                widget::badge(ui, "The attack starts", color::AMBER);
+                widget::badge(ui, "The attack starts", color::amber());
             }
         });
     }

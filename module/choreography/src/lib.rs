@@ -299,11 +299,11 @@ fn family_color(name: &str) -> egui::Color32 {
     match family_word(name) {
         "Pokemon" | "Pokémon" => color::ACCENT,
         "Camera" => egui::Color32::from_rgb(14, 165, 233),
-        "Effect" | "Particles" | "Light" => color::AMBER,
+        "Effect" | "Particles" | "Light" => color::amber(),
         "Model" | "Debris" => egui::Color32::from_rgb(168, 85, 247),
         "Sound" | "Sound3d" | "Music" => color::TEAL,
         "Overlay" | "Screen" | "Backdrop" | "Logo" | "3D" => egui::Color32::from_rgb(236, 72, 153),
-        _ => color::MUTED,
+        _ => color::muted(),
     }
 }
 
@@ -567,7 +567,7 @@ impl Choreography {
                 }
                 self.reset_open |= clicks.reset;
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if from_card {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -575,7 +575,7 @@ impl Choreography {
                 }
             });
             if session.sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: you can look at the choreographies, but nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: you can look at the choreographies, but nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));
@@ -818,17 +818,17 @@ impl Choreography {
                 // The ruler: a mark each ten frames, a number each thirty (one second).
                 for frame in (0..=length).step_by(10) {
                     let x = origin.x + frame as f32 * self.zoom;
-                    painter.line_segment([egui::pos2(x, rect.top() + 16.0), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, if frame % 30 == 0 { color::BORDER } else { color::SURFACE_STRONG }));
+                    painter.line_segment([egui::pos2(x, rect.top() + 16.0), egui::pos2(x, rect.bottom())], egui::Stroke::new(1.0_f32, if frame % 30 == 0 { color::border() } else { color::surface_strong() }));
                     if frame % 30 == 0 {
-                        painter.text(egui::pos2(x + 2.0, rect.top()), egui::Align2::LEFT_TOP, frame.to_string(), egui::FontId::proportional(11.0), color::MUTED);
+                        painter.text(egui::pos2(x + 2.0, rect.top()), egui::Align2::LEFT_TOP, frame.to_string(), egui::FontId::proportional(11.0), color::muted());
                     }
                 }
                 for (row_at, lane) in lanes.iter().enumerate() {
                     let top = rect.top() + 20.0 + row_at as f32 * ROW;
                     let row = egui::Rect::from_min_size(egui::pos2(rect.left(), top), egui::vec2(LABEL_WIDTH + width, ROW));
                     if lane.first {
-                        painter.line_segment([egui::pos2(rect.left(), top), egui::pos2(row.right(), top)], egui::Stroke::new(1.0_f32, color::BORDER));
-                        painter.text(egui::pos2(rect.left() + 4.0, top + ROW / 2.0), egui::Align2::LEFT_CENTER, lane.track, egui::FontId::proportional(12.5), color::TEXT);
+                        painter.line_segment([egui::pos2(rect.left(), top), egui::pos2(row.right(), top)], egui::Stroke::new(1.0_f32, color::border()));
+                        painter.text(egui::pos2(rect.left() + 4.0, top + ROW / 2.0), egui::Align2::LEFT_CENTER, lane.track, egui::FontId::proportional(12.5), color::text());
                     }
                     for &place in &lane.steps {
                         let step = &steps[place];
@@ -873,7 +873,7 @@ impl Choreography {
                         let colour = family_color(&name).gamma_multiply(if step.condition != 0 { 0.55 } else { 1.0 });
                         painter.rect_filled(bar, 3.0, colour);
                         if chosen {
-                            painter.rect_stroke(bar.expand(1.0), 3.0, egui::Stroke::new(2.0_f32, color::TEXT));
+                            painter.rect_stroke(bar.expand(1.0), 3.0, egui::Stroke::new(2.0_f32, color::text()));
                         }
                         #[cfg(test)]
                         if chosen {

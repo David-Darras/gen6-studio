@@ -4311,7 +4311,7 @@ impl Viewer {
                             egui::Align2::CENTER_CENTER,
                             if starred { "\u{2605}" } else { "\u{2606}" },
                             egui::FontId::proportional(16.0),
-                            if starred { sango_ui::theme::color::AMBER } else { sango_ui::theme::color::MUTED },
+                            if starred { sango_ui::theme::color::amber() } else { sango_ui::theme::color::muted() },
                         );
                         if star.on_hover_text(if starred { "Take the star away" } else { "Keep as a favorite" }).clicked() {
                             toggled = Some(index);

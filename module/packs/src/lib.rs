@@ -228,7 +228,7 @@ impl Packs {
                     if installed.active {
                         widget::badge(ui, "Installed", color::GREEN);
                     } else {
-                        widget::badge(ui, "Removed", color::AMBER);
+                        widget::badge(ui, "Removed", color::amber());
                     }
                     if let Some(pack) = pack {
                         ui.label(widget::hint(&format!("{} species, {} forms, {} models, {} species icons, {} item icons", pack.species.len(), pack.forms.len(), pack.model_names().len(), pack.icons.len(), pack.item_icons.len())));

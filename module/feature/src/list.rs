@@ -288,7 +288,7 @@ pub const SETTINGS: &[Setting] = &[
     setting(5, "Sound", "system.music_volume", "Music volume", "1: the volume of the game. 0: silent. A value above 1 can distort the sound.", Kind::Decimal { default: 1.0, min: 0.0, max: 2.0, step: 0.1 }),
     setting(5, "Sound", "system.effects_volume", "Sound effects volume", "1: the volume of the game. 0: silent. A value above 1 can distort the sound.", Kind::Decimal { default: 1.0, min: 0.0, max: 2.0, step: 0.1 }),
     setting(5, "Sound", "system.cries_volume", "Pokemon cries volume", "1: the volume of the game. 0: silent. A value above 1 can distort the sound.", Kind::Decimal { default: 1.0, min: 0.0, max: 2.0, step: 0.1 }),
-    setting(5, "System", "system.free_keyboard", "Free keyboard", "The keyboard of the game: L and R turn through pages with all the characters of the font, and no word is refused.", Kind::Switch(false)),
+    setting(5, "System", "system.free_keyboard", "Free keyboard", "The keyboard of the game: L and R turn through pages with all the characters of the font, and no word is refused.", Kind::Switch(true)),
     setting(5, "System", "system.performance", "Speed and memory on the screen", "Shows the frames each second and the free memory at the bottom of the top screen.", Kind::Switch(false)),
     setting(5, "System", "system.black_box", "Black box", "A tool to find a crash: while the menu of the plugin is open, it writes what the plugin draws in frame_trace.txt on the SD card. Send this file after a crash. The game can stutter.", Kind::Switch(false)),
     setting(5, "System", "system.flag_watcher", "Flag watcher", "Shows the event flags and the script variables that change, at the top-left of the top screen.", Kind::Switch(false)),

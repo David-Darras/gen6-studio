@@ -128,13 +128,13 @@ impl PackContent {
     /// Draws a picture in a box of the size of a species icon, so that all the rows have the same size.
     fn show_picture(ui: &mut egui::Ui, texture: Option<&egui::TextureHandle>, (width, height): (usize, usize)) {
         let (rect, _) = ui.allocate_exact_size(egui::vec2(WIDTH as f32 * ZOOM + 8.0, HEIGHT as f32 * ZOOM + 8.0), egui::Sense::hover());
-        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
         if let Some(texture) = texture {
             let image = egui::Rect::from_center_size(rect.center(), egui::vec2(width as f32 * ZOOM, height as f32 * ZOOM));
             let full = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
             ui.painter().image(texture.id(), image, full, egui::Color32::WHITE);
         } else {
-            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "none", egui::FontId::proportional(11.0), color::MUTED);
+            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, "none", egui::FontId::proportional(11.0), color::muted());
         }
     }
 
@@ -245,7 +245,7 @@ impl PackContent {
                 }
             });
             if self.changed {
-                widget::badge(ui, "Not applied", color::AMBER);
+                widget::badge(ui, "Not applied", color::amber());
             }
         });
         if let Some((ok, message)) = &self.status {
@@ -317,7 +317,7 @@ impl PackContent {
                         chosen = Some((name.clone(), replaces));
                     }
                     match replaces {
-                        Some((species, slot)) => widget::badge(ui, &format!("Replaces species {species}, slot {slot}"), color::AMBER),
+                        Some((species, slot)) => widget::badge(ui, &format!("Replaces species {species}, slot {slot}"), color::amber()),
                         None => widget::badge(ui, "New", color::TEAL),
                     }
                     ui.label(widget::hint(&usage(pack, name)));

@@ -257,7 +257,7 @@ impl FeaturePage {
                 );
                 self.history.buttons(ui, true);
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if !self.saved.is_empty() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -268,7 +268,7 @@ impl FeaturePage {
                 }
             });
             if sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));

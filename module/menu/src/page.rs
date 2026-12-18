@@ -53,7 +53,7 @@ fn text_field(ui: &mut egui::Ui, salt: &str, text: &mut String, width: f32, limi
     // The count of the letters, with the most that fit on the splash screen.
     let count = text.chars().count();
     let counter = format!("{count} / {limit}");
-    ui.painter().text(egui::pos2(response.rect.right() + 6.0, response.rect.center().y), egui::Align2::LEFT_CENTER, counter, egui::FontId::proportional(11.0), if count >= limit { color::AMBER } else { color::MUTED });
+    ui.painter().text(egui::pos2(response.rect.right() + 6.0, response.rect.center().y), egui::Align2::LEFT_CENTER, counter, egui::FontId::proportional(11.0), if count >= limit { color::amber() } else { color::muted() });
     widget::register_focusable(ui, id, response.rect);
     if response.clicked() || response.has_focus() {
         widget::set_active_id(ui, id);
@@ -104,7 +104,7 @@ impl MenuPage {
             ui.horizontal_wrapped(|ui| {
                 self.history.buttons(ui, true);
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if !self.saved.is_empty() {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -112,7 +112,7 @@ impl MenuPage {
                 }
             });
             if sd.is_none() {
-                ui.label(egui::RichText::new("The SD card is not chosen: nothing can be saved.").color(color::AMBER));
+                ui.label(egui::RichText::new("The SD card is not chosen: nothing can be saved.").color(color::amber()));
             }
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));
@@ -143,7 +143,7 @@ impl MenuPage {
                 }
             });
             if self.setup.name.is_empty() && !self.setup.is_empty_credits() {
-                ui.label(egui::RichText::new("Without a name of the ROM, the splash screen keeps the credits of the plugin.").color(color::AMBER));
+                ui.label(egui::RichText::new("Without a name of the ROM, the splash screen keeps the credits of the plugin.").color(color::amber()));
             }
         });
     }
@@ -157,7 +157,7 @@ impl MenuPage {
             ui.add_space(4.0);
             widget::checkbox(ui, &mut self.setup.menu_disabled, "Turn the whole menu off (it never opens in the game; the splash screen stays)");
             if self.setup.menu_disabled {
-                ui.label(egui::RichText::new("The player cannot open the menu at all: the choices below do not matter.").color(color::AMBER));
+                ui.label(egui::RichText::new("The player cannot open the menu at all: the choices below do not matter.").color(color::amber()));
             }
             ui.add_space(4.0);
             let count = self.setup.hidden.len();

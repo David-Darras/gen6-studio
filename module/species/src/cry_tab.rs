@@ -177,7 +177,7 @@ impl CryTab {
             ui.horizontal(|ui| {
                 ui.label(widget::title("Cry"));
                 if self.pending.contains_key(&file) {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if self.from_card.contains(&file) {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 }

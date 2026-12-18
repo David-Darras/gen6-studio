@@ -127,7 +127,7 @@ const ACCENT: egui::Color32 = color::ACCENT;
 
 /// The frame of the bars and of the panels: a light surface with a thin border, like the cards of the other pages.
 pub fn panel_frame() -> egui::Frame {
-    egui::Frame::none().fill(color::SURFACE).stroke(egui::Stroke::new(1.0_f32, color::BORDER)).inner_margin(egui::Margin::symmetric(10.0, 6.0))
+    egui::Frame::none().fill(color::surface()).stroke(egui::Stroke::new(1.0_f32, color::border())).inner_margin(egui::Margin::symmetric(10.0, 6.0))
 }
 
 /// A title of a section of the panels.
@@ -318,7 +318,7 @@ impl Viewer {
                     self.help_open = true;
                 }
                 if unsaved {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 }
             });
         });
@@ -351,7 +351,7 @@ impl Viewer {
         egui::TopBottomPanel::bottom("status_bar").frame(panel_frame()).show_inside(parent, |ui| {
             ui.horizontal(|ui| {
                 let bad = ["Cannot", "Save failed", "failed", "Warning"].iter().any(|w| self.status.contains(w));
-                let colour = if bad { color::ROSE } else { color::MUTED };
+                let colour = if bad { color::ROSE } else { color::muted() };
                 ui.add(egui::Label::new(egui::RichText::new(&self.status).color(colour)).truncate());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(egui::RichText::new(format!("zoom {:.0}   view {:.0}\u{b0}/{:.0}\u{b0}", self.distance, self.yaw.to_degrees().rem_euclid(360.0), self.pitch.to_degrees())).weak());

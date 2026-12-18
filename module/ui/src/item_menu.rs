@@ -390,10 +390,10 @@ pub fn item_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, width: f32
                     continue;
                 }
                 if number == highlighted {
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::accent_soft());
                     widget::glow(ui, row, 6.0);
                 } else if response.hovered() {
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::surface_strong());
                 }
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
@@ -403,16 +403,16 @@ pub fn item_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, width: f32
                     ui.painter().image(texture.id(), egui::Rect::from_min_size(egui::pos2(row.left() + 4.0, row.center().y - 12.0), egui::vec2(24.0, 24.0)), full, egui::Color32::WHITE);
                 }
                 let y = row.center().y;
-                ui.painter().text(egui::pos2(row.left() + COLUMNS[0].0, y), egui::Align2::LEFT_CENTER, format!("#{number:03}"), egui::FontId::proportional(12.0), color::MUTED);
-                let name_ink = if rows[number].modified { color::ACCENT } else { color::TEXT };
+                ui.painter().text(egui::pos2(row.left() + COLUMNS[0].0, y), egui::Align2::LEFT_CENTER, format!("#{number:03}"), egui::FontId::proportional(12.0), color::muted());
+                let name_ink = if rows[number].modified { color::ACCENT } else { color::text() };
                 let name_rect = ui.painter().text(egui::pos2(row.left() + COLUMNS[1].0, y), egui::Align2::LEFT_CENTER, &rows[number].name, egui::FontId::proportional(13.5), name_ink);
                 if rows[number].modified {
                     ui.painter().circle_filled(egui::pos2(name_rect.right() + 8.0, y), 3.0, color::ACCENT);
                 }
                 if number != 0 {
                     let pocket = POCKETS.get(rows[number].pocket as usize).copied().unwrap_or("-");
-                    ui.painter().text(egui::pos2(row.left() + COLUMNS[2].0, y), egui::Align2::LEFT_CENTER, pocket, egui::FontId::proportional(12.0), color::MUTED);
-                    ui.painter().text(egui::pos2(row.right() - 10.0, y), egui::Align2::RIGHT_CENTER, rows[number].price.to_string(), egui::FontId::proportional(12.5), color::TEXT);
+                    ui.painter().text(egui::pos2(row.left() + COLUMNS[2].0, y), egui::Align2::LEFT_CENTER, pocket, egui::FontId::proportional(12.0), color::muted());
+                    ui.painter().text(egui::pos2(row.right() - 10.0, y), egui::Align2::RIGHT_CENTER, rows[number].price.to_string(), egui::FontId::proportional(12.5), color::text());
                 }
                 if response.clicked() {
                     *value = number;
@@ -441,7 +441,7 @@ fn header(ui: &mut egui::Ui, state: &mut State) {
         let active = state.sort.is_some_and(|(c, _)| c == column);
         let right = column == SortColumn::Price;
         let (position, anchor) = if right { (egui::pos2(cell.right() - 10.0, cell.center().y), egui::Align2::RIGHT_CENTER) } else { (egui::pos2(cell.left(), cell.center().y), egui::Align2::LEFT_CENTER) };
-        let ink = if active { color::ACCENT } else { color::MUTED };
+        let ink = if active { color::ACCENT } else { color::muted() };
         let text = ui.painter().text(position, anchor, label, egui::FontId::proportional(12.0), ink);
         if active {
             let descending = state.sort.is_some_and(|(_, d)| d);

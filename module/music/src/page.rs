@@ -486,7 +486,7 @@ impl MusicPage {
                         ui.label(format!("{:.1} s, {} Hz, {}", music.seconds(), music.rate, if music.channels.len() == 1 { "mono" } else { "stereo" }));
                         match music.loop_start {
                             Some(start) => widget::badge(ui, &format!("Loop from {:.1} s", start as f32 / music.rate.max(1) as f32), color::ACCENT),
-                            None => widget::badge(ui, "No loop", color::AMBER),
+                            None => widget::badge(ui, "No loop", color::amber()),
                         }
                         if *from_card {
                             widget::badge(ui, "From the SD card", color::TEAL);

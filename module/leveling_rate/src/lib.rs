@@ -475,7 +475,7 @@ impl LevelingRate {
             clicks = widget::action_bar(ui, widget::ActionBar { new: Some(("+ New leveling rate", can_save && !at_limit)), delete: Some(can_save && own_rate), export: Some(true), import: Some(can_save), reset: Some(can_save), ..Default::default() });
             self.history.buttons(ui, true);
             if changed {
-                widget::badge(ui, "Not saved", color::AMBER);
+                widget::badge(ui, "Not saved", color::amber());
             } else if self.from_card.contains(&self.rate) {
                 widget::badge(ui, "From the SD card", color::TEAL);
             } else {
@@ -535,9 +535,9 @@ impl LevelingRate {
         }
 
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, egui::Rounding::same(10.0), color::SURFACE);
-        painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::BORDER));
-        let grid = egui::Stroke::new(1.0_f32, color::BORDER);
+        painter.rect_filled(rect, egui::Rounding::same(10.0), color::surface());
+        painter.rect_stroke(rect, egui::Rounding::same(10.0), egui::Stroke::new(1.0_f32, color::border()));
+        let grid = egui::Stroke::new(1.0_f32, color::border());
         let label_font = egui::FontId::proportional(11.5);
 
         // The grid and the numbers of the two axes.
@@ -546,16 +546,16 @@ impl LevelingRate {
             let value = (tick as f64 * step).round() as u32;
             let y = point_pos(plot, axis, 1, value).y;
             painter.line_segment([egui::pos2(plot.left(), y), egui::pos2(plot.right(), y)], grid);
-            painter.text(egui::pos2(plot.left() - 8.0, y), egui::Align2::RIGHT_CENTER, axis_label(value), label_font.clone(), color::MUTED);
+            painter.text(egui::pos2(plot.left() - 8.0, y), egui::Align2::RIGHT_CENTER, axis_label(value), label_font.clone(), color::muted());
             tick += 1;
         }
         for level in [1usize, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100] {
             let x = point_pos(plot, axis, level, 0).x;
             painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], grid);
-            painter.text(egui::pos2(x, plot.bottom() + 6.0), egui::Align2::CENTER_TOP, level.to_string(), label_font.clone(), color::MUTED);
+            painter.text(egui::pos2(x, plot.bottom() + 6.0), egui::Align2::CENTER_TOP, level.to_string(), label_font.clone(), color::muted());
         }
-        painter.text(egui::pos2(plot.center().x, rect.bottom() - 1.0), egui::Align2::CENTER_BOTTOM, "Level", label_font.clone(), color::MUTED);
-        painter.text(egui::pos2(rect.left() + 6.0, plot.top() - 8.0), egui::Align2::LEFT_BOTTOM, view.title(), label_font.clone(), color::MUTED);
+        painter.text(egui::pos2(plot.center().x, rect.bottom() - 1.0), egui::Align2::CENTER_BOTTOM, "Level", label_font.clone(), color::muted());
+        painter.text(egui::pos2(rect.left() + 6.0, plot.top() - 8.0), egui::Align2::LEFT_BOTTOM, view.title(), label_font.clone(), color::muted());
 
         let (Some(table), Some(saved)) = (&self.table, &self.saved) else { return };
         let line = |curve: &Curve| -> Vec<egui::Pos2> {
@@ -578,7 +578,7 @@ impl LevelingRate {
         // The saved table of this rate, thin and grey, while the user changes it.
         if self.changed(self.rate) {
             if let Some(curve) = saved.curve(self.rate) {
-                painter.add(egui::Shape::line(line(curve), egui::Stroke::new(1.5_f32, color::MUTED)));
+                painter.add(egui::Shape::line(line(curve), egui::Stroke::new(1.5_f32, color::muted())));
             }
         }
         // The table of this rate, with a point for each level that can move.
@@ -596,14 +596,14 @@ impl LevelingRate {
         let shown = self.dragging.or(hovered);
         if let Some(level) = shown {
             let x = point_pos(plot, axis, level, 0).x;
-            painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(1.0_f32, color::MUTED));
+            painter.line_segment([egui::pos2(x, plot.top()), egui::pos2(x, plot.bottom())], egui::Stroke::new(1.0_f32, color::muted()));
         }
 
         // The legend: a click on a name chooses the rate.
         let mut x = plot.left();
         for rate in self.rate_list() {
             let name = self.rate_name(rate);
-            let text_rect = painter.text(egui::pos2(x + 14.0, rect.top() + 12.0), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(12.5), if rate == self.rate { color::TEXT } else { color::MUTED });
+            let text_rect = painter.text(egui::pos2(x + 14.0, rect.top() + 12.0), egui::Align2::LEFT_CENTER, &name, egui::FontId::proportional(12.5), if rate == self.rate { color::text() } else { color::muted() });
             let swatch = egui::Rect::from_center_size(egui::pos2(x + 5.0, text_rect.center().y), egui::vec2(10.0, 10.0));
             painter.rect_filled(swatch, egui::Rounding::same(2.0), rate_color(rate));
             let hit = egui::Rect::from_min_max(egui::pos2(x - 2.0, rect.top() + 2.0), egui::pos2(text_rect.right() + 4.0, rect.top() + 24.0));

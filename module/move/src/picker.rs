@@ -224,31 +224,31 @@ pub fn move_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, width: f32
                     continue;
                 }
                 if number == highlighted {
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::accent_soft());
                     widget::glow(ui, row, 6.0);
                 } else if response.hovered() {
-                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                    ui.painter().rect_filled(row, egui::Rounding::same(6.0), color::surface_strong());
                 }
                 if response.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                 }
                 let data = &rows[number];
                 let y = row.center().y;
-                ui.painter().text(egui::pos2(row.left() + COLUMNS[0].0, y), egui::Align2::LEFT_CENTER, format!("#{number:03}"), egui::FontId::proportional(12.0), color::MUTED);
-                let name_ink = if data.modified { color::ACCENT } else { color::TEXT };
+                ui.painter().text(egui::pos2(row.left() + COLUMNS[0].0, y), egui::Align2::LEFT_CENTER, format!("#{number:03}"), egui::FontId::proportional(12.0), color::muted());
+                let name_ink = if data.modified { color::ACCENT } else { color::text() };
                 let name_rect = ui.painter().text(egui::pos2(row.left() + COLUMNS[1].0, y), egui::Align2::LEFT_CENTER, &data.name, egui::FontId::proportional(13.5), name_ink);
                 if data.modified {
                     ui.painter().circle_filled(egui::pos2(name_rect.right() + 8.0, y), 3.0, color::ACCENT);
                 }
                 if battle_icons::paint_type(ui.painter(), data.kind, egui::pos2(row.left() + COLUMNS[2].0, y)).is_none() {
-                    ui.painter().text(egui::pos2(row.left() + COLUMNS[2].0, y), egui::Align2::LEFT_CENTER, battle_icons::custom_type_name(data.kind).or_else(|| sango_species_base::TYPE_NAMES.get(data.kind as usize).map(|n| n.to_string())).unwrap_or_else(|| "-".into()), egui::FontId::proportional(12.0), color::MUTED);
+                    ui.painter().text(egui::pos2(row.left() + COLUMNS[2].0, y), egui::Align2::LEFT_CENTER, battle_icons::custom_type_name(data.kind).or_else(|| sango_species_base::TYPE_NAMES.get(data.kind as usize).map(|n| n.to_string())).unwrap_or_else(|| "-".into()), egui::FontId::proportional(12.0), color::muted());
                 }
                 if let Some(texture) = battle_icons::category_texture(ui.ctx(), category_of(data.damage_kind)) {
                     battle_icons::paint(ui.painter(), &texture, egui::pos2(row.left() + COLUMNS[3].0, y));
                 }
                 for (place, text) in [(4, power_text(data.power)), (5, accuracy_text(data.accuracy)), (6, data.pp.to_string())] {
                     let (x, width, _, _) = COLUMNS[place];
-                    ui.painter().text(egui::pos2(row.left() + x + width - 4.0, y), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(12.5), color::TEXT);
+                    ui.painter().text(egui::pos2(row.left() + x + width - 4.0, y), egui::Align2::RIGHT_CENTER, text, egui::FontId::proportional(12.5), color::text());
                 }
                 if response.clicked() {
                     *value = number;
@@ -277,7 +277,7 @@ fn header(ui: &mut egui::Ui, state: &mut State) {
         let active = state.sort.is_some_and(|(c, _)| c == column);
         let right = matches!(column, SortColumn::Power | SortColumn::Accuracy | SortColumn::Pp);
         let (position, anchor) = if right { (egui::pos2(cell.right() - 4.0, cell.center().y), egui::Align2::RIGHT_CENTER) } else { (egui::pos2(cell.left(), cell.center().y), egui::Align2::LEFT_CENTER) };
-        let ink = if active { color::ACCENT } else { color::MUTED };
+        let ink = if active { color::ACCENT } else { color::muted() };
         let text = ui.painter().text(position, anchor, label, egui::FontId::proportional(12.0), ink);
         if active {
             let descending = state.sort.is_some_and(|(_, d)| d);

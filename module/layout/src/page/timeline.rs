@@ -231,9 +231,9 @@ fn timeline(ui: &mut egui::Ui, open: &mut Open) {
         let mut f = 0.0;
         while f <= frames + 0.001 {
             let x = x_of(f);
-            painter.line_segment([egui::pos2(x, rect.top() + ruler_height - 6.0), egui::pos2(x, rect.top() + ruler_height)], egui::Stroke::new(1.0_f32, color::MUTED));
+            painter.line_segment([egui::pos2(x, rect.top() + ruler_height - 6.0), egui::pos2(x, rect.top() + ruler_height)], egui::Stroke::new(1.0_f32, color::muted()));
             if step > 1.0 || frames <= 20.0 || f % 5.0 == 0.0 {
-                painter.text(egui::pos2(x + 2.0, rect.top()), egui::Align2::LEFT_TOP, format!("{f}"), egui::FontId::proportional(10.0), color::MUTED);
+                painter.text(egui::pos2(x + 2.0, rect.top()), egui::Align2::LEFT_TOP, format!("{f}"), egui::FontId::proportional(10.0), color::muted());
             }
             f += step;
         }
@@ -271,7 +271,7 @@ fn timeline(ui: &mut egui::Ui, open: &mut Open) {
                         }
                     }
                 }
-                let (fill, size) = if response.dragged() || response.hovered() { (color::AMBER, 6.5) } else { (color::ACCENT, 5.5) };
+                let (fill, size) = if response.dragged() || response.hovered() { (color::amber(), 6.5) } else { (color::ACCENT, 5.5) };
                 let diamond = vec![center + egui::vec2(0.0, -size), center + egui::vec2(size, 0.0), center + egui::vec2(0.0, size), center + egui::vec2(-size, 0.0)];
                 painter.add(egui::Shape::convex_polygon(diamond, fill, egui::Stroke::new(1.0_f32, egui::Color32::WHITE)));
                 response.on_hover_text(format!("Frame {frame}. Drag to change it."));

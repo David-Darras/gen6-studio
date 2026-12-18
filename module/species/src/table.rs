@@ -130,10 +130,10 @@ impl SpeciesTable {
                         continue;
                     }
                     if focused && place == chosen {
-                        ui.painter().rect_filled(cell, egui::Rounding::same(6.0), color::ACCENT_SOFT);
+                        ui.painter().rect_filled(cell, egui::Rounding::same(6.0), color::accent_soft());
                         ui.painter().rect_stroke(cell.shrink(1.0), egui::Rounding::same(6.0), egui::Stroke::new(2.0_f32, color::ACCENT));
                     } else if hovered == Some(place) {
-                        ui.painter().rect_filled(cell, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                        ui.painter().rect_filled(cell, egui::Rounding::same(6.0), color::surface_strong());
                     }
                     let icon = egui::Rect::from_center_size(cell.center(), egui::vec2(40.0, 30.0));
                     match form_icon(&mut self.icon_textures, self.icon_garc.as_ref(), self.sd.as_ref(), ui.ctx(), species, form) {
@@ -141,7 +141,7 @@ impl SpeciesTable {
                             ui.painter().image(texture.id(), icon, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
                         }
                         None => {
-                            ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, format!("#{species}"), egui::FontId::proportional(11.0), color::MUTED);
+                            ui.painter().text(cell.center(), egui::Align2::CENTER_CENTER, format!("#{species}"), egui::FontId::proportional(11.0), color::muted());
                         }
                     }
                 }
@@ -216,7 +216,7 @@ impl SpeciesTable {
                         continue;
                     }
                     if response.hovered() {
-                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::SURFACE_STRONG);
+                        ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
                         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
                     }
                     let icon = form_icon(&mut self.icon_textures, self.icon_garc.as_ref(), self.sd.as_ref(), ui.ctx(), entry.species, entry.form);

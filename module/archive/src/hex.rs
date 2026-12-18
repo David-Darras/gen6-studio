@@ -156,7 +156,7 @@ pub fn show(ui: &mut egui::Ui, bytes: &[u8], layout: &Layout, state: &mut State)
     let font = TextStyle::Monospace.resolve(ui.style());
     let height = ui.text_style_height(&TextStyle::Monospace) + 2.0;
     // Measured on a long line: the place of each glyph is rounded to the pixels.
-    let char_width = ui.fonts(|f| f.layout_no_wrap("0".repeat(100), font.clone(), color::TEXT).size().x) / 100.0;
+    let char_width = ui.fonts(|f| f.layout_no_wrap("0".repeat(100), font.clone(), color::text()).size().x) / 100.0;
     let width = char_width * (text_column(WIDTH) as f32 + 1.0);
     let active = widget::is_active(ui, id) && widget::page_has_focus(ui);
     if active {
@@ -204,7 +204,7 @@ pub fn show(ui: &mut egui::Ui, bytes: &[u8], layout: &Layout, state: &mut State)
                 let cell = egui::Rect::from_min_max(egui::pos2(x(hex_column(place)) - 2.0, rect.top()), egui::pos2(x(hex_column(place) + 2) + 2.0, rect.bottom()));
                 ui.painter().rect_stroke(cell, 3.0, egui::Stroke::new(2.0_f32, color::ACCENT));
             }
-            ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, line(bytes, row), font.clone(), color::TEXT);
+            ui.painter().text(rect.left_center(), egui::Align2::LEFT_CENTER, line(bytes, row), font.clone(), color::text());
             let under = |pos: egui::Pos2| byte_of_column((pos.x - rect.left()) / char_width).map(|place| start + place).filter(|&b| b < end);
             if let Some(byte) = response.clicked().then(|| response.interact_pointer_pos()).flatten().and_then(under) {
                 state.selected = Some(byte);
@@ -236,20 +236,20 @@ fn list(ui: &mut egui::Ui, layout: &Layout, state: &mut State) {
             let field = &layout.fields[index];
             let (rect, response) = ui.allocate_exact_size(egui::vec2(ui.available_width(), height), egui::Sense::click());
             if chosen == Some(index) {
-                ui.painter().rect_filled(rect, 4.0, color::ACCENT_SOFT);
+                ui.painter().rect_filled(rect, 4.0, color::accent_soft());
             }
             let painter = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
             painter.rect_filled(egui::Rect::from_center_size(egui::pos2(rect.left() + 10.0, rect.center().y), egui::Vec2::splat(10.0)), 2.0, field_color(index, false));
             let mut left = rect.left() + 22.0;
             let font = TextStyle::Monospace.resolve(ui.style());
-            left = painter.text(egui::pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, format!("{:06x}", field.start), font, color::MUTED).right() + 10.0;
+            left = painter.text(egui::pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, format!("{:06x}", field.start), font, color::muted()).right() + 10.0;
             let font = TextStyle::Body.resolve(ui.style());
-            left = painter.text(egui::pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, &field.name, font.clone(), color::MUTED).right() + 12.0;
+            left = painter.text(egui::pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, &field.name, font.clone(), color::muted()).right() + 12.0;
             if let Some([r, g, b]) = field.swatch {
                 painter.rect_filled(egui::Rect::from_center_size(egui::pos2(left + 6.0, rect.center().y), egui::Vec2::splat(12.0)), 2.0, egui::Color32::from_rgb(r, g, b));
                 left += 18.0;
             }
-            painter.text(egui::pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, short(&field.value), font, color::TEXT);
+            painter.text(egui::pos2(left, rect.center().y), egui::Align2::LEFT_CENTER, short(&field.value), font, color::text());
             if response.clicked() {
                 state.selected = Some(field.start);
                 state.listed = state.selected;

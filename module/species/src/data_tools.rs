@@ -389,7 +389,7 @@ impl Species {
             ui.add_space(8.0);
             ui.label(egui::RichText::new("What").strong());
             for (tab, parts) in Part::BY_TAB {
-                ui.label(egui::RichText::new(tab).color(color::MUTED).size(12.5));
+                ui.label(egui::RichText::new(tab).color(color::muted()).size(12.5));
                 for part in parts {
                     let place = Part::ALL.iter().position(|p| p == part).unwrap_or(0);
                     ui.horizontal(|ui| {

@@ -314,7 +314,7 @@ impl FontPage {
                 clicks = widget::action_bar(ui, widget::ActionBar { export: Some(true), import: Some(true), reset: Some(replaced), ..Default::default() });
                 self.history.buttons(ui, true);
                 if dirty {
-                    widget::badge(ui, "Not saved", color::AMBER);
+                    widget::badge(ui, "Not saved", color::amber());
                 } else if replaced {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
@@ -503,7 +503,7 @@ impl FontPage {
                         for index in row * GRID_COLUMNS..((row + 1) * GRID_COLUMNS).min(count) {
                             let (rect, response) = ui.allocate_exact_size(box_size, egui::Sense::click());
                             let chosen = open.selected == Some(index);
-                            ui.painter().rect_filled(rect, egui::Rounding::same(6.0), if response.hovered() { color::ACCENT_SOFT } else { background });
+                            ui.painter().rect_filled(rect, egui::Rounding::same(6.0), if response.hovered() { color::accent_soft() } else { background });
                             let picture = egui::Rect::from_center_size(rect.center(), egui::vec2(cell_w, cell_h));
                             ui.painter().image(open.texture.id(), picture, Self::glyph_uv(open, index), egui::Color32::WHITE);
                             if chosen {
