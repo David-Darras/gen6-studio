@@ -156,7 +156,7 @@ pub const TITLE_PAGE: usize = usize::MAX;
 pub const TITLE_KEYS: &str = "title.";
 
 /// Every setting, in the order of the page.
-pub const SETTINGS: [Setting; 169] = [
+pub const SETTINGS: &[Setting] = &[
     setting(TITLE_PAGE, "Title screen", "title.top_video", "Video of the top screen", "Title Alpha Sapphire is the one of the game. The page Title Screen changes the videos of both title screens.", Kind::Choice { default: 3, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.bottom_video", "Video of the bottom screen", "Primo Kyogre is the one of the game; Primo Groudon is the one of Omega Ruby.", Kind::Choice { default: 86, names: &VIDEOS }),
     setting(TITLE_PAGE, "Title screen", "title.cry_species", "Cry when the player presses a button", "Kyogre in the game.", Kind::Species(382)),
@@ -416,7 +416,7 @@ mod test {
         assert_eq!(keys.len(), count);
         // The file of the plugin has 8 KB and 256 values at most, and a line has about 40 bytes.
         assert!(count < 200);
-        for setting in &SETTINGS {
+        for setting in SETTINGS {
             assert!(setting.tab < TABS.len() || setting.tab == TITLE_PAGE, "{}", setting.key);
             assert_eq!(setting.tab == TITLE_PAGE, setting.key.starts_with(TITLE_KEYS), "{}", setting.key);
             if setting.tab == OVERWORLD {
