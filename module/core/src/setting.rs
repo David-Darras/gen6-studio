@@ -34,6 +34,8 @@ pub struct Settings {
     pub page: Option<String>,
     /// true: the dark mode. false: the light mode.
     pub dark: bool,
+    /// The key of DeepL, for the translation of the texts.
+    pub deepl: Option<String>,
 }
 
 fn base() -> Option<PathBuf> {
@@ -83,6 +85,7 @@ pub fn parse(text: &str) -> Settings {
             "save" => settings.save = Some(value.to_string()),
             "page" => settings.page = Some(value.to_string()),
             "dark" => settings.dark = value == "1",
+            "deepl" => settings.deepl = Some(value.to_string()),
             _ => {}
         }
     }
@@ -117,6 +120,9 @@ pub fn format(settings: &Settings) -> String {
     if settings.dark {
         text.push_str("dark=1\n");
     }
+    if let Some(key) = &settings.deepl {
+        text.push_str(&format!("deepl={key}\n"));
+    }
     text
 }
 
@@ -150,7 +156,7 @@ mod test {
 
     #[test]
     fn the_settings_are_read_back() {
-        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/sango-studio".into()), plugin: Some("C:/work/sango_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true };
+        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/sango-studio".into()), plugin: Some("C:/work/sango_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
         assert_eq!(parse(&format(&settings)), settings);
     }
 
@@ -175,6 +181,18 @@ pub fn remembered_page() -> Option<String> {
 /// true when the last run was in the dark mode.
 pub fn remembered_dark() -> bool {
     read().dark
+}
+
+/// The key of DeepL that the user gave, if any.
+pub fn deepl_key() -> Option<String> {
+    read().deepl
+}
+
+/// Keeps the key of DeepL (an empty key removes it). The other settings stay as they are.
+pub fn save_deepl_key(key: &str) {
+    let mut settings = read();
+    settings.deepl = Some(key.trim().to_string()).filter(|key| !key.is_empty());
+    write(&settings);
 }
 
 /// Keeps the mode (dark or light). The other settings stay as they are.

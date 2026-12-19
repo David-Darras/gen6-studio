@@ -56,6 +56,7 @@ pub mod modified;
 pub mod mods;
 pub mod moves;
 pub mod natures;
+pub mod online;
 pub mod posing;
 pub mod skeletal;
 pub mod render;

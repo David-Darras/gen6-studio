@@ -16,7 +16,7 @@
 //! The settings of the plugin and the file `features.ini`.
 //!
 //! The values here are the ones of the game: without a file, the plugin changes nothing. The plugin has the same keys in
-//! `lib/src/core/studio_features.cc` (a test compares them).
+//! `lib/src/studio/features.cc` (a test compares them).
 
 use std::collections::BTreeMap;
 
@@ -148,7 +148,7 @@ pub const OVERWORLD_PARTS: [(&str, &[&str]); 4] = [
     ("Player", &["Walk", "Fishing", "Camera"]),
     ("People and mounts", &["People", "Fly on a Pokémon", "Ride a Pokémon"]),
     ("Weather and time", &["Weather", "Time"]),
-    ("Maps", &["Tall grass", "Your changes", "Marks on the map"]),
+    ("Maps", &["Tall grass", "Wild Pokémon in the zone", "Your changes", "Marks on the map"]),
 ];
 
 /// The settings of the title screen: they show on the page Title Screen, not on the page Features.
@@ -262,6 +262,9 @@ pub const SETTINGS: &[Setting] = &[
     setting(3, "Tall grass", "grass.density", "Density (%)", "How much of each tile has grass.", Kind::Whole { default: 60, min: 0, max: 100 }),
     setting(3, "Tall grass", "grass.battles", "Wild battles in the grass", "A step on a tile of grass can start a wild battle with a Pokémon of the grass of the zone. A zone without wild Pokémon in the grass has no battle. It works with the automatic grass and with the grass that you place.", Kind::Switch(false)),
     setting(3, "Tall grass", "grass.battle_chance", "Chance of a battle (%)", "The chance of a battle at each new tile of grass. With Wild battles in the grass.", Kind::Whole { default: 10, min: 1, max: 100 }),
+    setting(3, "Wild Pokémon in the zone", "wild_spawns.enabled", "Pokémon in the overworld", "Pokémon of the grass table of the zone walk near the player (the Pokémon of the water table on the water). Touching one starts a wild battle with it. Each Pokémon has a nature: bold natures run to the player, shy natures run away and hide in the tall grass, the other natures walk around. The Pokémon of the battle has the same nature, and keeps it after the capture. The Pokémon is shiny in the battle if it is shiny on the map. It goes away when the player wins or catches it, and stays when the player runs away. A zone without wild Pokémon has none. Omega Ruby and Alpha Sapphire only.", Kind::Switch(false)),
+    setting(3, "Wild Pokémon in the zone", "wild_spawns.count", "Number of Pokémon", "The number of Pokémon in the zone at the same time. With Pokémon in the overworld.", Kind::Whole { default: 3, min: 1, max: 6 }),
+    setting(3, "Wild Pokémon in the zone", "wild_spawns.stay_seconds", "Seconds before a Pokémon leaves", "A Pokémon leaves after about this time, and a new one comes. With Pokémon in the overworld.", Kind::Whole { default: 40, min: 5, max: 300 }),
     setting(3, "Your changes", "maps.ignore_tile_changes", "Ignore the changes of single tiles", "The game does not take the tiles that the menu of the plugin saved.", Kind::Switch(false)),
     setting(3, "Your changes", "maps.no_joined_maps", "No joined maps", "The maps that you joined, and their warps, are not used.", Kind::Switch(false)),
     setting(3, "Marks on the map", "marks.enabled", "Marks on the map", "They show on the top screen when the menu is closed.", Kind::Switch(false)),
@@ -437,7 +440,7 @@ mod test {
     #[test]
     fn the_plugin_knows_the_same_settings() {
         let Ok(plugin) = std::env::var("SANGO_PLUGIN") else { return };
-        let source = std::fs::read_to_string(std::path::Path::new(&plugin).join("lib/src/core/studio_features.cc")).unwrap();
+        let source = std::fs::read_to_string(std::path::Path::new(&plugin).join("lib/src/studio/features.cc")).unwrap();
         let keys_after = |mark: &str| source.split(mark).skip(1).filter_map(|part| part.split('"').next()).map(str::to_string).collect::<Vec<_>>();
         let mut theirs = keys_after("SANGO_FEATURE(\"");
         theirs.extend(keys_after("ApplyCheatCode(line(\""));

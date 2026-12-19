@@ -224,6 +224,15 @@ pub fn edit_plain(ui: &mut egui::Ui, id_salt: impl std::hash::Hash + Copy, plain
 }
 
 fn edit_with(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut String, rows: usize, width: f32, bar: bool) -> egui::Response {
+    // The bar of the tags goes under the field, not beside it, also in a row of a horizontal layout.
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 4.0;
+        edit_stacked(ui, id_salt, text, rows, width, bar)
+    })
+    .inner
+}
+
+fn edit_stacked(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut String, rows: usize, width: f32, bar: bool) -> egui::Response {
     let id = ui.make_persistent_id(("game_text", id_salt));
     let ctx = ui.ctx().clone();
     let mut layouter = |ui: &egui::Ui, text: &str, wrap: f32| ui.fonts(|f| f.layout_job(layout(ui, text, wrap)));
@@ -268,6 +277,8 @@ fn edit_with(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut String
     // The field and its bar: the keyboard does not cover them.
     let mut anchor = field;
     if bar && state.active == Some(id) {
+        // The bar is as wide as the field: it wraps under it.
+        ui.set_max_width(field.width());
         let (bar_changed, bar_rect) = format_bar(ui, id, text, rows > 1, &mut state);
         changed |= bar_changed;
         anchor = anchor.union(bar_rect);

@@ -165,7 +165,7 @@ impl Store {
 }
 
 /// The name and the description of a new ability, in a language that a menu chooses.
-pub fn texts_ui(ui: &mut egui::Ui, ability: &mut CustomAbility, language: &mut usize) {
+pub fn texts_ui(ui: &mut egui::Ui, ability: &mut CustomAbility, language: &mut usize, online: &mut crate::online::OnlineUi) {
     egui::Grid::new("custom_ability_texts").num_columns(2).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label("Language").on_hover_text("The language of the texts that the page shows and changes.");
         sango_ui::language::menu(ui, "ability_new_language", language, None);
@@ -178,6 +178,7 @@ pub fn texts_ui(ui: &mut egui::Ui, ability: &mut CustomAbility, language: &mut u
         sango_ui::game_text::edit(ui, ("custom_ability_description", ability.id, place), &mut ability.descriptions[place], 3, 520.0);
         ui.end_row();
     });
+    online.ui(ui, ability, *language);
 }
 
 /// What a new ability does: its reactions.
@@ -258,11 +259,12 @@ mod test {
     fn the_cards_draw() {
         let mut ability = CustomAbility::new(192, "Test", "");
         let mut language = 2;
+        let mut online = crate::online::OnlineUi::default();
         let ctx = egui::Context::default();
         for _ in 0..2 {
             let _ = ctx.run(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0))), ..Default::default() }, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
-                    texts_ui(ui, &mut ability, &mut language);
+                    texts_ui(ui, &mut ability, &mut language, &mut online);
                     reactions_ui(ui, &mut ability);
                 });
             });

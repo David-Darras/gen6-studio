@@ -22,6 +22,7 @@
 //! The files that the user changes go on the SD card, in the folder `text`: the romfs is never changed.
 
 mod custom;
+mod online;
 mod picker;
 pub mod rules;
 mod texts;
@@ -73,6 +74,8 @@ pub struct Ability {
     store: custom::Store,
     /// The language of the texts of a new ability.
     custom_language: usize,
+    /// The buttons of the official texts and of the translation.
+    online: online::OnlineUi,
     /// The reaction of the game as rules, for the open ability of the game that has no file yet. It goes in the store at the first
     /// change.
     draft: Option<rules::CustomAbility>,
@@ -85,7 +88,7 @@ type Edited = (Vec<rules::CustomAbility>, std::collections::HashMap<(usize, usiz
 
 impl Default for Ability {
     fn default() -> Self {
-        Ability { root: None, id: 1, status: None, list_names: None, modified: Default::default(), usage: Vec::new(), usage_ready: false, species_table: SpeciesTable::default(), texts: texts::AbilityTexts::default(), tools: tools::Tools::default(), store: custom::Store::default(), custom_language: sango_ui::language::preferred(), draft: None, history: Default::default() }
+        Ability { root: None, id: 1, status: None, list_names: None, modified: Default::default(), usage: Vec::new(), usage_ready: false, species_table: SpeciesTable::default(), texts: texts::AbilityTexts::default(), tools: tools::Tools::default(), store: custom::Store::default(), custom_language: sango_ui::language::preferred(), draft: None, history: Default::default(), online: Default::default() }
     }
 }
 
@@ -367,7 +370,7 @@ impl Ability {
                 match self.store.find_mut(self.id).filter(|_| custom) {
                     Some(entry) => {
                         let mut language = self.custom_language;
-                        custom::texts_ui(ui, entry, &mut language);
+                        custom::texts_ui(ui, entry, &mut language, &mut self.online);
                         self.custom_language = language;
                     }
                     None => self.texts.compact_ui(ui, session.sd.as_ref(), self.id),

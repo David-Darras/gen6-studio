@@ -2853,6 +2853,7 @@ dependencies = [
  "image",
  "memmap2",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
