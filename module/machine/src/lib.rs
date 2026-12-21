@@ -251,6 +251,10 @@ impl Module for MachinePage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("TM/HM");
+        if sango_core::game::Game::current().is_x_y() {
+            widget::missing_card(ui, "The plugin does not change the TMs and HMs of X and Y yet. The lists of the Pokémon show their machines as the game has them.");
+            return;
+        }
         let Some(sd) = session.sd.clone() else {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the TMs and HMs.");
             return;

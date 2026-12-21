@@ -111,6 +111,9 @@ pub(super) fn species(r: &mut Reader) {
             let on: Vec<String> = (0..32).filter(|bit| n >> bit & 1 != 0 && 32 * k + bit < sango_species::MACHINE_COUNT).map(|bit| 32 * k + bit).map(|at| format!("{} {}", sango_species::machine_name(at), Names::plain(&names.moves, usize::from(moves[at])))).collect();
             format!("{n:#010x} ({} learned) {}", on.len(), on.join(", "))
         });
+        if sango_core::game::Game::current().is_x_y() {
+            continue;
+        }
         r.shown(64 + 4 * k, 4, format!("Battle Point tutor {}", k + 1), "u32, one bit for each move", |n, names| {
             let moves = sango_species::BP_TUTORS[k];
             let on: Vec<&str> = moves.iter().enumerate().filter(|(bit, _)| n >> bit & 1 != 0).map(|(_, &id)| Names::plain(&names.moves, usize::from(id))).collect();

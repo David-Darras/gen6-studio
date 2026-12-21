@@ -35,6 +35,21 @@ pub const MACHINES: [u16; 107] = [
     15, 19, 57, 70, 127, 249, 291, // HM01 - HM07
 ];
 
+/// The move of each bit of `tm_hm_moves` in X and Y: TM01 to TM92, HM01 to HM05, then TM93 to TM100. The last two bits are not used.
+pub const MACHINES_X_Y: [u16; 107] = [
+    468, 337, 473, 347, 46, 92, 258, 339, 474, 237,
+    241, 269, 58, 59, 63, 113, 182, 240, 355, 219,
+    218, 76, 479, 85, 87, 89, 216, 91, 94, 247,
+    280, 104, 115, 482, 53, 188, 201, 126, 317, 332,
+    259, 263, 488, 156, 213, 168, 490, 496, 497, 315,
+    211, 411, 412, 206, 503, 374, 451, 507, 510, 511,
+    261, 512, 373, 153, 421, 371, 514, 416, 397, 148,
+    444, 521, 86, 360, 14, 522, 244, 523, 524, 157,
+    404, 525, 611, 398, 138, 447, 207, 214, 369, 164,
+    430, 433, 15, 19, 57, 70, 127, 528, 249, 555,
+    267, 399, 612, 605, 590, 0, 0,
+];
+
 /// The number of TMs. The next bits are the HMs.
 pub const TM_COUNT: usize = 100;
 
@@ -125,6 +140,11 @@ pub const ALL: usize = MACHINE_COUNT + TUTOR_COUNT;
 /// The move of each machine and of each tutor bit in the game.
 pub fn game_moves() -> [u16; ALL] {
     let mut all = [0; ALL];
+    if sango_core::game::Game::current().is_x_y() {
+        // X and Y have no tutor of Battle Points.
+        all[..MACHINE_COUNT].copy_from_slice(&MACHINES_X_Y);
+        return all;
+    }
     all[..MACHINE_COUNT].copy_from_slice(&MACHINES);
     for (at, &id) in BP_TUTORS.iter().flat_map(|moves| moves.iter()).enumerate() {
         all[MACHINE_COUNT + at] = id;
@@ -149,6 +169,13 @@ pub fn machine_name(bit: usize) -> String {
     if bit >= MACHINE_COUNT {
         let (tutor, at) = tutor_slot(bit);
         format!("Tutor {} - {}", tutor + 1, at + 1)
+    } else if sango_core::game::Game::current().is_x_y() {
+        match bit {
+            0..=91 => format!("TM{:02}", bit + 1),
+            92..=96 => format!("HM{:02}", bit - 91),
+            97..=104 => format!("TM{:02}", bit - 4),
+            _ => format!("Unused {}", bit + 1),
+        }
     } else if bit < TM_COUNT {
         format!("TM{:02}", bit + 1)
     } else {
@@ -204,6 +231,17 @@ x,3
         assert_eq!(tutor_slot(122), (1, 0));
         assert_eq!(tutor_slot(169), (3, 14));
         assert_eq!(machine_name(107), "Tutor 1 - 1");
+    }
+
+    #[test]
+    fn the_machines_of_x_and_y_have_the_names_of_bulbapedia() {
+        assert_eq!(name(MACHINES_X_Y[0]), "Hone Claws"); // TM01
+        assert_eq!(name(MACHINES_X_Y[91]), "Trick Room"); // TM92
+        assert_eq!(name(MACHINES_X_Y[92]), "Cut"); // HM01
+        assert_eq!(name(MACHINES_X_Y[96]), "Waterfall"); // HM05
+        assert_eq!(name(MACHINES_X_Y[98]), "Rock Smash"); // TM94
+        assert_eq!(name(MACHINES_X_Y[104]), "Confide"); // TM100
+        assert_eq!(MACHINES_X_Y.iter().filter(|&&id| id != 0).count(), 105);
     }
 
     #[test]
