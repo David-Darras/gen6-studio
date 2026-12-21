@@ -17,7 +17,7 @@
 //!
 //! The game has five archives:
 //! - the Pokémon sets of the Normal Maison (182), of the Super Maison (184) and of the Inverse Battles (186): 999 files of 16 bytes each;
-//! - the Trainers of the Normal Maison (183, 129 files) and of the Super Maison (185, 217 files).
+//! - the Trainers of the Normal Maison (183, 129 files; 123 in X and Y) and of the Super Maison (185, 217 files; 211 in X and Y).
 //!
 //! A Pokémon set is a Pokémon with its moves, its item and its nature: `u16` species, 4 × `u16` moves, `u8` EV bits, `u8` nature, `u16` item
 //! and `u16` form. The Pokémon are always at level 50. The EV bits are one for each stat (HP, Attack, Defense, Speed, Sp. Atk, Sp. Def):
@@ -305,7 +305,8 @@ mod test {
                 assert_eq!(&Set::from_bytes(bytes).unwrap().to_bytes(), bytes, "set {i} of the archive {archive}");
             }
         }
-        for (archive, count) in TRAINER_ARCHIVES.iter().zip([129, 217]) {
+        let counts = if dump.game().is_x_y() { [123, 211] } else { [129, 217] };
+        for (archive, count) in TRAINER_ARCHIVES.iter().zip(counts) {
             let all = files(&dump, *archive).unwrap();
             assert_eq!(all.len(), count);
             for (i, bytes) in all.iter().enumerate() {
