@@ -18,35 +18,34 @@
 
 use std::path::{Path, PathBuf};
 
-/// The number of Pokemon Alpha Sapphire, as the folders of the mods write it.
-pub const TITLE_ID: &str = "000400000011C500";
-
 /// The folder of the romfs of the mod, from the folder of the studio on the SD card. For the folder `sdmc` of the emulator it
 /// is `load/mods/<game>/romfs` next to it; for the SD card of a console it is `luma/titles/<game>/romfs`.
-pub fn romfs_folder(card: &Path) -> PathBuf {
+pub fn romfs_folder(card: &Path, game: crate::game::Game) -> PathBuf {
+    let title_id = game.title_id();
     let name_is = |folder: &Path, name: &str| folder.file_name().is_some_and(|found| found.eq_ignore_ascii_case(name));
     let sd = match card.parent() {
         Some(parent) if name_is(card, crate::sd::SD_FOLDER_NAME) => parent,
         _ => card,
     };
     match sd.parent() {
-        Some(emulator) if name_is(sd, "sdmc") && emulator.join("load").is_dir() => emulator.join("load").join("mods").join(TITLE_ID).join("romfs"),
-        _ => sd.join("luma").join("titles").join(TITLE_ID).join("romfs"),
+        Some(emulator) if name_is(sd, "sdmc") && emulator.join("load").is_dir() => emulator.join("load").join("mods").join(title_id).join("romfs"),
+        _ => sd.join("luma").join("titles").join(title_id).join("romfs"),
     }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+    use crate::game::Game;
 
     #[test]
     fn the_emulator_and_the_console_have_their_own_folder() {
         let root = std::env::temp_dir().join(format!("sango_mods_{}", std::process::id()));
         std::fs::create_dir_all(root.join("emulator").join("load")).unwrap();
         let emulator = root.join("emulator").join("sdmc").join("sango-studio");
-        assert_eq!(romfs_folder(&emulator), root.join("emulator").join("load").join("mods").join(TITLE_ID).join("romfs"));
+        assert_eq!(romfs_folder(&emulator, Game::Y), root.join("emulator").join("load").join("mods").join(Game::Y.title_id()).join("romfs"));
         let console = root.join("card").join("sango-studio");
-        assert_eq!(romfs_folder(&console), root.join("card").join("luma").join("titles").join(TITLE_ID).join("romfs"));
+        assert_eq!(romfs_folder(&console, Game::Y), root.join("card").join("luma").join("titles").join(Game::Y.title_id()).join("romfs"));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

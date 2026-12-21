@@ -32,9 +32,21 @@
 //! | `[size 150]` | BD12 | the size, in percent of the normal size | Plugin: the next characters have this size. |
 //! | `[/size]` | BD13 | | Plugin: the next characters have the normal size. |
 //!
-//! A color of [`PALETTE`] is not a tag: it is one character (0x11 to 0x1F), to save room in a text. `[red]`, `[green]`... give
-//! the color, and `[normal]` gives the color of the text box again. The game draws no letter for these characters and uses none
-//! of them in its texts; the plugin gives them their color.
+//! A tag is long (a color takes 6 characters), and a name has only 16 characters. So the plugin also knows effects of one
+//! character, in the block 0xDD00 of the font that the game never uses:
+//!
+//! | Plain form | Character | What the plugin does |
+//! | --- | --- | --- |
+//! | `[normal]` | 0xDD00 | The color of the text box again. |
+//! | `[red]`, `[green]`... ([`PALETTE`]) | 0xDD01 to 0xDD0E | One of 14 named colors. |
+//! | `[color #RRGGBB]` | 0xE800 to 0xF7FF | A color of 4 bits of red, green and blue (each value of #RRGGBB is a multiple of 17: see [`RGB_COLOR`]). |
+//! | `[/size]` | 0xDD50 | The normal size. |
+//! | `[size 150]` | 0xDD51 to 0xDD5F | One of 15 sizes ([`SIZE_STEPS`]). |
+//! | `[repeat 5]` | 0xDD81 to 0xDD9F | The letter before it, 1 to 31 more times. |
+//!
+//! The Studio chooses by itself: `[color #RRGGBB]` and `[size N]` are one character when the plugin has the color or the size
+//! (for example `#FF8800` and `#F80`-like values with multiples of 17), and the long tag if not. The text has the same look in the game. Without the plugin the game draws nothing for these
+//! characters, so the color, the size and the repeat have no effect.
 //!
 //! `[/color]` also ends `[color #RRGGBB]`. Without the plugin, the game does nothing for the codes BD10 to
 //! BD13 (the code of the game skips an unknown tag of the group BD): the text shows in its normal color and size.
@@ -43,7 +55,75 @@
 pub const TAG: u16 = 0x10;
 
 /// The character `[normal]`: the color of the text box again. The colors of [`PALETTE`] follow it, one character for each.
-pub const NORMAL_COLOR: u16 = 0x11;
+pub const NORMAL_COLOR: u16 = 0xDD00;
+
+/// The first of the 4096 colors of one character: 0xE800 + red × 256 + green × 16 + blue, each from 0 to 15. The game shows a value
+/// n as n × 17 (0 to 255). The block 0xC000 to 0xCFFF is not free: it holds the Korean syllables.
+pub const RGB_COLOR: u16 = 0xE800;
+
+/// The character `[/size]`: the normal size. The 15 sizes of [`SIZE_STEPS`] (after the first) follow it.
+pub const NORMAL_SIZE: u16 = 0xDD50;
+/// The sizes of one character, in percent, from [`NORMAL_SIZE`].
+pub const SIZE_STEPS: [u16; 16] = [100, 50, 60, 70, 80, 90, 110, 120, 130, 140, 150, 175, 200, 250, 300, 400];
+
+/// The first and the last character of a repeat: the letter before it, 1 to 31 more times.
+pub const REPEAT_FIRST: u16 = 0xDD81;
+pub const REPEAT_LAST: u16 = 0xDD9F;
+
+/// The color of a character of the 4096 colors.
+pub fn rgb_color(character: u16) -> Option<[u8; 3]> {
+    let place = character.checked_sub(RGB_COLOR)?;
+    (place < 0x1000).then(|| [(place >> 8) as u8 * 17, (place >> 4 & 15) as u8 * 17, (place & 15) as u8 * 17])
+}
+
+/// The character of a color, when each of red, green and blue is a multiple of 17 (0, 17, 34... 255).
+pub fn rgb_character(rgb: [u8; 3]) -> Option<u16> {
+    if rgb.iter().any(|value| value % 17 != 0) {
+        return None;
+    }
+    Some(RGB_COLOR + (u16::from(rgb[0] / 17) << 8 | u16::from(rgb[1] / 17) << 4 | u16::from(rgb[2] / 17)))
+}
+
+/// The size in percent of a character of size (the normal size gives 100).
+pub fn size_percent(character: u16) -> Option<u16> {
+    SIZE_STEPS.get(usize::from(character.checked_sub(NORMAL_SIZE)?)).copied()
+}
+
+/// The character of a size, when it is one of [`SIZE_STEPS`].
+pub fn size_character(percent: u16) -> Option<u16> {
+    SIZE_STEPS.iter().position(|&known| known == percent).map(|place| NORMAL_SIZE + place as u16)
+}
+
+/// The number of letters that a character of repeat adds.
+pub fn repeat_count(character: u16) -> Option<u16> {
+    (REPEAT_FIRST..=REPEAT_LAST).contains(&character).then(|| character - REPEAT_FIRST + 1)
+}
+
+/// The character of the readable name of an effect of one character, when the words are one: `color #RRGGBB` (one of the 64
+/// colors), `size N` (one of the sizes), `/size` and `repeat N`.
+pub fn compact(words: &[&str]) -> Option<u16> {
+    match words {
+        ["color", word] => rgb_character(parse_hex(word)?.map(|v| v as u8)),
+        ["size", word] => size_character(word.parse().ok()?),
+        ["/size"] => Some(NORMAL_SIZE),
+        ["repeat", word] => word.parse::<u16>().ok().filter(|n| (1..=31).contains(n)).map(|n| REPEAT_FIRST + n - 1),
+        _ => None,
+    }
+}
+
+/// The readable name of a character of effect (without the brackets), when it is one of the 64 colors, a size or a repeat.
+pub fn compact_name(character: u16) -> Option<String> {
+    if let Some([r, g, b]) = rgb_color(character) {
+        return Some(format!("color #{r:02X}{g:02X}{b:02X}"));
+    }
+    if character == NORMAL_SIZE {
+        return Some("/size".into());
+    }
+    if let Some(percent) = size_percent(character) {
+        return Some(format!("size {percent}"));
+    }
+    repeat_count(character).map(|count| format!("repeat {count}"))
+}
 
 /// The colors of one character (plugin), from the character [`NORMAL_COLOR`] + 1: the name in the plain form, and the color
 /// (red, green, blue). The first nine are [`GAME_COLORS`]. The plugin has the same list.
@@ -386,11 +466,32 @@ mod test {
     #[test]
     fn a_color_of_the_palette_is_one_character() {
         let chars = crate::text::text_to_chars("a[red]b[teal]c[normal]d").unwrap();
-        assert_eq!(chars, [97, 0x12, 98, 0x1F, 99, 0x11, 100]);
+        assert_eq!(chars, [97, 0xDD01, 98, 0xDD0E, 99, 0xDD00, 100]);
         assert_eq!(crate::text::chars_to_text(&chars), "a[red]b[teal]c[normal]d");
         let paints: Vec<Paint> = spans("[red]a[normal]b").iter().filter(|s| !s.mark).map(|s| s.paint).collect();
         assert_eq!(paints, [Paint::Color([255, 0, 0]), Paint::Normal]);
         assert!(PALETTE.iter().zip(GAME_COLORS).all(|(a, b)| *a == b), "the colors of the game come first");
+    }
+
+    #[test]
+    fn the_effects_of_one_character_go_both_ways() {
+        use crate::text::{chars_to_text, text_to_chars};
+        // A color of the 64 colors, a size of the table and a repeat are one character each.
+        let chars = text_to_chars("[color #55AA00]a[size 150]b[/size]c[repeat 3]").unwrap();
+        assert_eq!(chars, [0xE800 + 0x5A0, 97, 0xDD50 + 10, 98, 0xDD50, 99, 0xDD83]);
+        assert_eq!(chars_to_text(&chars), "[color #55AA00]a[size 150]b[/size]c[repeat 3]");
+        // A color or a size that the plugin does not have stays a long tag.
+        let long = text_to_chars("[color #123457][size 133]").unwrap();
+        assert_eq!(long[0], TAG);
+        assert_eq!(chars_to_text(&long), "[color #123457][size 133]");
+        // Each of the 4096 colors, 16 sizes and 31 repeats has one name that gives the same character.
+        for character in (RGB_COLOR..RGB_COLOR + 0x1000).chain(NORMAL_SIZE..NORMAL_SIZE + 16).chain(REPEAT_FIRST..=REPEAT_LAST) {
+            let name = compact_name(character).unwrap();
+            let words: Vec<&str> = name.split_whitespace().collect();
+            assert_eq!(compact(&words), Some(character), "{name}");
+        }
+        assert_eq!(compact(&["repeat", "32"]), None);
+        assert_eq!(compact(&["size", "133"]), None);
     }
 
     #[test]

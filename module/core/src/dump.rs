@@ -15,15 +15,10 @@
 
 use std::path::{Path, PathBuf};
 
-/// The files that a dump of the romfs must have (archives of the game).
-const REQUIRED: [&str; 3] = ["a/0/1/3", "a/0/3/9", "a/2/7/7"];
+use crate::game::Game;
 
-/// The folder of the dump of the game and of the dump of its update, as the emulator names them.
-const GAME_FOLDER: &str = crate::mods::TITLE_ID;
-const UPDATE_FOLDER: &str = "0004000E0011C500";
-
-/// The identifier of Pokemon Omega Ruby, which Sango Studio does not support.
-const OMEGA_RUBY_ID: &str = "000400000011c400";
+/// The number given for an archive that the game does not have: no file has this number.
+const NO_ARCHIVE: usize = 9999;
 
 /// The path of an archive in a folder that holds the folder `a`: `archive_path(root, 277)` is `root/a/2/7/7`.
 pub fn archive_path(root: &Path, number: usize) -> PathBuf {
@@ -34,6 +29,8 @@ pub fn archive_path(root: &Path, number: usize) -> PathBuf {
 #[derive(Clone, Debug)]
 pub struct Dump {
     root: PathBuf,
+    /// The game of the dump.
+    game: Game,
     /// The folder `romfs` of the update: the game reads its archives in place of the ones of the base game.
     update: Option<PathBuf>,
     /// A folder whose archives are read in place of the ones of the dump (see [`crate::mods`]).
@@ -47,9 +44,6 @@ impl Dump {
         if path.is_empty() {
             return Err("Give the folder of the romfs dump.".into());
         }
-        if path.to_lowercase().contains(OMEGA_RUBY_ID) {
-            return Err("This looks like Pokemon Omega Ruby: Sango Studio works with Pokemon Alpha Sapphire only.".into());
-        }
         let base = Path::new(path);
         if !base.is_dir() {
             return Err("This folder does not exist.".into());
@@ -61,28 +55,36 @@ impl Dump {
         } else {
             return Err("There is no folder \"a\" here: choose the folder of the romfs dump.".into());
         };
-        let missing: Vec<&str> = REQUIRED.iter().copied().filter(|file| !root.join(file).is_file()).collect();
+        // The game: its number in the path, else the number of the archives (X and Y have fewer).
+        let game = Game::from_title_id(&root.to_string_lossy()).unwrap_or_else(|| Game::from_last_archive(last_archive(&root)));
+        let missing: Vec<String> = required_files(game).into_iter().filter(|file| !root.join(file).is_file()).collect();
         if !missing.is_empty() {
             return Err(format!("The dump is not complete: {} is missing.", missing.join(", ")));
         }
-        let update = update_next_to(&root);
-        Ok(Dump { root, update, layer: None })
+        let update = update_next_to(&root, game);
+        Ok(Dump { root, game, update, layer: None })
     }
 
     /// Takes a folder as the dump of the update. An empty path: the update that is next to the dump, when there is one.
     pub fn set_update(&mut self, path: &str) -> Result<(), String> {
         let path = path.trim().trim_matches('"');
         if path.is_empty() {
-            self.update = update_next_to(&self.root);
+            self.update = update_next_to(&self.root, self.game);
             return Ok(());
         }
         let base = Path::new(path);
         let folder = [base.to_path_buf(), base.join("romfs")].into_iter().find(|folder| folder.join("a").is_dir()).ok_or("There is no folder \"a\" here: choose the folder of the romfs of the update.")?;
-        if REQUIRED.iter().all(|file| folder.join(file).is_file()) {
+        if required_files(self.game).iter().all(|file| folder.join(file).is_file()) {
             return Err("This is the dump of the base game, not the one of the update.".into());
         }
         self.update = Some(folder);
         Ok(())
+    }
+
+    /// The game of the dump. The pages give the numbers of the archives as Alpha Sapphire numbers them: the dump finds the file in
+    /// the folder of its game.
+    pub fn game(&self) -> Game {
+        self.game
     }
 
     /// The folder of the dump of the update, when there is one.
@@ -95,8 +97,16 @@ impl Dump {
         &self.root
     }
 
-    /// The numbers of the archives that the dump has: the files `a/x/y/z` give the number `xyz`.
+    /// The numbers of the archives that the dump has, as Alpha Sapphire numbers them. The archives that Alpha Sapphire does not
+    /// have are not in the list.
     pub fn archive_numbers(&self) -> Vec<usize> {
+        let mut numbers: Vec<usize> = self.own_archive_numbers().into_iter().filter_map(|own| self.game.oras_archive(own)).collect();
+        numbers.sort_unstable();
+        numbers
+    }
+
+    /// The numbers of the archives that the dump has in its own game: the files `a/x/y/z` give the number `xyz`.
+    pub fn own_archive_numbers(&self) -> Vec<usize> {
         fn digits(folder: &Path) -> Vec<(usize, PathBuf)> {
             let mut list: Vec<(usize, PathBuf)> = std::fs::read_dir(folder)
                 .into_iter()
@@ -127,13 +137,19 @@ impl Dump {
     /// The path of an archive: `archive(277)` is `a/2/7/7`. It is the file of the folder over the dump when that folder has one
     /// (an archive that the user imported), else the file of the dump.
     pub fn archive(&self, number: usize) -> PathBuf {
+        let number = self.game.archive(number).unwrap_or(NO_ARCHIVE);
         let over = self.layer.as_deref().map(|layer| archive_path(layer, number)).filter(|path| path.is_file());
-        over.unwrap_or_else(|| self.original(number))
+        over.unwrap_or_else(|| self.original_own(number))
     }
 
     /// The path of an archive of the game as it runs, also when another file is over it: the file of the update when the update
     /// has this archive, else the one of the base game.
     pub fn original(&self, number: usize) -> PathBuf {
+        self.original_own(self.game.archive(number).unwrap_or(NO_ARCHIVE))
+    }
+
+    /// The same, from the number of the archive in the game of the dump.
+    fn original_own(&self, number: usize) -> PathBuf {
         let newer = self.update.as_deref().map(|update| archive_path(update, number)).filter(|path| path.is_file());
         newer.unwrap_or_else(|| archive_path(&self.root, number))
     }
@@ -146,14 +162,46 @@ impl Dump {
     }
 }
 
+/// The files that a dump of the game must have, with the numbers of the game.
+fn required_files(game: Game) -> Vec<String> {
+    game.required_archives()
+        .iter()
+        .filter_map(|&oras| game.archive(oras))
+        .map(|number| format!("a/{}/{}/{}", number / 100, number / 10 % 10, number % 10))
+        .collect()
+}
+
+/// The number of the last archive of a folder that holds the folder `a`: the largest `xyz` of the files `a/x/y/z`.
+fn last_archive(root: &Path) -> usize {
+    let digit = |folder: &Path| -> Vec<(usize, PathBuf)> {
+        std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|entry| entry.file_name().to_string_lossy().parse::<usize>().ok().filter(|d| *d < 10).map(|d| (d, entry.path())))
+            .collect()
+    };
+    let mut last = 0;
+    for (a, a_path) in digit(&root.join("a")) {
+        for (b, b_path) in digit(&a_path) {
+            for (c, c_path) in digit(&b_path) {
+                if c_path.is_file() {
+                    last = last.max(a * 100 + b * 10 + c);
+                }
+            }
+        }
+    }
+    last
+}
+
 /// The dump of the update next to the one of the game, as the emulator puts them: `.../000400000011C500` and
 /// `.../0004000E0011C500`, with or without a folder `romfs` inside.
-fn update_next_to(root: &Path) -> Option<PathBuf> {
-    let is_game = |folder: &Path| folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case(GAME_FOLDER));
+fn update_next_to(root: &Path, game: Game) -> Option<PathBuf> {
+    let is_game = |folder: &Path| folder.file_name().is_some_and(|name| name.eq_ignore_ascii_case(game.title_id()));
     let found = if is_game(root) {
-        root.parent()?.join(UPDATE_FOLDER)
+        root.parent()?.join(game.update_id())
     } else if root.parent().is_some_and(is_game) {
-        root.parent()?.parent()?.join(UPDATE_FOLDER).join(root.file_name()?)
+        root.parent()?.parent()?.join(game.update_id()).join(root.file_name()?)
     } else {
         return None;
     };
@@ -210,9 +258,13 @@ mod test {
 
     #[test]
     fn a_missing_archive_is_said() {
-        let path = folder("missing", &["a/0/1/3"]);
-        let message = Dump::open(&path).unwrap_err();
+        let base = folder("missing", &["000400000011C500/a/0/1/3"]);
+        let message = Dump::open(Path::new(&base).join("000400000011C500").to_str().unwrap()).unwrap_err();
         assert!(message.contains("a/0/3/9") && message.contains("a/2/7/7"), "{message}");
+        // In X the same archives have other numbers.
+        let base = folder("missing_x", &["0004000000055D00/a/0/1/2"]);
+        let message = Dump::open(Path::new(&base).join("0004000000055D00").to_str().unwrap()).unwrap_err();
+        assert!(message.contains("a/0/4/1") && message.contains("a/2/1/2"), "{message}");
     }
 
     #[test]
@@ -223,7 +275,31 @@ mod test {
     }
 
     #[test]
-    fn omega_ruby_is_refused() {
-        assert!(Dump::open("C:/dump/000400000011C400/romfs").unwrap_err().contains("Omega Ruby"));
+    fn the_game_of_a_dump_is_found_from_its_folder() {
+        use crate::game::Game;
+        let ruby = folder("000400000011C400", &["a/0/1/3", "a/0/3/9", "a/2/7/7"]);
+        let ruby_dump = Path::new(&ruby).join("000400000011C400");
+        fs::create_dir_all(ruby_dump.join("a/0/1")).unwrap();
+        for file in ["a/0/1/3", "a/0/3/9", "a/2/7/7"] {
+            fs::create_dir_all(ruby_dump.join(file).parent().unwrap()).unwrap();
+            fs::write(ruby_dump.join(file), b"x").unwrap();
+        }
+        assert_eq!(Dump::open(ruby_dump.to_str().unwrap()).unwrap().game(), Game::OmegaRuby);
+    }
+
+    #[test]
+    fn a_dump_of_x_is_read_with_its_own_numbers() {
+        use crate::game::Game;
+        // The zones, the maps and the moves have other numbers in X: 12, 41 and 212.
+        let base = folder("x", &["0004000000055D00/a/0/1/2", "0004000000055D00/a/0/4/1", "0004000000055D00/a/2/1/2", "0004000E00055D00/a/0/0/7"]);
+        let game = Path::new(&base).join("0004000000055D00");
+        let dump = Dump::open(game.to_str().unwrap()).unwrap();
+        assert_eq!(dump.game(), Game::X);
+        // The pages ask for 13 (the zones of Alpha Sapphire) and 8 (the models of the Pokémon).
+        assert_eq!(dump.archive(13), game.join("a").join("0").join("1").join("2"));
+        assert!(dump.archive(8).starts_with(Path::new(&base).join("0004000E00055D00")));
+        assert_eq!(dump.archive_numbers(), vec![13, 39, 189]);
+        // An archive that X does not have gives a file that does not exist.
+        assert!(!dump.archive(277).exists());
     }
 }

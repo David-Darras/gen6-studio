@@ -18,11 +18,13 @@
 //! The formats of the game, the checks and the export to the SD card will live here.
 
 mod dump;
+mod game_archives;
 mod sd;
 pub mod setting;
 
 pub mod animation;
 pub mod camera_file;
+pub mod game;
 pub mod glow;
 pub mod model_colors;
 pub mod shading;

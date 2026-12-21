@@ -15,6 +15,7 @@
 
 //! Tests of the API of the natives: the names in the words of the plugin and the lists of values.
 
+use crate::games::{self, Games};
 use crate::natives::{self, NATIVES};
 use std::collections::HashSet;
 
@@ -31,6 +32,19 @@ fn a_native_has_one_alias_that_finds_it() {
         assert_eq!(natives::word_hash(native.alias), natives::hash(native.name), "{}", native.name);
         assert_eq!(natives::word_hash(native.name), natives::hash(native.name));
     }
+}
+
+#[test]
+fn the_games_of_the_natives_are_consistent() {
+    for name in games::ONLY_OMEGA_RUBY_ALPHA_SAPPHIRE {
+        assert!(NATIVES.iter().any(|n| n.name == *name), "{name} is not a native of the editor");
+        assert_eq!(games::games(name), Games::OmegaRubyAlphaSapphire);
+    }
+    for name in games::ONLY_X_Y {
+        assert!(NATIVES.iter().all(|n| n.name != *name), "{name} is described but only X and Y have it");
+        assert_eq!(games::games(name), Games::XY);
+    }
+    assert_eq!(games::games("AILoad"), Games::All);
 }
 
 #[test]

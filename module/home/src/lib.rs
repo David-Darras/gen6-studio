@@ -157,10 +157,18 @@ impl Home {
         widget::card(ui, |ui| {
             ui.set_width(680.0_f32.min(ui.available_width()));
             ui.horizontal(|ui| {
-                widget::badge(ui, "Only supported game", color::ACCENT);
-                ui.label(widget::title("Pokemon Alpha Sapphire, version 1.4"));
+                match session.dump.as_ref().map(|dump| dump.game()) {
+                    Some(game) => {
+                        widget::badge(ui, "Game of the dump", color::ACCENT);
+                        ui.label(widget::title(game.name()));
+                    }
+                    None => {
+                        widget::badge(ui, "Games", color::ACCENT);
+                        ui.label(widget::title("Pokemon X, Y, Omega Ruby and Alpha Sapphire"));
+                    }
+                }
             });
-            ui.label(widget::hint("Pokemon Omega Ruby and the other versions do not work. Dump the romfs of the base game (version 1.0), then install the update: the game must run as version 1.4."));
+            ui.label(widget::hint("The studio finds the game from the dump. Dump the romfs of the base game (version 1.0), then install the update (X and Y: 1.5, Omega Ruby and Alpha Sapphire: 1.4)."));
         });
         ui.add_space(8.0);
         self.guide(ui, session);
@@ -212,7 +220,7 @@ const STEPS: [(&str, &[&str]); 5] = [
     (
         "Get the game",
         &[
-            "You need your own copy of Pokemon ALPHA SAPPHIRE (not Omega Ruby) and its update, version 1.4. Sango Studio does not give the game.",
+            "You need your own copy of Pokemon X, Y, Omega Ruby or Alpha Sapphire, with its update (version 1.5 for X and Y, 1.4 for Omega Ruby and Alpha Sapphire). Sango Studio does not give the game.",
             "On a real 3DS, the console must run custom firmware (Luma3DS). On a computer, use the emulator Azahar 2126.0.",
         ],
     ),
@@ -240,7 +248,7 @@ const STEPS: [(&str, &[&str]); 5] = [
         "Install the plugin",
         &[
             "The plugin is the file with the end .3gx. It makes the game read your changes.",
-            "Put it in the folder luma/plugins/000400000011C500 of the SD card (or of the emulator).",
+            "Put it in the folder luma/plugins/<number of the game> of the SD card (or of the emulator): 0004000000055D00 for X, 0004000000055E00 for Y, 000400000011C400 for Omega Ruby, 000400000011C500 for Alpha Sapphire.",
             "On a 3DS: press L + Down + Select in the game, open \"Plugin loader\", and switch it on.",
         ],
     ),

@@ -219,6 +219,14 @@ fn native_card(ui: &mut egui::Ui, native: &natives::Native, calls: Option<usize>
         ui.label(widget::hint(&format!("Name in the game: {}", native.name)));
     }
     ui.label(widget::hint(if native.help.is_empty() { "No description yet." } else { native.help }));
+    let games_note = match crate::games::games(native.name) {
+        crate::games::Games::OmegaRubyAlphaSapphire => Some("Only in Omega Ruby and Alpha Sapphire: X and Y do not have this function."),
+        crate::games::Games::XY => Some("Only in X and Y."),
+        crate::games::Games::All => None,
+    };
+    if let Some(note) = games_note {
+        ui.label(widget::hint(note));
+    }
     if !native.known {
         ui.label(widget::hint("The parameters of this function are not documented."));
     } else if native.params.is_empty() {

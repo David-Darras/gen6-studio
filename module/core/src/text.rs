@@ -279,6 +279,11 @@ pub fn chars_to_text(chars: &[u16]) -> String {
             at += 1;
             continue;
         }
+        if let Some(name) = text_tags::compact_name(c) {
+            let _ = write!(text, "[{name}]");
+            at += 1;
+            continue;
+        }
         match char::from_u32(c as u32) {
             Some('\n') => text.push('\n'),
             Some('[') => text.push_str("[["),
@@ -325,6 +330,10 @@ pub fn text_to_chars(text: &str) -> Result<Vec<u16>, String> {
                 chars.push(character);
                 continue;
             }
+        }
+        if let Some(character) = text_tags::compact(&all) {
+            chars.push(character);
+            continue;
         }
         if let Some(values) = text_tags::parse(&all) {
             let values = values?;

@@ -23,6 +23,7 @@ mod create;
 mod create_model;
 mod decompile;
 mod files;
+mod games;
 mod highlight;
 mod natives;
 mod opcodes;

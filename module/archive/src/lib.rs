@@ -415,7 +415,7 @@ impl Archive {
         let new = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
         let bytes = replace::new_file(old, part, new)?;
         let number = loaded.number;
-        let to = sango_core::archive_path(&mods::romfs_folder(card), number);
+        let to = sango_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
         let Loaded { garc, expanded, .. } = self.loaded.take().ok_or("Choose a file.")?;
         let written = replace::write_archive(garc, id, language, &bytes, &to);
         self.open(dump, number);
@@ -435,7 +435,7 @@ impl Archive {
     /// Puts an archive of the user over the one of the dump.
     fn import_archive(&mut self, dump: &Dump, card: &Path, from: &Path) -> Result<String, String> {
         let number = self.loaded.as_ref().ok_or("Choose an archive.")?.number;
-        let to = sango_core::archive_path(&mods::romfs_folder(card), number);
+        let to = sango_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
         let game = Garc::open(&dump.original(number))?.file_count();
         // The open archive can be the file that the new one takes the place of.
         self.loaded = None;
@@ -449,7 +449,7 @@ impl Archive {
     /// Takes away the archive that is over the one of the dump. It stays next to its place, with the end `.removed`.
     fn reset_archive(&mut self, dump: &Dump, card: &Path) -> Result<String, String> {
         let number = self.loaded.as_ref().ok_or("Choose an archive.")?.number;
-        let over = sango_core::archive_path(&mods::romfs_folder(card), number);
+        let over = sango_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
         self.loaded = None;
         let kept = over.with_extension("removed");
         let removed = std::fs::rename(&over, &kept).map_err(|e| format!("{}: {e}. Close the game, then try again.", over.display()));
@@ -970,7 +970,8 @@ impl Module for Archive {
         }
         let card = session.sd.as_ref().map(|sd| sd.root().to_path_buf());
         let mut dump = dump;
-        dump.set_layer(card.as_deref().map(mods::romfs_folder));
+        let game = dump.game();
+        dump.set_layer(card.as_deref().map(|card| mods::romfs_folder(card, game)));
         let mut asked = self.chooser(ui, &dump, card.is_some());
         if let Some((ok, message)) = &self.status {
             ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
@@ -1236,7 +1237,8 @@ mod test {
         let folder = std::env::temp_dir().join(format!("sango_archive_import_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut dump = Dump::open(&root).unwrap();
-        dump.set_layer(Some(mods::romfs_folder(&folder)));
+        let game = dump.game();
+        dump.set_layer(Some(mods::romfs_folder(&folder, game)));
         let mut page = Archive::default();
         page.open(&dump, 277);
         let before = page.loaded.as_ref().unwrap().garc.first_file(0).unwrap().to_vec();
