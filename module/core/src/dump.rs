@@ -45,6 +45,9 @@ impl Dump {
             return Err("Give the folder of the romfs dump.".into());
         }
         let base = Path::new(path);
+        if crate::cart::is_game_file(base) {
+            return Self::open_game_file(base);
+        }
         if !base.is_dir() {
             return Err("This folder does not exist.".into());
         }
@@ -66,6 +69,22 @@ impl Dump {
         Ok(Dump { root, game, update, layer: None })
     }
 
+    /// Opens a game file (`.cci`, `.3ds` or `.cia`, decrypted): its romfs goes to the cache of the studio. The update next to it, the file
+    /// that is named with the number of the update, comes with it.
+    fn open_game_file(file: &Path) -> Result<Dump, String> {
+        let title = crate::cart::title_of(file)?;
+        if let (Some(game), Some(folder)) = (Game::from_title_id(&title), file.parent()) {
+            let update = std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()).find(|path| {
+                crate::cart::is_game_file(path) && path.file_stem().is_some_and(|name| name.eq_ignore_ascii_case(game.update_id()))
+            });
+            if let Some(update) = update.filter(|update| update != file) {
+                let _ = crate::cart::romfs_folder(&update);
+            }
+        }
+        let root = crate::cart::romfs_folder(file)?;
+        Dump::open(&root.to_string_lossy())
+    }
+
     /// Takes a folder as the dump of the update. An empty path: the update that is next to the dump, when there is one.
     pub fn set_update(&mut self, path: &str) -> Result<(), String> {
         let path = path.trim().trim_matches('"');
@@ -74,6 +93,8 @@ impl Dump {
             return Ok(());
         }
         let base = Path::new(path);
+        let from_file = if crate::cart::is_game_file(base) { Some(crate::cart::romfs_folder(base)?) } else { None };
+        let base = from_file.as_deref().unwrap_or(base);
         let folder = [base.to_path_buf(), base.join("romfs")].into_iter().find(|folder| folder.join("a").is_dir()).ok_or("There is no folder \"a\" here: choose the folder of the romfs of the update.")?;
         if required_files(self.game).iter().all(|file| folder.join(file).is_file()) {
             return Err("This is the dump of the base game, not the one of the update.".into());
@@ -302,5 +323,15 @@ mod test {
         assert_eq!(dump.archive_numbers(), vec![13, 39, 189]);
         // An archive that X does not have gives a file that does not exist.
         assert!(!dump.archive(277).exists());
+    }
+
+    /// With a game file (SANGO_CART): the dump opens from it, and the update that is next to it comes with it.
+    #[test]
+    fn a_game_file_opens_like_a_dump() {
+        let Ok(path) = std::env::var("SANGO_CART") else { return };
+        let dump = Dump::open(&path).unwrap();
+        assert!(dump.root().join("a").is_dir());
+        assert!(crate::game::Game::from_title_id(&dump.root().to_string_lossy()).is_some());
+        assert!(dump.update().is_some_and(|update| update.join("a").is_dir()));
     }
 }

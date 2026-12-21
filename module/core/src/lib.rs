@@ -23,6 +23,7 @@ mod game_texts;
 mod sd;
 pub mod setting;
 
+pub mod cart;
 pub mod animation;
 pub mod camera_file;
 pub mod game;

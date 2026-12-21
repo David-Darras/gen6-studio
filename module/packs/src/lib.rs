@@ -291,7 +291,7 @@ impl Module for Packs {
         }
         let session: &Session = session;
         let Some(sd) = session.sd.as_ref() else { return };
-        if self.root.as_deref() != Some(sd.root()) || self.erased != sango_core::erase_count() {
+        if self.root.as_deref() != Some(sd.root().as_path()) || self.erased != sango_core::erase_count() {
             self.erased = sango_core::erase_count();
             self.load(sd);
         }

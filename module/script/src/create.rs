@@ -218,7 +218,7 @@ impl Creator {
             widget::missing_card(ui, "Choose the SD card on the Home page to create scripts.");
             return;
         };
-        if self.opened_for.as_deref() != Some(sd.root()) {
+        if self.opened_for.as_deref() != Some(sd.root().as_path()) {
             self.open(sd);
         }
         ui.horizontal_top(|ui| {

@@ -1264,7 +1264,7 @@ mod test {
         page.save(&session);
         assert!(!page.changed(8));
         assert!(!page.unsaved());
-        assert!(folder.join("leveling_rate").join("8.bin").exists());
+        assert!(session.sd.as_ref().unwrap().root().join("leveling_rate").join("8.bin").exists());
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -1278,7 +1278,7 @@ mod test {
         std::fs::create_dir_all(&folder).unwrap();
         let sd = sango_core::SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { sd: Some(sd.clone()), ..Session::default() };
-        let file = |rate: usize| folder.join("leveling_rate").join(format!("{rate}.bin")).exists();
+        let file = |rate: usize| sd.root().join("leveling_rate").join(format!("{rate}.bin")).exists();
 
         page.add_rate();
         page.add_rate();

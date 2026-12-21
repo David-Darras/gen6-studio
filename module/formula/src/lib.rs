@@ -224,7 +224,7 @@ impl Module for Formula {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the formulas.");
             return;
         };
-        if self.opened_for.as_deref() != Some(sd.root()) {
+        if self.opened_for.as_deref() != Some(sd.root().as_path()) {
             self.open(sd);
         }
         self.tool_bar(ui);

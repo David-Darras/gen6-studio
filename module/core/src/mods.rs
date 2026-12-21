@@ -23,6 +23,11 @@ use std::path::{Path, PathBuf};
 pub fn romfs_folder(card: &Path, game: crate::game::Game) -> PathBuf {
     let title_id = game.title_id();
     let name_is = |folder: &Path, name: &str| folder.file_name().is_some_and(|found| found.eq_ignore_ascii_case(name));
+    // The folder of a game in the folder of the studio: the folder of the studio is the one above it.
+    let card = match card.parent() {
+        Some(parent) if crate::game::Game::ALL.iter().any(|game| name_is(card, game.title_id())) => parent,
+        _ => card,
+    };
     let sd = match card.parent() {
         Some(parent) if name_is(card, crate::sd::SD_FOLDER_NAME) => parent,
         _ => card,
@@ -46,6 +51,7 @@ mod test {
         assert_eq!(romfs_folder(&emulator, Game::Y), root.join("emulator").join("load").join("mods").join(Game::Y.title_id()).join("romfs"));
         let console = root.join("card").join("sango-studio");
         assert_eq!(romfs_folder(&console, Game::Y), root.join("card").join("luma").join("titles").join(Game::Y.title_id()).join("romfs"));
+        assert_eq!(romfs_folder(&emulator.join(Game::Y.title_id()), Game::Y), romfs_folder(&emulator, Game::Y));
         let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -260,7 +260,7 @@ impl Module for MachinePage {
             return;
         };
         sango_species_base::live::refresh(session);
-        if self.loaded_for.as_deref() != Some(sd.root()) {
+        if self.loaded_for.as_deref() != Some(sd.root().as_path()) {
             self.loaded_for = Some(sd.root().to_path_buf());
             self.moves = load_machine_moves(Some(&sd));
             self.saved = self.moves;

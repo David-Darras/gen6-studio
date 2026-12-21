@@ -468,7 +468,7 @@ mod test {
         page.choices.insert("system.game_speed".to_string(), Value::Whole(2));
         page.save(&sd);
         assert_eq!(read(&sd), page.choices);
-        assert!(folder.join(PATH).exists(), "the plugin reads the file of the SD card");
+        assert!(sd.root().join(PATH).exists(), "the plugin reads the file of the SD card");
         // The open tab goes back to the game, the other ones stay.
         page.tab = list::find("battle.hp_gradient").unwrap().tab;
         page.reset_parts = [true, false];

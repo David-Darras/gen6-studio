@@ -224,7 +224,7 @@ impl Static {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the camera.");
             return;
         };
-        if self.loaded_for.as_deref() != Some(sd.root()) {
+        if self.loaded_for.as_deref() != Some(sd.root().as_path()) {
             self.load(&sd);
         }
         self.bar(ui);

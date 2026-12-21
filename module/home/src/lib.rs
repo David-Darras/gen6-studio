@@ -63,6 +63,8 @@ pub struct Home {
 enum Pick {
     Folder,
     File,
+    /// A folder, or a game file (.cci, .3ds or .cia) with the button Game file.
+    FolderOrGame,
 }
 
 /// Draws one folder of the card, see [`path_row`].
@@ -85,6 +87,13 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
                 let dialog = sango_ui::dialog::FileDialog::new().set_title(picker);
                 let chosen = if pick == Pick::File { dialog.pick_file() } else { dialog.pick_folder() };
                 if let Some(chosen) = chosen {
+                    field.text = chosen.to_string_lossy().to_string();
+                    apply = true;
+                }
+            }
+            if pick == Pick::FolderOrGame && widget::button(ui, "Game file...") {
+                let dialog = sango_ui::dialog::FileDialog::new().set_title(picker).add_filter("Game file", &["cci", "3ds", "cia"]);
+                if let Some(chosen) = dialog.pick_file() {
                     field.text = chosen.to_string_lossy().to_string();
                     apply = true;
                 }
@@ -179,7 +188,7 @@ impl Home {
 
             let dump_path = session.dump.as_ref().map(|d| d.root().to_string_lossy().to_string());
             let dump_error = self.dump.error.clone();
-            if folder_row(ui, "Romfs dump (read only)", "C:\\...\\romfs", "Folder of the romfs dump", &mut self.dump, state_of(&dump_error, &dump_path)) {
+            if path_row(ui, "Romfs dump or game file (read only)", "C:\\...\\romfs or C:\\...\\game.cci", "Folder of the romfs dump, or decrypted game file", Pick::FolderOrGame, &mut self.dump, state_of(&dump_error, &dump_path)) {
                 self.dump.error = session.set_dump(&self.dump.text).err();
                 // The update that is next to the new dump.
                 if let Some(update) = session.dump.as_ref().and_then(|dump| dump.update()) {
@@ -190,10 +199,10 @@ impl Home {
 
             let update_path = session.dump.as_ref().and_then(|dump| dump.update()).map(|update| update.to_string_lossy().to_string());
             let update_error = self.update.error.clone();
-            if folder_row(ui, "Romfs dump of the update, version 1.4 (read only)", "C:\\...\\0004000E0011C500", "Folder of the romfs dump of the update", &mut self.update, state_of(&update_error, &update_path)) {
+            if path_row(ui, "Romfs dump or game file of the update, version 1.4 or 1.5 (read only)", "C:\\...\\0004000E0011C500 or C:\\...\\update.cia", "Folder of the romfs dump of the update, or decrypted update file", Pick::FolderOrGame, &mut self.update, state_of(&update_error, &update_path)) {
                 self.update.error = session.set_update(&self.update.text).err();
             }
-            ui.label(widget::hint("The update has newer archives (texts among them): Sango Studio reads them over the dump of the game. It finds this folder alone when it is next to the dump of the game."));
+            ui.label(widget::hint("The update has newer archives (texts among them): Sango Studio reads them over the dump of the game. It finds this folder alone when it is next to the dump of the game, or the file 0004000E....cia when it is next to the game file. A decrypted .cci, .3ds or .cia is unpacked once into a cache folder of Sango Studio."));
             ui.add_space(10.0);
 
             let sd_path = session.sd.as_ref().map(|s| s.root().to_string_lossy().to_string());

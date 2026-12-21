@@ -394,7 +394,7 @@ mod test {
         page.setup.set_hidden("Overworld > Teleport", true);
         page.setup.name = "My ROM".into();
         page.save(&sd);
-        let text = std::fs::read_to_string(folder.join(ROM_FILE)).unwrap();
+        let text = std::fs::read_to_string(sd.root().join(ROM_FILE)).unwrap();
         assert!(text.contains("name = My ROM") && text.contains("hide1 = Overworld > Teleport"), "{text}");
         // Nothing chosen: the file goes away.
         page.setup = RomSetup::default();

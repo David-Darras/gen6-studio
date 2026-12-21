@@ -263,7 +263,7 @@ impl Module for BerryTreePage {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the Berry trees.");
             return;
         };
-        if self.loaded_for.as_deref() != Some(sd.root()) {
+        if self.loaded_for.as_deref() != Some(sd.root().as_path()) {
             self.loaded_for = Some(sd.root().to_path_buf());
             self.trees = Trees::load(Some(&sd));
             self.saved = self.trees.clone();

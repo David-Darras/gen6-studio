@@ -34,7 +34,7 @@ const HOW_TO_INSTALL: &str = "How to install this hack\n========================
 /// studio keeps for itself are left out.
 pub fn files(sd: &SdCard) -> Vec<(PathBuf, String)> {
     let mut found = Vec::new();
-    collect(sd.root(), "", &mut found);
+    collect(&sd.root(), "", &mut found);
     found.sort_by(|a, b| a.1.cmp(&b.1));
     found
 }

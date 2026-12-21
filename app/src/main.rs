@@ -761,7 +761,7 @@ impl App {
         // An archive that the user imported is read in place of the one of the dump, by every page.
         if let (Some(dump), Some(sd)) = (self.session.dump.as_mut(), self.session.sd.as_ref()) {
             let game = dump.game();
-            dump.set_layer(Some(sango_core::mods::romfs_folder(sd.root(), game)));
+            dump.set_layer(Some(sango_core::mods::romfs_folder(&sd.root(), game)));
         }
         sango_ui::game_text::set_dump(self.session.dump.as_ref());
         sango_overworld::set_dump(self.session.dump.as_ref().map(|dump| dump.root()));

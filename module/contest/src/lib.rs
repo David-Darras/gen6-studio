@@ -373,7 +373,7 @@ impl Module for ContestPage {
             widget::missing_card(ui, "Choose the SD card and the dump on the Home page to change the Contests.");
             return;
         };
-        if self.loaded_for.as_deref() != Some(sd.root()) {
+        if self.loaded_for.as_deref() != Some(sd.root().as_path()) {
             self.loaded_for = Some(sd.root().to_path_buf());
             match Contests::from_dump(&dump, &self.tables) {
                 Ok(game) => {
