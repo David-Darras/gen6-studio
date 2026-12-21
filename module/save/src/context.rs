@@ -178,7 +178,7 @@ impl GameData {
         let (dump, sd) = (&self.dump, &self.sd);
         let file = self.names.entry(index).or_insert_with(|| {
             let on_card = sd.as_ref().and_then(|sd| sd.read(&sango_core::text::sd_path(index, SPECIES_NAMES)));
-            let bytes = on_card.or_else(|| Garc::open(&dump.archive(LANGUAGES[index].archive)).ok()?.first_file(SPECIES_NAMES).map(<[u8]>::to_vec))?;
+            let bytes = on_card.or_else(|| Garc::open(&dump.archive(LANGUAGES[index].archive)).ok()?.first_file(sango_core::text::native(SPECIES_NAMES)).map(<[u8]>::to_vec))?;
             TextFile::from_bytes(&bytes).ok()
         });
         file.as_ref()
@@ -210,17 +210,17 @@ impl GameData {
 
 /// The English class and name of each trainer. The texts of the SD card come first.
 fn read_trainers(dump: &Dump, sd: Option<&SdCard>) -> Vec<String> {
-    use sango_core::trainer::{CLASS_NAMES, DATA_ARCHIVE, TRAINER_COUNT, TRAINER_NAMES};
+    use sango_core::trainer::{CLASS_NAMES, DATA_ARCHIVE, TRAINER_NAMES};
     const ENGLISH: usize = 2;
     let archive = Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok();
     let text = |file: usize| {
         let on_card = sd.and_then(|sd| sd.read(&sango_core::text::sd_path(ENGLISH, file)));
-        let bytes = on_card.or_else(|| archive.as_ref()?.first_file(file).map(<[u8]>::to_vec))?;
+        let bytes = on_card.or_else(|| archive.as_ref()?.first_file(sango_core::text::native(file)).map(<[u8]>::to_vec))?;
         TextFile::from_bytes(&bytes).ok()
     };
     let (classes, names) = (text(CLASS_NAMES), text(TRAINER_NAMES));
     let data = Garc::open(&dump.archive(DATA_ARCHIVE)).ok();
-    (0..TRAINER_COUNT)
+    (0..sango_core::trainer::trainer_count())
         .map(|id| {
             let name = names.as_ref().and_then(|file| file.text(id)).unwrap_or_default();
             let class = data

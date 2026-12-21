@@ -15,7 +15,8 @@
 
 //! The data of the moves: type, category, power, accuracy and PP.
 //!
-//! The file 0 of the archive 189 is a bundle with one resource for each move, from the move 0.
+//! The file 0 of the archive 189 is a bundle with one resource for each move, from the move 0. In X and Y the archive has one
+//! file for each move: [`bundle_bytes`] puts them in a bundle of the same layout.
 //! A resource has 36 bytes. The table lists only the bytes that the studio shows; the other bytes are kept as they are.
 //!
 //! | Byte | Content |
@@ -91,6 +92,33 @@ pub fn accuracy_number_text(accuracy: u8) -> String {
     if accuracy == 0 || accuracy > 100 { "—".to_string() } else { accuracy.to_string() }
 }
 
+/// The bundle of the moves, from the archive of the game that is open: the file 0 in Omega Ruby and Alpha Sapphire. In X and Y the
+/// archive has one file for each move, and they are put one after the other in a bundle.
+pub fn bundle_bytes(garc: &Garc) -> Option<Vec<u8>> {
+    if !crate::game::Game::current().is_x_y() {
+        return garc.first_file(0).map(<[u8]>::to_vec);
+    }
+    let files: Option<Vec<&[u8]>> = (0..garc.file_count()).map(|id| garc.first_file(id)).collect();
+    files.map(|files| bundle_of_files(&files))
+}
+
+/// A bundle with these files as its resources.
+fn bundle_of_files(files: &[&[u8]]) -> Vec<u8> {
+    let start = 4 + 4 * (files.len() + 1);
+    let mut out = vec![b'M', b'V'];
+    out.extend_from_slice(&(files.len() as u16).to_le_bytes());
+    let mut end = start;
+    out.extend_from_slice(&(end as u32).to_le_bytes());
+    for file in files {
+        end += file.len();
+        out.extend_from_slice(&(end as u32).to_le_bytes());
+    }
+    for file in files {
+        out.extend_from_slice(file);
+    }
+    out
+}
+
 /// The data of all the moves.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MoveTable {
@@ -120,7 +148,7 @@ impl MoveTable {
 
     /// Reads the data from the archive 189.
     pub fn from_garc(garc: &Garc) -> Result<MoveTable, String> {
-        MoveTable::from_bytes(garc.first_file(0).ok_or("The file of the moves is missing.")?.to_vec())
+        MoveTable::from_bytes(bundle_bytes(garc).ok_or("The file of the moves is missing.")?)
     }
 
     /// The data of a move.
@@ -142,6 +170,15 @@ impl MoveTable {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn the_files_of_x_and_y_make_a_bundle_of_moves() {
+        let (first, second) = ([1u8; 36], [2u8; 36]);
+        let bundle = Bundle::parse(bundle_of_files(&[&first, &second])).unwrap();
+        assert_eq!(bundle.resource_count(), 2);
+        assert_eq!(bundle.resource(0), Some(&first[..]));
+        assert_eq!(bundle.resource(1), Some(&second[..]));
+    }
 
     /// A file with 3 moves: 0, then a physical move and a status move.
     fn sample() -> Vec<u8> {

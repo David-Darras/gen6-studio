@@ -171,7 +171,7 @@ impl TextTab {
 
     /// A file of texts as the romfs has it.
     pub(crate) fn romfs(&self, language: usize, file: usize) -> Option<TextFile> {
-        self.archives.get(language)?.as_ref()?.first_file(file).and_then(|bytes| TextFile::from_bytes(bytes).ok())
+        self.archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
     }
 
     /// True when a file of texts changed since it was read or saved.

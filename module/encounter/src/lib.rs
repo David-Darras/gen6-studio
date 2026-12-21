@@ -411,6 +411,10 @@ impl EncounterPage {
         let method = METHODS[place];
         ui.label(widget::hint(method.help));
         ui.add_space(4.0);
+        if method.name == "Extra" && sango_core::game::Game::current().is_x_y() {
+            ui.label(widget::hint("X and Y have no such places: this tab does nothing."));
+            return;
+        }
         self.rate_row(ui, &method);
         ui.add_space(6.0);
         let Some(table) = self.table.as_ref() else { return };

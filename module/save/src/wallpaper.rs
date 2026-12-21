@@ -58,7 +58,7 @@ impl Wallpapers {
         const ENGLISH: usize = 2;
         let on_card = sd.and_then(|sd| sd.read(&sango_core::text::sd_path(ENGLISH, NAMES)));
         let text = on_card
-            .or_else(|| Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok()?.first_file(NAMES).map(<[u8]>::to_vec))
+            .or_else(|| Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok()?.first_file(sango_core::text::native(NAMES)).map(<[u8]>::to_vec))
             .and_then(|bytes| TextFile::from_bytes(&bytes).ok());
         let names = (0..COUNT)
             .map(|n| text.as_ref().and_then(|file| file.text(FIRST_NAME + n)).map_or_else(|| format!("Wallpaper {}", n + 1), |name| as_name(&name)))

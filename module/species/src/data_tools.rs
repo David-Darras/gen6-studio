@@ -673,7 +673,7 @@ mod test {
         let dump = sango_core::Dump::open(&root).unwrap();
         let species = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let archives: Vec<Option<Garc>> = LANGUAGES.iter().map(|l| Garc::open(&dump.archive(l.archive)).ok()).collect();
-        let texts = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(file).and_then(|b| TextFile::from_bytes(b).ok());
+        let texts = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|b| TextFile::from_bytes(b).ok());
         let rom_pokedex = Garc::open(&dump.archive(pokedex_data::ARCHIVE)).ok().and_then(|g| g.first_file(pokedex_data::FILE).and_then(|b| PokedexData::from_bytes(b.to_vec()).ok()));
         let library = RomLibrary { species: &species, pokedex: rom_pokedex.as_ref(), texts: &texts };
         let sd = card("reset");

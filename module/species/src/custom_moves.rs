@@ -120,7 +120,7 @@ mod test {
         let Ok(root) = std::env::var("SANGO_DUMP") else { return };
         let dump = sango_core::Dump::open(&root).unwrap();
         let archive = sango_core::Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).unwrap();
-        let mut file = sango_core::text::TextFile::from_bytes(archive.first_file(NAME_FILE).unwrap()).unwrap();
+        let mut file = sango_core::text::TextFile::from_bytes(archive.first_file(sango_core::text::native(NAME_FILE)).unwrap()).unwrap();
         let mut expected = renamed_moves(&file);
         assert!(expected.len() < 10 && !expected.contains_key(&1), "{expected:?}");
         file.set_text(1, "Boop").unwrap();

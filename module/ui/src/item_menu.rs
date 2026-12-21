@@ -146,7 +146,7 @@ impl IconCache {
 /// Reads the rows of the list from a dump: the English names, and the price and the pocket of each item.
 pub fn rows_from_dump(dump: &Dump) -> Vec<Row> {
     let data = Garc::open(&dump.archive(sango_core::item_icons::DATA_ARCHIVE)).ok();
-    let names = Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).ok().and_then(|g| g.first_file(item_icons::NAME_FILE).and_then(|b| sango_core::text::TextFile::from_bytes(b).ok()));
+    let names = Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).ok().and_then(|g| g.first_file(sango_core::text::native(item_icons::NAME_FILE)).and_then(|b| sango_core::text::TextFile::from_bytes(b).ok()));
     (0..=item_icons::COUNT)
         .map(|item| {
             let bytes = data.as_ref().and_then(|g| g.first_file(item));

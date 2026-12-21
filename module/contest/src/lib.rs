@@ -391,7 +391,7 @@ impl Module for ContestPage {
             }
             self.texts.open(&dump);
             self.names.appeals = (0..36u16).map(|i| (i, self.texts.text(Some(&sd), ENGLISH, APPEAL_TEXTS, usize::from(i)).map(|text| short(&text)).filter(|name| !name.is_empty()).unwrap_or_else(|| format!("Appeal {i}")))).collect();
-            self.names.classes = (0..sango_core::trainer::CLASS_COUNT as u16).map(|c| (c, self.texts.text(Some(&sd), ENGLISH, sango_core::trainer::CLASS_NAMES, usize::from(c)).filter(|name| !name.is_empty()).unwrap_or_else(|| format!("Class {c}")))).collect();
+            self.names.classes = (0..sango_core::trainer::class_count() as u16).map(|c| (c, self.texts.text(Some(&sd), ENGLISH, sango_core::trainer::CLASS_NAMES, usize::from(c)).filter(|name| !name.is_empty()).unwrap_or_else(|| format!("Class {c}")))).collect();
             self.history.clear();
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();

@@ -617,7 +617,7 @@ pub(super) fn describe(r: &mut Reader, origin: Origin) -> Option<String> {
         (13, Some(3)) if wild_pokemon(r) => "Wild Pokémon of the map".to_string(),
         (34, None) if choreography(r, false) => "Choreography of a move".to_string(),
         (162, None) if choreography(r, true) => "Cutscene".to_string(),
-        (36, None) if size == trainer::DATA_SIZE => {
+        (36, None) if size == trainer::data_size() => {
             trainer_data(r);
             format!("Trainer {}", Names::named(&r.names.trainers, file))
         }

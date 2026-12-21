@@ -138,11 +138,35 @@ impl Settings {
         bytes.get(..SETTINGS_SIZE).map(|b| Settings(b.try_into().unwrap())).ok_or_else(|| "The settings of the map are too short.".to_string())
     }
 
+    /// The field as the game that is open keeps it: X and Y have other places for some values, and no place for some others.
+    fn resolve(field: Field) -> Option<Field> {
+        if !sango_core::game::Game::current().is_x_y() {
+            return Some(field);
+        }
+        let moved = |at: usize, bytes: usize, shift: u32, bits: u32, signed: bool| Some(Field { key: field.key, at, bytes, shift, bits, signed });
+        match field.key {
+            "weather" => moved(30, 2, 0, 6, false),
+            "pokemon_memory" => moved(40, 4, 4, 6, false),
+            "idle_motion" => moved(40, 4, 10, 1, false),
+            "visible_breath" => moved(40, 4, 11, 1, false),
+            "dowsing" => moved(40, 4, 12, 1, false),
+            "communication" => moved(40, 4, 13, 1, false),
+            "stereo_3d" => moved(40, 4, 15, 1, false),
+            "lights" => moved(40, 4, 16, 4, false),
+            "start_x" => moved(44, 4, 0, 32, true),
+            "start_y" => moved(48, 4, 0, 32, true),
+            "start_z" => moved(52, 4, 0, 32, true),
+            "sky" | "fly_map" | "fly_x" | "fly_y" | "fly_z" => None,
+            _ => Some(field),
+        }
+    }
+
     fn word(&self, field: Field) -> u64 {
         (0..field.bytes).fold(0u64, |value, i| value | u64::from(self.0[field.at + i]) << (8 * i))
     }
 
     pub fn get(&self, field: Field) -> i64 {
+        let Some(field) = Settings::resolve(field) else { return 0 };
         let value = (self.word(field) >> field.shift) & ((1u64 << field.bits) - 1);
         if field.signed && value >> (field.bits - 1) != 0 {
             value as i64 - (1i64 << field.bits)
@@ -153,6 +177,7 @@ impl Settings {
 
     /// Changes a value; it stays in the range of the field.
     pub fn set(&mut self, field: Field, value: i64) {
+        let Some(field) = Settings::resolve(field) else { return };
         let (low, high) = field.range();
         let mask = (1u64 << field.bits) - 1;
         let bits = value.clamp(low, high) as u64 & mask;
@@ -328,7 +353,8 @@ impl Store {
 
     /// The number of maps: the files of the archive without the table of all the maps and the file after it.
     pub fn zone_count(&self) -> usize {
-        self.zones.file_count().saturating_sub(2)
+        // Omega Ruby and Alpha Sapphire have one more file after the table.
+        self.zones.file_count().saturating_sub(if sango_core::game::Game::current().is_x_y() { 1 } else { 2 })
     }
 
     /// The file of the table of the settings of all the maps.
@@ -361,16 +387,21 @@ impl Store {
         plain(Store::raw(&self.zones, sd, "zone", zone)?)
     }
 
-    /// The settings and the water of a map.
+    /// The settings and the water of a map. X and Y keep no water in the file of a map: the water is empty.
     pub fn settings(&self, sd: Option<&SdCard>, zone: usize) -> Result<(Settings, Water), String> {
         let pack = self.zone_pack(sd, zone)?;
         let parts = bundle::split(&pack)?.1;
         let part = |n: usize| parts.get(n).copied().ok_or_else(|| "The file of the map has not all its parts.".to_string());
-        Ok((Settings::parse(part(SETTINGS_PART)?)?, Water::parse(part(WATER_PART)?)?))
+        let water = if sango_core::game::Game::current().is_x_y() { Water([0; WATER_SIZE]) } else { Water::parse(part(WATER_PART)?)? };
+        Ok((Settings::parse(part(SETTINGS_PART)?)?, water))
     }
 
     /// The camera that an area uses, and its cameras.
     pub fn cameras(&self, sd: Option<&SdCard>, area: usize) -> Result<(u16, Vec<Camera>), String> {
+        if sango_core::game::Game::current().is_x_y() {
+            // The cameras of X and Y are not described: the page shows none.
+            return Ok((0, vec![Camera([0; CAMERA_SIZE]); CAMERA_COUNT]));
+        }
         if area >= self.area_count() {
             return Err(format!("The game has no area {area}."));
         }
@@ -394,7 +425,7 @@ impl Store {
     }
 
     pub fn game_name_file(&self, language: usize) -> Option<TextFile> {
-        self.texts.get(language)?.as_ref()?.first_file(NAME_FILE).and_then(|bytes| TextFile::from_bytes(bytes).ok())
+        self.texts.get(language)?.as_ref()?.first_file(text::native(NAME_FILE)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
     }
 
     /// Everything of a map. The names are the ones of its place, in the eight languages.
@@ -416,10 +447,14 @@ impl Store {
     fn save_settings(&self, sd: &SdCard, zone: usize, settings: &Settings, water: &Water) -> Result<(), String> {
         let current = self.zone_pack(Some(sd), zone)?;
         let parts = bundle::split(&current)?.1;
-        let (mut first, mut surfaces) = (parts[SETTINGS_PART].to_vec(), parts[WATER_PART].to_vec());
+        let mut first = parts[SETTINGS_PART].to_vec();
         first[..SETTINGS_SIZE].copy_from_slice(&settings.0);
-        surfaces[..WATER_SIZE].copy_from_slice(&water.0);
-        let pack = bundle::replace_part_with(&bundle::replace_part_with(&current, SETTINGS_PART, &first, 4)?, WATER_PART, &surfaces, 4)?;
+        let mut pack = bundle::replace_part_with(&current, SETTINGS_PART, &first, 4)?;
+        if !sango_core::game::Game::current().is_x_y() {
+            let mut surfaces = parts[WATER_PART].to_vec();
+            surfaces[..WATER_SIZE].copy_from_slice(&water.0);
+            pack = bundle::replace_part_with(&pack, WATER_PART, &surfaces, 4)?;
+        }
         if pack != current && zone >= self.zone_count() {
             // A new map has no file in the game: the file of the card stays, stored as it is.
             let stored = Store::raw(&self.zones, Some(sd), "zone", zone)?;
@@ -449,6 +484,9 @@ impl Store {
 
     /// Writes the camera that an area uses, and its cameras.
     fn save_cameras(&self, sd: &SdCard, area: usize, used: u16, cameras: &[Camera]) -> Result<(), String> {
+        if sango_core::game::Game::current().is_x_y() {
+            return Ok(());
+        }
         let (old_used, old_cameras) = self.cameras(Some(sd), area)?;
         if cameras != old_cameras.as_slice() {
             let current = plain(Store::raw(&self.areas, Some(sd), "area", area)?)?;
@@ -589,6 +627,23 @@ impl Store {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn the_settings_of_x_and_y_have_their_own_places() {
+        use sango_core::game::Game;
+        // Process-wide state: this is the only test of the crate that changes the game, and it puts it back.
+        Game::set_current(Game::X);
+        let mut settings = Settings([0; SETTINGS_SIZE]);
+        settings.set(WEATHER, 40);
+        settings.set(START_X, -5);
+        settings.set(SKY, 1);
+        let (weather, start, sky) = (settings.get(WEATHER), settings.get(START_X), settings.get(SKY));
+        let bytes = settings.0;
+        Game::set_current(Game::AlphaSapphire);
+        assert_eq!((weather, start, sky), (40, -5, 0));
+        assert_eq!(u16::from_le_bytes([bytes[30], bytes[31]]) & 0x3F, 40);
+        assert_eq!(i32::from_le_bytes([bytes[44], bytes[45], bytes[46], bytes[47]]), -5);
+    }
 
     #[test]
     fn a_map_after_the_game_is_edited() {

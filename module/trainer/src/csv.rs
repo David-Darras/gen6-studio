@@ -32,7 +32,7 @@ const ENGLISH: usize = 2;
 /// The two files, as text, for all the trainers as the user has them now.
 pub fn export(store: &mut Store, sd: Option<&SdCard>) -> Result<(String, String), String> {
     let (mut trainers, mut teams) = (format!("{TRAINERS_HEADER}\n"), format!("{TEAMS_HEADER}\n"));
-    for id in 1..data::TRAINER_COUNT {
+    for id in 1..data::trainer_count() {
         let (trainer, team) = store.trainer(sd, id)?;
         let name = store.line(sd, ENGLISH, data::TRAINER_NAMES, id);
         let items = trainer.items.map(|item| item.to_string()).join(",");
@@ -78,7 +78,7 @@ pub fn parse(store: &Store, sd: Option<&SdCard>, trainers_text: &str, teams_text
         if fields.len() != 13 {
             return Err(format!("Line {line} of {TEAMS_FILE} has {} columns, not 13.", fields.len()));
         }
-        let id: usize = number(fields, 0, *line, "trainer", data::TRAINER_COUNT as u64 - 1)?;
+        let id: usize = number(fields, 0, *line, "trainer", data::trainer_count() as u64 - 1)?;
         let slot: usize = number(fields, 1, *line, "slot", data::MAX_TEAM as u64)?;
         let entry = TrainerPokemon {
             species: number(fields, 2, *line, "species", 1100)?,
@@ -100,12 +100,12 @@ pub fn parse(store: &Store, sd: Option<&SdCard>, trainers_text: &str, teams_text
         if fields.len() != 12 {
             return Err(format!("Line {line} of {TRAINERS_FILE} has {} columns, not 12.", fields.len()));
         }
-        let id: usize = number(fields, 0, *line, "trainer", data::TRAINER_COUNT as u64 - 1)?;
+        let id: usize = number(fields, 0, *line, "trainer", data::trainer_count() as u64 - 1)?;
         if id == 0 {
             return Err(format!("Line {line} of {TRAINERS_FILE}: the trainers start at 1."));
         }
         let (mut trainer, _) = store.trainer(sd, id)?;
-        trainer.class = number(fields, 2, *line, "class", data::CLASS_COUNT as u64 - 1)?;
+        trainer.class = number(fields, 2, *line, "class", data::class_count() as u64 - 1)?;
         trainer.fight_type = number(fields, 3, *line, "fight_type", 4)?;
         trainer.ai = number(fields, 4, *line, "ai", u32::MAX as u64)?;
         for (slot, name) in ["item1", "item2", "item3", "item4"].iter().enumerate() {

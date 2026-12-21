@@ -168,7 +168,7 @@ impl Move {
     /// Opens the archives of a dump.
     fn open(&mut self, dump: &Dump) {
         self.root = Some(dump.root().to_path_buf());
-        self.bundle = Garc::open(&dump.archive(data::ARCHIVE)).ok().and_then(|garc| garc.first_file(0).map(|b| b.to_vec())).and_then(|bytes| Bundle::parse(bytes).ok());
+        self.bundle = Garc::open(&dump.archive(data::ARCHIVE)).ok().and_then(|garc| sango_core::moves::bundle_bytes(&garc)).and_then(|bytes| Bundle::parse(bytes).ok());
         self.texts.open(dump);
         battle_icons::load(dump);
         self.list_names = None;

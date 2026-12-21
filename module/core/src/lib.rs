@@ -19,6 +19,7 @@
 
 mod dump;
 mod game_archives;
+mod game_texts;
 mod sd;
 pub mod setting;
 

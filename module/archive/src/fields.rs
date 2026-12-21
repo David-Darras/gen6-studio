@@ -81,7 +81,7 @@ impl Names {
     pub fn read(dump: &Dump) -> Names {
         let archive = Garc::open(&dump.archive(text::LANGUAGES[2].archive)).ok();
         let lines = |file: usize| -> Vec<String> {
-            let found = archive.as_ref().and_then(|g| g.first_file(file)).and_then(|b| text::TextFile::from_bytes(b).ok());
+            let found = archive.as_ref().and_then(|g| g.first_file(sango_core::text::native(file))).and_then(|b| text::TextFile::from_bytes(b).ok());
             found.map_or_else(Vec::new, |f| (0..f.len()).map(|i| f.text(i).unwrap_or_default()).collect())
         };
         let trainers = Garc::open(&dump.archive(sango_core::trainer::DATA_ARCHIVE)).ok();
@@ -468,7 +468,7 @@ fn describe_into(r: &mut Reader, origin: Option<Origin>, depth: usize) -> String
     if let Some(origin) = origin {
         let whole = origin.part.is_none();
         match origin.archive {
-            195 if whole && size == sango_species_base::data::FILE_SIZE => {
+            195 if whole && size == sango_species_base::data::file_size() => {
                 records::species(r);
                 return format!("Species data (file {})", origin.file);
             }

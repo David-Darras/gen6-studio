@@ -96,7 +96,7 @@ impl MoveTexts {
 
     /// A file of texts as the romfs has it.
     pub fn romfs(&self, language: usize, file: usize) -> Option<TextFile> {
-        self.archives.get(language)?.as_ref()?.first_file(file).and_then(|bytes| TextFile::from_bytes(bytes).ok())
+        self.archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
     }
 
     /// Reads a file of texts if it is not read yet: the SD card first, then the romfs.

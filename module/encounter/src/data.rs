@@ -36,6 +36,15 @@ pub const SLOT_COUNT: usize = 61;
 pub const RATE_COUNT: usize = 14;
 /// The size of the resource of a map.
 pub const PART_SIZE: usize = 260;
+/// The size of the resource of a map in X and Y, and the size of its rates.
+pub const PART_SIZE_X_Y: usize = 392;
+const RATE_COUNT_X_Y: usize = 16;
+/// Where the places of the table of this studio are in the table of X and Y: the first place of each run of places, in the 61 places
+/// of this studio, and the first place in the 94 places of X and Y. The "Extra" places have none.
+const X_Y_RUNS: [(usize, usize, usize); 8] = [(0, 0, 12), (12, 12, 12), (27, 60, 5), (32, 65, 5), (37, 70, 3), (40, 73, 3), (43, 76, 3), (46, 79, 15)];
+/// The rate byte of X and Y for each rate byte of this studio (9 used): grass, special grass, extra (none), surf, rock smash, old,
+/// good and super rod, horde.
+const X_Y_RATES: [Option<usize>; 9] = [Some(0), Some(1), None, Some(5), Some(6), Some(7), Some(8), Some(9), Some(10)];
 /// The number of the resource of the table in a map.
 pub const PART_INDEX: usize = 3;
 /// The archive of the maps.
@@ -96,6 +105,9 @@ pub enum RateKind {
 impl Method {
     /// What the rate byte of the kind means.
     pub fn rate_kind(&self) -> RateKind {
+        if sango_core::game::Game::current().is_x_y() {
+            return RateKind::Chance;
+        }
         match self.rate_at {
             2 => RateKind::Table(&["Ground", "Water"]),
             4 => RateKind::Table(&["Normal", "Fossils"]),
@@ -131,17 +143,32 @@ pub const METHODS: [Method; 9] = [
 pub struct Encounter {
     pub rates: [u8; RATE_COUNT],
     pub slots: [Slot; SLOT_COUNT],
+    /// The whole resource of a map of X and Y, which keeps more tables than the studio shows (three more tables of the ground and one
+    /// table that the game does not use here): they stay as they are. Empty for the other games.
+    rest: Vec<u8>,
 }
 
 impl Default for Encounter {
     fn default() -> Encounter {
-        Encounter { rates: [0; RATE_COUNT], slots: [Slot::default(); SLOT_COUNT] }
+        Encounter { rates: [0; RATE_COUNT], slots: [Slot::default(); SLOT_COUNT], rest: Vec::new() }
     }
 }
 
 impl Encounter {
     /// Reads the resource of a map.
     pub fn parse(bytes: &[u8]) -> Result<Encounter, String> {
+        if bytes.len() == PART_SIZE_X_Y {
+            let mut table = Encounter { rest: bytes.to_vec(), ..Encounter::default() };
+            for (rate, from) in X_Y_RATES.iter().enumerate() {
+                table.rates[rate] = from.map_or(0, |from| bytes[from]);
+            }
+            for (first, from, count) in X_Y_RUNS {
+                for i in 0..count {
+                    table.slots[first + i] = Slot::from_bytes(&bytes[RATE_COUNT_X_Y + 4 * (from + i)..]);
+                }
+            }
+            return Ok(table);
+        }
         if bytes.len() < RATE_COUNT + 4 * SLOT_COUNT {
             return Err("The table of the wild Pokémon is too short.".into());
         }
@@ -155,6 +182,27 @@ impl Encounter {
 
     /// The resource of a map.
     pub fn to_bytes(&self) -> Vec<u8> {
+        self.to_bytes_for(sango_core::game::Game::current().is_x_y())
+    }
+
+    /// The resource of a map in the layout of X and Y (`x_y`) or of the other games.
+    pub fn to_bytes_for(&self, x_y: bool) -> Vec<u8> {
+        if self.rest.len() == PART_SIZE_X_Y || x_y {
+            let mut out = if self.rest.len() == PART_SIZE_X_Y { self.rest.clone() } else { vec![0; PART_SIZE_X_Y] };
+            for (rate, to) in X_Y_RATES.iter().enumerate() {
+                if let Some(to) = to {
+                    out[*to] = self.rates[rate];
+                }
+            }
+            for (first, to, count) in X_Y_RUNS {
+                for i in 0..count {
+                    let mut slot = Vec::with_capacity(4);
+                    self.slots[first + i].put(&mut slot);
+                    out[RATE_COUNT_X_Y + 4 * (to + i)..RATE_COUNT_X_Y + 4 * (to + i) + 4].copy_from_slice(&slot);
+                }
+            }
+            return out;
+        }
         let mut out = Vec::with_capacity(PART_SIZE);
         out.extend_from_slice(&self.rates);
         for slot in &self.slots {
@@ -229,7 +277,7 @@ impl Zones {
 
     /// The number of maps of the game: the files of the archive without the table of all the maps and the file after it.
     pub fn game_count(&self) -> usize {
-        self.count().saturating_sub(2)
+        self.count().saturating_sub(if sango_core::game::Game::current().is_x_y() { 1 } else { 2 })
     }
 
     /// The maps that Sango Studio made.
@@ -325,7 +373,7 @@ impl Zones {
 fn table_of(pack: &[u8]) -> Result<Option<Encounter>, String> {
     let (_, parts) = bundle::split(pack)?;
     match parts.get(PART_INDEX) {
-        Some(part) if part.len() >= RATE_COUNT + 4 * SLOT_COUNT => Ok(Some(Encounter::parse(part)?)),
+        Some(part) if part.len() == PART_SIZE_X_Y || part.len() >= RATE_COUNT + 4 * SLOT_COUNT => Ok(Some(Encounter::parse(part)?)),
         _ => Ok(None),
     }
 }
@@ -414,6 +462,27 @@ impl Encounter {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn a_table_of_x_and_y_keeps_what_the_studio_does_not_show() {
+        let mut bytes = vec![0u8; PART_SIZE_X_Y];
+        bytes[0] = 30; // grass rate
+        bytes[7] = 50; // old rod rate
+        bytes[RATE_COUNT_X_Y + 4 * 70..RATE_COUNT_X_Y + 4 * 70 + 4].copy_from_slice(&[60, 0, 15, 15]); // first old rod place
+        bytes[RATE_COUNT_X_Y + 4 * 30] = 99; // a place of the third table of the ground
+        let table = Encounter::parse(&bytes).unwrap();
+        assert_eq!(table.rates[0], 30);
+        assert_eq!(table.rates[5], 50);
+        assert_eq!((table.slots[37].species, table.slots[37].min_level), (60, 15));
+        // Written back as it is read, the file does not change, and a change goes to its place.
+        let sizes = PART_SIZE_X_Y;
+        let mut changed = table.clone();
+        changed.slots[0] = Slot { species: 25, form: 0, min_level: 3, max_level: 5 };
+        let (same, other) = (table.to_bytes_for(true), changed.to_bytes_for(true));
+        assert_eq!((same.as_slice(), same.len()), (bytes.as_slice(), sizes));
+        assert_eq!(&other[RATE_COUNT_X_Y..RATE_COUNT_X_Y + 4], &[25, 0, 3, 5]);
+        assert_eq!(other[RATE_COUNT_X_Y + 4 * 30], 99);
+    }
 
     #[test]
     fn a_map_after_the_game_has_a_table() {

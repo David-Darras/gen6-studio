@@ -256,17 +256,17 @@ impl Trainer {
     fn build_rows(&mut self, sd: Option<&SdCard>) {
         let Some(store) = self.store.as_mut() else { return };
         const ENGLISH: usize = 2;
-        let class_names: Vec<String> = (0..data::CLASS_COUNT).map(|class| store.line(sd, ENGLISH, data::CLASS_NAMES, class)).collect();
+        let class_names: Vec<String> = (0..data::class_count()).map(|class| store.line(sd, ENGLISH, data::CLASS_NAMES, class)).collect();
         self.class_menu = class_names.iter().skip(1).cloned().collect();
         self.rows.clear();
-        for id in 1..data::TRAINER_COUNT {
+        for id in 1..data::trainer_count() {
             let name = store.line(sd, ENGLISH, data::TRAINER_NAMES, id);
             let class = store.trainer(sd, id).ok().and_then(|(trainer, _)| class_names.get(trainer.class as usize).cloned()).unwrap_or_default();
             self.rows.push(Row { id, name, class });
         }
         // The pictures of the classes, for the menu of the pictures: the classes that use each one.
         let mut users: Vec<Vec<String>> = vec![Vec::new(); data::PICTURE_COUNT / 3];
-        for class in 1..data::CLASS_COUNT {
+        for class in 1..data::class_count() {
             if let (Ok(record), Some(name)) = (store.class(sd, class), class_names.get(class)) {
                 if let Some(list) = users.get_mut(record.picture_2d as usize) {
                     if !name.is_empty() && !list.contains(name) {
@@ -1164,7 +1164,7 @@ mod test {
         let Ok(root) = std::env::var("SANGO_DUMP") else { return };
         let store = Store::open(&sango_core::Dump::open(&root).unwrap()).unwrap();
         let mut unknown = Vec::new();
-        for class in 1..data::CLASS_COUNT {
+        for class in 1..data::class_count() {
             let Ok(c) = store.class(None, class) else { continue };
             if !lists::BATTLE_EFFECTS.iter().any(|(v, _)| *v == c.battle_effect) {
                 unknown.push(format!("class {class}: effect {}", c.battle_effect));

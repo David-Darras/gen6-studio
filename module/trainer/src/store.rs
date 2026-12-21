@@ -257,7 +257,7 @@ impl Store {
             let from_card = sd.and_then(|sd| sd.read(&text::sd_path(language, file))).and_then(|bytes| TextFile::from_bytes(&bytes).ok());
             let loaded = from_card.or_else(|| {
                 let archive = self.languages.entry(language).or_insert_with(|| Garc::open(&self.dump.archive(LANGUAGES[language].archive)).ok());
-                archive.as_ref().and_then(|archive| archive.first_file(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
+                archive.as_ref().and_then(|archive| archive.first_file(text::native(file))).and_then(|bytes| TextFile::from_bytes(bytes).ok())
             });
             self.texts.insert((language, file), loaded);
         }
@@ -273,7 +273,7 @@ impl Store {
     pub fn game_line(&mut self, language: usize, file: usize, line: usize) -> String {
         if !self.game_texts.contains_key(&(language, file)) {
             let archive = self.languages.entry(language).or_insert_with(|| Garc::open(&self.dump.archive(LANGUAGES[language].archive)).ok());
-            let loaded = archive.as_ref().and_then(|archive| archive.first_file(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok());
+            let loaded = archive.as_ref().and_then(|archive| archive.first_file(text::native(file))).and_then(|bytes| TextFile::from_bytes(bytes).ok());
             self.game_texts.insert((language, file), loaded);
         }
         self.game_texts.get(&(language, file)).and_then(|file| file.as_ref()).and_then(|file| file.text(line)).unwrap_or_default()

@@ -207,7 +207,7 @@ impl MaisonPage {
             });
         });
         let number = usize::from(self.selected_trainer[rank]).min(count - 1);
-        let class_names: Vec<String> = (0..sango_core::trainer::CLASS_COUNT as u16).map(|c| self.class_name(c)).collect();
+        let class_names: Vec<String> = (0..sango_core::trainer::class_count() as u16).map(|c| self.class_name(c)).collect();
         let (Some(data), Some(game)) = (&mut self.data, &self.game) else { return };
         let was = game.trainers[rank][number].clone();
         let trainer = &mut data.trainers[rank][number];
@@ -407,7 +407,7 @@ impl Module for MaisonPage {
                 }
             }
             self.texts.open(&dump);
-            self.classes = (0..sango_core::trainer::CLASS_COUNT).map(|c| self.texts.text(Some(&sd), ENGLISH, sango_core::trainer::CLASS_NAMES, c).unwrap_or_default()).collect();
+            self.classes = (0..sango_core::trainer::class_count()).map(|c| self.texts.text(Some(&sd), ENGLISH, sango_core::trainer::CLASS_NAMES, c).unwrap_or_default()).collect();
             self.history.clear();
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();

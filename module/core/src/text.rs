@@ -75,7 +75,13 @@ pub const LANGUAGES: [Language; 8] = [
 /// The place on the SD card of a file of texts, for a language (0 to 7) and the number of the file in the
 /// archive. The file has the layout of the romfs.
 pub fn sd_path(language: usize, file: usize) -> String {
-    format!("game_text/{}/{file}.bin", LANGUAGES[language].folder)
+    format!("game_text/{}/{}.bin", LANGUAGES[language].folder, native(file))
+}
+
+/// The number of a file of texts in the game that is open, from its number in Alpha Sapphire (the numbers that the pages use). A file
+/// that the game has not gets a number that no file has.
+pub fn native(file: usize) -> usize {
+    crate::game::Game::current().text_file(file).unwrap_or(9999)
 }
 
 /// The archive of the texts of the story for a language (0 to 7): the speech of the characters, the signs and the other texts that the

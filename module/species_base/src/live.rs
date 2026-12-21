@@ -103,7 +103,7 @@ fn plain(name: &str) -> String {
 /// The lines of a file of texts that the user changed: the number of the line and its name, for the lines 1 to `last`.
 fn changed_lines(sd: &SdCard, game: Option<&Garc>, file: usize, list: &[&str]) -> Vec<(usize, String)> {
     let Some(card) = text::on_card(sd, file) else { return Vec::new() };
-    let original: Option<TextFile> = game.and_then(|garc| garc.first_file(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok());
+    let original: Option<TextFile> = game.and_then(|garc| garc.first_file(sango_core::text::native(file))).and_then(|bytes| TextFile::from_bytes(bytes).ok());
     (1..=list.len())
         .filter_map(|line| {
             let name = card.text(line).filter(|name| !name.is_empty())?;

@@ -658,7 +658,14 @@ impl ZonePage {
                     ui.data_mut(|d| d.insert_temp(egui::Id::new("zone_card_width"), width));
                     let title = ["Place", "Rules", "Look", "Water", "Default position", "Fly", "Camera", "Files"][number];
                     let label = ui.label(widget::title(title));
+                    let xy = sango_core::game::Game::current().is_x_y();
                     match number {
+                        3 | 6 if xy => {
+                            ui.label(widget::hint(if number == 3 { "The file of a map of X and Y has no water." } else { "The cameras of X and Y are not edited yet." }));
+                        }
+                        4 | 5 if xy => {
+                            ui.label(widget::hint("X and Y keep this position in another way: it is not edited yet."));
+                        }
                         0 => self.place_tab(ui, &mut edit, &game),
                         1 => ZonePage::rules_tab(ui, &mut edit, &game),
                         2 => ZonePage::look_tab(ui, &mut edit, &game),

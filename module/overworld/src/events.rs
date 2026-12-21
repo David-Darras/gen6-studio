@@ -758,7 +758,7 @@ pub fn set_place_name(arc_dir: &str, sd_dir: &str, map: usize, name: &str) -> Re
     let mut files = Vec::new();
     for (language, entry) in LANGUAGES.iter().enumerate() {
         let Ok(garc) = sango_core::Garc::open(&dump.archive(entry.archive)) else { continue };
-        let bytes = sd.read(&sd_path(language, PLACE_NAMES)).or_else(|| garc.first_file(PLACE_NAMES).map(<[u8]>::to_vec)).ok_or("the file of the place names is missing")?;
+        let bytes = sd.read(&sd_path(language, PLACE_NAMES)).or_else(|| garc.first_file(sango_core::text::native(PLACE_NAMES)).map(<[u8]>::to_vec)).ok_or("the file of the place names is missing")?;
         files.push(TextFile::from_bytes(&bytes)?);
         languages.push(language);
     }
@@ -852,7 +852,7 @@ fn english_place_name(arc_dir: &str, sd_dir: &str, line: usize) -> Option<String
     let bytes = on_card.or_else(|| {
         let dump = sango_core::Dump::open(arc_dir).ok()?;
         let garc = sango_core::Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok()?;
-        garc.first_file(PLACE_NAMES).map(<[u8]>::to_vec)
+        garc.first_file(sango_core::text::native(PLACE_NAMES)).map(<[u8]>::to_vec)
     })?;
     TextFile::from_bytes(&bytes).ok()?.text(line).filter(|name| !name.is_empty())
 }

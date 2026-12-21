@@ -15,11 +15,24 @@
 
 //! The data of a species or of a form: one file of the archive 195.
 //!
-//! A file has 80 bytes. The first 64 bytes are the fields of `SpeciesData`, one after the other,
-//! without padding. The last 16 bytes are not described yet: they are kept as they are.
+//! A file of Omega Ruby and Alpha Sapphire has 80 bytes, a file of X and Y has 64. The first 64 bytes are the fields of
+//! `SpeciesData`, one after the other, without padding. The last 16 bytes of the larger file are the Battle Point tutor moves:
+//! X and Y have none, and a file that comes from them gets zeros there.
 
-/// The size of a file of the archive.
+/// The size of a file of the archive in Omega Ruby and Alpha Sapphire.
 pub const FILE_SIZE: usize = 80;
+
+/// The size of a file of the archive in X and Y.
+pub const FILE_SIZE_X_Y: usize = 64;
+
+/// The size of a file of the archive in the game that is open.
+pub fn file_size() -> usize {
+    if sango_core::game::Game::current().is_x_y() {
+        FILE_SIZE_X_Y
+    } else {
+        FILE_SIZE
+    }
+}
 
 use zerocopy::{FromBytes, Immutable, IntoBytes, KnownLayout};
 
@@ -105,16 +118,25 @@ pub struct SpeciesData {
 impl SpeciesData {
     /// Reads the data from the bytes of a file.
     pub fn from_bytes(bytes: &[u8]) -> Result<SpeciesData, String> {
-        if bytes.len() != FILE_SIZE {
-            return Err(format!("The file has {} bytes. It must have {FILE_SIZE}.", bytes.len()));
+        match bytes.len() {
+            FILE_SIZE => SpeciesData::read_from_bytes(bytes).map_err(|e| format!("The file could not be read: {e}")),
+            FILE_SIZE_X_Y => {
+                let mut full = [0u8; FILE_SIZE];
+                full[..FILE_SIZE_X_Y].copy_from_slice(bytes);
+                SpeciesData::read_from_bytes(&full).map_err(|e| format!("The file could not be read: {e}"))
+            }
+            other => Err(format!("The file has {other} bytes. It must have {FILE_SIZE_X_Y} or {FILE_SIZE}.")),
         }
-        SpeciesData::read_from_bytes(bytes)
-            .map_err(|e| format!("The file could not be read: {e}"))
     }
 
-    /// Writes the data as the bytes of a file.
+    /// Writes the data as the bytes of a file of the game that is open.
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.as_bytes().to_vec()
+        self.to_bytes_sized(file_size())
+    }
+
+    /// Writes the data as a file of this size: [`FILE_SIZE_X_Y`] or [`FILE_SIZE`].
+    pub fn to_bytes_sized(&self, size: usize) -> Vec<u8> {
+        self.as_bytes()[..size.min(FILE_SIZE)].to_vec()
     }
 
     /// An array of the six base stats.
@@ -275,6 +297,16 @@ mod test {
     fn writing_gives_the_same_bytes() {
         let d = SpeciesData::from_bytes(&IVYSAUR).unwrap();
         assert_eq!(d.to_bytes(), IVYSAUR.to_vec());
+    }
+
+    #[test]
+    fn a_file_of_x_and_y_has_no_tutor_moves() {
+        let short = &IVYSAUR[..FILE_SIZE_X_Y];
+        let d = SpeciesData::from_bytes(short).unwrap();
+        assert_eq!(d.bp_tutor_moves, [0; 4]);
+        assert_eq!(d.base_hp, 60);
+        assert_eq!(d.to_bytes_sized(FILE_SIZE_X_Y), short.to_vec());
+        assert_eq!(d.to_bytes_sized(FILE_SIZE).len(), FILE_SIZE);
     }
 
     #[test]

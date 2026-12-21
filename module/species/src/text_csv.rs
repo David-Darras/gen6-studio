@@ -181,7 +181,7 @@ mod test {
         let dump = Dump::open(&root).unwrap();
         let species = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let archives: Vec<Option<Garc>> = LANGUAGES.iter().map(|l| Garc::open(&dump.archive(l.archive)).ok()).collect();
-        let romfs = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(file).and_then(|b| TextFile::from_bytes(b).ok());
+        let romfs = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|b| TextFile::from_bytes(b).ok());
         let folder = std::env::temp_dir().join(format!("sango_text_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

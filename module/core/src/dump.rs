@@ -62,6 +62,7 @@ impl Dump {
             return Err(format!("The dump is not complete: {} is missing.", missing.join(", ")));
         }
         let update = update_next_to(&root, game);
+        Game::set_current(game);
         Ok(Dump { root, game, update, layer: None })
     }
 

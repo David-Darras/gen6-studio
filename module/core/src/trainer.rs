@@ -37,11 +37,41 @@ pub const TRAINER_NAMES: usize = 22;
 /// The number of trainers (the number 0 is not a trainer) and of classes.
 pub const TRAINER_COUNT: usize = 950;
 pub const CLASS_COUNT: usize = 280;
+
+/// The number of trainers (the number 0 is not a trainer) in the game that is open.
+pub fn trainer_count() -> usize {
+    if crate::game::Game::current().is_x_y() {
+        785
+    } else {
+        TRAINER_COUNT
+    }
+}
+
+/// The number of classes in the game that is open.
+pub fn class_count() -> usize {
+    if crate::game::Game::current().is_x_y() {
+        178
+    } else {
+        CLASS_COUNT
+    }
+}
 /// The most Pokémon in a team.
 pub const MAX_TEAM: usize = 6;
 
-/// The size of the data of a trainer and of a class.
+/// The size of the data of a trainer in Omega Ruby and Alpha Sapphire, and of a class.
 pub const DATA_SIZE: usize = 24;
+/// The size of the data of a trainer in X and Y: the class has one byte, at the place 1, and the bytes of the other values come
+/// four bytes sooner than in the other games (the pad bytes 4 and 5 and the class byte 3 are not there).
+pub const DATA_SIZE_X_Y: usize = 20;
+
+/// The size of the data of a trainer in the game that is open.
+pub fn data_size() -> usize {
+    if crate::game::Game::current().is_x_y() {
+        DATA_SIZE_X_Y
+    } else {
+        DATA_SIZE
+    }
+}
 pub const CLASS_SIZE: usize = 16;
 
 /// The kinds of battle that a trainer fights.
@@ -93,8 +123,22 @@ pub struct TrainerData {
 }
 
 impl TrainerData {
-    /// Reads the 24 bytes of a file.
+    /// Reads the bytes of a file: 24 bytes in Omega Ruby and Alpha Sapphire, 20 in X and Y.
     pub fn from_bytes(bytes: &[u8]) -> Result<TrainerData, String> {
+        if bytes.len() == DATA_SIZE_X_Y {
+            return Ok(TrainerData {
+                data_type: bytes[0],
+                class: u16::from(bytes[1]),
+                fight_type: bytes[2],
+                pokemon_count: bytes[3],
+                items: [word(bytes, 4), word(bytes, 6), word(bytes, 8), word(bytes, 10)],
+                ai: u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
+                heal_after: bytes[16] & 1 != 0,
+                money: bytes[17],
+                gift_item: word(bytes, 18),
+                padding: [0, 0, 0, bytes[16] & 0xFE, 0],
+            });
+        }
         if bytes.len() < DATA_SIZE {
             return Err(format!("The data of a trainer has {} bytes, not {DATA_SIZE}.", bytes.len()));
         }
@@ -113,8 +157,29 @@ impl TrainerData {
         })
     }
 
-    /// The 24 bytes of the file.
+    /// The bytes of the file, in the format of the game that is open.
     pub fn to_bytes(&self) -> Vec<u8> {
+        self.to_bytes_sized(data_size())
+    }
+
+    /// The bytes of the file in the format of X and Y (`DATA_SIZE_X_Y`) or of the other games (`DATA_SIZE`). The class of X and Y
+    /// has one byte: a larger number is cut.
+    pub fn to_bytes_sized(&self, size: usize) -> Vec<u8> {
+        if size == DATA_SIZE_X_Y {
+            let mut out = vec![0u8; DATA_SIZE_X_Y];
+            out[0] = self.data_type;
+            out[1] = self.class as u8;
+            out[2] = self.fight_type;
+            out[3] = self.pokemon_count;
+            for (i, item) in self.items.iter().enumerate() {
+                out[4 + 2 * i..6 + 2 * i].copy_from_slice(&item.to_le_bytes());
+            }
+            out[12..16].copy_from_slice(&self.ai.to_le_bytes());
+            out[16] = self.padding[3] | u8::from(self.heal_after);
+            out[17] = self.money;
+            out[18..20].copy_from_slice(&self.gift_item.to_le_bytes());
+            return out;
+        }
         let mut out = vec![0u8; DATA_SIZE];
         out[0] = self.data_type;
         out[1] = self.padding[0];
@@ -502,6 +567,25 @@ impl BattleExtras {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn the_data_of_a_trainer_of_x_and_y_is_read_and_written_back() {
+        // The second trainer of X: type 0, class 2, single battle, one Pokémon, no item, the AI 0x0600 (word at 12).
+        let bytes = hex("0002000100000000000000000000000000060000");
+        let mut file = bytes.clone();
+        file[12] = 0x00;
+        file[13] = 0x06;
+        file[16] = 0;
+        let data = TrainerData::from_bytes(&file).unwrap();
+        assert_eq!((data.class, data.pokemon_count, data.fight_type), (2, 1, 0));
+        assert_eq!(data.to_bytes_sized(DATA_SIZE_X_Y), file);
+        let wide = TrainerData::from_bytes(&data.to_bytes_sized(DATA_SIZE)).unwrap();
+        assert_eq!(wide, data);
+    }
+
+    fn hex(text: &str) -> Vec<u8> {
+        (0..text.len() / 2).map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap()).collect()
+    }
 
     #[test]
     fn the_data_of_a_trainer_comes_back_as_it_was() {

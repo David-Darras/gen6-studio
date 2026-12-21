@@ -18,6 +18,11 @@
 //! The pages give the number of an archive as Alpha Sapphire numbers it. [`Game::archive`] gives the number in the chosen game.
 
 use crate::game_archives::XY_FROM_ORAS;
+use crate::game_texts::XY_FROM_ORAS as TEXTS_XY_FROM_ORAS;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+/// The game of the dump that is open. The formats of the files depend on it.
+static CURRENT: AtomicU8 = AtomicU8::new(3);
 
 /// A game of the studio.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -32,6 +37,16 @@ pub enum Game {
 const LAST_X_Y_ARCHIVE: usize = 270;
 
 impl Game {
+    /// The game of the dump that is open (Alpha Sapphire while there is none).
+    pub fn current() -> Game {
+        Game::ALL[usize::from(CURRENT.load(Ordering::Relaxed)).min(3)]
+    }
+
+    /// Takes this game as the open one. A dump does it when it opens.
+    pub fn set_current(game: Game) {
+        CURRENT.store(Game::ALL.iter().position(|&g| g == game).unwrap_or(3) as u8, Ordering::Relaxed);
+    }
+
     /// The four games.
     pub const ALL: &'static [Game] = &[Game::X, Game::Y, Game::OmegaRuby, Game::AlphaSapphire];
 
@@ -93,6 +108,16 @@ impl Game {
         }
         let index = XY_FROM_ORAS.binary_search_by_key(&oras, |&(from, _)| usize::from(from)).ok()?;
         Some(usize::from(XY_FROM_ORAS[index].1))
+    }
+
+    /// The number of a text file in this game, from its number in Alpha Sapphire. None when the game has no such file (or when
+    /// the match of the two games is not known).
+    pub fn text_file(self, oras: usize) -> Option<usize> {
+        if !self.is_x_y() {
+            return Some(oras);
+        }
+        let index = TEXTS_XY_FROM_ORAS.binary_search_by_key(&oras, |&(from, _)| usize::from(from)).ok()?;
+        Some(usize::from(TEXTS_XY_FROM_ORAS[index].1))
     }
 
     /// The number in Alpha Sapphire of an archive of this game. None when Alpha Sapphire has no such archive.

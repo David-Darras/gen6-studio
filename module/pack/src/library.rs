@@ -1397,7 +1397,7 @@ impl Library {
         use sango_core::text::{TextFile, LANGUAGES};
         self.write_texts_from(sd, &|language, file| {
             let archive = Garc::open(&dump.archive(LANGUAGES[language].archive))?;
-            TextFile::from_bytes(archive.first_file(file).ok_or_else(|| format!("The archive {} has no file {file}.", LANGUAGES[language].archive))?)
+            TextFile::from_bytes(archive.first_file(sango_core::text::native(file)).ok_or_else(|| format!("The archive {} has no file {file}.", LANGUAGES[language].archive))?)
         })
     }
 
