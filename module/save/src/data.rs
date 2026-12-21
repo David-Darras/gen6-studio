@@ -81,6 +81,8 @@ const BADGES_AT: usize = 0x0C;
 const GENDER_AT: usize = 5;
 const LANGUAGE_AT: usize = 0x2D;
 const POINTS_AT: usize = 0x30;
+/// Where X and Y keep the Battle Points.
+const POINTS_AT_X_Y: usize = 0x3C;
 
 impl Trainer {
     pub fn read(save: &Save) -> Trainer {
@@ -92,7 +94,7 @@ impl Trainer {
             gender: who[GENDER_AT],
             language: who[LANGUAGE_AT],
             money: u32_at(misc, MONEY_AT),
-            battle_points: u32_at(misc, POINTS_AT),
+            battle_points: u32_at(misc, if save.is_x_y() { POINTS_AT_X_Y } else { POINTS_AT }),
             badges: u32_at(misc, BADGES_AT),
             hours: u16_at(time, 0),
             minutes: time[2],
@@ -114,9 +116,10 @@ impl Trainer {
         who[GENDER_AT] = self.gender;
         who[LANGUAGE_AT] = self.language;
         put_u16(who, MEGA_AT, self.mega);
+        let points_at = if save.is_x_y() { POINTS_AT_X_Y } else { POINTS_AT };
         let misc = save.block_mut(format::MISC);
         put_u32(misc, MONEY_AT, self.money);
-        put_u32(misc, POINTS_AT, self.battle_points);
+        put_u32(misc, points_at, self.battle_points);
         put_u32(misc, BADGES_AT, self.badges);
         let time = save.block_mut(format::PLAY_TIME);
         put_u16(time, 0, self.hours);
@@ -220,7 +223,7 @@ fn box_range(number: usize, slot: usize) -> std::ops::Range<usize> {
 
 /// The Pokémon of a place of a box.
 pub fn boxed(save: &Save, number: usize, slot: usize) -> Pokemon {
-    Pokemon::read(&save.block(format::BOXES)[box_range(number, slot)])
+    Pokemon::read(&save.block(save.boxes())[box_range(number, slot)])
 }
 
 /// Writes a place of a box, when its Pokémon changes.
@@ -229,7 +232,7 @@ pub fn set_boxed(save: &mut Save, number: usize, slot: usize, pokemon: &Pokemon)
         return;
     }
     let bytes = pokemon.to_stored();
-    save.block_mut(format::BOXES)[box_range(number, slot)].copy_from_slice(&bytes);
+    save.block_mut(save.boxes())[box_range(number, slot)].copy_from_slice(&bytes);
 }
 
 pub fn box_name(save: &Save, number: usize) -> String {

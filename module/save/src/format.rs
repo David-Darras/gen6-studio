@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The save file of the game: the file `main` of Alpha Sapphire and Omega Ruby.
+//! The save file of the game: the file `main` of Alpha Sapphire and Omega Ruby, and of X and Y.
 //!
 //! The file is not encrypted and not compressed. It has 58 blocks, one after the other, and each block starts at a multiple of
 //! 512 bytes. At the end, a footer has the signature `BEEF` and, for each block, its size, its number and its checksum
@@ -23,12 +23,16 @@ use std::path::{Path, PathBuf};
 
 /// The size of the file.
 pub const FILE_SIZE: usize = 0x76000;
+/// The size of the file of X and Y.
+pub const FILE_SIZE_X_Y: usize = 0x65600;
 /// The number of blocks.
 pub const BLOCK_COUNT: usize = 58;
-/// Where the footer starts, where its signature is, and where its list of the blocks starts.
+/// The number of blocks of X and Y.
+pub const BLOCK_COUNT_X_Y: usize = 55;
+/// Where the footer starts, where its signature is, and where its list of the blocks starts. The footer is the last 512 bytes
+/// of the file.
 const FOOTER: usize = 0x75E00;
-const SIGNATURE_AT: usize = FOOTER + 0x10;
-const LIST_AT: usize = FOOTER + 0x14;
+const FOOTER_X_Y: usize = 0x65400;
 const SIGNATURE: &[u8; 4] = b"FEEB";
 const ALIGNMENT: usize = 0x200;
 /// The number of copies of the file that the studio keeps.
@@ -45,6 +49,21 @@ pub const EVENTS: usize = 19;
 pub const PARTY: usize = 18;
 pub const OPTIONS: usize = 23;
 pub const BOXES: usize = 56;
+/// The block of the boxes in X and Y.
+pub const BOXES_X_Y: usize = 53;
+
+/// The sizes of the blocks that X and Y have in common with the other games.
+const SIZES_X_Y: [(usize, usize); 9] = [
+    (POSITION, 0x150),
+    (PLAY_TIME, 8),
+    (MISC, 0x140),
+    (BOX_NAMES, 0x440),
+    (TRAINER, 0x170),
+    (EVENTS, 0x504),
+    (PARTY, 0x61C),
+    (OPTIONS, 4),
+    (BOXES_X_Y, 0x34AD0),
+];
 
 /// The sizes of these blocks: a file with other sizes is not a save of the game.
 const SIZES: [(usize, usize); 10] = [
@@ -92,6 +111,7 @@ pub fn checksum(bytes: &[u8]) -> u16 {
 #[derive(Clone, PartialEq, Eq)]
 pub struct Save {
     bytes: Vec<u8>,
+    x_y: bool,
     /// The offset and the size of each block.
     table: Vec<(usize, usize)>,
 }
@@ -99,31 +119,38 @@ pub struct Save {
 impl Save {
     /// Reads a file and checks it: the size, the footer and the checksum of every block.
     pub fn parse(bytes: Vec<u8>) -> Result<Save, String> {
-        if bytes.len() != FILE_SIZE {
-            return Err(format!("The file has {} bytes. The save of Alpha Sapphire and Omega Ruby has {FILE_SIZE} bytes.", bytes.len()));
+        let x_y = bytes.len() == FILE_SIZE_X_Y;
+        if bytes.len() != FILE_SIZE && !x_y {
+            return Err(format!(
+                "The file has {} bytes. The save of Alpha Sapphire and Omega Ruby has {FILE_SIZE} bytes, the save of X and Y has {FILE_SIZE_X_Y} bytes.",
+                bytes.len()
+            ));
         }
-        if &bytes[SIGNATURE_AT..SIGNATURE_AT + 4] != SIGNATURE {
+        let (footer, count) = if x_y { (FOOTER_X_Y, BLOCK_COUNT_X_Y) } else { (FOOTER, BLOCK_COUNT) };
+        let (signature_at, list_at) = (footer + 0x10, footer + 0x14);
+        if &bytes[signature_at..signature_at + 4] != SIGNATURE {
             return Err("The file has no footer: it is not a save of the game, or the game never saved in it.".into());
         }
-        let mut table = Vec::with_capacity(BLOCK_COUNT);
+        let mut table = Vec::with_capacity(count);
         let mut offset = 0;
-        for block in 0..BLOCK_COUNT {
-            let entry = &bytes[LIST_AT + 8 * block..LIST_AT + 8 * block + 8];
+        for block in 0..count {
+            let entry = &bytes[list_at + 8 * block..list_at + 8 * block + 8];
             let size = u32::from_le_bytes([entry[0], entry[1], entry[2], entry[3]]) as usize;
             let number = u16::from_le_bytes([entry[4], entry[5]]) as usize;
-            if number != block || size > FOOTER - offset {
+            if number != block || size > footer - offset {
                 return Err(format!("The footer is wrong at the block {block}."));
             }
             table.push((offset, size));
             offset += size.div_ceil(ALIGNMENT) * ALIGNMENT;
         }
-        for (block, size) in SIZES {
+        let sizes: &[(usize, usize)] = if x_y { &SIZES_X_Y } else { &SIZES };
+        for &(block, size) in sizes {
             if table[block].1 != size {
                 return Err(format!("The size of {} is not the size of the game.", block_name(block)));
             }
         }
-        let save = Save { bytes, table };
-        let wrong: Vec<String> = (0..BLOCK_COUNT).filter(|&block| checksum(save.block(block)) != save.stored_checksum(block)).map(block_name).collect();
+        let save = Save { bytes, x_y, table };
+        let wrong: Vec<String> = (0..count).filter(|&block| checksum(save.block(block)) != save.stored_checksum(block)).map(block_name).collect();
         if !wrong.is_empty() {
             return Err(format!("The checksum is wrong for {}. The game refuses this file.", wrong.join(", ")));
         }
@@ -136,8 +163,31 @@ impl Save {
         Save::parse(bytes)
     }
 
+    /// True for the save of X and Y.
+    pub fn is_x_y(&self) -> bool {
+        self.x_y
+    }
+
+    /// The number of blocks of the file.
+    pub fn block_count(&self) -> usize {
+        self.table.len()
+    }
+
+    /// The block of the boxes.
+    pub fn boxes(&self) -> usize {
+        if self.x_y {
+            BOXES_X_Y
+        } else {
+            BOXES
+        }
+    }
+
+    fn list_at(&self) -> usize {
+        (if self.x_y { FOOTER_X_Y } else { FOOTER }) + 0x14
+    }
+
     fn stored_checksum(&self, block: usize) -> u16 {
-        let at = LIST_AT + 8 * block + 6;
+        let at = self.list_at() + 8 * block + 6;
         u16::from_le_bytes([self.bytes[at], self.bytes[at + 1]])
     }
 
@@ -155,8 +205,8 @@ impl Save {
     /// The bytes of the file, with the checksum of every block.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut bytes = self.bytes.clone();
-        for block in 0..BLOCK_COUNT {
-            let at = LIST_AT + 8 * block + 6;
+        for block in 0..self.block_count() {
+            let at = self.list_at() + 8 * block + 6;
             bytes[at..at + 2].copy_from_slice(&checksum(self.block(block)).to_le_bytes());
         }
         bytes
@@ -164,7 +214,7 @@ impl Save {
 
     /// The blocks that are not the same in the two saves.
     pub fn changed_blocks(&self, other: &Save) -> Vec<usize> {
-        (0..BLOCK_COUNT).filter(|&block| self.block(block) != other.block(block)).collect()
+        (0..self.block_count()).filter(|&block| self.block(block) != other.block(block)).collect()
     }
 }
 
@@ -226,16 +276,37 @@ pub fn keep_a_copy(path: &Path, backups: &Path) -> Result<PathBuf, String> {
 /// A save with no data but a good footer, for the tests.
 #[cfg(test)]
 pub fn empty_for_test() -> Save {
-    const ALL: [usize; BLOCK_COUNT] = [
-        0x2C8, 0xB90, 0x2C, 0x38, 0x150, 0x4, 0x8, 0x1C0, 0xBE, 0x24, 0x2100, 0x130, 0x440, 0x574, 0x4E28, 0x4E28, 0x4E28, 0x170, 0x61C, 0x504,
-        0x11CC, 0x644, 0x104, 0x4, 0x420, 0x64, 0x3F0, 0x70C, 0x180, 0x4, 0xC, 0x48, 0x54, 0x644, 0x5C8, 0x2F8, 0x1B40, 0x1F4, 0x3E0, 0x216,
-        0x640, 0x1A90, 0x400, 0x618, 0x25C, 0x834, 0x318, 0x7D0, 0xC48, 0x78, 0x200, 0xC84, 0x628, 0x400, 0x7AD0, 0x78B0, 0x34AD0, 0xE058,
-    ];
-    let mut bytes = vec![0u8; FILE_SIZE];
-    bytes[SIGNATURE_AT..SIGNATURE_AT + 4].copy_from_slice(SIGNATURE);
+    empty_with(&ALL_ORAS, FILE_SIZE, FOOTER)
+}
+
+/// A save of X and Y with no data but a good footer, for the tests.
+#[cfg(test)]
+pub fn empty_x_y_for_test() -> Save {
+    empty_with(&ALL_X_Y, FILE_SIZE_X_Y, FOOTER_X_Y)
+}
+
+#[cfg(test)]
+const ALL_ORAS: [usize; BLOCK_COUNT] = [
+    0x2C8, 0xB90, 0x2C, 0x38, 0x150, 0x4, 0x8, 0x1C0, 0xBE, 0x24, 0x2100, 0x130, 0x440, 0x574, 0x4E28, 0x4E28, 0x4E28, 0x170, 0x61C, 0x504,
+    0x11CC, 0x644, 0x104, 0x4, 0x420, 0x64, 0x3F0, 0x70C, 0x180, 0x4, 0xC, 0x48, 0x54, 0x644, 0x5C8, 0x2F8, 0x1B40, 0x1F4, 0x3E0, 0x216,
+    0x640, 0x1A90, 0x400, 0x618, 0x25C, 0x834, 0x318, 0x7D0, 0xC48, 0x78, 0x200, 0xC84, 0x628, 0x400, 0x7AD0, 0x78B0, 0x34AD0, 0xE058,
+];
+
+#[cfg(test)]
+const ALL_X_Y: [usize; BLOCK_COUNT_X_Y] = [
+    0x2C8, 0xB88, 0x2C, 0x38, 0x150, 0x4, 0x8, 0x1C0, 0xBE, 0x24, 0x2100, 0x140, 0x440, 0x574, 0x4E28, 0x4E28, 0x4E28, 0x170, 0x61C, 0x504,
+    0x6A0, 0x644, 0x104, 0x4, 0x420, 0x64, 0x3F0, 0x70C, 0x180, 0x4, 0xC, 0x48, 0x54, 0x644, 0x5C8, 0x2F8, 0x1B40, 0x1F4, 0x1F0, 0x216,
+    0x390, 0x1A90, 0x308, 0x618, 0x25C, 0x834, 0x318, 0x7D0, 0xC48, 0x78, 0x200, 0xC84, 0x628, 0x34AD0, 0xE058,
+];
+
+#[cfg(test)]
+fn empty_with(all: &[usize], file_size: usize, footer: usize) -> Save {
+    let (signature_at, list_at) = (footer + 0x10, footer + 0x14);
+    let mut bytes = vec![0u8; file_size];
+    bytes[signature_at..signature_at + 4].copy_from_slice(SIGNATURE);
     let mut offset = 0;
-    for (block, size) in ALL.into_iter().enumerate() {
-        let entry = LIST_AT + 8 * block;
+    for (block, size) in all.iter().copied().enumerate() {
+        let entry = list_at + 8 * block;
         bytes[entry..entry + 4].copy_from_slice(&(size as u32).to_le_bytes());
         bytes[entry + 4..entry + 6].copy_from_slice(&(block as u16).to_le_bytes());
         let crc = checksum(&bytes[offset..offset + size]);
@@ -248,6 +319,35 @@ pub fn empty_for_test() -> Save {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn a_save_of_x_and_y_has_55_blocks_and_its_boxes_in_the_block_53() {
+        let mut save = empty_x_y_for_test();
+        assert!(save.is_x_y());
+        assert_eq!(save.block_count(), 55);
+        assert_eq!(save.boxes(), 53);
+        assert_eq!(save.block(save.boxes()).len(), 0x34AD0);
+        assert!(!empty_for_test().is_x_y());
+        assert_eq!(empty_for_test().boxes(), 56);
+        let mut trainer = crate::data::Trainer::read(&save);
+        trainer.battle_points = 1234;
+        trainer.write(&mut save);
+        assert_eq!(u32::from_le_bytes(save.block(MISC)[0x3C..0x40].try_into().unwrap()), 1234);
+        let again = Save::parse(save.to_bytes()).unwrap();
+        assert_eq!(crate::data::Trainer::read(&again).battle_points, 1234);
+    }
+
+    /// With a save of X or Y of the emulator: the file parses and the trainer is read.
+    #[test]
+    fn a_real_save_of_x_and_y_is_read() {
+        let Ok(path) = std::env::var("SANGO_SAVE_X_Y") else { return };
+        let save = Save::read(std::path::Path::new(&path)).unwrap();
+        assert!(save.is_x_y());
+        assert!(!crate::data::Trainer::read(&save).name.is_empty());
+        let party = crate::data::party(&save);
+        assert!(!party.is_empty() && party.len() <= 6);
+        assert!(party.iter().all(|pokemon| (1..=721).contains(&pokemon.species())));
+    }
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("sango_save_{name}_{}", std::process::id()));

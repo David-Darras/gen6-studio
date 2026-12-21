@@ -364,12 +364,15 @@ impl SavePage {
         let (Some(loaded), Some(mut work)) = (self.loaded.take(), self.edited.take()) else { return };
         let changed = work.changed_blocks(&loaded);
         let mut tab = self.tab;
-        widget::marked_tabs(ui, "save", &TABS, |at| TAB_BLOCKS[at].iter().any(|block| changed.contains(block)), &mut tab);
+        widget::marked_tabs(ui, "save", &TABS, |at| TAB_BLOCKS[at].iter().map(|&block| if block == format::BOXES { work.boxes() } else { block }).any(|block| changed.contains(&block)), &mut tab);
         self.tab = tab;
         ui.add_space(6.0);
         egui::ScrollArea::both().id_salt(("save_scroll", tab)).auto_shrink([false, false]).show(ui, |ui| match tab {
             0 => self.party_tab(ui, &loaded, &mut work),
             1 => self.map_tab(ui, &loaded, &mut work),
+            2 | 3 if work.is_x_y() => {
+                widget::missing_card(ui, "The events and the Bag of X and Y are not described yet. The save file shows the Party, the Map, the Boxes and the Settings.");
+            }
             2 => self.events_tab(ui, &loaded, &mut work),
             3 => self.bag_tab(ui, &mut work),
             4 => self.boxes_tab(ui, &loaded, &mut work),

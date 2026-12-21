@@ -100,7 +100,7 @@ pub fn cancel(sd: &SdCard) {
 pub fn send(sd: &SdCard, now: &Save, changed: &[usize], place: Option<Place>) -> Result<(), String> {
     let path = path(sd);
     let waiting = std::fs::read(&path).ok().and_then(|bytes| Changes::parse(&bytes)).unwrap_or_default();
-    let mut blocks: Vec<usize> = waiting.blocks.iter().map(|(block, _)| *block).chain(changed.iter().copied()).filter(|&b| b < format::BLOCK_COUNT && b != format::POSITION).collect();
+    let mut blocks: Vec<usize> = waiting.blocks.iter().map(|(block, _)| *block).chain(changed.iter().copied()).filter(|&b| b < now.block_count() && b != format::POSITION).collect();
     blocks.sort_unstable();
     blocks.dedup();
     let changes = Changes { place: place.or(waiting.place), blocks: blocks.into_iter().map(|block| (block, now.block(block).to_vec())).collect() };
