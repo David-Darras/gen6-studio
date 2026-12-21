@@ -358,6 +358,10 @@ impl Module for HiddenItemPage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Hidden Items");
+        if sango_core::game::Game::current().is_x_y() {
+            widget::missing_card(ui, "The plugin does not change the hidden items of X and Y yet: their table is not described here.");
+            return;
+        }
         let Some(sd) = session.sd.clone() else {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the hidden items.");
             return;

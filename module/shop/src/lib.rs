@@ -31,6 +31,7 @@
 //! price 0 costs 100.
 
 mod vanilla;
+mod vanilla_x_y;
 
 use sango_core::SdCard;
 use sango_ui::item_menu::ItemList;
@@ -96,6 +97,15 @@ impl Kind {
     }
 
     fn vanilla(self) -> &'static [VanillaShop] {
+        if sango_core::game::Game::current().is_x_y() {
+            // X and Y have no move tutor that takes Battle Points and no decorations.
+            return match self {
+                Kind::Money => &vanilla_x_y::MONEY,
+                Kind::Points => &vanilla_x_y::POINTS,
+                Kind::Miles => &vanilla_x_y::MILES,
+                Kind::Tutor | Kind::Decoration => &[],
+            };
+        }
         match self {
             Kind::Money => &vanilla::MONEY,
             Kind::Points => &vanilla::POINTS,
@@ -269,6 +279,8 @@ fn add_button(ui: &mut egui::Ui, text: &str) -> bool {
 /// The Shop page.
 pub struct ShopPage {
     shops: Vec<VanillaShop>,
+    /// True when `shops` are the shops of X and Y.
+    shops_x_y: bool,
     /// The shop that is open: a place of `shops`.
     selected: u16,
     /// The stock of each shop that the page showed, and what the SD card had.
@@ -285,7 +297,7 @@ pub struct ShopPage {
 
 impl Default for ShopPage {
     fn default() -> Self {
-        ShopPage { shops: all_shops(), selected: 0, stocks: HashMap::new(), saved: HashMap::new(), loaded_for: None, items: Default::default(), items_open: false, history: Default::default(), history_key: 0, status: None }
+        ShopPage { shops: all_shops(), shops_x_y: sango_core::game::Game::current().is_x_y(), selected: 0, stocks: HashMap::new(), saved: HashMap::new(), loaded_for: None, items: Default::default(), items_open: false, history: Default::default(), history_key: 0, status: None }
     }
 }
 
@@ -574,6 +586,9 @@ impl ShopPage {
                 let before = sells;
                 widget::checkbox(ui, &mut sells, "This shop sells Pokémon");
                 widget::help(ui, "The shop then shows the Pokémon below instead of its items. The player pays with Poké Dollars and the Pokémon goes to the team.");
+                if self.shops_x_y {
+                    ui.label(widget::hint("The plugin does not sell Pokémon in X and Y yet: only the items and the prices work there."));
+                }
                 if sells != before {
                     let stock = self.stocks.get_mut(&at).expect("the stock is loaded");
                     stock.pokemon = if sells { vec![Sold { species: 1, form: 0, level: 5, price: 1000 }] } else { Vec::new() };
@@ -618,6 +633,14 @@ impl Module for ShopPage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Shop");
+        if self.shops_x_y != sango_core::game::Game::current().is_x_y() {
+            self.shops_x_y = !self.shops_x_y;
+            self.shops = all_shops();
+            self.selected = 0;
+            self.stocks.clear();
+            self.saved.clear();
+            self.loaded_for = None;
+        }
         let Some(sd) = session.sd.clone() else {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the shop.");
             return;
@@ -683,6 +706,17 @@ mod test {
         assert_eq!(vanilla::MONEY[0].items.iter().map(|e| e.0).collect::<Vec<_>>(), vec![4, 17, 18]);
         // The first move tutor sells Bind for 4 points.
         assert_eq!(vanilla::TUTOR[0].items[0], (20, 4));
+    }
+
+    #[test]
+    fn the_shops_of_x_and_y_are_the_ones_of_the_game() {
+        assert_eq!(vanilla_x_y::MONEY.len(), 26);
+        assert_eq!(vanilla_x_y::MONEY[0].items.iter().map(|e| e.0).collect::<Vec<_>>(), vec![4, 17]);
+        assert_eq!(vanilla_x_y::MONEY[8].items.len(), 19);
+        assert_eq!((vanilla_x_y::POINTS[0].items.len(), vanilla_x_y::POINTS[1].items.len()), (51, 12));
+        assert_eq!((vanilla_x_y::MILES[0].items.len(), vanilla_x_y::MILES[1].items.len()), (12, 1));
+        assert_eq!(vanilla_x_y::POINTS[0].items[0], (46, 2));
+        assert!(vanilla_x_y::MONEY.iter().all(|shop| shop.items.len() <= MAX_ENTRIES));
     }
 
     #[test]
