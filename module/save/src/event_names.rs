@@ -282,3 +282,54 @@ pub static GROUPS: &[Group] = &[
         ],
     },
 ];
+
+/// The events of X and Y that have a name: the flags have the same numbers in the block, but the game has other events.
+pub static GROUPS_X_Y: &[Group] = &[
+    Group {
+        name: "Story",
+        events: &[
+            Event { flag: 2640, name: "Main story finished" },
+            Event { flag: 2642, name: "Got the Pokédex" },
+            Event { flag: 2644, name: "Strength is in use" },
+            Event { flag: 2645, name: "Got the Roller Skates" },
+            Event { flag: 2654, name: "Got the Oval Charm" },
+            Event { flag: 2655, name: "Got the Shiny Charm" },
+        ],
+    },
+    Group {
+        name: "Pokédex",
+        events: &[
+            Event { flag: 2649, name: "Kalos Pokédex completed: all regions" },
+            Event { flag: 2650, name: "Central Kalos Pokédex completed" },
+            Event { flag: 2651, name: "Coastal Kalos Pokédex completed" },
+            Event { flag: 2652, name: "Mountain Kalos Pokédex completed" },
+            Event { flag: 2653, name: "All Pokédexes completed" },
+            Event { flag: 2656, name: "Central Kalos Pokédex: all caught" },
+            Event { flag: 2657, name: "Coastal Kalos Pokédex: all caught" },
+            Event { flag: 2658, name: "Mountain Kalos Pokédex: all caught" },
+        ],
+    },
+    Group {
+        name: "Places visited",
+        events: &[
+            Event { flag: 2720, name: "Visited Vaniville Town" },
+            Event { flag: 2721, name: "Visited Aquacorde Town" },
+            Event { flag: 2722, name: "Visited Santalune City" },
+            Event { flag: 2724, name: "Visited Cyllage City" },
+            Event { flag: 2725, name: "Visited Shalour City" },
+            Event { flag: 2726, name: "Visited Coumarine City" },
+            Event { flag: 2727, name: "Visited Laverre City" },
+            Event { flag: 2728, name: "Visited Anistar City" },
+            Event { flag: 2729, name: "Visited Snowbelle City" },
+        ],
+    },
+];
+
+/// The named events of the game of a save.
+pub fn groups(save: &crate::format::Save) -> &'static [Group] {
+    if save.is_x_y() {
+        GROUPS_X_Y
+    } else {
+        GROUPS
+    }
+}

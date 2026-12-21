@@ -370,9 +370,6 @@ impl SavePage {
         egui::ScrollArea::both().id_salt(("save_scroll", tab)).auto_shrink([false, false]).show(ui, |ui| match tab {
             0 => self.party_tab(ui, &loaded, &mut work),
             1 => self.map_tab(ui, &loaded, &mut work),
-            2 | 3 if work.is_x_y() => {
-                widget::missing_card(ui, "The events and the Bag of X and Y are not described yet. The save file shows the Party, the Map, the Boxes and the Settings.");
-            }
             2 => self.events_tab(ui, &loaded, &mut work),
             3 => self.bag_tab(ui, &mut work),
             4 => self.boxes_tab(ui, &loaded, &mut work),

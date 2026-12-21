@@ -68,6 +68,24 @@ mod test {
     }
 
     #[test]
+    fn the_events_of_x_and_y_are_in_the_block_once() {
+        let save = format::empty_x_y_for_test();
+        let mut seen = std::collections::HashSet::new();
+        for event in crate::event_names::GROUPS_X_Y.iter().flat_map(|g| g.events.iter()) {
+            assert!(seen.insert(event.flag), "{} is twice", event.name);
+            assert!(place(event.flag).0 < save.block(format::EVENTS).len());
+        }
+    }
+
+    /// With a save of X or Y that finished the game: the story flags are set.
+    #[test]
+    fn the_events_of_a_real_save_of_x_and_y_say_the_story_is_finished() {
+        let Ok(path) = std::env::var("SANGO_SAVE_X_Y") else { return };
+        let save = Save::read(std::path::Path::new(&path)).unwrap();
+        assert!(is_set(&save, 2640) && is_set(&save, 2642));
+    }
+
+    #[test]
     fn every_named_event_is_in_the_block_once() {
         let mut seen = std::collections::HashSet::new();
         let save = format::empty_for_test();

@@ -35,6 +35,19 @@ pub const MAX_ITEM_COUNT: u16 = 999;
 pub const POCKETS: [(&str, u8, usize, usize); 5] =
     [("Items", 0, 0, 400), ("Medicine", 1, 604, 64), ("TMs & HMs", 2, 496, 108), ("Berries", 3, 668, 72), ("Key Items", 4, 400, 96)];
 
+/// The pockets of X and Y: the same order, but 106 machines and the other pockets one place earlier.
+pub const POCKETS_X_Y: [(&str, u8, usize, usize); 5] =
+    [("Items", 0, 0, 400), ("Medicine", 1, 602, 64), ("TMs & HMs", 2, 496, 106), ("Berries", 3, 666, 72), ("Key Items", 4, 400, 96)];
+
+/// The pockets of the game of a save.
+pub fn pockets(save: &Save) -> [(&'static str, u8, usize, usize); 5] {
+    if save.is_x_y() {
+        POCKETS_X_Y
+    } else {
+        POCKETS
+    }
+}
+
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
     u16::from_le_bytes([bytes[at], bytes[at + 1]])
 }
@@ -258,7 +271,7 @@ pub fn set_wallpaper(save: &mut Save, number: usize, wallpaper_number: u8) {
 
 /// The entries of a pocket that have an item: the item and its quantity.
 pub fn pocket(save: &Save, pocket: usize) -> Vec<(u16, u16)> {
-    let (_, _, first, count) = POCKETS[pocket];
+    let (_, _, first, count) = pockets(save)[pocket];
     let block = save.block(format::ITEMS);
     (first..first + count).map(|at| (u16_at(block, 4 * at), u16_at(block, 4 * at + 2))).take_while(|&(item, _)| item != 0).collect()
 }
@@ -268,7 +281,7 @@ pub fn set_pocket(save: &mut Save, pocket_number: usize, entries: &[(u16, u16)])
     if pocket(save, pocket_number) == entries {
         return;
     }
-    let (_, _, first, count) = POCKETS[pocket_number];
+    let (_, _, first, count) = pockets(save)[pocket_number];
     let block = save.block_mut(format::ITEMS);
     for slot in 0..count {
         let (item, quantity) = entries.get(slot).copied().unwrap_or((0, 0));

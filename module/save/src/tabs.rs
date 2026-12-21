@@ -16,7 +16,7 @@
 //! The tabs of the page: the party, the boxes, the Bag, the map, the events and the settings.
 
 use crate::controls::{self, menu, text_field, Cell};
-use crate::data::{self, Place, Trainer, BOX_COUNT, BOX_SLOTS, PARTY_SLOTS, POCKETS, TILE};
+use crate::data::{self, Place, Trainer, BOX_COUNT, BOX_SLOTS, PARTY_SLOTS, TILE};
 use crate::editor::{self, Origin};
 use crate::{event_names, events};
 use crate::format::{self, Save};
@@ -105,7 +105,7 @@ fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sa
 /// Puts every item of the game in the Bag. Gives the number of items added and the number that did not fit.
 fn give_all(work: &mut Save, rows: &[(String, u8)]) -> (usize, usize) {
     let (mut added, mut cut) = (0, 0);
-    for (at, &(_, number, _, room)) in POCKETS.iter().enumerate() {
+    for (at, &(_, number, _, room)) in data::pockets(work).iter().enumerate() {
         // A Key Item or a machine is one unit; the other things are a full stack.
         let units = if number == 4 || number == 2 { 1 } else { GIVEN_UNITS };
         let mut entries = data::pocket(work, at);
@@ -516,6 +516,7 @@ impl SavePage {
 
     pub(crate) fn bag_tab(&mut self, ui: &mut egui::Ui, work: &mut Save) {
         let items = self.items.clone();
+        let pockets = data::pockets(work);
         let rows: Vec<(String, u8)> = items.lock().map(|list| list.rows.iter().map(|row| (row.name.clone(), row.pocket)).collect()).unwrap_or_default();
         ui.horizontal(|ui| {
             ui.label("Add an item").on_hover_text("The item goes in its pocket. An item that is already there gets one more.");
@@ -523,11 +524,11 @@ impl SavePage {
             if menus::item_menu(ui, "save_add_item", &mut item, 260.0, true) && item != 0 {
                 // An item goes in its own pocket, where the game looks for it.
                 let number = rows.get(usize::from(item)).map_or(0, |row| row.1);
-                self.pocket = POCKETS.iter().position(|p| p.1 == number).unwrap_or(0);
+                self.pocket = pockets.iter().position(|p| p.1 == number).unwrap_or(0);
                 let mut entries = data::pocket(work, self.pocket);
                 if let Some(entry) = entries.iter_mut().find(|e| e.0 == item) {
                     entry.1 = (entry.1 + 1).min(data::MAX_ITEM_COUNT);
-                } else if entries.len() < POCKETS[self.pocket].3 {
+                } else if entries.len() < pockets[self.pocket].3 {
                     entries.push((item, 1));
                 } else {
                     self.status = Some((false, "This pocket is full.".to_string()));
@@ -542,18 +543,18 @@ impl SavePage {
                 self.status = Some((cut == 0, format!("{added} items added to the Bag.{}", if cut > 0 { format!(" {cut} did not fit: a pocket is full.") } else { String::new() })));
             }
             if widget::button(ui, "Remove all items") {
-                for at in 0..POCKETS.len() {
+                for at in 0..pockets.len() {
                     data::set_pocket(work, at, &[]);
                 }
                 self.status = Some((true, "The Bag is empty. Undo gives the items back.".to_string()));
             }
         });
         ui.add_space(4.0);
-        let names: Vec<String> = (0..POCKETS.len()).map(|at| format!("{} ({})", POCKETS[at].0, data::pocket(work, at).len())).collect();
+        let names: Vec<String> = (0..pockets.len()).map(|at| format!("{} ({})", pockets[at].0, data::pocket(work, at).len())).collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
         widget::tabs(ui, "save_pockets", &names, &mut self.pocket);
         ui.add_space(4.0);
-        let pocket = self.pocket.min(POCKETS.len() - 1);
+        let pocket = self.pocket.min(pockets.len() - 1);
         let mut entries = data::pocket(work, pocket);
         let before = entries.clone();
         let mut removed = None;
@@ -616,8 +617,8 @@ impl SavePage {
         }
         if let Some((at, item)) = replaced {
             let quantity = entries[at].1;
-            let number = rows.get(usize::from(item)).map_or(POCKETS[pocket].1, |row| row.1);
-            let target = POCKETS.iter().position(|p| p.1 == number).unwrap_or(pocket);
+            let number = rows.get(usize::from(item)).map_or(pockets[pocket].1, |row| row.1);
+            let target = pockets.iter().position(|p| p.1 == number).unwrap_or(pocket);
             if target == pocket {
                 // The item that is already in the pocket gets the units; else the entry changes its item.
                 match entries.iter().position(|e| e.0 == item) {
@@ -632,11 +633,11 @@ impl SavePage {
                 let mut fits = true;
                 if let Some(entry) = there.iter_mut().find(|e| e.0 == item) {
                     entry.1 = (entry.1 + quantity).min(data::MAX_ITEM_COUNT);
-                } else if there.len() < POCKETS[target].3 {
+                } else if there.len() < pockets[target].3 {
                     there.push((item, quantity));
                 } else {
                     fits = false;
-                    self.status = Some((false, format!("The pocket {} is full.", POCKETS[target].0)));
+                    self.status = Some((false, format!("The pocket {} is full.", pockets[target].0)));
                 }
                 if fits {
                     entries.remove(at);
@@ -651,7 +652,7 @@ impl SavePage {
     }
 
     pub(crate) fn events_tab(&mut self, ui: &mut egui::Ui, loaded: &Save, work: &mut Save) {
-        let groups = event_names::GROUPS;
+        let groups = event_names::groups(work);
         // The last kind is made from the trainers of the game: the flag of a trainer is its number after the first one.
         let mut names: Vec<String> = groups.iter().map(|g| g.name.to_string()).collect();
         names.push("Trainers defeated".to_string());
