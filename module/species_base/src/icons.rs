@@ -99,3 +99,27 @@ pub const ICON_FILES: [u16; 722] = [
     925, 926, 941, 942, 904, 956, 963, 965, 966, 969,
     972, 970,
 ];
+
+/// The icon file of each species in the game that is open.
+pub fn files() -> &'static [u16] {
+    if sango_core::game::Game::current().is_x_y() {
+        &crate::icons_x_y::ICON_FILES
+    } else {
+        &ICON_FILES
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use crate::icons_x_y::{FEMALE, FORMS, ICON_FILES};
+
+    #[test]
+    fn the_icon_tables_of_x_and_y_are_whole() {
+        assert_eq!(ICON_FILES.len(), super::ICON_FILES.len());
+        // Venusaur has its own icon and one for its Mega Evolution; Pikachu has the first icon after the species of the first generation.
+        assert_eq!(FORMS.iter().find(|(species, _)| *species == 3).map(|(_, files)| *files), Some(&[4u16, 3][..]));
+        assert_eq!(ICON_FILES[25], 29);
+        assert_eq!(FEMALE.len(), 4);
+        assert!(ICON_FILES.iter().all(|&file| file < 945));
+    }
+}

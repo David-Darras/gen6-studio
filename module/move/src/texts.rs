@@ -268,7 +268,7 @@ pub fn export(library: &Library) -> String {
     let mut out = String::from(HEADER);
     out.push('\n');
     let mut files: HashMap<(usize, usize), Option<TextFile>> = HashMap::new();
-    for id in 1..=crate::data::COUNT {
+    for id in 1..=crate::data::count() {
         for definition in FIELDS.iter() {
             for language in 0..LANGUAGES.len() {
                 let file = files.entry((language, definition.file)).or_insert_with(|| library.file(language, definition.file));
@@ -296,8 +296,8 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             return Err(format!("Line {line}: {} columns instead of 4.", fields.len()));
         }
         let id = fields[0].trim().parse::<usize>().map_err(|_| format!("Line {line}, column move: \"{}\" is not a number.", fields[0]))?;
-        if !(1..=crate::data::COUNT).contains(&id) {
-            return Err(format!("Line {line}, column move: {id} is not between 1 and {}.", crate::data::COUNT));
+        if !(1..=crate::data::count()).contains(&id) {
+            return Err(format!("Line {line}, column move: {id} is not between 1 and {}.", crate::data::count()));
         }
         let field = FIELDS.iter().position(|f| f.key == fields[1].trim()).ok_or_else(|| format!("Line {line}, column field: \"{}\" is not a field.", fields[1]))?;
         let language = LANGUAGES.iter().position(|l| l.folder == fields[2].trim()).ok_or_else(|| format!("Line {line}, column language: \"{}\" is not a language.", fields[2]))?;

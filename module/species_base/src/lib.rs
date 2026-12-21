@@ -22,6 +22,7 @@ pub mod data;
 pub mod extras;
 pub mod form_names;
 pub mod icons;
+pub mod icons_x_y;
 pub mod live;
 pub mod move_names;
 pub mod names;
@@ -347,7 +348,7 @@ fn icon_bytes(garc: Option<&Garc>, species: usize) -> Option<Vec<u8>> {
         Ok(guard) => guard.as_ref().map_or((None, None), |s| (s.folder.clone(), s.files.get(&(species, 0)).copied())),
         Err(_) => (None, None),
     };
-    let file = mapped.map(usize::from).or_else(|| icons::ICON_FILES.get(species).map(|&f| f as usize)).filter(|_| species != 0).unwrap_or(UNKNOWN_ICON_FILE);
+    let file = mapped.map(usize::from).or_else(|| icons::files().get(species).map(|&f| f as usize)).filter(|_| species != 0).unwrap_or(UNKNOWN_ICON_FILE);
     let on_card = folder.and_then(|f| std::fs::read(f.join(format!("{file}.bin"))).ok());
     let bytes = on_card.or_else(|| garc?.first_file(file).map(|b| b.to_vec()))?;
     Some(if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).ok()? } else { bytes })

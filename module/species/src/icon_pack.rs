@@ -22,8 +22,10 @@
 //! - For the icons of the species of the game, a pack of its own holds the pictures that replace the files of the game: the file
 //!   number comes from `icons::ICON_FILES` and `icon_files::FORMS` (the form 0 and the Mega Evolutions).
 
-use crate::icon_files::{FEMALE, FORMS};
+use crate::icon_files::{female_icons, form_icons};
+#[cfg(test)]
 use crate::icons::ICON_FILES;
+use crate::icons::files;
 use sango_pack::{pack::PackIcon, Pack, Ref};
 use serde::Deserialize;
 use std::path::Path;
@@ -72,11 +74,11 @@ fn key(name: &str) -> String {
 fn game_file(dex: u16, variant: &str) -> Option<u16> {
     // The females of Unfezant, Frillish, Jellicent and Pyroar have a file of their own (a table of the game).
     if variant == "Female" {
-        if let Some(&(_, file)) = FEMALE.iter().find(|(number, _)| *number == dex) {
+        if let Some(&(_, file)) = female_icons().iter().find(|(number, _)| *number == dex) {
             return Some(file);
         }
         // Meowstic: the female is its form 1.
-        return FORMS.iter().find(|(number, _)| *number == dex && dex == 678).and_then(|(_, files)| files.get(1)).copied();
+        return form_icons().iter().find(|(number, _)| *number == dex && dex == 678).and_then(|(_, files)| files.get(1)).copied();
     }
     let form = match variant {
         "" => 0,
@@ -85,9 +87,9 @@ fn game_file(dex: u16, variant: &str) -> Option<u16> {
         _ => return None,
     };
     if form == 0 {
-        return ICON_FILES.get(dex as usize).copied().filter(|&file| file != 0);
+        return files().get(dex as usize).copied().filter(|&file| file != 0);
     }
-    FORMS.iter().find(|(number, _)| *number == dex).and_then(|(_, files)| files.get(form)).copied()
+    form_icons().iter().find(|(number, _)| *number == dex).and_then(|(_, files)| files.get(form)).copied()
 }
 
 /// Removes all the icons of a pack file (the models are kept).

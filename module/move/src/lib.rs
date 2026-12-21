@@ -28,7 +28,7 @@ mod rules;
 mod texts;
 mod tools;
 
-use data::{Def, Group, Kind, MoveData, COUNT, DEFS, UNUSED};
+use data::{count, Def, Group, Kind, MoveData, DEFS, UNUSED};
 use sango_core::{Bundle, Dump, Garc};
 use sango_species_base::battle_icons;
 use sango_ui::theme::color;
@@ -55,7 +55,7 @@ struct Index {
 impl Index {
     /// The names of some moves that have the same value in a field, not counting the move that is open.
     fn examples(&self, def: &Def, value: i32, current: usize) -> (Vec<&str>, usize) {
-        let same: Vec<usize> = (1..=COUNT).filter(|&n| n != current && self.moves.get(n).and_then(|m| m.as_ref()).is_some_and(|m| def.get(&m.bytes) == value)).collect();
+        let same: Vec<usize> = (1..=count()).filter(|&n| n != current && self.moves.get(n).and_then(|m| m.as_ref()).is_some_and(|m| def.get(&m.bytes) == value)).collect();
         let shown = same.iter().take(4).map(|&n| self.names.get(n).map_or("", |s| s.as_str())).collect();
         (shown, same.len().saturating_sub(4))
     }
@@ -173,10 +173,10 @@ impl Move {
         battle_icons::load(dump);
         self.list_names = None;
         self.loaded = None;
-        let moves: Vec<Option<MoveData>> = (0..=COUNT).map(|n| self.bundle.as_ref().and_then(|b| b.resource(n)).and_then(|b| MoveData::from_bytes(b).ok())).collect();
+        let moves: Vec<Option<MoveData>> = (0..=count()).map(|n| self.bundle.as_ref().and_then(|b| b.resource(n)).and_then(|b| MoveData::from_bytes(b).ok())).collect();
         let rom_names = self.texts.romfs(texts::ENGLISH, texts::FIELDS[0].file);
-        let names: Vec<String> = (0..=COUNT).map(|n| rom_names.as_ref().and_then(|f| f.text(n)).unwrap_or_default()).collect();
-        self.rows = (0..=COUNT).map(|n| Self::row(moves[n].as_ref(), names[n].clone())).collect();
+        let names: Vec<String> = (0..=count()).map(|n| rom_names.as_ref().and_then(|f| f.text(n)).unwrap_or_default()).collect();
+        self.rows = (0..=count()).map(|n| Self::row(moves[n].as_ref(), names[n].clone())).collect();
         self.index = Some(Index { moves, names });
         if self.bundle.is_none() {
             self.status = Some((false, "The archive of the moves is not open.".into()));
@@ -236,11 +236,11 @@ impl Move {
     fn menu_rows(&mut self, session: &Session) -> Vec<picker::Row> {
         let sd = session.sd.as_ref();
         if self.list_names.is_none() {
-            let names = (0..=COUNT).map(|n| self.texts.name(sd, n)).collect();
+            let names = (0..=count()).map(|n| self.texts.name(sd, n)).collect();
             self.list_names = Some(names);
         }
         let names = self.list_names.clone().unwrap_or_default();
-        let mut rows: Vec<picker::Row> = (0..=COUNT).map(|n| Self::row(self.current(sd, n).as_ref(), names.get(n).cloned().unwrap_or_default())).collect();
+        let mut rows: Vec<picker::Row> = (0..=count()).map(|n| Self::row(self.current(sd, n).as_ref(), names.get(n).cloned().unwrap_or_default())).collect();
         let changed = self.modified_moves(session);
         let with_rules = self.game_rules.ids();
         for (id, row) in rows.iter_mut().enumerate() {
@@ -265,7 +265,7 @@ impl Move {
 
     /// The highest number that the list shows: the last move of the game, or the last new move.
     fn last_move(&self) -> usize {
-        self.store.ids().into_iter().max().unwrap_or(COUNT).max(COUNT)
+        self.store.ids().into_iter().max().unwrap_or(count()).max(count())
     }
 
     /// Makes a new move that starts with the data of the open move. The move is then edited like the other moves.

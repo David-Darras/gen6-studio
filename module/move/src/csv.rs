@@ -23,7 +23,7 @@
 //! The import reads the rows, checks all of them, and then writes the moves that changed, or nothing. A file can hold a
 //! part of the moves.
 
-use crate::data::{MoveData, COUNT, DEFS};
+use crate::data::{count, MoveData, DEFS};
 use sango_core::csv_text::{quote, records};
 use sango_core::SdCard;
 
@@ -49,7 +49,7 @@ pub struct Row {
 pub fn export(data: &dyn Fn(usize) -> Option<MoveData>, name: &mut dyn FnMut(usize) -> String) -> String {
     let mut out = header();
     out.push('\n');
-    for id in 1..=COUNT {
+    for id in 1..=count() {
         let Some(data) = data(id) else { continue };
         out.push_str(&format!("{id},{}", quote(&name(id))));
         for def in &DEFS {
@@ -76,8 +76,8 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             return Err(format!("Line {line}: {} columns instead of {}.", fields.len(), DEFS.len() + 2));
         }
         let id = fields[0].trim().parse::<usize>().map_err(|_| format!("Line {line}, column move: \"{}\" is not a number.", fields[0]))?;
-        if !(1..=COUNT).contains(&id) {
-            return Err(format!("Line {line}, column move: {id} is not between 1 and {COUNT}."));
+        if !(1..=count()).contains(&id) {
+            return Err(format!("Line {line}, column move: {id} is not between 1 and {}.", count()));
         }
         let mut values = Vec::new();
         for (place, def) in DEFS.iter().enumerate() {
@@ -161,9 +161,9 @@ mod test {
         };
         let mut name = |id: usize| format!("Move {id}");
         let text = export(&data, &mut name);
-        assert_eq!(text.lines().count(), COUNT + 1);
+        assert_eq!(text.lines().count(), count() + 1);
         let rows = parse(&text).unwrap();
-        assert_eq!(rows.len(), COUNT);
+        assert_eq!(rows.len(), count());
         assert_eq!(apply(&rows, &data, &sd), Ok(0), "the moves as they are change nothing");
 
         // Pound: Normal type, physical, power 40, accuracy 100, 35 PP, with contact.

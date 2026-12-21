@@ -40,6 +40,18 @@ pub const SIZE: usize = 36;
 /// The number of moves (the move 0 is no move).
 pub const COUNT: usize = 621;
 
+/// The number of moves in X and Y (the moves 618 to 621 are in Omega Ruby and Alpha Sapphire only).
+pub const COUNT_X_Y: usize = 617;
+
+/// The number of moves in the game that is open.
+pub fn count() -> usize {
+    if sango_core::game::Game::current().is_x_y() {
+        COUNT_X_Y
+    } else {
+        COUNT
+    }
+}
+
 /// The archive of the data of the moves.
 pub const ARCHIVE: usize = 189;
 
@@ -411,7 +423,7 @@ mod test {
         let garc = sango_core::Garc::open(&dump.archive(ARCHIVE)).unwrap();
         let bundle = sango_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
         let status = DEFS.iter().find(|d| d.key == "status").unwrap();
-        for id in 1..=COUNT {
+        for id in 1..=count() {
             let value = status.get(&MoveData::from_bytes(bundle.resource(id).unwrap()).unwrap().bytes);
             assert!(STATUS_CONDITIONS.iter().any(|(v, _)| *v == value), "the move {id} has the status {value}");
         }

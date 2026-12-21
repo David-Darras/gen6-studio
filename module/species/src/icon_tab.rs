@@ -22,8 +22,10 @@
 //! The user imports a PNG image of 40 × 30 pixels. The studio reduces its colors to the format of the game, and
 //! writes the compressed file on the SD card as `pokemon/icon/<file>.bin`, with the layout of the romfs.
 
-use crate::icon_files::{FEMALE, FORMS};
-use crate::icons::{ICON_ARCHIVE, ICON_FILES};
+use crate::icon_files::{female_icons, form_icons};
+#[cfg(test)]
+use crate::icons::ICON_FILES;
+use crate::icons::{files, ICON_ARCHIVE};
 use crate::model_tab::ModelTab;
 use sango_core::{lz, Clim, Dump, Garc, SdCard};
 use sango_ui::pixel_editor::{Outcome as EditOutcome, PixelEditor};
@@ -109,23 +111,23 @@ fn icon_of(picture: &[u8], side: usize) -> Vec<u8> {
 /// A form that has its own icon uses it for both genders. The other forms use the icon of the species: the
 /// female icon for a female when the species has one, the male icon otherwise.
 pub fn icon_file(species: usize, form: usize, female: bool) -> Option<usize> {
-    if let Some((_, files)) = FORMS.iter().find(|(number, _)| *number as usize == species) {
+    if let Some((_, files)) = form_icons().iter().find(|(number, _)| *number as usize == species) {
         if let Some(&file) = files.get(form) {
             return Some(file as usize);
         }
     }
     if female {
-        if let Some(&(_, file)) = FEMALE.iter().find(|(number, _)| *number as usize == species) {
+        if let Some(&(_, file)) = female_icons().iter().find(|(number, _)| *number as usize == species) {
             return Some(file as usize);
         }
     }
-    ICON_FILES.get(species).map(|&file| file as usize)
+    files().get(species).map(|&file| file as usize)
 }
 
 /// True for a form that a pack adds and that has no file in the game: its icon is its own. Without this, the card would write over
 /// the icon of the first form.
 pub fn added_form(species: usize, form: usize) -> bool {
-    let in_game = FORMS.iter().any(|(number, files)| *number as usize == species && form < files.len());
+    let in_game = form_icons().iter().any(|(number, files)| *number as usize == species && form < files.len());
     form > 0 && !in_game && crate::extras::pack_forms(species).iter().any(|f| usize::from(f.form) == form)
 }
 
@@ -143,7 +145,7 @@ enum Owner {
 
 /// True when the species has an icon of its own for the females.
 pub fn has_female_icon(species: usize) -> bool {
-    FEMALE.iter().any(|(number, _)| *number as usize == species)
+    female_icons().iter().any(|(number, _)| *number as usize == species)
 }
 
 /// The place on the SD card of an icon file.
@@ -153,7 +155,7 @@ pub fn sd_path(file: usize) -> String {
 
 /// The species of a pack with this number (a species that the game does not have): its name and the file of its icon.
 fn new_species(species: usize) -> Option<(String, usize)> {
-    if species < ICON_FILES.len() {
+    if species < files().len() {
         return None;
     }
     let record = crate::extras::pack_species(species)?;
@@ -182,7 +184,7 @@ fn all_icons() -> Vec<(usize, usize, bool)> {
     let mut seen = HashSet::new();
     let mut list = Vec::new();
     for species in sango_species_base::extras::species_ids() {
-        let forms = FORMS.iter().find(|(number, _)| *number as usize == species).map_or(1, |(_, files)| files.len());
+        let forms = form_icons().iter().find(|(number, _)| *number as usize == species).map_or(1, |(_, files)| files.len());
         let added = crate::extras::pack_forms(species).into_iter().map(|f| usize::from(f.form)).filter(|&form| added_form(species, form));
         for form in (0..forms).chain(added) {
             for female in [false, true] {
@@ -812,13 +814,13 @@ mod test {
         let dump = Dump::open(&root).unwrap();
         let mut tab = IconTab::default();
         tab.open(&dump);
-        for (species, files) in FORMS {
+        for (species, files) in form_icons().iter().copied() {
             for &file in files {
                 let bytes = tab.romfs(file as usize).unwrap_or_else(|| panic!("species {species}: no file {file}"));
                 decode(&bytes).unwrap_or_else(|e| panic!("species {species} file {file}: {e}"));
             }
         }
-        for (species, file) in FEMALE {
+        for (species, file) in female_icons().iter().copied() {
             decode(&tab.romfs(file as usize).unwrap()).unwrap_or_else(|e| panic!("species {species}: {e}"));
         }
 
