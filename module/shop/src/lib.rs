@@ -587,7 +587,7 @@ impl ShopPage {
                 widget::checkbox(ui, &mut sells, "This shop sells Pokémon");
                 widget::help(ui, "The shop then shows the Pokémon below instead of its items. The player pays with Poké Dollars and the Pokémon goes to the team.");
                 if self.shops_x_y {
-                    ui.label(widget::hint("The plugin does not sell Pokémon in X and Y yet: only the items and the prices work there."));
+                    ui.label(widget::hint("The Pokémon of a shop were not tried in X and Y yet."));
                 }
                 if sells != before {
                     let stock = self.stocks.get_mut(&at).expect("the stock is loaded");

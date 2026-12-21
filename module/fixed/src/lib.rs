@@ -27,15 +27,66 @@
 
 mod lists;
 mod vanilla;
+mod vanilla_x_y;
 
 use sango_core::SdCard;
 use sango_ui::picker::{picker, Group};
 use sango_ui::theme::color;
 use sango_ui::{egui, widget, Module, Session};
 
-/// The number of static encounters and of gift Pokémon of the game.
+/// The number of static encounters and of gift Pokémon of Omega Ruby and Alpha Sapphire.
 pub const ENCOUNTER_COUNT: usize = 59;
 pub const GIFT_COUNT: usize = 37;
+/// The same numbers for X and Y.
+pub const ENCOUNTER_COUNT_X_Y: usize = 13;
+pub const GIFT_COUNT_X_Y: usize = 19;
+
+fn is_x_y() -> bool {
+    sango_core::game::Game::current().is_x_y()
+}
+
+/// The number of static encounters of the game that is open.
+pub fn encounter_count() -> usize {
+    if is_x_y() {
+        ENCOUNTER_COUNT_X_Y
+    } else {
+        ENCOUNTER_COUNT
+    }
+}
+
+/// The number of gift Pokémon of the game that is open.
+pub fn gift_count() -> usize {
+    if is_x_y() {
+        GIFT_COUNT_X_Y
+    } else {
+        GIFT_COUNT
+    }
+}
+
+/// The static encounters, the names of the encounters and the gifts as the game that is open has them.
+fn game_encounters() -> &'static [Encounter] {
+    if is_x_y() {
+        &vanilla_x_y::ENCOUNTERS
+    } else {
+        &vanilla::ENCOUNTERS
+    }
+}
+
+fn game_encounter_names() -> &'static [&'static str] {
+    if is_x_y() {
+        &vanilla_x_y::ENCOUNTER_NAMES
+    } else {
+        &vanilla::ENCOUNTER_NAMES
+    }
+}
+
+fn game_gifts() -> &'static [Gift] {
+    if is_x_y() {
+        &vanilla_x_y::GIFTS
+    } else {
+        &vanilla::GIFTS
+    }
+}
 
 /// The paths of the files of the SD card.
 pub const ENCOUNTER_PATH: &str = "static/encounters.csv";
@@ -115,13 +166,13 @@ pub struct Tables {
 impl Tables {
     /// The tables of the game.
     pub fn game() -> Tables {
-        Tables { encounters: vanilla::ENCOUNTERS.to_vec(), gifts: vanilla::GIFTS.to_vec() }
+        Tables { encounters: game_encounters().to_vec(), gifts: game_gifts().to_vec() }
     }
 }
 
 fn encounter_text(entries: &[Encounter]) -> String {
     let mut text = String::from("# number,species,form,level,item,shiny,gender,ability,kind,background,ground,animation\n");
-    for (at, (now, game)) in entries.iter().zip(vanilla::ENCOUNTERS.iter()).enumerate() {
+    for (at, (now, game)) in entries.iter().zip(game_encounters().iter()).enumerate() {
         if now != game {
             text.push_str(&format!("{at},{},{},{},{},{},{},{},{},{},{},{}\n", now.species, now.form, now.level, now.item, now.shiny, now.gender, now.ability, now.kind, now.background, now.ground, now.animation));
         }
@@ -131,7 +182,7 @@ fn encounter_text(entries: &[Encounter]) -> String {
 
 fn gift_text(entries: &[Gift]) -> String {
     let mut text = String::from("# number,species,form,level,shiny,ability,nature,item,gender,egg_place,move,iv x6,contest x6\n");
-    for (at, (now, game)) in entries.iter().zip(vanilla::GIFTS.iter()).enumerate() {
+    for (at, (now, game)) in entries.iter().zip(game_gifts().iter()).enumerate() {
         if now != game {
             let iv: Vec<String> = now.iv.iter().map(i8::to_string).collect();
             let contest: Vec<String> = now.contest.iter().map(u8::to_string).collect();
@@ -155,7 +206,7 @@ pub fn read_encounters(text: &str, entries: &mut [Encounter]) {
     for line in numbers(text) {
         let [at, species, form, level, item, shiny, gender, ability, kind, background, ground, animation] = line[..] else { continue };
         let fits = |value: i64, last: i64| (0..=last).contains(&value);
-        if !(fits(at, ENCOUNTER_COUNT as i64 - 1) && fits(species, 65535) && fits(form, 255) && fits(level, 100) && fits(item, 65535) && fits(shiny, 2) && fits(gender, 2) && fits(ability, 3) && fits(kind, 5) && fits(background, 255) && fits(ground, 255) && fits(animation, 255)) {
+        if !(fits(at, encounter_count() as i64 - 1) && fits(species, 65535) && fits(form, 255) && fits(level, 100) && fits(item, 65535) && fits(shiny, 2) && fits(gender, 2) && fits(ability, 3) && fits(kind, 5) && fits(background, 255) && fits(ground, 255) && fits(animation, 255)) {
             continue;
         }
         entries[at as usize] = Encounter { species: species as u16, form: form as u8, level: level as u8, item: item as u16, shiny: shiny as u8, gender: gender as u8, ability: ability as u8, kind: kind as u8, background: background as u8, ground: ground as u8, animation: animation as u8 };
@@ -169,7 +220,7 @@ pub fn read_gifts(text: &str, entries: &mut [Gift]) {
             continue;
         }
         let fits = |value: i64, first: i64, last: i64| (first..=last).contains(&value);
-        let ok = fits(line[0], 0, GIFT_COUNT as i64 - 1)
+        let ok = fits(line[0], 0, gift_count() as i64 - 1)
             && fits(line[1], 0, 65535)
             && fits(line[2], 0, 255)
             && fits(line[3], 0, 100)
@@ -227,7 +278,7 @@ pub fn save(sd: &SdCard, tables: &Tables) -> Result<(), String> {
 
 /// The key of a gift in the menu: the static encounters come first.
 fn gift_key(at: usize) -> u16 {
-    (ENCOUNTER_COUNT + at) as u16
+    (encounter_count() + at) as u16
 }
 
 fn species_name(species: u16) -> String {
@@ -235,10 +286,10 @@ fn species_name(species: u16) -> String {
 }
 
 fn label(key: usize, tables: &Tables) -> String {
-    if key < ENCOUNTER_COUNT {
-        format!("{} - {}", vanilla::ENCOUNTER_NAMES[key], species_name(tables.encounters[key].species))
+    if key < encounter_count() {
+        format!("{} - {}", game_encounter_names()[key], species_name(tables.encounters[key].species))
     } else {
-        let at = (key - ENCOUNTER_COUNT).min(GIFT_COUNT - 1);
+        let at = (key - encounter_count()).min(gift_count() - 1);
         if at < STARTERS {
             format!("Starter {} - {}", at + 1, species_name(tables.gifts[at].species))
         } else {
@@ -260,6 +311,8 @@ pub struct FixedPage {
     /// The entry that is open: a number of the encounters, then the gifts.
     selected: u16,
     loaded_for: Option<std::path::PathBuf>,
+    /// True when the tables are the ones of X and Y.
+    x_y: bool,
     history: sango_ui::history::History<Tables>,
     history_key: u64,
     status: Option<(bool, String)>,
@@ -267,7 +320,7 @@ pub struct FixedPage {
 
 impl Default for FixedPage {
     fn default() -> Self {
-        FixedPage { tables: Tables::game(), saved: Tables::game(), selected: gift_key(0), loaded_for: None, history: Default::default(), history_key: 0, status: None }
+        FixedPage { tables: Tables::game(), saved: Tables::game(), selected: gift_key(0), loaded_for: None, x_y: is_x_y(), history: Default::default(), history_key: 0, status: None }
     }
 }
 
@@ -279,11 +332,11 @@ impl FixedPage {
     /// True when the open entry is not the one of the game.
     fn entry_differs(&self) -> bool {
         let key = self.selected as usize;
-        if key < ENCOUNTER_COUNT {
-            self.tables.encounters[key] != vanilla::ENCOUNTERS[key]
+        if key < encounter_count() {
+            self.tables.encounters[key] != game_encounters()[key]
         } else {
-            let at = (key - ENCOUNTER_COUNT).min(GIFT_COUNT - 1);
-            self.tables.gifts[at] != vanilla::GIFTS[at]
+            let at = (key - encounter_count()).min(gift_count() - 1);
+            self.tables.gifts[at] != game_gifts()[at]
         }
     }
 
@@ -299,7 +352,7 @@ impl FixedPage {
 
     fn export(&mut self) {
         let key = self.selected as usize;
-        let (name, text) = if key < ENCOUNTER_COUNT { ("static_encounters.csv", encounter_text(&self.tables.encounters)) } else { ("static_gifts.csv", gift_text(&self.tables.gifts)) };
+        let (name, text) = if key < encounter_count() { ("static_encounters.csv", encounter_text(&self.tables.encounters)) } else { ("static_gifts.csv", gift_text(&self.tables.gifts)) };
         if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -329,11 +382,11 @@ impl FixedPage {
                 self.history.buttons(ui, true);
                 if clicks.reset {
                     let key = self.selected as usize;
-                    if key < ENCOUNTER_COUNT {
-                        self.tables.encounters[key] = vanilla::ENCOUNTERS[key];
+                    if key < encounter_count() {
+                        self.tables.encounters[key] = game_encounters()[key];
                     } else {
-                        let at = (key - ENCOUNTER_COUNT).min(GIFT_COUNT - 1);
-                        self.tables.gifts[at] = vanilla::GIFTS[at];
+                        let at = (key - encounter_count()).min(gift_count() - 1);
+                        self.tables.gifts[at] = game_gifts()[at];
                     }
                     self.status = Some((true, "The entry of the game is back.".to_string()));
                 }
@@ -361,23 +414,23 @@ impl FixedPage {
         let game = Tables::game();
         let tables = self.tables.clone();
         let star = |key: usize| {
-            let different = if key < ENCOUNTER_COUNT { tables.encounters[key] != game.encounters[key] } else { tables.gifts[key - ENCOUNTER_COUNT] != game.gifts[key - ENCOUNTER_COUNT] };
+            let different = if key < encounter_count() { tables.encounters[key] != game.encounters[key] } else { tables.gifts[key - encounter_count()] != game.gifts[key - encounter_count()] };
             if different {
                 "  *"
             } else {
                 ""
             }
         };
-        let shown = format!("{}{}", label(self.selected as usize, &tables), star((self.selected as usize).min(ENCOUNTER_COUNT + GIFT_COUNT - 1)));
+        let shown = format!("{}{}", label(self.selected as usize, &tables), star((self.selected as usize).min(encounter_count() + gift_count() - 1)));
         widget::card(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.label(widget::title("Pokémon"));
                 picker(ui, "fixed_menu", &shown, 380.0, &mut self.selected, None, || {
                     let entry = |key: usize| (key as u16, format!("{}{}", label(key, &tables), star(key)));
                     vec![
-                        Group { title: "Starters".to_string(), entries: (0..STARTERS).map(|at| entry(ENCOUNTER_COUNT + at)).collect() },
-                        Group { title: "Gift Pokémon".to_string(), entries: (STARTERS..GIFT_COUNT).map(|at| entry(ENCOUNTER_COUNT + at)).collect() },
-                        Group { title: "Static encounters".to_string(), entries: (0..ENCOUNTER_COUNT).map(entry).collect() },
+                        Group { title: "Starters".to_string(), entries: (0..STARTERS).map(|at| entry(encounter_count() + at)).collect() },
+                        Group { title: "Gift Pokémon".to_string(), entries: (STARTERS..gift_count()).map(|at| entry(encounter_count() + at)).collect() },
+                        Group { title: "Static encounters".to_string(), entries: (0..encounter_count()).map(entry).collect() },
                     ]
                 });
                 widget::help(ui, "Choose a Pokémon that the game gives or shows. A star marks one that is not the one of the game.");
@@ -386,10 +439,10 @@ impl FixedPage {
     }
 
     fn encounter_card(&mut self, ui: &mut egui::Ui, at: usize) {
-        let game = vanilla::ENCOUNTERS[at];
+        let game = game_encounters()[at];
         let entry = &mut self.tables.encounters[at];
         widget::card(ui, |ui| {
-            ui.label(widget::title(vanilla::ENCOUNTER_NAMES[at]));
+            ui.label(widget::title(game_encounter_names()[at]));
             egui::Grid::new("fixed_encounter").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label("Pokémon");
                 let mut value = (entry.species as usize, entry.form as usize);
@@ -457,7 +510,8 @@ impl FixedPage {
     }
 
     fn gift_card(&mut self, ui: &mut egui::Ui, at: usize) {
-        let game = vanilla::GIFTS[at];
+        let game = game_gifts()[at];
+        let x_y = is_x_y();
         let mut natures: Vec<&str> = vec!["Random"];
         natures.extend(sango_core::natures::GAME_NATURE_NAMES[0].iter().copied());
         let entry = &mut self.tables.gifts[at];
@@ -474,23 +528,27 @@ impl FixedPage {
                 ui.label("Level");
                 widget::spin(ui, &mut entry.level, 1.0, 100.0);
                 ui.end_row();
-                ui.label("Egg");
-                ui.horizontal(|ui| {
-                    let mut egg = entry.egg_place != NOT_AN_EGG;
-                    if widget::checkbox(ui, &mut egg, "The Pokémon is an Egg").changed() {
-                        entry.egg_place = if egg { 60004 } else { NOT_AN_EGG };
-                    }
-                });
-                ui.end_row();
+                if !x_y {
+                    ui.label("Egg");
+                    ui.horizontal(|ui| {
+                        let mut egg = entry.egg_place != NOT_AN_EGG;
+                        if widget::checkbox(ui, &mut egg, "The Pokémon is an Egg").changed() {
+                            entry.egg_place = if egg { 60004 } else { NOT_AN_EGG };
+                        }
+                    });
+                    ui.end_row();
+                }
                 ui.label("Held item");
                 let mut item = if entry.item < 0 { 0 } else { entry.item.min(65535) as u16 };
                 if sango_species::menus::item_menu(ui, "fixed_item", &mut item, 260.0, true) {
                     entry.item = if item == 0 { -1 } else { item as i32 };
                 }
                 ui.end_row();
-                ui.label("Move");
-                sango_species::menus::move_menu(ui, "fixed_move", &mut entry.move_id, 260.0);
-                ui.end_row();
+                if !x_y {
+                    ui.label("Move");
+                    sango_species::menus::move_menu(ui, "fixed_move", &mut entry.move_id, 260.0);
+                    ui.end_row();
+                }
                 ui.label("Shiny");
                 let mut shiny = entry.shiny as u16;
                 if choice(ui, "fixed_shiny", &mut shiny, &SHINY, 260.0) {
@@ -517,12 +575,14 @@ impl FixedPage {
                 ui.end_row();
             });
             ui.add_space(6.0);
-            ui.label(widget::title("IVs and contest stats"));
+            ui.label(widget::title(if x_y { "IVs" } else { "IVs and contest stats" }));
             egui::Grid::new("fixed_stats").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label("");
                 ui.label(widget::hint("IV"));
                 ui.label("");
-                ui.label(widget::hint("Contest"));
+                if !x_y {
+                    ui.label(widget::hint("Contest"));
+                }
                 ui.end_row();
                 for (k, name) in ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"].into_iter().enumerate() {
                     ui.label(name);
@@ -536,7 +596,9 @@ impl FixedPage {
                         }
                     });
                     ui.label("");
-                    widget::spin(ui, &mut entry.contest[k], 0.0, 255.0);
+                    if !x_y {
+                        widget::spin(ui, &mut entry.contest[k], 0.0, 255.0);
+                    }
                     ui.end_row();
                 }
             });
@@ -579,6 +641,11 @@ impl Module for FixedPage {
             return;
         };
         sango_species_base::live::refresh(session);
+        if self.x_y != is_x_y() {
+            self.x_y = is_x_y();
+            self.loaded_for = None;
+            self.selected = gift_key(0);
+        }
         if self.loaded_for.as_deref() != Some(sd.root()) {
             self.loaded_for = Some(sd.root().to_path_buf());
             self.tables = load(Some(&sd));
@@ -595,10 +662,10 @@ impl Module for FixedPage {
         ui.add_space(6.0);
         egui::ScrollArea::vertical().id_salt("fixed_scroll").auto_shrink([false, false]).show(ui, |ui| {
             let key = self.selected as usize;
-            if key < ENCOUNTER_COUNT {
+            if key < encounter_count() {
                 self.encounter_card(ui, key);
             } else {
-                self.gift_card(ui, (key - ENCOUNTER_COUNT).min(GIFT_COUNT - 1));
+                self.gift_card(ui, (key - encounter_count()).min(gift_count() - 1));
             }
         });
         self.history.track(ui, self.history_key, &mut self.tables);
@@ -619,11 +686,11 @@ mod test {
     #[test]
     fn the_game_tables_are_the_known_ones() {
         let game = Tables::game();
-        assert_eq!((game.encounters.len(), game.gifts.len()), (ENCOUNTER_COUNT, GIFT_COUNT));
+        assert_eq!((game.encounters.len(), game.gifts.len()), (encounter_count(), gift_count()));
         // The first static encounter is the Poochyena of the rescue, the first three gifts are the starters of Hoenn.
         assert_eq!((game.encounters[0].species, game.encounters[0].level, game.encounters[0].kind), (261, 3, 4));
         assert_eq!(game.gifts[..3].iter().map(|gift| gift.species).collect::<Vec<_>>(), vec![252, 255, 258]);
-        assert_eq!(vanilla::ENCOUNTER_NAMES[26], "Kyogre");
+        assert_eq!(game_encounter_names()[26], "Kyogre");
         assert_eq!(game.encounters[26].species, 382);
     }
 
@@ -652,7 +719,7 @@ mod test {
     fn a_bad_line_is_skipped() {
         let mut encounters = Tables::game().encounters;
         read_encounters("# note\n0,999999,0,5,65535,0,0,0,4,1,1,1\n99,1,0,5,65535,0,0,0,0,0,0,0\nx\n1,25,0,50,65535,1,0,0,0,61,61,18\n", &mut encounters);
-        assert_eq!(encounters[0], vanilla::ENCOUNTERS[0], "a species out of range");
+        assert_eq!(encounters[0], game_encounters()[0], "a species out of range");
         assert_eq!(encounters[1].species, 25);
         assert_eq!(encounters[1].shiny, 1);
     }
@@ -677,13 +744,22 @@ mod test {
         page.tables.gifts[1].level = 9;
         frame(&mut page, &mut session, egui::RawInput::default());
         frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
-        assert_eq!(page.tables.gifts[1].level, vanilla::GIFTS[1].level, "Ctrl+Z gives the level back");
+        assert_eq!(page.tables.gifts[1].level, game_gifts()[1].level, "Ctrl+Z gives the level back");
     }
 }
 
 #[cfg(test)]
 mod animation_names {
     use super::lists::ANIMATIONS;
+
+    #[test]
+    fn the_tables_of_x_and_y_are_the_ones_of_the_game() {
+        assert_eq!((crate::vanilla_x_y::ENCOUNTERS.len(), crate::vanilla_x_y::ENCOUNTER_NAMES.len(), crate::vanilla_x_y::GIFTS.len()), (crate::ENCOUNTER_COUNT_X_Y, crate::ENCOUNTER_COUNT_X_Y, crate::GIFT_COUNT_X_Y));
+        // The starters of Kalos: Chespin, Fennekin, Froakie.
+        assert_eq!(crate::vanilla_x_y::GIFTS[..3].iter().map(|gift| gift.species).collect::<Vec<_>>(), vec![650, 653, 656]);
+        assert_eq!(crate::vanilla_x_y::ENCOUNTER_NAMES[6], "Articuno");
+        assert!(crate::vanilla_x_y::GIFTS.iter().all(|gift| gift.egg_place == crate::NOT_AN_EGG && gift.move_id == 0));
+    }
 
     #[test]
     fn the_animation_numbers_name_the_right_entry() {
