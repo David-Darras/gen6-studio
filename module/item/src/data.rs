@@ -35,6 +35,11 @@ pub const SIZE: usize = 36;
 /// The number of items (the number of files of the archive without the last one).
 pub const COUNT: usize = 775;
 
+/// The number of items in the game that is open (X and Y have fewer).
+pub fn count() -> usize {
+    sango_core::item_icons::count()
+}
+
 /// The archive of the item data.
 pub const ARCHIVE: usize = 197;
 

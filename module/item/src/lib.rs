@@ -28,7 +28,7 @@ pub mod pockets;
 mod texts;
 mod tools;
 
-use data::{Def, Group, ItemData, COUNT, DEFS, UNUSED};
+use data::{count, Def, Group, ItemData, DEFS, UNUSED};
 use sango_core::{Dump, Garc};
 use sango_ui::theme::color;
 use sango_ui::{egui, widget, Module, Session};
@@ -54,7 +54,7 @@ struct Index {
 impl Index {
     /// The names of some items that have the same value in a field, not counting the item that is open.
     fn examples(&self, def: &Def, value: i32, current: usize) -> (Vec<&str>, usize) {
-        let same: Vec<usize> = (1..=COUNT).filter(|&n| n != current && self.items.get(n).and_then(|i| i.as_ref()).is_some_and(|i| def.get(&i.bytes) == value)).collect();
+        let same: Vec<usize> = (1..=count()).filter(|&n| n != current && self.items.get(n).and_then(|i| i.as_ref()).is_some_and(|i| def.get(&i.bytes) == value)).collect();
         let shown = same.iter().take(4).map(|&n| self.names.get(n).map_or("", |s| s.as_str())).collect();
         (shown, same.len().saturating_sub(4))
     }
@@ -157,9 +157,9 @@ impl Item {
         sango_species_base::battle_icons::load(dump);
         self.list_names = None;
         self.loaded = None;
-        let items = (0..=COUNT).map(|n| self.garc.as_ref().and_then(|g| g.first_file(n)).and_then(|b| ItemData::from_bytes(b).ok())).collect();
+        let items = (0..=count()).map(|n| self.garc.as_ref().and_then(|g| g.first_file(n)).and_then(|b| ItemData::from_bytes(b).ok())).collect();
         let rom_names = self.texts.romfs(texts::ENGLISH, texts::FIELDS[0].file);
-        let names = (0..=COUNT).map(|n| rom_names.as_ref().and_then(|f| f.text(n)).unwrap_or_default()).collect();
+        let names = (0..=count()).map(|n| rom_names.as_ref().and_then(|f| f.text(n)).unwrap_or_default()).collect();
         self.index = Some(Index { items, names });
         if self.garc.is_none() {
             self.status = Some((false, "The archive of the items is not open.".into()));
@@ -208,7 +208,7 @@ impl Item {
 
     /// The highest number that the list shows: the last item of the game, or the last new item.
     fn last_item(&self) -> usize {
-        self.store.ids().into_iter().max().unwrap_or(COUNT).max(COUNT)
+        self.store.ids().into_iter().max().unwrap_or(count()).max(count())
     }
 
     /// Makes a new item that starts with the data of the open item (the same price, pocket, effects...). The item is then edited
@@ -250,7 +250,7 @@ impl Item {
     fn names(&mut self, session: &Session) -> Vec<String> {
         if self.list_names.is_none() {
             let sd = session.sd.as_ref();
-            let names = (0..=COUNT).map(|n| self.texts.name(sd, n)).collect();
+            let names = (0..=count()).map(|n| self.texts.name(sd, n)).collect();
             self.list_names = Some(names);
         }
         self.list_names.clone().unwrap_or_default()
@@ -315,7 +315,7 @@ impl Item {
     /// The rows of the item list: the names as the user has them, with the price and the pocket of the romfs.
     fn menu_rows(&mut self, session: &Session) -> Vec<sango_ui::item_menu::Row> {
         let names = self.names(session);
-        let mut rows: Vec<sango_ui::item_menu::Row> = (0..=COUNT)
+        let mut rows: Vec<sango_ui::item_menu::Row> = (0..=count())
             .map(|n| {
                 let item = self.index.as_ref().and_then(|i| i.items.get(n)).and_then(|i| i.as_ref());
                 sango_ui::item_menu::Row { name: if n == 0 { "None".to_string() } else { names.get(n).cloned().unwrap_or_default() }, pocket: item.and_then(|i| i.get("pocket")).unwrap_or(0) as u8, price: item.and_then(|i| i.get("price")).unwrap_or(0) as u32 * 10, modified: false }

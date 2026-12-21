@@ -67,7 +67,7 @@ pub fn add_item_icons(pack_file: &Path, folder: &Path, credit: &str) -> Result<R
             continue;
         }
         match path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u16>().ok()) {
-            Some(file) if (file as usize) < sango_core::item_icons::NO_ICON as usize => entries.push((file, path)),
+            Some(file) if (file as usize) < sango_core::item_icons::no_icon() as usize => entries.push((file, path)),
             _ => report.skipped.push(format!("{}: the name is not a file number of the item icons", path.display())),
         }
     }

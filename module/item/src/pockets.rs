@@ -31,7 +31,9 @@ pub const ARCHIVE: usize = 198;
 pub const SD_PATH: &str = "item/battle_pocket.bin";
 
 /// The size of the table: one byte for each item and the item 0.
-pub const SIZE: usize = crate::data::COUNT + 1;
+pub fn size() -> usize {
+    crate::data::count() + 1
+}
 
 /// The pockets: the name, and what the game shows in it.
 pub const BITS: [(&str, &str); 4] = [
@@ -44,13 +46,13 @@ pub const BITS: [(&str, &str); 4] = [
 /// The table as the romfs has it.
 pub fn romfs(garc: Option<&Garc>) -> Vec<u8> {
     let mut table = garc.and_then(|g| g.first_file(0)).map(|b| b.to_vec()).unwrap_or_default();
-    table.resize(SIZE, 0);
+    table.resize(size(), 0);
     table
 }
 
 /// The table as the user has it: the SD card first, then the romfs.
 pub fn current(garc: Option<&Garc>, sd: Option<&SdCard>) -> Vec<u8> {
-    match sd.and_then(|sd| sd.read(SD_PATH)).filter(|bytes| bytes.len() == SIZE) {
+    match sd.and_then(|sd| sd.read(SD_PATH)).filter(|bytes| bytes.len() == size()) {
         Some(table) => table,
         None => romfs(garc),
     }
@@ -64,7 +66,7 @@ pub fn write(sd: &SdCard, table: &[u8]) -> Result<(), String> {
 /// Gives an item the pockets of the romfs again in the table of the SD card (when it is there). The file goes away when
 /// the table is the table of the romfs again.
 pub fn reset_item(sd: &SdCard, garc: Option<&Garc>, item: usize) -> Result<(), String> {
-    let Some(mut table) = sd.read(SD_PATH).filter(|bytes| bytes.len() == SIZE) else { return Ok(()) };
+    let Some(mut table) = sd.read(SD_PATH).filter(|bytes| bytes.len() == size()) else { return Ok(()) };
     let rom = romfs(garc);
     if let (Some(byte), Some(original)) = (table.get_mut(item), rom.get(item)) {
         *byte = *original;

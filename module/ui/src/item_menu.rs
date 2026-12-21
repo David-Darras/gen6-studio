@@ -147,7 +147,7 @@ impl IconCache {
 pub fn rows_from_dump(dump: &Dump) -> Vec<Row> {
     let data = Garc::open(&dump.archive(sango_core::item_icons::DATA_ARCHIVE)).ok();
     let names = Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).ok().and_then(|g| g.first_file(sango_core::text::native(item_icons::NAME_FILE)).and_then(|b| sango_core::text::TextFile::from_bytes(b).ok()));
-    (0..=item_icons::COUNT)
+    (0..=item_icons::count())
         .map(|item| {
             let bytes = data.as_ref().and_then(|g| g.first_file(item));
             let (price, pocket) = bytes.map_or((0, 0), item_icons::price_and_pocket);
