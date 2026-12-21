@@ -15,7 +15,7 @@
 
 //! The natures: what each nature does to the five statistics, as a change in percent.
 //!
-//! The game raises one statistic by 10 % and lowers another one by 10 % (`value * 110 / 100` and `value * 90 / 100`). Sango Studio lets
+//! The game raises one statistic by 10 % and lowers another one by 10 % (`value * 110 / 100` and `value * 90 / 100`). Gen6 Studio lets
 //! each nature change each statistic by any percent (10, -10, 50, -200...), and lets the user add natures. The new value is
 //! `value * (100 + change) / 100`; a result under 1 is 1. The table goes on the SD card as `nature/natures.csv`
 //! (the plugin reads the numbers; the names are for the studio):
@@ -390,7 +390,7 @@ mod test {
 mod scan {
     #[test]
     fn the_names_of_the_natures_are_in_the_file_51_of_every_language() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         for language in crate::text::LANGUAGES {
             let garc = crate::Garc::open(&dump.archive(language.archive)).unwrap();

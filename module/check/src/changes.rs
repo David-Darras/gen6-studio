@@ -19,7 +19,7 @@
 //! groups them by what they are (the cries, the trainers...), counts them, and names the species and the moves that the hack adds. The
 //! list can be exported as a text file, for the list of changes of the hack.
 
-use sango_core::SdCard;
+use gen6_core::SdCard;
 
 /// A group of changed files.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,7 +114,7 @@ fn all_files(sd: &SdCard) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(sd.local()) else { return files };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
-        if name == "reload.bin" || name == "saves" || name == sango_core::PLUGIN_FOLDER {
+        if name == "reload.bin" || name == "saves" || name == gen6_core::PLUGIN_FOLDER {
             continue;
         }
         match entry.file_type() {
@@ -151,8 +151,8 @@ pub fn changes(sd: &SdCard) -> Vec<Change> {
 
 /// The names of the species of the packs: the species that the hack adds.
 pub fn added_species(sd: &SdCard) -> Vec<String> {
-    sango_species_base::extras::refresh(Some(sd));
-    sango_species_base::species_ids().into_iter().filter(|&species| species >= sango_pack::table::FIRST_SPECIES as usize).map(sango_species_base::species_name).collect()
+    gen6_species_base::extras::refresh(Some(sd));
+    gen6_species_base::species_ids().into_iter().filter(|&species| species >= gen6_pack::table::FIRST_SPECIES as usize).map(gen6_species_base::species_name).collect()
 }
 
 /// The names of the moves that the hack adds.
@@ -195,7 +195,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> (SdCard, std::path::PathBuf) {
-        let folder = std::env::temp_dir().join(format!("sango_changes_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_changes_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         (SdCard::open(&folder.to_string_lossy()).unwrap(), folder)

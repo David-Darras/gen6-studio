@@ -99,12 +99,12 @@ pub fn apply(layout: &mut Bclyt, anim: &Bclan, frame: f32) {
 mod tests {
     use super::*;
     use crate::bundle::Bundle;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// The animation of the Bag changes the white of a material: at its frame the material has the color of the animation.
     #[test]
     fn the_bag_animation_changes_the_white_of_the_material() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -130,7 +130,7 @@ mod tests {
     /// The image names of the animations are read, and a smooth key goes from one value to the next.
     #[test]
     fn the_names_of_the_images_and_the_curves_are_read() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -177,7 +177,7 @@ mod tests {
     /// Each setter changes its own bytes and nothing else, and what it wrote is read again.
     #[test]
     fn the_setters_change_only_their_own_bytes() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();

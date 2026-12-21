@@ -1,15 +1,15 @@
 [package]
-name = "sango-overworld"
+name = "gen6-overworld"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The overworld editor of Sango Studio: the blocks, the tiles, the events and the models of the maps."
+description = "The overworld editor of Gen6 Studio: the blocks, the tiles, the events and the models of the maps."
 
 [dependencies]
 eframe.workspace = true
-sango-core.workspace = true
-sango-ui.workspace = true
-sango-species-base.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
+gen6-species-base.workspace = true
 bytemuck = { version = "1", features = ["derive"] }
 glam = "0.29"
 # To read the plan that one traces on the map.

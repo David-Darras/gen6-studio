@@ -89,7 +89,7 @@ pub fn read_moves(text: &str) -> [u16; ALL] {
 }
 
 /// The moves of the machines as the SD card has them.
-pub fn load_moves(sd: Option<&sango_core::SdCard>) -> [u16; ALL] {
+pub fn load_moves(sd: Option<&gen6_core::SdCard>) -> [u16; ALL] {
     sd.and_then(|sd| sd.read(PATH)).map_or_else(game_moves, |bytes| read_moves(&String::from_utf8_lossy(&bytes)))
 }
 
@@ -114,7 +114,7 @@ fn current() -> [u16; ALL] {
 }
 
 /// Reads the file of the SD card again, at most one time each second.
-pub fn refresh(sd: Option<&sango_core::SdCard>) {
+pub fn refresh(sd: Option<&gen6_core::SdCard>) {
     let due = CURRENT.read().map_or(false, |guard| guard.map_or(true, |(_, at)| at.elapsed() >= std::time::Duration::from_secs(1)));
     if due {
         set_moves(load_moves(sd));
@@ -140,7 +140,7 @@ pub const ALL: usize = MACHINE_COUNT + TUTOR_COUNT;
 /// The move of each machine and of each tutor bit in the game.
 pub fn game_moves() -> [u16; ALL] {
     let mut all = [0; ALL];
-    if sango_core::game::Game::current().is_x_y() {
+    if gen6_core::game::Game::current().is_x_y() {
         // X and Y have no tutor of Battle Points.
         all[..MACHINE_COUNT].copy_from_slice(&MACHINES_X_Y);
         return all;
@@ -169,7 +169,7 @@ pub fn machine_name(bit: usize) -> String {
     if bit >= MACHINE_COUNT {
         let (tutor, at) = tutor_slot(bit);
         format!("Tutor {} - {}", tutor + 1, at + 1)
-    } else if sango_core::game::Game::current().is_x_y() {
+    } else if gen6_core::game::Game::current().is_x_y() {
         match bit {
             0..=91 => format!("TM{:02}", bit + 1),
             92..=96 => format!("HM{:02}", bit - 91),
@@ -262,8 +262,8 @@ x,3
     /// table of Generation VI.
     #[test]
     fn the_machines_and_tutors_of_bulbasaur_are_the_ones_of_bulbapedia() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let garc = sango_core::Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let garc = gen6_core::Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
         let d = SpeciesData::from_bytes(garc.first_file(1).unwrap()).unwrap();
         let known: Vec<String> = (0..MACHINES.len())
             .filter(|bit| d.tm_hm_moves[bit / 32] >> (bit % 32) & 1 == 1)

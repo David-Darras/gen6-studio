@@ -1,11 +1,11 @@
 [package]
-name = "sango-modelport"
+name = "gen6-modelport"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Turns a glTF model into the files of a Pokemon model of the game (the importer of Sango Studio)."
+description = "Turns a glTF model into the files of a Pokemon model of the game (the importer of Gen6 Studio)."
 
 [dependencies]
-sango-core.workspace = true
+gen6-core.workspace = true
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

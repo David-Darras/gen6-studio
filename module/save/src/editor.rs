@@ -21,11 +21,11 @@ use crate::controls::{menu_showing, reachable, text_box};
 use crate::data::Trainer;
 use crate::pokemon::{self, Pokemon, MAX_EV, MAX_EV_TOTAL, STAT_NAMES};
 use crate::sets::{self, HIDDEN_POWER_TYPES};
-use sango_species::{live, menus};
-use sango_ui::item_menu::{self, ItemList};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, game_text, widget};
+use gen6_species::{live, menus};
+use gen6_ui::item_menu::{self, ItemList};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, game_text, widget};
 use std::sync::{Arc, Mutex};
 
 /// The balls of the game, from the number 1.
@@ -103,7 +103,7 @@ fn menu_entry(pokemon: &Pokemon) -> (usize, usize) {
     let species = usize::from(pokemon.species());
     let form = usize::from(pokemon.form());
     if form == 0 {
-        if let Some(entry) = sango_species_base::extras::form_of_gender_number(species, pokemon.gender()) {
+        if let Some(entry) = gen6_species_base::extras::form_of_gender_number(species, pokemon.gender()) {
             return (species, entry);
         }
     }
@@ -113,7 +113,7 @@ fn menu_entry(pokemon: &Pokemon) -> (usize, usize) {
 /// Applies a choice of the species menu: an entry that belongs to a gender gives the normal form and that gender (the game gives the
 /// Pokémon the stats and the model of the entry from its gender).
 fn choose_entry(data: &mut GameData, pokemon: &mut Pokemon, species: u16, form: u8) {
-    match sango_species_base::extras::gender_number_of_form(usize::from(species), usize::from(form)) {
+    match gen6_species_base::extras::gender_number_of_form(usize::from(species), usize::from(form)) {
         Some(gender) => {
             change_species(data, pokemon, species, 0);
             pokemon.set_gender(gender);
@@ -286,10 +286,10 @@ fn tools(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, pokemon: &mu
                 lists.show_text = !lists.show_text;
             }
             let species = usize::from(pokemon.species());
-            let sets_of_species = sango_trainer::sets_of(species);
+            let sets_of_species = gen6_trainer::sets_of(species);
             if !sets_of_species.is_empty() {
                 let mut chosen = 0u16;
-                let entries: Vec<(u16, String)> = sets_of_species.iter().enumerate().map(|(at, set)| (at as u16 + 1, sango_ui::picker::numbered(at + 1, sets_of_species.len(), &format!("{} — {}", set.name, live::item_name(usize::from(set.item)))))).collect();
+                let entries: Vec<(u16, String)> = sets_of_species.iter().enumerate().map(|(at, set)| (at as u16 + 1, gen6_ui::picker::numbered(at + 1, sets_of_species.len(), &format!("{} — {}", set.name, live::item_name(usize::from(set.item)))))).collect();
                 if picker(ui, "save_popular_set", "Popular set", 230.0, &mut chosen, None, || vec![Group { title: "Sets of Smogon".to_string(), entries: entries.clone() }]) && chosen > 0 {
                     sets::load_set(data, pokemon, &sets_of_species[usize::from(chosen) - 1]);
                     lists.message = Some((true, "The set is loaded, at level 50 with 3 PP Ups on each move. The gender and the name stay.".to_string()));
@@ -300,8 +300,8 @@ fn tools(ui: &mut egui::Ui, data: &mut GameData, lists: &mut Lists, pokemon: &mu
                 lists.message = Some((true, "A legal set is loaded.".to_string()));
             }
             let mut kind = sets::hidden_power_type(pokemon) as u16;
-            let shown = format!("Hidden Power: {}", sango_ui::picker::numbered(kind, HIDDEN_POWER_TYPES.len() - 1, HIDDEN_POWER_TYPES[usize::from(kind)]));
-            if picker(ui, "save_hidden_power", &shown, 210.0, &mut kind, None, || vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, HIDDEN_POWER_TYPES.len() - 1, name))).collect() }]) {
+            let shown = format!("Hidden Power: {}", gen6_ui::picker::numbered(kind, HIDDEN_POWER_TYPES.len() - 1, HIDDEN_POWER_TYPES[usize::from(kind)]));
+            if picker(ui, "save_hidden_power", &shown, 210.0, &mut kind, None, || vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, gen6_ui::picker::numbered(at, HIDDEN_POWER_TYPES.len() - 1, name))).collect() }]) {
                 sets::set_hidden_power(pokemon, usize::from(kind));
                 lists.message = Some((true, format!("The individual values now give a Hidden Power of type {}.", HIDDEN_POWER_TYPES[usize::from(kind)])));
             }
@@ -436,9 +436,9 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
         });
 
         line!(ui, "Nature", pokemon, file, nature, set_nature, {
-            let names: Vec<String> = data.natures.natures.iter().enumerate().map(|(at, n)| sango_ui::picker::numbered(at, data.natures.natures.len(), &format!("{}  ({})", n.name, n.summary()))).collect();
+            let names: Vec<String> = data.natures.natures.iter().enumerate().map(|(at, n)| gen6_ui::picker::numbered(at, data.natures.natures.len(), &format!("{}  ({})", n.name, n.summary()))).collect();
             let mut at = usize::from(pokemon.nature());
-            let shown = data.natures.natures.get(at).map_or_else(|| sango_ui::picker::numbered(at, data.natures.natures.len(), "Unknown"), |n| sango_ui::picker::numbered(at, data.natures.natures.len(), &n.name));
+            let shown = data.natures.natures.get(at).map_or_else(|| gen6_ui::picker::numbered(at, data.natures.natures.len(), "Unknown"), |n| gen6_ui::picker::numbered(at, data.natures.natures.len(), &n.name));
             if menu_showing(ui, "nature", &mut at, &names, &shown, 150.0) {
                 pokemon.set_nature(at as u8);
             }
@@ -446,7 +446,7 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
 
         line!(ui, "Ability", pokemon, file, ability, set_ability, {
             let slots = data.species(pokemon.species(), pokemon.form()).map_or([pokemon.ability(); 3], |s| [s.ability_1, s.ability_2, s.ability_hidden]);
-            let name = |id: u8| sango_ui::picker::numbered(id, lists.abilities.len(), lists.abilities.get(usize::from(id).wrapping_sub(1)).map_or("Unknown", String::as_str));
+            let name = |id: u8| gen6_ui::picker::numbered(id, lists.abilities.len(), lists.abilities.get(usize::from(id).wrapping_sub(1)).map_or("Unknown", String::as_str));
             let mut own: Vec<(u16, String)> = Vec::new();
             for (at, &id) in slots.iter().enumerate() {
                 if id != 0 && !own.iter().any(|(known, _)| *known == u16::from(id)) {
@@ -462,7 +462,7 @@ fn identity(ui: &mut egui::Ui, data: &mut GameData, lists: &Lists, items: &Arc<M
                 let mut groups = vec![Group { title: "Abilities of the species".to_string(), entries: own.clone() }];
                 if !legal {
                     let others = (1..=lists.abilities.len() as u16).filter(|id| !own.iter().any(|(known, _)| known == id) && !lists.abilities[usize::from(*id) - 1].is_empty());
-                    groups.push(Group { title: "Other abilities (not legal)".to_string(), entries: others.map(|id| (id, sango_ui::picker::numbered(id, lists.abilities.len(), &lists.abilities[usize::from(id) - 1]))).collect() });
+                    groups.push(Group { title: "Other abilities (not legal)".to_string(), entries: others.map(|id| (id, gen6_ui::picker::numbered(id, lists.abilities.len(), &lists.abilities[usize::from(id) - 1]))).collect() });
                 }
                 groups
             }) && value != 0 && value <= 255 {
@@ -510,7 +510,7 @@ impl Pokemon {
 
 /// True when a species can learn a move in Gen 6. A species or a move that the data does not have is not refused.
 fn learnable(species: u16, id: u16) -> bool {
-    sango_trainer::learns(usize::from(species), usize::from(id)) != Some(false)
+    gen6_trainer::learns(usize::from(species), usize::from(id)) != Some(false)
 }
 
 /// The menu of a move, the list of the Moves page with all its details. With Legal on it shows only the moves of the species; with
@@ -678,7 +678,7 @@ fn statistics(ui: &mut egui::Ui, data: &mut GameData, pokemon: &mut Pokemon, fil
 /// The characters of a name typed in the text box of the game, when the save can keep it: at most
 /// [`pokemon::NAME_LENGTH`] characters, without a color or another code.
 fn name_of(typed: &str) -> Result<Option<String>, ()> {
-    let units = sango_core::text::text_to_chars(typed).map_err(|_| ())?;
+    let units = gen6_core::text::text_to_chars(typed).map_err(|_| ())?;
     let plain = units.len() <= pokemon::NAME_LENGTH && units.iter().all(|&unit| unit >= 0x20);
     Ok(plain.then(|| String::from_utf16_lossy(&units)))
 }
@@ -687,7 +687,7 @@ fn name_of(typed: &str) -> Result<Option<String>, ()> {
 fn name_field(ui: &mut egui::Ui, pokemon: &mut Pokemon) -> bool {
     let key = ui.make_persistent_id("save_nickname_typed");
     let units: Vec<u16> = pokemon.nickname().encode_utf16().collect();
-    let saved = sango_core::text::chars_to_text(&units);
+    let saved = gen6_core::text::chars_to_text(&units);
     // A mark that is not finished (`[char E0`) stays in the box until it is whole.
     let mut text = ui.data(|data| data.get_temp::<(String, String)>(key)).filter(|(of, _)| *of == saved).map_or_else(|| saved.clone(), |(_, typed)| typed);
     let response = game_text::edit_line(ui, "save_nickname", &mut text, 150.0);

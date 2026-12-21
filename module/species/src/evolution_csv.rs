@@ -25,7 +25,7 @@
 //! | `form` | The number of the form. 0 is the normal form. | the forms of the species |
 //! | `name` | The name of the species. The import ignores it. | text without a comma |
 //! | `evolutions` | The names of the species that it evolves into, with `;` between them. The import ignores it. | text without a comma |
-//! | `method_1` ... `method_8` | How it evolves. 0 is an empty slot. The numbers are those of `sango_core::evolution::METHODS`. | 0 to 34 |
+//! | `method_1` ... `method_8` | How it evolves. 0 is an empty slot. The numbers are those of `gen6_core::evolution::METHODS`. | 0 to 34 |
 //! | `argument_1` ... `argument_8` | What the method needs: a level, an item, a move, a species, a type or a Beauty. 0 when it needs nothing. | see below |
 //! | `evolves_into_1` ... `evolves_into_8` | The species that it evolves into. 0 for an empty slot. | 0 to 721 |
 //!
@@ -36,8 +36,8 @@
 use crate::move_names::MOVE;
 use crate::{file_index, names, SPECIES_COUNT};
 use crate::data::SpeciesData;
-use sango_core::evolution::{self, argument_of, Argument, Evolution, Evolutions, METHODS, SLOTS};
-use sango_core::{Garc, SdCard};
+use gen6_core::evolution::{self, argument_of, Argument, Evolution, Evolutions, METHODS, SLOTS};
+use gen6_core::{Garc, SdCard};
 use std::fmt::Write as _;
 
 /// The header line of the file.
@@ -271,11 +271,11 @@ mod test {
     /// eight evolutions.
     #[test]
     fn the_evolutions_of_the_dump_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let open = |n: usize| Garc::open(&dump.archive(n)).unwrap();
         let (species, evolutions) = (open(crate::ARCHIVE), open(evolution::ARCHIVE));
-        let folder = std::env::temp_dir().join(format!("sango_evolution_csv_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_evolution_csv_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let library = Library { species: &species, evolutions: &evolutions, sd: Some(&sd) };

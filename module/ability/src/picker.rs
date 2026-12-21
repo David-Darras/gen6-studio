@@ -18,8 +18,8 @@
 //! The list has a search box, a header that sorts the list when it is clicked, the arrow keys, Enter, and it shows the chosen
 //! ability at the middle when it opens.
 
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// What the list shows for one ability. The rows are in the order of the numbers, the row 0 is for "no ability".
 #[derive(Clone, Debug, Default)]

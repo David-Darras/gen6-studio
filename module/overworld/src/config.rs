@@ -37,10 +37,10 @@ pub fn set_folder(folder: &std::path::Path) {
     copy_old_files(folder);
 }
 
-/// The first time: the files that the tool kept alone (in the data of the user, in `sango_editor`) come to the folder of the studio.
+/// The first time: the files that the tool kept alone (in the data of the user, in `gen6_editor`) come to the folder of the studio.
 fn copy_old_files(folder: &std::path::Path) {
     let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return };
-    let old = base.join("sango_editor");
+    let old = base.join("gen6_editor");
     if folder.exists() || !old.is_dir() || std::fs::create_dir_all(folder).is_err() {
         return;
     }
@@ -53,7 +53,7 @@ fn copy_old_files(folder: &std::path::Path) {
 
 /// The folder where the editor keeps its own files.
 pub fn folder() -> PathBuf {
-    FOLDER.lock().ok().and_then(|slot| slot.clone()).unwrap_or_else(|| std::env::temp_dir().join("sango_overworld"))
+    FOLDER.lock().ok().and_then(|slot| slot.clone()).unwrap_or_else(|| std::env::temp_dir().join("gen6_overworld"))
 }
 
 fn path() -> PathBuf {

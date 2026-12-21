@@ -17,12 +17,12 @@
 
 use crate::data::{self, Camera, Edit, Field, Settings, Store, CAMERA_COUNT, CAMERA_VALUES};
 use crate::lists::{self, BATTLE_BACKGROUNDS, MAP_CHANGES, NAME_WINDOWS, WEATHERS};
-use sango_core::text::TextFile;
-use sango_core::{Dump, SdCard};
-use sango_ui::history::History;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_core::text::TextFile;
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::History;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::path::PathBuf;
 
 /// The narrowest and the widest column of cards.
@@ -74,13 +74,13 @@ pub struct ZonePage {
 
 impl Default for ZonePage {
     fn default() -> Self {
-        ZonePage { opened_for: None, store: None, error: None, zone: FIRST_ZONE, edit: None, saved: None, game: None, changed: Vec::new(), name_files: Vec::new(), game_cameras: None, places: Vec::new(), musics: lists::musics(), added_musics: Vec::new(), language: sango_ui::language::preferred(), camera_shown: 0, status: None, reset_open: false, reset_parts: [true; 4], pending: None, history: History::default(), shared_map: Default::default() }
+        ZonePage { opened_for: None, store: None, error: None, zone: FIRST_ZONE, edit: None, saved: None, game: None, changed: Vec::new(), name_files: Vec::new(), game_cameras: None, places: Vec::new(), musics: lists::musics(), added_musics: Vec::new(), language: gen6_ui::language::preferred(), camera_shown: 0, status: None, reset_open: false, reset_parts: [true; 4], pending: None, history: History::default(), shared_map: Default::default() }
     }
 }
 
 /// The name of a map in the menus.
 fn map_label(zone: usize) -> String {
-    sango_overworld::names::map_label(zone)
+    gen6_overworld::names::map_label(zone)
 }
 
 /// The name of a value with its ↺ when it is not the one of the game.
@@ -105,12 +105,12 @@ fn name_cell(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Settings
 fn list_row(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Settings, game: &Settings, field: Field, entries: &[(i64, String)], hints: &[&str]) {
     name_cell(ui, label, note, settings, game, field);
     let mut value = settings.get(field);
-    let shown = entries.iter().find(|(v, _)| *v == value).map_or_else(|| sango_ui::picker::numbered(value, sango_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| if name.starts_with('#') { name.clone() } else { sango_ui::picker::numbered(v, sango_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), name) });
+    let shown = entries.iter().find(|(v, _)| *v == value).map_or_else(|| gen6_ui::picker::numbered(value, gen6_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| if name.starts_with('#') { name.clone() } else { gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), name) });
     let width = menu_width(ui);
-    let combo = sango_ui::menu::ComboBox::from_id_salt(("zone_list", field.key)).selected_text(shown.clone()).width(width).height(360.0).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(("zone_list", field.key)).selected_text(shown.clone()).width(width).height(360.0).show_ui(ui, |ui| {
         for (place, (v, name)) in entries.iter().enumerate() {
-            let text = if name.starts_with('#') { name.clone() } else { sango_ui::picker::numbered(v, sango_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), name) };
-            let mut row = sango_ui::widget::menu_row(ui, *v == value, text);
+            let text = if name.starts_with('#') { name.clone() } else { gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(entries.iter().map(|(v, _)| *v)), name) };
+            let mut row = gen6_ui::widget::menu_row(ui, *v == value, text);
             if let Some(hint) = hints.get(place) {
                 row = row.on_hover_text(*hint);
             }
@@ -159,9 +159,9 @@ fn number_row(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Setting
 fn place_card(ui: &mut egui::Ui, id: &str, settings: &mut Settings, game: &Settings, map_field: Option<Field>, [x, z, height]: [Field; 3], maps: Option<&[(u16, String)]>, own_map: u16) {
     let map = map_field.map_or(own_map, |field| settings.get(field) as u16);
     let (tile_x, tile_z) = (settings.get(x).div_euclid(TILE) as i32, settings.get(z).div_euclid(TILE) as i32);
-    let mut fields = sango_overworld::PlaceFields { map, x: tile_x, z: tile_z, height: settings.get(height) as f32 };
-    let shows = sango_overworld::PlaceShows { lock_map: map_field.is_none(), height: true };
-    if sango_overworld::place_widget_with(ui, id, "Map Properties", &mut fields, maps, true, shows) {
+    let mut fields = gen6_overworld::PlaceFields { map, x: tile_x, z: tile_z, height: settings.get(height) as f32 };
+    let shows = gen6_overworld::PlaceShows { lock_map: map_field.is_none(), height: true };
+    if gen6_overworld::place_widget_with(ui, id, "Map Properties", &mut fields, maps, true, shows) {
         if let Some(field) = map_field {
             settings.set(field, i64::from(fields.map));
         }
@@ -223,7 +223,7 @@ impl ZonePage {
         // A name, then its second text, for each place.
         self.places = self.name_files.get(ENGLISH).and_then(Option::as_ref).map_or_else(Vec::new, |file| {
             let lines = (0..file.len().min(1024) as u16).step_by(2);
-            lines.filter_map(|line| file.text(line as usize).filter(|name| !name.is_empty()).map(|name| (line, sango_ui::picker::numbered(line, 1024, &name)))).collect()
+            lines.filter_map(|line| file.text(line as usize).filter(|name| !name.is_empty()).map(|name| (line, gen6_ui::picker::numbered(line, 1024, &name)))).collect()
         });
     }
 
@@ -309,7 +309,7 @@ impl ZonePage {
 
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the settings of all the maps").set_file_name("maps.csv").add_filter("CSV", &["csv"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the settings of all the maps").set_file_name("maps.csv").add_filter("CSV", &["csv"]).save_file() else { return };
         let result = store.to_csv(sd).and_then(|csv| std::fs::write(&path, csv).map_err(|e| e.to_string()));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
@@ -318,7 +318,7 @@ impl ZonePage {
     }
 
     fn import(&mut self, sd: &SdCard) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import settings of maps").add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import settings of maps").add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(store) = &self.store else { return };
         let result = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|csv| store.import_csv(sd, &csv));
         match result {
@@ -436,14 +436,14 @@ impl ZonePage {
         grid(ui, "zone_place", |ui| {
             name_cell(ui, "Place", "The name that the game shows for this map. Many maps can use the same place.", &mut edit.settings, &game.settings, data::PLACE_NAME);
             let mut line = edit.settings.get(data::PLACE_NAME) as u16;
-            let shown = places.iter().find(|(l, _)| *l == line).map_or_else(|| sango_ui::picker::numbered(line, 1024, "Unknown"), |(_, name)| name.clone());
+            let shown = places.iter().find(|(l, _)| *l == line).map_or_else(|| gen6_ui::picker::numbered(line, 1024, "Unknown"), |(_, name)| name.clone());
             picker(ui, "zone_place_name", &shown, menu_width(ui), &mut line, None, || vec![Group { title: String::new(), entries: places.clone() }]);
             edit.settings.set(data::PLACE_NAME, i64::from(line));
             ui.end_row();
 
             // The language of the name of the place.
             ui.label(widget::hint("Language")).on_hover_text("The language of the texts that the page shows and changes.");
-            sango_ui::language::menu(ui, "zone_language", &mut self.language, Some(menu_width(ui)));
+            gen6_ui::language::menu(ui, "zone_language", &mut self.language, Some(menu_width(ui)));
             ui.end_row();
 
             data::add_names(&self.name_files, edit);
@@ -461,7 +461,7 @@ impl ZonePage {
             ui.horizontal(|ui| {
                 let key = (self.language, line);
                 if let Some(text) = edit.names.get_mut(&key) {
-                    sango_ui::game_text::edit_line(ui, ("zone_name", key), text, menu_width(ui) - 30.0);
+                    gen6_ui::game_text::edit_line(ui, ("zone_name", key), text, menu_width(ui) - 30.0);
                 }
             });
             if back {
@@ -555,11 +555,11 @@ impl ZonePage {
         }
         let (original_used, original) = self.game_cameras.as_ref().map_or((game.camera, &game.cameras), |c| (c.1, &c.2));
         let mut shown_camera = self.camera_shown;
-        let entries: Vec<(usize, String)> = (0..CAMERA_COUNT).map(|n| (n, sango_ui::picker::numbered(n, CAMERA_COUNT, "Camera"))).collect();
+        let entries: Vec<(usize, String)> = (0..CAMERA_COUNT).map(|n| (n, gen6_ui::picker::numbered(n, CAMERA_COUNT, "Camera"))).collect();
         let menu = |ui: &mut egui::Ui, id: &str, value: &mut usize| {
-            let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(sango_ui::picker::numbered(*value, CAMERA_COUNT, "Camera")).width(130.0).height(420.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(gen6_ui::picker::numbered(*value, CAMERA_COUNT, "Camera")).width(130.0).height(420.0).show_ui(ui, |ui| {
                 for (n, name) in &entries {
-                    sango_ui::widget::menu_value(ui, value, *n, name);
+                    gen6_ui::widget::menu_value(ui, value, *n, name);
                 }
             });
             let values: Vec<usize> = entries.iter().map(|(n, _)| *n).collect();
@@ -658,7 +658,7 @@ impl ZonePage {
                     ui.data_mut(|d| d.insert_temp(egui::Id::new("zone_card_width"), width));
                     let title = ["Place", "Rules", "Look", "Water", "Default position", "Fly", "Camera", "Files"][number];
                     let label = ui.label(widget::title(title));
-                    let xy = sango_core::game::Game::current().is_x_y();
+                    let xy = gen6_core::game::Game::current().is_x_y();
                     match number {
                         3 | 6 if xy => {
                             ui.label(widget::hint(if number == 3 { "The file of a map of X and Y has no water." } else { "The cameras of X and Y are not edited yet." }));
@@ -800,8 +800,8 @@ mod test {
     /// With the dump: every tab of some maps draws without a change of the map, and a change is undone with the keys.
     #[test]
     fn the_page_draws_every_tab_and_undoes_a_change() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_zone_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_zone_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -829,7 +829,7 @@ mod test {
         page.edit.as_mut().unwrap().settings.set(data::FLY, 0);
         frame(&mut page, Default::default());
         assert!(page.unsaved());
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(!page.unsaved(), "undone");
         // A new name is a change; after the save it is not, and it can be undone.
         frame(&mut page, Default::default());
@@ -842,7 +842,7 @@ mod test {
         frame(&mut page, Default::default());
         assert!(!page.unsaved(), "saved");
         assert!(page.places.iter().any(|(at, name)| usize::from(*at) == line && name.contains("Test Town")));
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.edit.as_ref().unwrap().names[&(ENGLISH, line)], old);
         assert!(page.unsaved(), "the card has the new name");
         let _ = std::fs::remove_dir_all(&folder);
@@ -851,8 +851,8 @@ mod test {
     /// With the dump: with the keys alone, a check box of a card is reached and changes.
     #[test]
     fn the_keys_reach_the_check_boxes() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_zone_keys_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_zone_keys_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

@@ -207,7 +207,7 @@ mod test {
 
     #[test]
     fn the_mega_evolution_tables_of_the_dump_match_known_data() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(ARCHIVE)).unwrap();
         assert_eq!(garc.file_count(), 826);

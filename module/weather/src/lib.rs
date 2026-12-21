@@ -26,10 +26,10 @@
 //! goes on the SD card (`battle/background/<n>.bin` for the battles, `weather/world/<n>.bin` for the world), and the plugin reads it in
 //! place of the file of the game. The map that has a weather is chosen on the Zone page.
 
-use sango_core::SdCard;
-use sango_effect::{EffectPage, Source};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_effect::{EffectPage, Source};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 /// The archive of the battle backgrounds, with the effects of the weather of the battles.
 const BATTLE_ARCHIVE: usize = 136;
@@ -173,7 +173,7 @@ pub struct WeatherPage {
     applied: Option<usize>,
     effect: EffectPage,
     pictures: Pictures,
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
 }
 
 impl WeatherPage {
@@ -220,11 +220,11 @@ impl WeatherPage {
         }
         let mut rows = Vec::new();
         for (part, bytes) in &parts {
-            if let Ok(list) = sango_core::model::parse_textures(bytes) {
+            if let Ok(list) = gen6_core::model::parse_textures(bytes) {
                 for texture in list {
                     let rgba = flip_rows(&texture.rgba, texture.width);
                     let image = egui::ColorImage::from_rgba_unmultiplied([texture.width, texture.height], &rgba);
-                    let handle = sango_ui::textures::load(ctx, format!("weather/{file}/{part}/{}", texture.name), image, egui::TextureOptions::LINEAR);
+                    let handle = gen6_ui::textures::load(ctx, format!("weather/{file}/{part}/{}", texture.name), image, egui::TextureOptions::LINEAR);
                     rows.push(Row { part: *part, name: texture.name, width: texture.width, height: texture.height, rgba, texture: handle });
                 }
             }
@@ -240,7 +240,7 @@ impl WeatherPage {
     fn picture_request(&mut self, export: Option<usize>, import: Option<usize>) {
         if let Some(at) = export {
             let row = &self.pictures.rows[at];
-            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", row.name)).add_filter("PNG picture", &["png"]).save_file() {
+            if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", row.name)).add_filter("PNG picture", &["png"]).save_file() {
                 let result = image::RgbaImage::from_raw(row.width as u32, row.height as u32, row.rgba.clone()).ok_or("Bad picture.".to_string()).and_then(|img| img.save(&path).map_err(|e| e.to_string()));
                 self.pictures.status = Some(match result {
                     Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -250,11 +250,11 @@ impl WeatherPage {
         }
         if let Some(at) = import {
             let (part, name) = (self.pictures.rows[at].part, self.pictures.rows[at].name.clone());
-            if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
+            if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
                 let result = (|| -> Result<(), String> {
                     let image = image::open(&path).map_err(|e| e.to_string())?.to_rgba8();
                     let bytes = self.effect.other_parts().into_iter().find(|(n, _)| *n == part).map(|(_, b)| b.to_vec()).ok_or("This part is not in the pack.")?;
-                    let new = sango_core::model::replace_texture(&bytes, &name, &flip_rows(image.as_raw(), image.width() as usize))?;
+                    let new = gen6_core::model::replace_texture(&bytes, &name, &flip_rows(image.as_raw(), image.width() as usize))?;
                     self.effect.set_part(part, &new)
                 })();
                 self.pictures.status = Some(match result {
@@ -377,12 +377,12 @@ pub fn sd_files(sd: &SdCard) -> Vec<String> {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     #[test]
     fn the_names_are_the_ones_of_the_rules() {
         for (place, weather) in BATTLE.iter().enumerate() {
-            let (number, name) = sango_rules::WEATHERS[place];
+            let (number, name) = gen6_rules::WEATHERS[place];
             assert_eq!(number as usize, place + 1);
             assert_eq!(weather.name, name);
         }
@@ -392,14 +392,14 @@ mod test {
     /// first part of another size keeps the pack readable.
     #[test]
     fn the_files_of_the_weather_are_read_and_a_pack_is_made_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let battle = Garc::open(&dump.archive(BATTLE_ARCHIVE)).unwrap();
         for weather in &BATTLE {
             for &(file, label, kind) in weather.files {
                 let bytes = battle.first_file_decompressed(file).unwrap();
                 match kind {
-                    Kind::Effect => assert!(sango_effect::Effect::parse(&bytes).is_ok(), "{} {label}", weather.name),
+                    Kind::Effect => assert!(gen6_effect::Effect::parse(&bytes).is_ok(), "{} {label}", weather.name),
                     Kind::Model => assert_eq!(&bytes[..4], b"BCH\0", "{} {label}", weather.name),
                 }
             }
@@ -409,12 +409,12 @@ mod test {
         for weather in &WORLD {
             let Some(file) = weather.file else { continue };
             let pack = world.first_file_decompressed(file).unwrap();
-            let parts = sango_effect::pack_parts(&pack).unwrap();
+            let parts = gen6_effect::pack_parts(&pack).unwrap();
             assert!(parts.len() == 4 || parts.len() == 7, "{}: {} parts", weather.name, parts.len());
-            assert!(sango_effect::Effect::parse(&pack[parts[0].0..parts[0].1]).is_ok(), "{}", weather.name);
+            assert!(gen6_effect::Effect::parse(&pack[parts[0].0..parts[0].1]).is_ok(), "{}", weather.name);
             assert_eq!(&pack[parts[1].0..parts[1].0 + 4], b"BCH\0");
             // The same bytes in the first part give the same pack.
-            assert_eq!(sango_effect::with_first_part(&pack, &pack[parts[0].0..parts[0].1]).unwrap(), pack);
+            assert_eq!(gen6_effect::with_first_part(&pack, &pack[parts[0].0..parts[0].1]).unwrap(), pack);
             checked += 1;
         }
         assert_eq!(checked, 8, "the eight packs of the world weather were checked");
@@ -423,8 +423,8 @@ mod test {
     /// With the dump: with the keys alone, the list of each page opens the files of its weathers.
     #[test]
     fn the_keys_reach_the_list() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_weather_keys_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_weather_keys_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let dump = Dump::open(&root).unwrap();
@@ -443,7 +443,7 @@ mod test {
                     });
                 });
             };
-            let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+            let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
             for _ in 0..3 {
                 frame(&mut page, None);
             }

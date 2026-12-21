@@ -37,8 +37,8 @@ pub struct Scene {
 }
 
 pub(crate) fn open_pack(raw: &[u8]) -> Result<Vec<Vec<u8>>, String> {
-    let data = if raw.first() == Some(&0x11) { sango_core::lz::decompress(raw)? } else { raw.to_vec() };
-    let (_, parts) = sango_core::bundle::split(&data)?;
+    let data = if raw.first() == Some(&0x11) { gen6_core::lz::decompress(raw)? } else { raw.to_vec() };
+    let (_, parts) = gen6_core::bundle::split(&data)?;
     Ok(parts.into_iter().map(|p| p.to_vec()).collect())
 }
 
@@ -144,7 +144,7 @@ pub fn tileset_with(arc_dir: &str, picture: &str) -> Option<usize> {
 pub fn tileset_pack(arc_dir: &str, tileset: usize) -> Result<(Vec<u8>, bool), String> {
     let tilesets = garc::read(&crate::garc::locate(arc_dir, crate::garc::Archive::Tilesets))?;
     let raw = tilesets.get(tileset).and_then(|f| f.first()).ok_or("no such tileset")?;
-    if raw.first() == Some(&0x11) { Ok((sango_core::lz::decompress(raw)?, true)) } else { Ok((raw.clone(), false)) }
+    if raw.first() == Some(&0x11) { Ok((gen6_core::lz::decompress(raw)?, true)) } else { Ok((raw.clone(), false)) }
 }
 
 /// The tileset pack as the SD card has it (a file that the tool wrote, with the pictures that it
@@ -154,7 +154,7 @@ pub fn tileset_pack_with_sd(arc_dir: &str, sd_dir: &str, tileset: usize) -> Resu
     // Without the folder of the SD card, the path is not a full one: there is no file to read.
     if let Some(bytes) = file.is_absolute().then(|| std::fs::read(&file).ok()).flatten() {
         if !bytes.is_empty() {
-            return if bytes.first() == Some(&0x11) { Ok((sango_core::lz::decompress(&bytes)?, true)) } else { Ok((bytes, false)) };
+            return if bytes.first() == Some(&0x11) { Ok((gen6_core::lz::decompress(&bytes)?, true)) } else { Ok((bytes, false)) };
         }
     }
     tileset_pack(arc_dir, tileset)

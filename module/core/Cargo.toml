@@ -1,9 +1,9 @@
 [package]
-name = "sango-core"
+name = "gen6-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "Shared base of Sango Studio: name, version, common types."
+description = "Shared base of Gen6 Studio: name, version, common types."
 
 [dependencies]
 memmap2 = "0.9"

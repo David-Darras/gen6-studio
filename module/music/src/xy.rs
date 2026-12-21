@@ -134,7 +134,7 @@ pub struct Pairing {
 /// files of the two games (with the folder `sound`).
 pub fn pairings(oras: &Path, xy: &Path) -> Result<Vec<Pairing>, String> {
     let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
-    let oras_archive = Archive::parse(&read(&oras.join("sound/sango_sound.bcsar"))?)?;
+    let oras_archive = Archive::parse(&read(&oras.join("sound/gen6_sound.bcsar"))?)?;
     let xy_archive = Archive::parse(&read(&xy.join("sound/xy_sound.bcsar"))?)?;
     // The names of the sounds of the game, by file.
     let mut oras_names: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -189,11 +189,11 @@ pub fn convert(oras: &Path, xy: &Path, pairing: &Pairing) -> Result<Vec<u8>, Str
 mod test {
     use super::*;
 
-    /// With the dumps of the two games (SANGO_DUMP for Omega Ruby and Alpha Sapphire, SANGO_XY_DUMP for X or Y): the musics of the
+    /// With the dumps of the two games (GEN6_DUMP for Omega Ruby and Alpha Sapphire, GEN6_XY_DUMP for X or Y): the musics of the
     /// same places are paired, and one is converted to a stream that the decoder of the game reads back with its loop.
     #[test]
     fn a_music_of_x_and_y_becomes_a_stream_of_the_game() {
-        let (Ok(oras), Ok(xy)) = (std::env::var("SANGO_DUMP"), std::env::var("SANGO_XY_DUMP")) else { return };
+        let (Ok(oras), Ok(xy)) = (std::env::var("GEN6_DUMP"), std::env::var("GEN6_XY_DUMP")) else { return };
         let (oras, xy) = (Path::new(&oras), Path::new(&xy));
         let pairs = pairings(oras, xy).unwrap();
         println!("{} pairings", pairs.len());

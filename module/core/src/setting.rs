@@ -15,7 +15,7 @@
 
 use std::path::PathBuf;
 
-/// What Sango Studio keeps between two runs: the folders that the user gave, and the open page.
+/// What Gen6 Studio keeps between two runs: the folders that the user gave, and the open page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
     /// The dump of the romfs.
@@ -24,7 +24,7 @@ pub struct Settings {
     pub update: Option<String>,
     /// The folder of the SD card.
     pub sd: Option<String>,
-    /// The folder of the Sango plugin, which the button Run builds.
+    /// The folder of the Gen6 plugin, which the button Run builds.
     pub plugin: Option<String>,
     /// The folder of devkitPro, which has the shell of the build.
     pub devkitpro: Option<String>,
@@ -39,32 +39,38 @@ pub struct Settings {
 }
 
 fn base() -> Option<PathBuf> {
-    // SANGO_CONFIG_DIR gives another folder (for the tests).
-    if let Some(folder) = std::env::var_os("SANGO_CONFIG_DIR") {
+    // GEN6_CONFIG_DIR gives another folder (for the tests).
+    if let Some(folder) = std::env::var_os("GEN6_CONFIG_DIR") {
         return Some(PathBuf::from(folder));
     }
-    std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
+    let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
+    // The older versions used the folder `SangoStudio`: it becomes the folder of this program, once.
+    let (old, new) = (base.join("SangoStudio"), base.join("Gen6Studio"));
+    if old.is_dir() && !new.exists() {
+        let _ = std::fs::rename(old, new);
+    }
+    Some(base)
 }
 
-/// The folder of Sango Studio in the application data of the user: what belongs to the computer, not to the game.
+/// The folder of Gen6 Studio in the application data of the user: what belongs to the computer, not to the game.
 pub fn own_folder() -> Option<PathBuf> {
-    Some(base()?.join("SangoStudio"))
+    Some(base()?.join("Gen6Studio"))
 }
 
-/// The folder where Sango Studio keeps the copies of the save before it writes it.
+/// The folder where Gen6 Studio keeps the copies of the save before it writes it.
 pub fn save_copies_folder() -> PathBuf {
-    base().unwrap_or_else(std::env::temp_dir).join("SangoStudio").join("save_backups")
+    base().unwrap_or_else(std::env::temp_dir).join("Gen6Studio").join("save_backups")
 }
 
 /// The file of the settings: in the folder of the application data of the user.
 fn file() -> Option<PathBuf> {
-    Some(base()?.join("SangoStudio").join("settings.txt"))
+    Some(base()?.join("Gen6Studio").join("settings.txt"))
 }
 
 /// The files of the first versions, which kept only the dump: read when the new file is not there.
 fn old_files() -> Vec<PathBuf> {
     let Some(base) = base() else { return Vec::new() };
-    vec![base.join("SangoStudio").join("dump_path.txt"), base.join("SangoEditor").join("dump_path.txt")]
+    vec![base.join("Gen6Studio").join("dump_path.txt"), base.join("SangoStudio").join("dump_path.txt"), base.join("SangoEditor").join("dump_path.txt")]
 }
 
 /// Reads the settings from their text: one `key=value` on each line.
@@ -140,7 +146,7 @@ pub fn read() -> Settings {
     Settings { dump, ..Settings::default() }
 }
 
-/// Keeps the settings for the next run. A failure is not an error: Sango Studio works without it.
+/// Keeps the settings for the next run. A failure is not an error: Gen6 Studio works without it.
 pub fn write(settings: &Settings) {
     if let Some(file) = file() {
         if let Some(folder) = file.parent() {
@@ -156,7 +162,7 @@ mod test {
 
     #[test]
     fn the_settings_are_read_back() {
-        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/sango-studio".into()), plugin: Some("C:/work/sango_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
+        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
         assert_eq!(parse(&format(&settings)), settings);
     }
 

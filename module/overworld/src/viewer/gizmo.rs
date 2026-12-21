@@ -65,12 +65,12 @@ impl Viewer {
     /// and the arrows never act on one of them by surprise. Tab still walks the widgets.
     pub(super) fn keep_keys_on_view(&mut self, ui: &egui::Ui, rect: egui::Rect) {
         let view = egui::Id::new("world_map_view");
-        sango_ui::widget::register_focusable(ui, view, rect);
+        gen6_ui::widget::register_focusable(ui, view, rect);
         let pass = ui.ctx().cumulative_pass_nr();
         let entered = self.view_pass.is_none_or(|last| last + 2 < pass);
         self.view_pass = Some(pass);
         if entered || self.modal.is_some() || ui.input(|i| i.pointer.any_released()) {
-            sango_ui::widget::set_active_id(ui, view);
+            gen6_ui::widget::set_active_id(ui, view);
         }
     }
 

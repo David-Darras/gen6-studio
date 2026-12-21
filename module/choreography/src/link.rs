@@ -16,12 +16,12 @@
 //! The link between a new move and its choreography.
 //!
 //! The game finds the choreography of a move in the file `119 + the number of the move` of the archive of the choreographies. A new move
-//! has no file there: Sango Studio writes the file on the SD card (`choreography/<file>.bin`), and the plugin gives it to the game. This
+//! has no file there: Gen6 Studio writes the file on the SD card (`choreography/<file>.bin`), and the plugin gives it to the game. This
 //! module makes, reads and removes that file, and reads and changes the animation that the Pokémon plays.
 
 use crate::move_choreography::{kind_of, MoveChoreography, Step, Value};
 use crate::{schema, ARCHIVE, FILE_OF_NO_MOVE, FOLDER};
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::{Dump, Garc, SdCard};
 
 /// The kinds of steps that make a Pokémon play an animation of its own, the first one first: the animation of an attack, the usual one
 /// and the direct one.
@@ -45,7 +45,7 @@ pub fn has_file(sd: &SdCard, id: usize) -> bool {
 /// The choreography that the SD card has for a move.
 pub fn read(sd: &SdCard, id: usize) -> Option<MoveChoreography> {
     let bytes = sd.read(&path_of_file(file_of_move(id)))?;
-    let bytes = if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).ok()? } else { bytes };
+    let bytes = if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).ok()? } else { bytes };
     MoveChoreography::parse(&bytes).ok()
 }
 
@@ -97,28 +97,28 @@ impl Start {
     }
 
     /// The menu of the starts, with what the chosen one does under it.
-    pub fn ui(&mut self, ui: &mut sango_ui::egui::Ui, id_salt: &str) {
+    pub fn ui(&mut self, ui: &mut gen6_ui::egui::Ui, id_salt: &str) {
         let mut names: Vec<String> = TEMPLATES.iter().map(|template| template.name.to_string()).collect();
         names.push("An empty choreography".to_string());
         names.push("A copy of a move of the game".to_string());
         ui.vertical(|ui| {
-            let combo = sango_ui::menu::ComboBox::from_id_salt((id_salt, "start")).selected_text(names[self.choice.min(names.len() - 1)].clone()).width(260.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt((id_salt, "start")).selected_text(names[self.choice.min(names.len() - 1)].clone()).width(260.0).show_ui(ui, |ui| {
                 for (at, name) in names.iter().enumerate() {
-                    sango_ui::widget::menu_value(ui, &mut self.choice, at, name);
+                    gen6_ui::widget::menu_value(ui, &mut self.choice, at, name);
                 }
             });
             let places: Vec<usize> = (0..names.len()).collect();
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.choice, &places);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.choice, &places);
             match self.choice {
                 at if at < TEMPLATES.len() => {
-                    ui.label(sango_ui::widget::hint(TEMPLATES[at].help));
+                    ui.label(gen6_ui::widget::hint(TEMPLATES[at].help));
                 }
                 at if at == TEMPLATES.len() => {
-                    ui.label(sango_ui::widget::hint("No step: add them one by one."));
+                    ui.label(gen6_ui::widget::hint("No step: add them one by one."));
                 }
                 _ => {
                     let mut move_id = self.copy_of as u16;
-                    if sango_species_base::move_menu(ui, &format!("{id_salt}_copy"), &mut move_id, 260.0) {
+                    if gen6_species_base::move_menu(ui, &format!("{id_salt}_copy"), &mut move_id, 260.0) {
                         self.copy_of = usize::from(move_id);
                     }
                 }
@@ -218,14 +218,14 @@ pub fn set_new_effect_name(sd: &SdCard, number: usize, name: &str) -> Result<(),
 const REQUEST: &str = "choreography_requested_file";
 
 /// Asks the page Choreography to open the file of a choreography (the next time that it is drawn).
-pub fn request_file(ctx: &sango_ui::egui::Context, file: usize) {
-    ctx.data_mut(|d| d.insert_temp(sango_ui::egui::Id::new(REQUEST), file));
+pub fn request_file(ctx: &gen6_ui::egui::Context, file: usize) {
+    ctx.data_mut(|d| d.insert_temp(gen6_ui::egui::Id::new(REQUEST), file));
 }
 
 /// The file that another page asked the page Choreography to open, once.
-pub(crate) fn take_requested_file(ctx: &sango_ui::egui::Context) -> Option<usize> {
+pub(crate) fn take_requested_file(ctx: &gen6_ui::egui::Context) -> Option<usize> {
     ctx.data_mut(|d| {
-        let key = sango_ui::egui::Id::new(REQUEST);
+        let key = gen6_ui::egui::Id::new(REQUEST);
         let file = d.get_temp::<usize>(key);
         d.remove::<usize>(key);
         file
@@ -237,7 +237,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> (std::path::PathBuf, SdCard) {
-        let folder = std::env::temp_dir().join(format!("sango_choreography_link_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_choreography_link_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(&folder.to_string_lossy()).unwrap();
@@ -271,7 +271,7 @@ mod test {
 
     #[test]
     fn a_copy_of_a_game_choreography_has_its_steps() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let (folder, sd) = card("copy");
         let dump = Dump::open(&root).unwrap();
         create(&sd, Some(&dump), 901, Some(1)).unwrap();
@@ -283,7 +283,7 @@ mod test {
     /// Each template is a real choreography with its steps in order, and the animation of the attacker is the one of the example.
     #[test]
     fn the_templates_work_at_once() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let (folder, sd) = card("templates");
         let dump = Dump::open(&root).unwrap();
         let animations = [32, 2, 39, 0];

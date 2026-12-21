@@ -16,15 +16,15 @@
 //! The Soaring page: a model on the left, its animations and its data on the right.
 
 use crate::store::{Loaded, Piece, Store, COUNT, PIECES};
-use sango_core::model::Texture;
-use sango_core::posing::posed_by_values;
-use sango_core::render::{frame_of, render_framed_at, Camera};
-use sango_core::{Dump, SdCard};
-use sango_ui::history::{Step, Steps};
-use sango_ui::picker::{numbered, picker, Group};
-use sango_ui::retired::Retired;
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_core::model::Texture;
+use gen6_core::posing::posed_by_values;
+use gen6_core::render::{frame_of, render_framed_at, Camera};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::{Step, Steps};
+use gen6_ui::picker::{numbered, picker, Group};
+use gen6_ui::retired::Retired;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -68,7 +68,7 @@ pub struct SoaringPage {
     steps: Steps<(usize, Option<Vec<u8>>)>,
     steps_card: Option<PathBuf>,
     /// The export or the import of all the models, while it runs.
-    all: Option<sango_ui::task::Task>,
+    all: Option<gen6_ui::task::Task>,
 }
 
 impl Default for SoaringPage {
@@ -213,7 +213,7 @@ impl SoaringPage {
                 if let Some(old) = self.picture.take() {
                     self.retired.keep(old);
                 }
-                self.picture = Some(sango_ui::textures::load(ui.ctx(), "soaring_view", image, egui::TextureOptions::LINEAR));
+                self.picture = Some(gen6_ui::textures::load(ui.ctx(), "soaring_view", image, egui::TextureOptions::LINEAR));
             }
             self.dirty = false;
         }
@@ -277,7 +277,7 @@ impl SoaringPage {
                 format!("{}  ({} frames{})", short_name(&a.name), a.frames, if a.looped { ", loop" } else { "" })
             };
             let selected = self.animation.map_or("Rest pose".to_string(), label);
-            let combo = sango_ui::menu::ComboBox::from_id_salt("soaring_animation").selected_text(selected).width(300.0).height(360.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("soaring_animation").selected_text(selected).width(300.0).height(360.0).show_ui(ui, |ui| {
                 if widget::menu_row(ui, self.animation.is_none(), "Rest pose").clicked() {
                     chosen = Some(None);
                 }
@@ -330,7 +330,7 @@ impl SoaringPage {
         let Some(store) = &self.store else { return };
         let piece = self.piece();
         let name = Store::file_name(usize::from(self.chosen), piece);
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = store.export(sd, piece).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}. The file has the animations of the model.", path.display())),
@@ -340,20 +340,20 @@ impl SoaringPage {
 
     /// Writes every model in a folder that the user chooses.
     fn export_all(&mut self, dump: &Dump, sd: Option<&SdCard>) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for all the models").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for all the models").pick_folder() else { return };
         let (dump, sd) = (dump.clone(), sd.cloned());
-        self.all = Some(sango_ui::task::Task::start("Export all the models", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
+        self.all = Some(gen6_ui::task::Task::start("Export all the models", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
     }
 
     /// Takes the models of the files of a folder that the user chooses.
     fn import_all(&mut self, dump: &Dump, sd: &SdCard) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder with the models").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder with the models").pick_folder() else { return };
         let (dump, sd, scale) = (dump.clone(), sd.clone(), f64::from(self.scale));
-        self.all = Some(sango_ui::task::Task::start("Import all the models", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
+        self.all = Some(gen6_ui::task::Task::start("Import all the models", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
     }
 
     fn import(&mut self, sd: &SdCard) {
-        let Some(file) = sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
+        let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
         self.import_file(sd, &file);
     }
 
@@ -538,8 +538,8 @@ mod test {
     /// With the dump: every model draws, and an animation plays.
     #[test]
     fn every_model_draws_and_an_animation_plays() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_soaring_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_soaring_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = session_with(&root, &folder);
@@ -577,8 +577,8 @@ mod test {
     /// With the dump: the keys reach the buttons of the bar and the list of the animations; the arrows choose an animation.
     #[test]
     fn the_keys_reach_the_buttons_and_the_animations() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_soaring_keys_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_soaring_keys_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = session_with(&root, &folder);
@@ -603,7 +603,7 @@ mod test {
                 _ => None,
             }).collect()
         };
-        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap_or_default();
+        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
         for word in ["Export", "Export all", "Pause"] {
             let places = texts(&output, word);
             assert!(!places.is_empty(), "{word} is drawn");
@@ -613,7 +613,7 @@ mod test {
         let wait = texts(&output, "wait01")[0];
         let combo = stops.iter().find(|stop| stop.rect.contains(wait)).expect("the list of the animations is a stop").id;
         let first = page.animation;
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), combo));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), combo));
         let down = egui::Event::Key { key: egui::Key::ArrowDown, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
         frame(&mut page, vec![down]);
         frame(&mut page, Vec::new());

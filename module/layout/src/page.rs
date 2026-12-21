@@ -20,9 +20,9 @@ use crate::bclyt::{Bclyt, Kind, Node};
 use crate::bundle::Bundle;
 use crate::pose;
 use crate::tex;
-use sango_core::{Clim, Garc, Session};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module};
+use gen6_core::{Clim, Garc, Session};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver};
@@ -405,7 +405,7 @@ impl Open {
                     2 => egui::TextureWrapMode::MirroredRepeat,
                     _ => egui::TextureWrapMode::ClampToEdge,
                 };
-                sango_ui::textures::load(ctx, format!("layout/{key}"), image, egui::TextureOptions { wrap_mode, ..egui::TextureOptions::LINEAR })
+                gen6_ui::textures::load(ctx, format!("layout/{key}"), image, egui::TextureOptions { wrap_mode, ..egui::TextureOptions::LINEAR })
             });
             self.textures.insert(key.clone(), handle);
         }
@@ -442,7 +442,7 @@ impl Open {
                     2 => egui::TextureWrapMode::MirroredRepeat,
                     _ => egui::TextureWrapMode::ClampToEdge,
                 };
-                sango_ui::textures::load(ctx, format!("layout/{key}"), image, egui::TextureOptions { wrap_mode, ..egui::TextureOptions::LINEAR })
+                gen6_ui::textures::load(ctx, format!("layout/{key}"), image, egui::TextureOptions { wrap_mode, ..egui::TextureOptions::LINEAR })
             });
             self.textures.insert(key.clone(), handle);
         }
@@ -617,9 +617,9 @@ impl Module for LayoutPage {
         let mut reset_asked = false;
         ui.horizontal_wrapped(|ui| {
             let clicks = widget::action_bar(ui, widget::ActionBar { export: Some(true), import: Some(true), reset: Some(open.replaced), ..Default::default() });
-            match sango_ui::history::buttons(ui, !open.undo.is_empty(), !open.redo.is_empty()) {
-                Some(sango_ui::history::Step::Undo) => open.undo(),
-                Some(sango_ui::history::Step::Redo) => open.redo(),
+            match gen6_ui::history::buttons(ui, !open.undo.is_empty(), !open.redo.is_empty()) {
+                Some(gen6_ui::history::Step::Undo) => open.undo(),
+                Some(gen6_ui::history::Step::Redo) => open.redo(),
                 None => {}
             }
             if clicks.export {
@@ -746,7 +746,7 @@ fn apply_action(ctx: &egui::Context, open: &mut Open, action: Action, session: &
             }
         }
         Action::ReplaceImage(name) => {
-            let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() else {
+            let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() else {
                 return;
             };
             let result = image::open(&path).map_err(|e| e.to_string()).and_then(|img| {
@@ -770,7 +770,7 @@ fn apply_action(ctx: &egui::Context, open: &mut Open, action: Action, session: &
             match tex::decode(&file.data) {
                 Ok(picture) => {
                     let stem = name.rsplit('/').next().unwrap_or(&name).trim_end_matches(".bclim").to_string();
-                    let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{stem}.png")).add_filter("PNG picture", &["png"]).save_file() else {
+                    let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(format!("{stem}.png")).add_filter("PNG picture", &["png"]).save_file() else {
                         return;
                     };
                     *status = Some(match image::RgbaImage::from_raw(picture.width as u32, picture.height as u32, picture.rgba.clone()) {
@@ -1341,7 +1341,7 @@ fn canvas(ui: &mut egui::Ui, open: &mut Open, zoom: f32, show_hidden: bool, show
 /// Draws the text of a box with the font of the game. The characters are on the pane, so they turn and grow with it. Gives false when
 /// there is no font (no dump): the page then draws a plain text.
 fn draw_game_text(painter: &egui::Painter, ctx: &egui::Context, p: &Placed, to_screen: &impl Fn(f32, f32) -> egui::Pos2, layout: &Bclyt, b: usize, alpha: f32) -> bool {
-    let Some(font) = sango_ui::game_text::font() else { return false };
+    let Some(font) = gen6_ui::game_text::font() else { return false };
     let text = layout.text(b);
     if text.trim().is_empty() {
         return false;
@@ -1362,7 +1362,7 @@ fn draw_game_text(painter: &egui::Painter, ctx: &egui::Context, p: &Placed, to_s
         let (mut marks, mut pen) = (Vec::new(), 0.0f32);
         for c in line.chars() {
             let code = c as u32 as u16;
-            let widths = font.widths(code).unwrap_or(sango_core::font::Widths { left: 0, glyph: 0, advance: (cell_w / 2) as u8 });
+            let widths = font.widths(code).unwrap_or(gen6_core::font::Widths { left: 0, glyph: 0, advance: (cell_w / 2) as u8 });
             marks.push(Mark { code, x: pen + widths.left as f32 * sx });
             pen += widths.advance as f32 * sx + spacing[0];
         }
@@ -1387,7 +1387,7 @@ fn draw_game_text(painter: &egui::Painter, ctx: &egui::Context, p: &Placed, to_s
             };
         let (y0, y1) = (top - row as f32 * line_height, top - row as f32 * line_height - cell_h as f32 * sy);
         for mark in marks {
-            let Some(handle) = sango_ui::game_text::glyph_handle(ctx, &font, mark.code) else { continue };
+            let Some(handle) = gen6_ui::game_text::glyph_handle(ctx, &font, mark.code) else { continue };
             let Some(widths) = font.widths(mark.code) else { continue };
             let (x0, x1) = (line_left + mark.x, line_left + mark.x + widths.glyph as f32 * sx);
             let u1 = widths.glyph as f32 / cell_w as f32;
@@ -1462,7 +1462,7 @@ fn hit(nodes: &[Node], placed: &[Placed], x: f32, y: f32, show_hidden: bool, lay
 #[cfg(test)]
 mod preview {
     use super::*;
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// Draws a layout in a PNG file with the same calculation as the page (a check of the geometry and of the images).
     fn render(bundle: &Bundle, layout_name: &str, out: &str, anim: Option<&str>) {
@@ -1529,7 +1529,7 @@ mod preview {
 
     #[test]
     fn preview_the_dynamax_button() {
-        let (Ok(path), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("LAYOUT_PREVIEW")) else {
+        let (Ok(path), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("LAYOUT_PREVIEW")) else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -1543,7 +1543,7 @@ mod preview {
 
     #[test]
     fn preview_layouts() {
-        let (Ok(path), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("LAYOUT_PREVIEW")) else {
+        let (Ok(path), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("LAYOUT_PREVIEW")) else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -1565,7 +1565,7 @@ mod preview {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -1574,23 +1574,23 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (a layout file stays as it is: the bundle knows when it is compressed).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
     Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())))
 }
 
 #[cfg(test)]
 mod frames {
     use super::*;
-    use sango_core::{Dump, SdCard};
+    use gen6_core::{Dump, SdCard};
 
     /// With the dump: the page draws a layout with an animation at several frames, with each kind of pane chosen, and changes nothing by
     /// itself; a change of a color of a corner and of a material is kept and undone.
     #[test]
     fn the_page_draws_the_animation_and_changes_nothing_by_itself() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else {
+        let Ok(root) = std::env::var("GEN6_DUMP") else {
             return;
         };
-        let folder = std::env::temp_dir().join(format!("sango_layout_page_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_layout_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

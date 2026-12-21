@@ -15,10 +15,10 @@
 
 //! Reads the images of a layout (`.bclim` files) as RGBA pixels.
 //!
-//! `sango_core::Clim` reads the common formats. The simple formats that it does not read (one value for each pixel, no block
-//! compression) are read here. The pixels are in tiles of 8 × 8, with the Morton order inside a tile, like in [`sango_core::clim`].
+//! `gen6_core::Clim` reads the common formats. The simple formats that it does not read (one value for each pixel, no block
+//! compression) are read here. The pixels are in tiles of 8 × 8, with the Morton order inside a tile, like in [`gen6_core::clim`].
 
-use sango_core::Clim;
+use gen6_core::Clim;
 
 /// An image: the size and the RGBA pixels, row by row from the top.
 pub struct Picture {

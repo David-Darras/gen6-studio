@@ -1,11 +1,11 @@
 [package]
-name = "sango-nature"
+name = "gen6-nature"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Nature page of Sango Studio: what each nature does, and new natures."
+description = "The Nature page of Gen6 Studio: what each nature does, and new natures."
 
 [dependencies]
 rfd.workspace = true
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true

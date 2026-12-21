@@ -102,7 +102,7 @@ pub const ICON_FILES: [u16; 722] = [
 
 /// The icon file of each species in the game that is open.
 pub fn files() -> &'static [u16] {
-    if sango_core::game::Game::current().is_x_y() {
+    if gen6_core::game::Game::current().is_x_y() {
         &crate::icons_x_y::ICON_FILES
     } else {
         &ICON_FILES

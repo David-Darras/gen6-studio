@@ -27,10 +27,10 @@
 
 mod labels;
 
-use sango_core::render::{render, Camera};
-use sango_core::{bundle, lz, Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_core::render::{render, Camera};
+use gen6_core::{bundle, lz, Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -111,7 +111,7 @@ struct Open {
     part: usize,
     camera: Camera,
     /// The piece of the place that the viewer of the choreographies draws, made from the bytes of the file.
-    place: Option<sango_stage::Place>,
+    place: Option<gen6_stage::Place>,
     /// The picture of the model that is shown, and what it was made for.
     view: Option<(egui::TextureHandle, (usize, usize, u32, u32))>,
     pictures: Vec<Picture>,
@@ -141,7 +141,7 @@ pub struct BattlePage {
     /// True when the selected file must come in sight in the list (after a key).
     scroll_list: bool,
     /// Undo and redo of the bytes of the open file.
-    history: sango_ui::history::History<Vec<u8>>,
+    history: gen6_ui::history::History<Vec<u8>>,
 }
 
 impl Default for BattlePage {
@@ -162,9 +162,9 @@ fn front_view() -> Camera {
 
 /// The point of view that a file starts with: a plate is seen from outside, from above; the other files from inside the place.
 fn start_view(id: usize) -> Camera {
-    match sango_stage::piece_kind(id) {
+    match gen6_stage::piece_kind(id) {
         Some(kind) => {
-            let (yaw, pitch, zoom) = sango_stage::piece_start(kind);
+            let (yaw, pitch, zoom) = gen6_stage::piece_start(kind);
             Camera { yaw, pitch, zoom, outline: false, inside: false }
         }
         None => front_view(),
@@ -281,12 +281,12 @@ impl Open {
             self.place = None;
             self.view = None;
             self.error = None;
-            match sango_core::model::parse_textures(self.part_bytes()) {
+            match gen6_core::model::parse_textures(self.part_bytes()) {
                 Ok(list) => {
                     for t in list {
                         let rgba = flip_rows(&t.rgba, t.width);
                         let image = egui::ColorImage::from_rgba_unmultiplied([t.width, t.height], &rgba);
-                        let texture = sango_ui::textures::load(ctx, format!("battle/{}/{}", self.id, t.name), image, egui::TextureOptions::LINEAR);
+                        let texture = gen6_ui::textures::load(ctx, format!("battle/{}/{}", self.id, t.name), image, egui::TextureOptions::LINEAR);
                         self.pictures.push(Picture { name: t.name, width: t.width, height: t.height, rgba, texture });
                     }
                 }
@@ -297,14 +297,14 @@ impl Open {
         let stamp = (key.0, key.1, key.2, key.3);
         if self.view.as_ref().map(|(_, s)| *s) != Some(stamp) {
             // A ground, a plate or a far side is drawn like the choreographies draw it.
-            let kind = sango_stage::piece_kind(self.id).filter(|_| self.part == 0 && self.parts.len() > 0);
+            let kind = gen6_stage::piece_kind(self.id).filter(|_| self.part == 0 && self.parts.len() > 0);
             if let (Some(_), true) = (kind, self.place.is_none()) {
-                self.place = sango_stage::place_from_bytes(self.raw.clone());
+                self.place = gen6_stage::place_from_bytes(self.raw.clone());
             }
             if let (Some(kind), Some(place)) = (kind, &self.place) {
-                let pixels = sango_stage::piece_picture(place, kind, self.camera.yaw, self.camera.pitch, self.camera.zoom, 0, VIEW.0, VIEW.1);
+                let pixels = gen6_stage::piece_picture(place, kind, self.camera.yaw, self.camera.pitch, self.camera.zoom, 0, VIEW.0, VIEW.1);
                 let image = egui::ColorImage::from_rgba_unmultiplied([VIEW.0, VIEW.1], &pixels);
-                let handle = sango_ui::textures::load(ctx, "battle/view", image, egui::TextureOptions::LINEAR);
+                let handle = gen6_ui::textures::load(ctx, "battle/view", image, egui::TextureOptions::LINEAR);
                 if let Some((old, _)) = self.view.take() {
                     self.retired.push(old);
                 }
@@ -312,16 +312,16 @@ impl Open {
                 return;
             }
             let bytes = self.part_bytes().to_vec();
-            match sango_core::model::parse_model(&bytes) {
+            match gen6_core::model::parse_model(&bytes) {
                 Ok(model) if !model.meshes.is_empty() => {
-                    let textures: HashMap<String, sango_core::model::Texture> = sango_core::model::parse_textures(&bytes)
+                    let textures: HashMap<String, gen6_core::model::Texture> = gen6_core::model::parse_textures(&bytes)
                         .unwrap_or_default()
                         .into_iter()
                         .map(|t| (t.name.clone(), t))
                         .collect();
                     let pixels = render(&model, &textures, &self.camera, VIEW.0, VIEW.1);
                     let image = egui::ColorImage::from_rgba_unmultiplied([VIEW.0, VIEW.1], &pixels);
-                    let handle = sango_ui::textures::load(ctx, "battle/view", image, egui::TextureOptions::LINEAR);
+                    let handle = gen6_ui::textures::load(ctx, "battle/view", image, egui::TextureOptions::LINEAR);
                     if let Some((old, _)) = self.view.take() {
                         self.retired.push(old);
                     }
@@ -347,7 +347,7 @@ impl Open {
     /// Replaces a picture of the model of the part with the pixels of a PNG file.
     fn replace_picture(&mut self, name: &str, path: &std::path::Path) -> Result<(), String> {
         let image = image::open(path).map_err(|e| e.to_string())?.to_rgba8();
-        let new = sango_core::model::replace_texture(self.part_bytes(), name, &flip_rows(image.as_raw(), image.width() as usize))?;
+        let new = gen6_core::model::replace_texture(self.part_bytes(), name, &flip_rows(image.as_raw(), image.width() as usize))?;
         let (a, b) = self.parts[self.part];
         self.raw[a..b].copy_from_slice(&new);
         self.pictures_for = None;
@@ -461,7 +461,7 @@ impl Module for BattlePage {
             let (button, export_all) = ui.add_enabled_ui(!open.pictures.is_empty(), |ui| widget::button_response(ui, "Export all", None)).inner;
             button.on_hover_text("Writes every picture of this part in a folder of your computer.");
             if export_all {
-                if let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Export all the pictures").pick_folder() {
+                if let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Export all the pictures").pick_folder() {
                     let written = open.pictures.iter().try_for_each(|p| {
                         let img = image::RgbaImage::from_raw(p.width as u32, p.height as u32, p.rgba.clone()).ok_or("Bad picture.".to_string())?;
                         img.save(folder.join(format!("{}.png", p.name))).map_err(|e| e.to_string())
@@ -621,7 +621,7 @@ impl Module for BattlePage {
             }
             if let Some(i) = export {
                 let p = &open.pictures[i];
-                if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", p.name)).add_filter("PNG picture", &["png"]).save_file() {
+                if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", p.name)).add_filter("PNG picture", &["png"]).save_file() {
                     let result = image::RgbaImage::from_raw(p.width as u32, p.height as u32, p.rgba.clone()).ok_or("Bad picture.".to_string()).and_then(|img| img.save(&path).map_err(|e| e.to_string()));
                     self.status = Some(match result {
                         Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -631,7 +631,7 @@ impl Module for BattlePage {
             }
             if let Some(i) = replace {
                 let name = open.pictures[i].name.clone();
-                if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
+                if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file() {
                     self.status = Some(match open.replace_picture(&name, &path) {
                         Ok(()) => (true, format!("{name} is replaced.")),
                         Err(e) => (false, e),
@@ -688,7 +688,7 @@ mod test {
     /// Reads every file of the archive, draws the models, and replaces each picture with itself: the picture must stay the same.
     #[test]
     fn every_background_is_read_and_a_picture_can_be_replaced() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(path) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&path).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         assert_eq!(garc.file_count(), 158);
@@ -701,15 +701,15 @@ mod test {
             }
             for (a, b) in parts {
                 let part = &raw[a..b];
-                if sango_core::model::parse_model(part).map(|m| !m.meshes.is_empty()).unwrap_or(false) {
+                if gen6_core::model::parse_model(part).map(|m| !m.meshes.is_empty()).unwrap_or(false) {
                     models += 1;
                 }
-                for t in sango_core::model::parse_textures(part).unwrap_or_default() {
+                for t in gen6_core::model::parse_textures(part).unwrap_or_default() {
                     pictures += 1;
-                    match sango_core::model::replace_texture(part, &t.name, &t.rgba) {
+                    match gen6_core::model::replace_texture(part, &t.name, &t.rgba) {
                         Ok(new) => {
                             assert_eq!(new.len(), part.len());
-                            let again = sango_core::model::parse_textures(&new).unwrap();
+                            let again = gen6_core::model::parse_textures(&new).unwrap();
                             let same = again.iter().find(|x| x.name == t.name).unwrap();
                             // A lossy format (ETC1) may change a few pixels when encoded again: the size must hold.
                             assert_eq!((same.width, same.height), (t.width, t.height));
@@ -731,7 +731,7 @@ mod preview {
 
     #[test]
     fn draw_some_backgrounds() {
-        let (Ok(path), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("BATTLE_PREVIEW")) else { return };
+        let (Ok(path), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("BATTLE_PREVIEW")) else { return };
         let dump = Dump::open(&path).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         // BATTLE_IDS: the files to draw, for example "115,134".
@@ -741,13 +741,13 @@ mod preview {
             let (_, parts) = parts_of(&raw);
             let (a, b) = parts[0];
             let part = &raw[a..b];
-            let model = sango_core::model::parse_model(part).unwrap();
-            let textures: HashMap<String, sango_core::model::Texture> = sango_core::model::parse_textures(part).unwrap().into_iter().map(|t| (t.name.clone(), t)).collect();
+            let model = gen6_core::model::parse_model(part).unwrap();
+            let textures: HashMap<String, gen6_core::model::Texture> = gen6_core::model::parse_textures(part).unwrap().into_iter().map(|t| (t.name.clone(), t)).collect();
             // The viewer of the choreographies draws the pieces of the places: the picture that the page shows.
-            if let Some(kind) = sango_stage::piece_kind(id) {
-                let place = sango_stage::place_from_bytes(raw.clone()).unwrap();
-                let (yaw, pitch, zoom) = sango_stage::piece_start(kind);
-                let pixels = sango_stage::piece_picture(&place, kind, yaw, pitch, zoom, 0, VIEW.0, VIEW.1);
+            if let Some(kind) = gen6_stage::piece_kind(id) {
+                let place = gen6_stage::place_from_bytes(raw.clone()).unwrap();
+                let (yaw, pitch, zoom) = gen6_stage::piece_start(kind);
+                let pixels = gen6_stage::piece_picture(&place, kind, yaw, pitch, zoom, 0, VIEW.0, VIEW.1);
                 image::RgbaImage::from_raw(VIEW.0 as u32, VIEW.1 as u32, pixels).unwrap().save(format!("{out}/stage_{id}.png")).unwrap();
             }
             for (turn, yaw) in [(0, 0.0f32), (1, std::f32::consts::PI)] {
@@ -765,7 +765,7 @@ mod pictures {
     /// With the dump: a change of the open file is undone and done again with the keys.
     #[test]
     fn a_change_of_a_file_is_undone() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), ..Session::default() };
         let mut page = BattlePage::default();
         let ctx = egui::Context::default();
@@ -782,24 +782,24 @@ mod pictures {
         *open.raw.last_mut().unwrap() ^= 1;
         open.dirty = true;
         frame(&mut page, &mut session, Default::default());
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         let open = page.open.as_ref().unwrap();
         assert!(open.raw == first && !open.dirty);
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Y));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Y));
         let open = page.open.as_ref().unwrap();
         assert!(open.raw != first && open.dirty);
     }
 
     #[test]
     fn save_pictures() {
-        let (Ok(path), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("BATTLE_PREVIEW")) else { return };
+        let (Ok(path), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("BATTLE_PREVIEW")) else { return };
         let dump = Dump::open(&path).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         for id in [94, 98] {
             let (raw, _) = unpack(garc.file(id, 0).unwrap()).unwrap();
             let (_, parts) = parts_of(&raw);
             let part = &raw[parts[0].0..parts[0].1];
-            for t in sango_core::model::parse_textures(part).unwrap().into_iter().take(12) {
+            for t in gen6_core::model::parse_textures(part).unwrap().into_iter().take(12) {
                 image::RgbaImage::from_raw(t.width as u32, t.height as u32, t.rgba).unwrap().save(format!("{out}/tex_{id}_{}.png", t.name)).unwrap();
                 println!("TEX {id} {}", t.name);
             }
@@ -809,7 +809,7 @@ mod pictures {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -818,6 +818,6 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (decompressed when it is compressed like the files of the game).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
-    Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or(b) } else { b }))
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if gen6_core::lz::is_compressed(&b) { gen6_core::lz::decompress(&b).unwrap_or(b) } else { b }))
 }

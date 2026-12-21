@@ -17,7 +17,7 @@
 //!
 //! Each row has the species that it evolves into, the method (level up, an item, a trade...) and what the
 //! method needs (a level, an item, a move...). The user can change every part, add an evolution and delete one.
-//! The file of the evolutions goes on the SD card (see `sango_core::evolution` for its path and layout).
+//! The file of the evolutions goes on the SD card (see `gen6_core::evolution` for its path and layout).
 //!
 //! The game keeps the form of the Pokémon when it evolves. The target of an evolution can be any form of the species ("Rotom-Heat"):
 //! the form goes in `species/evolution_form/<species>_<form>.bin`, one byte for each place of the evolution table (0xFF keeps the form
@@ -26,10 +26,10 @@
 use crate::evolution_csv;
 use crate::learnset::{choose, trash_button, Choice};
 use crate::names;
-use sango_core::evolution::{self, argument_of, method_name, Argument, Evolution, Evolutions, METHODS, SLOTS};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::evolution::{self, argument_of, method_name, Argument, Evolution, Evolutions, METHODS, SLOTS};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::collections::HashMap;
 
 /// The places of the columns of a row: x and width, in points. The species, the method, the need, the delete button.
@@ -68,7 +68,7 @@ fn menu_in(ui: &mut egui::Ui, cell: egui::Rect, add: impl FnOnce(&mut egui::Ui) 
 
 /// True for a species and a form that a Pokémon can evolve into: not a Mega Evolution or a Primal Reversion.
 fn evolves_into(species: usize, form: usize) -> bool {
-    !sango_species_base::is_battle_form(species, form)
+    !gen6_species_base::is_battle_form(species, form)
 }
 
 /// The value of a place of the file of the target forms that keeps the form of the game.
@@ -389,7 +389,7 @@ mod test {
     /// The target form of an evolution goes in its own file, which goes away when every place keeps the form again.
     #[test]
     fn the_target_form_of_an_evolution_is_saved() {
-        let folder = std::env::temp_dir().join(format!("sango_evolution_forms_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_evolution_forms_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -427,8 +427,8 @@ mod test {
     /// With the dump of the game: Eevee is read and drawn, changed, saved on the SD card and read again.
     #[test]
     fn the_evolutions_of_eevee_are_read_drawn_changed_and_saved() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_evolution_test_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_evolution_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut tab = EvolutionTab::default();

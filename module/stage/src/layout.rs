@@ -17,10 +17,10 @@
 //! frame. It draws on the picture of a screen, over the models and the particles.
 
 use crate::raster::Canvas;
-use sango_layout::bclan::{Bclan, Channel};
-use sango_layout::bclyt::{Bclyt, Kind};
-use sango_layout::bundle::Bundle;
-use sango_layout::tex;
+use gen6_layout::bclan::{Bclan, Channel};
+use gen6_layout::bclyt::{Bclyt, Kind};
+use gen6_layout::bundle::Bundle;
+use gen6_layout::tex;
 use std::collections::HashMap;
 
 /// A picture of the layout: the width, the height and the pixels (red, green, blue, opacity).

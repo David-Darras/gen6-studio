@@ -24,8 +24,8 @@
 //! part of the moves.
 
 use crate::data::{count, MoveData, DEFS};
-use sango_core::csv_text::{quote, records};
-use sango_core::SdCard;
+use gen6_core::csv_text::{quote, records};
+use gen6_core::SdCard;
 
 /// The header line of the file.
 pub fn header() -> String {
@@ -148,11 +148,11 @@ mod test {
     /// does not show are kept.
     #[test]
     fn the_moves_of_the_dump_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(crate::data::ARCHIVE)).unwrap();
-        let bundle = sango_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_move_csv_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(crate::data::ARCHIVE)).unwrap();
+        let bundle = gen6_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_move_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let data = |id: usize| {

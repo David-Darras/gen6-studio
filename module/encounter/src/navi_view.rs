@@ -19,11 +19,11 @@
 use crate::data::{Encounter, METHODS};
 use crate::dexnav::{map_types, Kind, Navi, TypePlace, TYPE_COUNT};
 use crate::navi_parts::PARTS;
-use sango_core::Dump;
-use sango_species_base::SpeciesIcons;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::Dump;
+use gen6_species_base::SpeciesIcons;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
@@ -101,7 +101,7 @@ fn read_png(path: &Path) -> Result<(usize, usize, Vec<u8>), String> {
 
 impl NaviView {
     /// Writes the DexNav when it changed (the button Save does the same).
-    pub fn save_changes(&mut self, session: &sango_core::Session) {
+    pub fn save_changes(&mut self, session: &gen6_core::Session) {
         if !self.unsaved() {
             return;
         }
@@ -216,7 +216,7 @@ impl NaviView {
         let image = egui::ColorImage::from_rgba_unmultiplied([picture.width(), picture.height()], &rgba);
         // A small picture keeps its square pixels; a big one is smoothed, so that a size between two whole sizes stays clean.
         let options = if picture.width() <= 64 { egui::TextureOptions::NEAREST } else { egui::TextureOptions::LINEAR };
-        let texture = sango_ui::textures::load(ctx, format!("dexnav_{at}"), image, options);
+        let texture = gen6_ui::textures::load(ctx, format!("dexnav_{at}"), image, options);
         self.textures.insert(at, texture.clone());
         Some(texture)
     }
@@ -233,7 +233,7 @@ impl NaviView {
         let small = image::imageops::resize(&rgba, width, height, image::imageops::FilterType::Lanczos3);
         let big = image::imageops::resize(&small, width * 4, height * 4, image::imageops::FilterType::CatmullRom);
         let image = egui::ColorImage::from_rgba_unmultiplied([big.width() as usize, big.height() as usize], big.as_raw());
-        let texture = sango_ui::textures::load(ctx, format!("dexnav_smooth_{at}"), image, egui::TextureOptions::LINEAR);
+        let texture = gen6_ui::textures::load(ctx, format!("dexnav_smooth_{at}"), image, egui::TextureOptions::LINEAR);
         self.smooth.insert(at, texture.clone());
         Some(texture)
     }
@@ -278,7 +278,7 @@ impl NaviView {
             let mut message = None;
             ui.horizontal_wrapped(|ui| {
                 if widget::button(ui, "Export") {
-                    if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", entry.name.trim_end_matches(".bclim"))).add_filter("PNG", &["png"]).save_file() {
+                    if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(format!("{}.png", entry.name.trim_end_matches(".bclim"))).add_filter("PNG", &["png"]).save_file() {
                         message = Some(match self.export(at, &path) {
                             Ok(()) => (true, format!("Exported to {}.", path.display())),
                             Err(e) => (false, e),
@@ -287,7 +287,7 @@ impl NaviView {
                 }
                 ui.add_enabled_ui(editable, |ui| {
                     if widget::button(ui, "Import") {
-                        if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
+                        if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG", &["png"]).pick_file() {
                             message = Some(match self.import(at, &path) {
                                 Ok(()) => (true, "The picture is changed.".to_string()),
                                 Err(e) => (false, e),
@@ -306,12 +306,12 @@ impl NaviView {
             });
             ui.horizontal_wrapped(|ui| {
                 if widget::button(ui, "Export all the pictures") {
-                    if let Some(folder) = sango_ui::dialog::FileDialog::new().pick_folder() {
+                    if let Some(folder) = gen6_ui::dialog::FileDialog::new().pick_folder() {
                         message = Some(self.export_all(&folder));
                     }
                 }
                 if widget::button(ui, "Import the pictures of a folder") {
-                    if let Some(folder) = sango_ui::dialog::FileDialog::new().pick_folder() {
+                    if let Some(folder) = gen6_ui::dialog::FileDialog::new().pick_folder() {
                         message = Some(self.import_all(&folder));
                     }
                 }

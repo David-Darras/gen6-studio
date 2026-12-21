@@ -15,7 +15,7 @@
 
 //! The folder where the plugin reads its text files (the events and the scripts).
 //!
-//! The blocks, the maps and the tilesets that the tool writes are always in `sango`. The text
+//! The blocks, the maps and the tilesets that the tool writes are always in `gen6`. The text
 //! files also go there, unless the user chooses another folder in the settings.
 
 use std::path::{Path, PathBuf};

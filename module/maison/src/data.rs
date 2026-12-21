@@ -29,7 +29,7 @@
 //!
 //! A file that changed goes on the SD card with the bytes of the file of the archive, in `maison/<folder>/<file>.bin`.
 
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::{Dump, Garc, SdCard};
 
 /// The archives of the sets: Normal, Super, Inverse.
 pub const SET_ARCHIVES: [usize; 3] = [182, 184, 186];
@@ -241,7 +241,7 @@ mod test {
 
     fn card() -> (std::path::PathBuf, SdCard) {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let folder = std::env::temp_dir().join(format!("sango_maison_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let folder = std::env::temp_dir().join(format!("gen6_maison_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -293,10 +293,10 @@ mod test {
         assert_eq!(data.read_trainers(0, "number,class,sets\n1,5,99\n2,5,\n"), 0);
     }
 
-    /// With the dump (SANGO_DUMP): the files of the game are read and written back with the same content.
+    /// With the dump (GEN6_DUMP): the files of the game are read and written back with the same content.
     #[test]
     fn the_files_of_the_game_are_written_back_as_they_are() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         for archive in SET_ARCHIVES {
             let all = files(&dump, archive).unwrap();

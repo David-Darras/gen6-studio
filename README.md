@@ -1,15 +1,15 @@
 <p align="center">
-  <img src="app/assets/logo_256.png" alt="The logo of Sango Studio" width="128">
+  <img src="app/assets/logo_256.png" alt="The logo of Gen6 Studio" width="128">
 </p>
 
-<h1 align="center">Sango Studio</h1>
+<h1 align="center">Gen6 Studio</h1>
 
 <p align="center">
   An editor for <b>Pokémon Alpha Sapphire 1.4</b>: the species, the moves, the items, the trainers, the maps, the music, and more.<br>
   You change the game on your computer. The game reads your changes while it runs.
 </p>
 
-<p align="center"><img src="docs/screenshots/tour.gif" alt="A tour of Sango Studio, from the Species page to the last page" width="900"></p>
+<p align="center"><img src="docs/screenshots/tour.gif" alt="A tour of Gen6 Studio, from the Species page to the last page" width="900"></p>
 
 ---
 
@@ -28,17 +28,17 @@ I do the code reviews, and I test the changes in the game. I can debug and rever
 
 ## How it works
 
-Sango Studio never changes the files of the game. It works with two folders:
+Gen6 Studio never changes the files of the game. It works with two folders:
 
 | Folder | What it is |
 | --- | --- |
 | **The dump** | A copy of the romfs of Alpha Sapphire 1.4. Studio only reads it. |
-| **The SD card** | The folder `sdmc/sango-studio`. Studio writes your changes there. |
+| **The SD card** | The folder `sdmc/gen6-studio`. Studio writes your changes there. |
 
-The Sango plugin, in the game, reads the files of the SD card instead of the files of the game. Many changes show at once, while the
+The Gen6 plugin, in the game, reads the files of the SD card instead of the files of the game. Many changes show at once, while the
 game runs. Some changes need a restart of the game: the page tells you.
 
-Studio keeps its own files (packs, exports, settings) in `%APPDATA%\SangoStudio`. The SD card only gets the files that the plugin
+Studio keeps its own files (packs, exports, settings) in `%APPDATA%\Gen6Studio`. The SD card only gets the files that the plugin
 reads. See [Where the files are](docs/storage.md).
 
 ## Find anything fast
@@ -173,10 +173,10 @@ The first build takes a few minutes. After that, a change compiles again in a fe
 
 | Variable | Effect |
 | --- | --- |
-| `SANGO_WORKSPACE` | Use another folder than `%APPDATA%\SangoStudio\workspace`. |
-| `SANGO_BACKEND` | `vulkan` (default), `dx12` or `gl`. Try another one if the window does not open. |
-| `SANGO_PAGE` | Open a page at start, by its place in the side bar (`2` is Species). |
-| `SANGO_DUMP` | The dump that the tests use. Without it, the tests that need the game are skipped. |
+| `GEN6_WORKSPACE` | Use another folder than `%APPDATA%\Gen6Studio\workspace`. |
+| `GEN6_BACKEND` | `vulkan` (default), `dx12` or `gl`. Try another one if the window does not open. |
+| `GEN6_PAGE` | Open a page at start, by its place in the side bar (`2` is Species). |
+| `GEN6_DUMP` | The dump that the tests use. Without it, the tests that need the game are skipped. |
 
 ```
 cargo test --workspace
@@ -194,7 +194,7 @@ The code is one crate per page in `module/`, plus a few shared crates:
 | `stage` | The preview of the Choreography page: the steps played as a battle, drawn on the processor. |
 | `pack` | The format of the packs and the library of installed packs. |
 
-To add a page: copy a small crate (for example `module/nature`), implement `sango_ui::Module`, and add it to the list in
+To add a page: copy a small crate (for example `module/nature`), implement `gen6_ui::Module`, and add it to the list in
 `app/src/main.rs`. The rules of the interface are in [ux-rules.md](docs/ux-rules.md).
 
 More documents: [species packs](docs/species-packs.md) · [trainers](docs/trainers.md) · [encounters](docs/encounter.md) ·
@@ -204,8 +204,8 @@ More documents: [species packs](docs/species-packs.md) · [trainers](docs/traine
 ## Legal
 
 This repository has no data of the game. You need your own copy of Alpha Sapphire and your own dump. Pokémon is a trademark of
-Nintendo, Creatures and Game Freak. Sango Studio is a fan project and is not linked to them.
+Nintendo, Creatures and Game Freak. Gen6 Studio is a fan project and is not linked to them.
 
 ## License
 
-Sango Studio is free software under the [GNU General Public License v3.0 or later](LICENSE).
+Gen6 Studio is free software under the [GNU General Public License v3.0 or later](LICENSE).

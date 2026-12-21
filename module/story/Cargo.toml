@@ -1,13 +1,13 @@
 [package]
-name = "sango-story"
+name = "gen6-story"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Story Text page of Sango Studio: the texts of the story, map by map, in the eight languages of the game."
+description = "The Story Text page of Gen6 Studio: the texts of the story, map by map, in the eight languages of the game."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-zone = { path = "../zone" }
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-zone = { path = "../zone" }
+gen6-ui.workspace = true
 rfd.workspace = true

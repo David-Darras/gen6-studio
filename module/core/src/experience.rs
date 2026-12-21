@@ -360,7 +360,7 @@ mod test {
 
     #[test]
     fn a_table_goes_on_the_sd_card_and_comes_back() {
-        let folder = std::env::temp_dir().join(format!("sango_experience_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_experience_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut curve = Curve::from_bytes(&sample()).unwrap();
@@ -404,7 +404,7 @@ mod test {
     /// With the dump of the game: each table is written back the same, and it matches the formula of Bulbapedia.
     #[test]
     fn the_tables_of_the_dump_follow_the_formulas() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         assert_eq!(garc.file_count(), RATE_COUNT);

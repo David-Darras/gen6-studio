@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 //! The new moves: the Move page lists them with the moves of the game and edits their data and their texts with the same menus. Only
-//! the reactions have their own tab (see the crate `sango-rules`). The page writes one file for each move on the SD card.
+//! the reactions have their own tab (see the crate `gen6-rules`). The page writes one file for each move on the SD card.
 //!
 //! # The file `move/custom/<id>.bin`
 //!
@@ -31,10 +31,10 @@
 //! | … | … | The rules. |
 
 use crate::data::{self, MoveData};
-use sango_core::SdCard;
-use sango_rules::{read_rules, write_rules, write_text, Context, Reader, Rule};
-use sango_ui::theme::color;
-use sango_ui::egui;
+use gen6_core::SdCard;
+use gen6_rules::{read_rules, write_rules, write_text, Context, Reader, Rule};
+use gen6_ui::theme::color;
+use gen6_ui::egui;
 
 /// The first id and the last id of a new move.
 pub const FIRST_ID: u16 = 900;
@@ -91,7 +91,7 @@ impl CustomMove {
             problems.push("The English name is empty.".into());
         }
         // A move with no reaction is a move of the game that only has its data: this is allowed.
-        problems.extend(sango_rules::problems(&self.rules, Context::Move));
+        problems.extend(gen6_rules::problems(&self.rules, Context::Move));
         problems
     }
 
@@ -244,15 +244,15 @@ pub fn texts_ui(ui: &mut egui::Ui, item: &mut CustomMove, language: &mut usize, 
     let place = (*language).min(7);
     ui.vertical(|ui| {
         ui.label("Name");
-        sango_ui::game_text::edit(ui, ("custom_move_name", item.id, place), &mut item.names[place], 1, width).on_hover_text("A new move starts with the same text in every language: write the text of each language.");
+        gen6_ui::game_text::edit(ui, ("custom_move_name", item.id, place), &mut item.names[place], 1, width).on_hover_text("A new move starts with the same text in every language: write the text of each language.");
         ui.label("Description");
-        sango_ui::game_text::edit(ui, ("custom_move_description", item.id, place), &mut item.descriptions[place], 3, width);
+        gen6_ui::game_text::edit(ui, ("custom_move_description", item.id, place), &mut item.descriptions[place], 3, width);
     });
 }
 
 /// What a new move does: its reactions, and what is wrong with them. The damage and the status come from the data of the move.
 pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomMove) {
-    sango_rules::editor::rules_editor(ui, &format!("move_{}", item.id), &mut item.rules, Context::Move);
+    gen6_rules::editor::rules_editor(ui, &format!("move_{}", item.id), &mut item.rules, Context::Move);
     for problem in item.problems() {
         ui.label(egui::RichText::new(problem).color(color::ROSE).size(13.5));
     }
@@ -261,10 +261,10 @@ pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomMove) {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_rules::{Action, ActionKind, Condition, ConditionKind};
+    use gen6_rules::{Action, ActionKind, Condition, ConditionKind};
 
     fn folder(name: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("sango_move_custom_{name}_{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("gen6_move_custom_{name}_{}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
         path
     }

@@ -20,7 +20,7 @@ use std::path::Path;
 /// Returns the files of an archive. Each file is a list of parts (one for each language that has one).
 /// Most files have one part, so `files[3][0]` is the data of file 3.
 pub fn read(path: &Path) -> Result<Vec<Vec<Vec<u8>>>, String> {
-    let archive = sango_core::Garc::open(path)?;
+    let archive = gen6_core::Garc::open(path)?;
     Ok((0..archive.file_count())
         .map(|id| archive.languages(id).into_iter().filter_map(|language| archive.file(id, language).map(|bytes| bytes.to_vec())).collect())
         .collect())
@@ -64,5 +64,5 @@ impl Archive {
 /// The file of an archive in the dump of the RomFS: `dir` is the folder of the
 /// dump, and the files are `a/0/1/3`, `a/0/3/9`...
 pub fn locate(dir: &str, archive: Archive) -> std::path::PathBuf {
-    sango_core::archive_path(Path::new(dir), archive.number())
+    gen6_core::archive_path(Path::new(dir), archive.number())
 }

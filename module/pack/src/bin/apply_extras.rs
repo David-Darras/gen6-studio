@@ -21,8 +21,8 @@
 //! The file of extras is JSON: for each name of a species, `tm` (the 16 bytes of the machine bits, in hexadecimal), `level` (a list
 //! of `[move, level]`), `egg` (a list of moves), `texts` and `notes`. The pack is not changed: the new pack is a new file.
 
-use sango_pack::pack::{Move, SpeciesExtras};
-use sango_pack::{pack, Pack};
+use gen6_pack::pack::{Move, SpeciesExtras};
+use gen6_pack::{pack, Pack};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -56,7 +56,7 @@ fn run(args: &[String]) -> Result<String, String> {
     if let Some(icon_pack) = args.get(3) {
         let from = Pack::open(Path::new(icon_pack))?;
         for icon in &from.icons {
-            let sango_pack::Ref::Key(name) = &icon.species else { continue };
+            let gen6_pack::Ref::Key(name) = &icon.species else { continue };
             if icon.form != 0 || !pack.species.iter().any(|s| &s.name == name) || pack.icons.iter().any(|i| i.species == icon.species && i.form == 0) {
                 continue;
             }

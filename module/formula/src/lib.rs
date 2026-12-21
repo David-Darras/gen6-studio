@@ -19,16 +19,16 @@
 //! formula is a text; the page checks it and tells what is wrong. The chance of a shiny Pokémon is a setting of the page Features.
 //!
 //! The files go on the SD card, in the folder `formula` (see `storage.rs`). The plugin reads them in the game. The natures have their own
-//! page (`sango-nature`).
+//! page (`gen6-nature`).
 
 mod defaults;
 mod expr;
 mod storage;
 
 use defaults::STATS;
-use sango_core::SdCard;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 use storage::Formulas;
 
@@ -40,7 +40,7 @@ pub struct Formula {
     formulas: Formulas,
     saved: Formulas,
     /// Undo and redo of the formulas.
-    history: sango_ui::history::History<Formulas>,
+    history: gen6_ui::history::History<Formulas>,
     from_card: bool,
     status: Option<(bool, String)>,
 }
@@ -89,7 +89,7 @@ impl Formula {
     }
 
     fn export_file(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new()
+        let Some(path) = gen6_ui::dialog::FileDialog::new()
             .add_filter("CSV file", &["csv"])
             .add_filter("Text file", &["txt"])
             .set_file_name("formulas.csv")
@@ -109,7 +109,7 @@ impl Formula {
     }
 
     fn import_file(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new()
+        let Some(path) = gen6_ui::dialog::FileDialog::new()
             .add_filter("Formulas (CSV or text)", &["csv", "txt"])
             .pick_file()
         else {

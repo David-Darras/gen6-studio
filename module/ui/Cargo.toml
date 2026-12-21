@@ -1,12 +1,12 @@
 [package]
-name = "sango-ui"
+name = "gen6-ui"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "White theme, widgets and the trait of a module of Sango Studio."
+description = "White theme, widgets and the trait of a module of Gen6 Studio."
 
 [dependencies]
 eframe.workspace = true
-sango-core.workspace = true
+gen6-core.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

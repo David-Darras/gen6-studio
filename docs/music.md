@@ -1,13 +1,13 @@
 # The musics
 
-The musics and the jingles of Alpha Sapphire are 199 stream files in the folder `sound` of the game (`.dspadpcm.bcstm`, 323 MB). The sound archive `sound/sango_sound.bcsar` (22 MB) lists 1709 sounds with their names. 256 of them are streams (211 musics and 45 jingles): each one has the name of a file of the folder. Some streams share a file.
+The musics and the jingles of Alpha Sapphire are 199 stream files in the folder `sound` of the game (`.dspadpcm.bcstm`, 323 MB). The sound archive `sound/gen6_sound.bcsar` (22 MB) lists 1709 sounds with their names. 256 of them are streams (211 musics and 45 jingles): each one has the name of a file of the folder. Some streams share a file.
 
 ## The files
 
 | File | Content |
 | --- | --- |
 | `.bcstm` | A stream: 4 bits for each sample (DSP-ADPCM), one or two channels, a loop. See `module/music/src/bcstm.rs` for the layout. |
-| `sango_sound.bcsar` | The names and the files of the sounds. See `module/music/src/bcsar.rs`. |
+| `gen6_sound.bcsar` | The names and the files of the sounds. See `module/music/src/bcsar.rs`. |
 
 The number of a music (the number in parentheses in Studio) is the one that the scripts and the plugin use: 0 is the title theme, 1 is the evolution music. The numbers are in `module/music/src/ids.rs`, made by `tools/gen_music_ids.py` from a list of the sound ids of the game.
 
@@ -28,7 +28,7 @@ The tab "Sound effects" lists the 1436 sound effects of the archive as `Sound ef
 For a sound effect, the page lists its waves. It plays a wave, exports it as a WAV or an MP3 file, and replaces it:
 
 - the new wave is made mono and written in the room of the old wave: the archive keeps its size and its layout, so a sound that is too long is cut (the page tells the longest length),
-- the change is written in a copy of the archive, `sango/sound/sango_sound.bcsar` on the SD card (22 MB),
+- the change is written in a copy of the archive, `sango/sound/gen6_sound.bcsar` on the SD card (22 MB),
 - "Put the wave of the game back" copies the old wave back; the copy is removed when nothing else is changed.
 
 The number in parentheses is the one that the plugin gives to the sound functions: the first bank of the sound effects uses the number alone, the other sounds the whole id.

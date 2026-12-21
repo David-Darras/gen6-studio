@@ -17,7 +17,7 @@
 //! for each Poké Puff) and the backgrounds (the archive 145). A picture that the user changed goes on the SD card with the bytes of the file
 //! of the archive, in `<folder>/<file>.bin`.
 
-use sango_core::{Clim, Dump, Garc, SdCard};
+use gen6_core::{Clim, Dump, Garc, SdCard};
 use std::collections::{HashMap, HashSet};
 
 pub const PUFF_ARCHIVE: usize = 146;
@@ -68,7 +68,7 @@ impl Pictures {
     }
 
     fn decode(compressed: &[u8]) -> Result<Clim, String> {
-        let bytes = if sango_core::lz::is_compressed(compressed) { sango_core::lz::decompress(compressed)? } else { compressed.to_vec() };
+        let bytes = if gen6_core::lz::is_compressed(compressed) { gen6_core::lz::decompress(compressed)? } else { compressed.to_vec() };
         Clim::parse(&bytes)
     }
 
@@ -97,7 +97,7 @@ impl Pictures {
     pub fn import(&mut self, file: usize, rgba: &[u8]) -> Result<(), String> {
         let bytes = self.overrides.get(&file).cloned().or_else(|| self.game_bytes(file)).ok_or("This Poké Puff has no picture.")?;
         let clim = Self::decode(&bytes)?.with_rgba(rgba)?;
-        self.overrides.insert(file, sango_core::lz::compress_lz11(&clim.to_bytes()));
+        self.overrides.insert(file, gen6_core::lz::compress_lz11(&clim.to_bytes()));
         self.pending.insert(file);
         self.generation += 1;
         Ok(())
@@ -143,12 +143,12 @@ impl Pictures {
 mod test {
     use super::*;
 
-    /// With the dump (SANGO_DUMP): a picture is changed, saved, read again, then the picture of the game is put back.
+    /// With the dump (GEN6_DUMP): a picture is changed, saved, read again, then the picture of the game is put back.
     #[test]
     fn a_picture_is_changed_saved_and_put_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_amie_pictures_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_amie_pictures_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -171,12 +171,12 @@ mod test {
         let _ = std::fs::remove_dir_all(folder);
     }
 
-    /// With the dump (SANGO_DUMP): the compressed icon and the wallpaper of a background can be read, changed and read again.
+    /// With the dump (GEN6_DUMP): the compressed icon and the wallpaper of a background can be read, changed and read again.
     #[test]
     fn a_background_wallpaper_is_changed() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_amie_background_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_amie_background_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

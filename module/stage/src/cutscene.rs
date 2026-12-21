@@ -19,7 +19,7 @@
 //! the models, the Pokémon, the particles, the fade of the screens and the logo. It is a preview, not the game: the animations of the
 //! bones of the models, the lights and the layouts of the menus are not played.
 //!
-//! The values of a step are read from its bytes by their place (see `sango_core::sequence_commands`), whatever the page shows.
+//! The values of a step are read from its bytes by their place (see `gen6_core::sequence_commands`), whatever the page shows.
 
 use crate::assets::{Choice, EffectFile, Library, ModelFile};
 use crate::clip::CameraClip;
@@ -27,15 +27,15 @@ use crate::layout::Layout;
 use crate::math::{self, V3};
 use crate::raster::{draw, Canvas, Item, Shade};
 use crate::sim::CAMERA_NEAR;
-use sango_choreography::{MoveChoreography, Shown, Viewer};
-use sango_core::animation::Look;
-use sango_core::model::{parse_model, parse_textures};
-use sango_core::motion::MotionPack;
-use sango_core::posing::{posed, posed_worlds, rest_worlds, Affine};
-use sango_core::Session;
-use sango_effect::{Effect, Placed, View};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_choreography::{MoveChoreography, Shown, Viewer};
+use gen6_core::animation::Look;
+use gen6_core::model::{parse_model, parse_textures};
+use gen6_core::motion::MotionPack;
+use gen6_core::posing::{posed, posed_worlds, rest_worlds, Affine};
+use gen6_core::Session;
+use gen6_effect::{Effect, Placed, View};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -176,7 +176,7 @@ impl Cutscene {
         }
         let loaded = Self::file(library, session, number).and_then(|bytes| {
             let effect = Effect::parse(&bytes).ok()?;
-            let looks = sango_effect::looks(&effect);
+            let looks = gen6_effect::looks(&effect);
             Some(Rc::new(EffectFile { effect, looks }))
         });
         self.effects.insert(number, loaded.clone());
@@ -235,7 +235,7 @@ impl Cutscene {
 
         // The models, with the animation of their materials.
         let shows: Vec<Step> = self.steps.iter().filter(|s| s.kind == MODEL_SHOW && s.start <= frame && (frame <= s.end.max(s.start) || s.int(4) != 0)).cloned().collect();
-        let mut dressed: Vec<(Rc<ModelFile>, sango_core::model::Model, sango_core::posing::Affine)> = Vec::new();
+        let mut dressed: Vec<(Rc<ModelFile>, gen6_core::model::Model, gen6_core::posing::Affine)> = Vec::new();
         for step in &shows {
             let Some(file) = self.model(library, session, step.int(0).max(0) as usize) else { continue };
             let mut model = file.model.clone();
@@ -319,10 +319,10 @@ impl Cutscene {
             let stop = self.steps.iter().find(|s| s.kind == PARTICLES_STOP && s.group == step.group && s.start >= step.start && s.start <= frame).map(|s| (s.start - step.start) as f32);
             effects.push((file, (frame - step.start) as f32, stop, origin, scale));
         }
-        let placed: Vec<Placed> = effects.iter().map(|(file, at, stop, origin, scale)| Placed { effect: &file.effect, looks: &file.looks, frame: *at, stop: *stop, origin: *origin, axes: sango_effect::turned_axes([0.0; 3]), scale: *scale }).collect();
+        let placed: Vec<Placed> = effects.iter().map(|(file, at, stop, origin, scale)| Placed { effect: &file.effect, looks: &file.looks, frame: *at, stop: *stop, origin: *origin, axes: gen6_effect::turned_axes([0.0; 3]), scale: *scale }).collect();
         if !placed.is_empty() {
-            let (seen, _) = sango_effect::seen(&placed, &view, width as f32 / height as f32);
-            sango_effect::mix(&seen, &view, &mut canvas.color, Some(&canvas.depth), width, height);
+            let (seen, _) = gen6_effect::seen(&placed, &view, width as f32 / height as f32);
+            gen6_effect::mix(&seen, &view, &mut canvas.color, Some(&canvas.depth), width, height);
         }
 
         // The layout of the logo and of the menus, for the English game, with its animation.
@@ -363,7 +363,7 @@ impl Cutscene {
 }
 
 /// Moves the vertices of a model to the space of the model: each one is in the space of its first bone.
-fn follow_bones(model: &mut sango_core::model::Model, worlds: &[Affine]) {
+fn follow_bones(model: &mut gen6_core::model::Model, worlds: &[Affine]) {
     for mesh in &mut model.meshes {
         for vertex in &mut mesh.vertices {
             if let Some(world) = worlds.get(vertex.bones[0] as usize) {
@@ -407,7 +407,7 @@ impl Viewer for CutsceneViewer {
             self.drawn = None;
         }
         // The cutscene is read again when the file or the files of the studio change.
-        let stamp = sango_core::change_count();
+        let stamp = gen6_core::change_count();
         if self.read_for != Some((shown.file, stamp)) {
             self.read_for = Some((shown.file, stamp));
             self.cutscene.read(shown.choreography);
@@ -461,7 +461,7 @@ impl Viewer for CutsceneViewer {
             if self.drawn != Some(key) || self.texture.is_none() {
                 let canvas = self.cutscene.picture(&mut self.library, session, self.frame, self.screen);
                 let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &canvas.rgba());
-                self.texture = Some(sango_ui::textures::load(ui.ctx(), "cutscene_preview", image, egui::TextureOptions::LINEAR));
+                self.texture = Some(gen6_ui::textures::load(ui.ctx(), "cutscene_preview", image, egui::TextureOptions::LINEAR));
                 self.drawn = Some(key);
             }
             if let Some(texture) = &self.texture {
@@ -487,7 +487,7 @@ impl Viewer for CutsceneViewer {
 
 impl Library {
     /// A layout that the cutscenes use (a bundle of the archive 152): the file of the SD card that the user changed, else the one of the game.
-    pub fn layout_file(&mut self, sd: Option<&sango_core::SdCard>, number: usize) -> Option<Vec<u8>> {
+    pub fn layout_file(&mut self, sd: Option<&gen6_core::SdCard>, number: usize) -> Option<Vec<u8>> {
         if let Some(bytes) = sd.and_then(|sd| sd.read(&format!("layout/{DATA_ARCHIVE}/{number}.bin"))) {
             return Some(bytes);
         }
@@ -495,9 +495,9 @@ impl Library {
     }
 
     /// A file that the cutscenes use (the archive 152): the file of the SD card that the user changed, else the one of the game.
-    pub fn cutscene_file(&mut self, sd: Option<&sango_core::SdCard>, number: usize) -> Option<Vec<u8>> {
+    pub fn cutscene_file(&mut self, sd: Option<&gen6_core::SdCard>, number: usize) -> Option<Vec<u8>> {
         if let Some(bytes) = sd.and_then(|sd| sd.read(&format!("{DATA_FOLDER}/{number}.bin"))) {
-            return if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).ok() } else { Some(bytes) };
+            return if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).ok() } else { Some(bytes) };
         }
         self.archive(DATA_ARCHIVE)?.first_file_decompressed(number)
     }
@@ -506,20 +506,20 @@ impl Library {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// With the dump: the title screens are drawn at some frames without a panic, and something is on the picture. With `CUTSCENE_OUT`, the
     /// pictures are written there.
     #[test]
     fn the_title_screens_are_drawn() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let session = Session { dump: Some(dump.clone()), ..Session::default() };
         let garc = Garc::open(&dump.archive(162)).unwrap();
         let mut library = Library::default();
         library.use_session(&session);
         for (file, screen) in [(3usize, 1), (86, 2)] {
-            let sequence = sango_choreography::parse_cutscene(&garc.first_file_decompressed(file).unwrap()).unwrap();
+            let sequence = gen6_choreography::parse_cutscene(&garc.first_file_decompressed(file).unwrap()).unwrap();
             let mut cutscene = Cutscene::default();
             cutscene.read(&sequence);
             for frame in [0, 100, 220, 300, 600, 1500, 2400] {

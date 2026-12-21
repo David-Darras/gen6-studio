@@ -19,10 +19,10 @@
 //! Usage: `inc_to_packs <folder of the plugin repository> <folder of the old models> <folder of the romfs dump> <output folder>`
 //!
 //! The folder of the old models has `0.raw`, `index.bin` and the files `<number>.pc` (`sango/pokemodel` or
-//! `sango_off/pokemodel` on the SD card).
+//! `gen6_off/pokemodel` on the SD card).
 
-use sango_core::{Dump, Garc};
-use sango_pack::inc::{self, OldModels};
+use gen6_core::{Dump, Garc};
+use gen6_pack::inc::{self, OldModels};
 use std::path::Path;
 
 fn run(plugin: &Path, models: &Path, dump: &str, out: &Path) -> Result<(), String> {
@@ -35,7 +35,7 @@ fn run(plugin: &Path, models: &Path, dump: &str, out: &Path) -> Result<(), Strin
     let old = OldModels::open(models, archive.first_file(0).ok_or("The list of the models is missing in the archive 8.")?)?;
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     for migrated in inc::packs_from_inc(&gen7, &gen8, &forms, &old)? {
-        let path = out.join(format!("{}.sangopack", migrated.pack.id));
+        let path = out.join(format!("{}.gen6pack", migrated.pack.id));
         migrated.pack.save_with_models(&path, &mut |name| match (migrated.models.get(name), migrated.slots.get(name)) {
             (Some(form), _) => old.files(*form),
             (None, Some(slot)) => old.files_of_slot(*slot),

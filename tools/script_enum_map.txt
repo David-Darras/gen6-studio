@@ -1,4 +1,4 @@
-# Which enum class of the Sango plugin holds each list of values of the script API.
+# Which enum class of the Gen6 plugin holds each list of values of the script API.
 #
 #   Studio list | namespace::Enum | folder of lib/include | what | values (optional)
 #

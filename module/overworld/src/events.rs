@@ -347,7 +347,7 @@ pub struct MapAt {
 }
 
 fn unpack(raw: &[u8]) -> Result<Vec<u8>, String> {
-    if raw.first() == Some(&0x11) { sango_core::lz::decompress(raw) } else { Ok(raw.to_vec()) }
+    if raw.first() == Some(&0x11) { gen6_core::lz::decompress(raw) } else { Ok(raw.to_vec()) }
 }
 
 /// The folder of the SD card where the tool writes: the maps and the matrices that it wrote there
@@ -435,7 +435,7 @@ fn matrix_blocks(raw: &[u8]) -> Result<(usize, usize, Vec<u16>), String> {
 /// The parts of the pack of a map.
 fn map_parts(raw: &[u8]) -> Result<Vec<Vec<u8>>, String> {
     let data = unpack(raw)?;
-    let (_, parts) = sango_core::bundle::split(&data)?;
+    let (_, parts) = gen6_core::bundle::split(&data)?;
     Ok(parts.into_iter().map(|p| p.to_vec()).collect())
 }
 
@@ -615,11 +615,11 @@ pub fn write_matrix_override(arc_dir: &str, sd_dir: &str, matrix: usize, layout:
             put16(&mut data, from + 2 * i, *zone);
         }
     }
-    let bytes = if compressed { sango_core::lz::compress_lz11(&data) } else { data };
+    let bytes = if compressed { gen6_core::lz::compress_lz11(&data) } else { data };
     let folder = crate::plugin_dir::maps(sd_dir, "matrix");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(format!("{matrix}.bin"));
-    sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&folder, matrix, bytes.len())?;
     Ok(format!("{} ({} bytes)", path.display(), bytes.len()))
 }
@@ -678,18 +678,18 @@ pub fn write_zone_pack(arc_dir: &str, sd_dir: &str, map: usize, template: usize,
     // it copies, with the head that goes with it.
     let mut events = events.clone();
     if events.tail.is_empty() {
-        let template_part = sango_core::bundle::split(&pack_bytes).ok().and_then(|(_, p)| p.get(1).map(|x| x.to_vec()));
+        let template_part = gen6_core::bundle::split(&pack_bytes).ok().and_then(|(_, p)| p.get(1).map(|x| x.to_vec()));
         if let Some(base) = template_part.and_then(|part| MapEvents::parse(&part).ok()) {
             events.tail = base.tail;
             events.head = base.head;
         }
     }
-    let with_events = sango_core::bundle::replace_part_with(&pack_bytes, 1, &events.to_bytes(), 4)?;
+    let with_events = gen6_core::bundle::replace_part_with(&pack_bytes, 1, &events.to_bytes(), 4)?;
     // The settings of the copy: the group of the map is the map itself, as for every map of the game
     // (the group is the first map of the group: a map with the group of another map, which has a
     // bigger number, makes a negative size in the game, and the game stops); the number of the
     // event data is the one that the map had.
-    let (_, parts) = sango_core::bundle::split(&with_events)?;
+    let (_, parts) = gen6_core::bundle::split(&with_events)?;
     let mut settings = parts.first().ok_or("the map has no settings")?.to_vec();
     if settings.len() < 28 {
         return Err("the settings of the map are too short".into());
@@ -698,7 +698,7 @@ pub fn write_zone_pack(arc_dir: &str, sd_dir: &str, map: usize, template: usize,
         .get(map)
         .and_then(|f| f.first())
         .and_then(|r| unpack(r).ok())
-        .and_then(|data| sango_core::bundle::split(&data).ok().and_then(|(_, p)| p.first().map(|s| s.to_vec())))
+        .and_then(|data| gen6_core::bundle::split(&data).ok().and_then(|(_, p)| p.first().map(|s| s.to_vec())))
         .filter(|s| s.len() >= 28)
         .map(|s| u16_at(&s, 24));
     if let Some(id) = own_event_data {
@@ -709,12 +709,12 @@ pub fn write_zone_pack(arc_dir: &str, sd_dir: &str, map: usize, template: usize,
     // the world where it is made).
     let here = zone_bytes(&maps, place).and_then(|r| map_parts(&r).ok()).and_then(|p| p.first().map(|s| s.to_vec())).filter(|s| s.len() >= 6).ok_or("the world of the new map has no settings")?;
     settings[2..6].copy_from_slice(&here[2..6]);
-    let pack_new = sango_core::bundle::replace_part_with(&with_events, 0, &settings, 4)?;
-    let bytes = if compressed { sango_core::lz::compress_lz11(&pack_new) } else { pack_new };
+    let pack_new = gen6_core::bundle::replace_part_with(&with_events, 0, &settings, 4)?;
+    let bytes = if compressed { gen6_core::lz::compress_lz11(&pack_new) } else { pack_new };
     let folder = crate::plugin_dir::maps(sd_dir, "zone");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(format!("{map}.bin"));
-    sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&folder, map, bytes.len())?;
     let mut made = made_maps();
     if !made.contains(&map) {
@@ -729,7 +729,7 @@ const PLACE_NAMES: usize = 90;
 
 /// The line of a place name, in the files of all the languages: the line that has this text in one of them, else two new
 /// lines after the last one (the name and its second text). A name of the game is never changed: other maps use it.
-pub(crate) fn place_name_line(files: &mut [sango_core::text::TextFile], name: &str) -> Result<usize, String> {
+pub(crate) fn place_name_line(files: &mut [gen6_core::text::TextFile], name: &str) -> Result<usize, String> {
     for file in files.iter() {
         if let Some(line) = (0..file.len()).step_by(2).find(|&line| file.text(line).as_deref() == Some(name)) {
             return Ok(line);
@@ -751,14 +751,14 @@ pub(crate) fn place_name_line(files: &mut [sango_core::text::TextFile], name: &s
 /// Gives a map of the SD card a place name. A name that the game does not have is added to the texts of the eight
 /// languages. Call it before [`write_zone_table`].
 pub fn set_place_name(arc_dir: &str, sd_dir: &str, map: usize, name: &str) -> Result<(), String> {
-    use sango_core::text::{sd_path, TextFile, LANGUAGES};
-    let dump = sango_core::Dump::open(arc_dir)?;
-    let sd = sango_core::SdCard::open(sd_dir)?;
+    use gen6_core::text::{sd_path, TextFile, LANGUAGES};
+    let dump = gen6_core::Dump::open(arc_dir)?;
+    let sd = gen6_core::SdCard::open(sd_dir)?;
     let mut languages = Vec::new();
     let mut files = Vec::new();
     for (language, entry) in LANGUAGES.iter().enumerate() {
-        let Ok(garc) = sango_core::Garc::open(&dump.archive(entry.archive)) else { continue };
-        let bytes = sd.read(&sd_path(language, PLACE_NAMES)).or_else(|| garc.first_file(sango_core::text::native(PLACE_NAMES)).map(<[u8]>::to_vec)).ok_or("the file of the place names is missing")?;
+        let Ok(garc) = gen6_core::Garc::open(&dump.archive(entry.archive)) else { continue };
+        let bytes = sd.read(&sd_path(language, PLACE_NAMES)).or_else(|| garc.first_file(gen6_core::text::native(PLACE_NAMES)).map(<[u8]>::to_vec)).ok_or("the file of the place names is missing")?;
         files.push(TextFile::from_bytes(&bytes)?);
         languages.push(language);
     }
@@ -777,13 +777,13 @@ pub fn set_place_name(arc_dir: &str, sd_dir: &str, map: usize, name: &str) -> Re
     let path = folder.join(format!("{map}.bin"));
     let raw = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let pack = unpack(&raw)?;
-    let (_, parts) = sango_core::bundle::split(&pack)?;
+    let (_, parts) = gen6_core::bundle::split(&pack)?;
     let mut settings = parts.first().filter(|part| part.len() >= 30).ok_or("the settings of the map are too short")?.to_vec();
     let value = (u16_at(&settings, 28) & !0x3ff) | line as u16;
     put16(&mut settings, 28, value);
-    let pack = sango_core::bundle::replace_part_with(&pack, 0, &settings, 4)?;
-    let bytes = if raw.first() == Some(&0x11) { sango_core::lz::compress_lz11(&pack) } else { pack };
-    sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pack = gen6_core::bundle::replace_part_with(&pack, 0, &settings, 4)?;
+    let bytes = if raw.first() == Some(&0x11) { gen6_core::lz::compress_lz11(&pack) } else { pack };
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&folder, map, bytes.len())
 }
 
@@ -798,7 +798,7 @@ pub fn write_zone_table(arc_dir: &str, sd_dir: &str, map: usize) -> Result<(), S
     let folder = crate::plugin_dir::maps(sd_dir, "zone");
     let pack = std::fs::read(folder.join(format!("{map}.bin"))).map_err(|e| format!("the file of the map {map}: {e}"))?;
     let pack = unpack(&pack)?;
-    let (_, parts) = sango_core::bundle::split(&pack)?;
+    let (_, parts) = gen6_core::bundle::split(&pack)?;
     let settings = parts.first().and_then(|part| part.get(..SIZE)).ok_or("the settings of the map are too short")?;
     // The table that was already changed (the page Map Data writes it too), else the one of the game.
     let compressed = game.first() == Some(&0x11);
@@ -813,9 +813,9 @@ pub fn write_zone_table(arc_dir: &str, sd_dir: &str, map: usize) -> Result<(), S
         table.resize(MAP_LIMIT * SIZE, 0);
     }
     table.get_mut(map * SIZE..(map + 1) * SIZE).ok_or("the table of the maps is too short")?.copy_from_slice(settings);
-    let bytes = if compressed { sango_core::lz::compress_lz11(&table) } else { table };
+    let bytes = if compressed { gen6_core::lz::compress_lz11(&table) } else { table };
     let path = folder.join(format!("{number}.bin"));
-    sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&folder, number, bytes.len())?;
     if let Some(name) = english_place_name(arc_dir, sd_dir, usize::from(u16_at(settings, 28) & 0x3ff)) {
         put_map_name(&folder, map, &name)?;
@@ -832,7 +832,7 @@ fn put_map_name(folder: &std::path::Path, map: usize, name: &str) -> Result<(), 
     let start = format!("{map},");
     let mut lines: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default().lines().filter(|l| !l.starts_with(&start)).map(str::to_string).collect();
     lines.push(format!("{start}{name}"));
-    sango_core::write_whole(&path, (lines.join("\n") + "\n").as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
+    gen6_core::write_whole(&path, (lines.join("\n") + "\n").as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Changes the name of a new map in the list of the plugin. A map that is not in the list stays out of it.
@@ -846,13 +846,13 @@ pub fn rename_map(folder: &std::path::Path, map: usize, name: &str) -> Result<()
 
 /// The English place name of a line: the file of the SD card, else the one of the game.
 fn english_place_name(arc_dir: &str, sd_dir: &str, line: usize) -> Option<String> {
-    use sango_core::text::{sd_path, TextFile, LANGUAGES};
+    use gen6_core::text::{sd_path, TextFile, LANGUAGES};
     const ENGLISH: usize = 2;
-    let on_card = sango_core::SdCard::open(sd_dir).ok().and_then(|sd| sd.read(&sd_path(ENGLISH, PLACE_NAMES)));
+    let on_card = gen6_core::SdCard::open(sd_dir).ok().and_then(|sd| sd.read(&sd_path(ENGLISH, PLACE_NAMES)));
     let bytes = on_card.or_else(|| {
-        let dump = sango_core::Dump::open(arc_dir).ok()?;
-        let garc = sango_core::Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok()?;
-        garc.first_file(sango_core::text::native(PLACE_NAMES)).map(<[u8]>::to_vec)
+        let dump = gen6_core::Dump::open(arc_dir).ok()?;
+        let garc = gen6_core::Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok()?;
+        garc.first_file(gen6_core::text::native(PLACE_NAMES)).map(<[u8]>::to_vec)
     })?;
     TextFile::from_bytes(&bytes).ok()?.text(line).filter(|name| !name.is_empty())
 }
@@ -872,7 +872,7 @@ pub fn reset_matrix(sd_dir: &str, matrix: usize) -> Result<(), String> {
 /// has no block of its own: this is the part of the world that it lives in.
 pub fn blocks_of_map(arc_dir: &str, matrix: usize, map: usize) -> Vec<usize> {
     // (A folder that does not exist: the matrix of the game, not the one of the user.)
-    let nowhere = std::env::temp_dir().join("sango_editor_no_such_folder");
+    let nowhere = std::env::temp_dir().join("gen6_editor_no_such_folder");
     let (Ok(layout), Ok(events)) = (read_matrix(arc_dir, &nowhere.to_string_lossy(), matrix), read_map_events(arc_dir, map)) else { return Vec::new() };
     let mut cells: std::collections::BTreeSet<(usize, usize)> = Default::default();
     let mut add = |tx: f32, tz: f32| {
@@ -966,7 +966,7 @@ pub fn read_map_override(sd_dir: &str, map: usize) -> Option<MapEvents> {
 /// events keeps it.
 fn with_entry_script_of(events: &MapEvents, pack: &[u8]) -> MapEvents {
     let mut events = events.clone();
-    let now = sango_core::bundle::split(pack).ok().and_then(|(_, parts)| parts.get(1).and_then(|part| MapEvents::parse(part).ok()));
+    let now = gen6_core::bundle::split(pack).ok().and_then(|(_, parts)| parts.get(1).and_then(|part| MapEvents::parse(part).ok()));
     if let Some(now) = now {
         (events.tail, events.head) = (now.tail, now.head);
     }
@@ -980,12 +980,12 @@ pub fn write_map_override(arc_dir: &str, sd_dir: &str, map: usize, events: &MapE
     let raw = zone_bytes(&maps, map).ok_or("no such map")?;
     let compressed = raw.first() == Some(&0x11);
     let pack_bytes = unpack(&raw)?;
-    let pack_new = sango_core::bundle::replace_part_with(&pack_bytes, 1, &with_entry_script_of(events, &pack_bytes).to_bytes(), 4)?;
-    let bytes = if compressed { sango_core::lz::compress_lz11(&pack_new) } else { pack_new };
+    let pack_new = gen6_core::bundle::replace_part_with(&pack_bytes, 1, &with_entry_script_of(events, &pack_bytes).to_bytes(), 4)?;
+    let bytes = if compressed { gen6_core::lz::compress_lz11(&pack_new) } else { pack_new };
     let folder = crate::plugin_dir::maps(sd_dir, "zone");
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(format!("{map}.bin"));
-    sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&folder, map, bytes.len())?;
     Ok(format!("{} ({} bytes)", path.display(), bytes.len()))
 }
@@ -1002,7 +1002,7 @@ fn restore_game_events(arc_dir: &str, sd_dir: &str, map: usize) -> Result<bool, 
     let events = map_parts(game)?.get(1).cloned().ok_or("the map has no events")?;
     let current = unpack(&raw)?;
     let events = with_entry_script_of(&MapEvents::parse(&events)?, &current).to_bytes();
-    let restored = sango_core::bundle::replace_part_with(&current, 1, &events, 4)?;
+    let restored = gen6_core::bundle::replace_part_with(&current, 1, &events, 4)?;
     if restored == unpack(game)? {
         std::fs::remove_file(&file).map_err(|e| format!("{}: {e}", file.display()))?;
         crate::edit::remove_index(&folder, map)?;
@@ -1011,8 +1011,8 @@ fn restore_game_events(arc_dir: &str, sd_dir: &str, map: usize) -> Result<bool, 
     if restored == current {
         return Ok(false);
     }
-    let bytes = if raw.first() == Some(&0x11) { sango_core::lz::compress_lz11(&restored) } else { restored };
-    sango_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    let bytes = if raw.first() == Some(&0x11) { gen6_core::lz::compress_lz11(&restored) } else { restored };
+    gen6_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
     crate::edit::write_index(&folder, map, bytes.len())?;
     Ok(true)
 }
@@ -1033,7 +1033,7 @@ pub fn reset_map(arc_dir: &str, sd_dir: &str, map: usize) -> Result<String, Stri
         let empty = MapEvents::default();
         let text = merge_file(&old, map, &empty, &empty);
         if text.lines().any(|l| !l.starts_with('#')) {
-            sango_core::write_whole(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+            gen6_core::write_whole(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
         } else {
             let _ = std::fs::remove_file(&path);
         }
@@ -1076,7 +1076,7 @@ pub fn write_character_lines(sd_dir: &str, map: usize, base: &MapEvents, now: &M
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
-        sango_core::write_whole(&path, text).map_err(|e| format!("{}: {e}", path.display()))
+        gen6_core::write_whole(&path, text).map_err(|e| format!("{}: {e}", path.display()))
     } else if path.exists() {
         std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
     } else {
@@ -1291,7 +1291,7 @@ fn character_line(map: usize, add: bool, index: usize, c: &Character) -> String 
 /// maps stay, and the lines of this map are written again from the
 /// difference between the events of the game (`base`) and the events now.
 pub fn merge_file(old: &str, map: usize, base: &MapEvents, now: &MapEvents) -> String {
-    let mut out = String::from("# Sango map events. map S+|S=|T+|T=|W+|W=|C=|D+ index fields.\n");
+    let mut out = String::from("# Gen6 map events. map S+|S=|T+|T=|W+|W=|C=|D+ index fields.\n");
     for line in old.lines() {
         if line.trim().is_empty() || line.starts_with('#') {
             continue;
@@ -1363,7 +1363,7 @@ mod matrix_test {
     /// With the dump of the game: the world of Slateport City has one map and no grid of maps; the one of the region has one.
     #[test]
     fn only_a_world_of_several_maps_has_a_grid_of_maps() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let city = super::read_matrix(&dir, "", 13).unwrap();
         assert_eq!((city.width, city.height, city.zones.len()), (2, 2, 0));
         let worlds = super::list_worlds(&dir).unwrap();
@@ -1379,10 +1379,10 @@ mod zone_pack_test {
     /// With the dump of the game: a copy of a map of another world takes the tileset and the world of its new place.
     #[test]
     fn a_copy_of_a_map_of_another_world_takes_the_world_of_its_place() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let worlds = list_worlds(&dir).unwrap();
         let (from, here) = (worlds.iter().find(|w| w.matrix == 13).unwrap().maps[0], worlds.iter().find(|w| w.matrix != 13 && w.matrix != 0).unwrap().maps[0]);
-        let sd = std::env::temp_dir().join("sango_zone_pack_test");
+        let sd = std::env::temp_dir().join("gen6_zone_pack_test");
         write_zone_pack(&dir, sd.to_str().unwrap(), 1, from, here, &MapEvents::default()).unwrap();
         let written = std::fs::read(crate::plugin_dir::maps(sd.to_str().unwrap(), "zone").join("1.bin")).unwrap();
         let new = map_parts(&written).unwrap()[0].clone();
@@ -1401,8 +1401,8 @@ mod new_block_test {
     /// With the dump of the game: a new block has the number after the game, and its file of the SD card is read back.
     #[test]
     fn a_new_block_is_read_from_the_sd_card() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
-        let sd = std::env::temp_dir().join(format!("sango_new_block_{}", std::process::id()));
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        let sd = std::env::temp_dir().join(format!("gen6_new_block_{}", std::process::id()));
         let numbers = new_block_numbers(sd.to_str().unwrap());
         assert_eq!(numbers[..2], [GAME_BLOCKS, GAME_BLOCKS + 1]);
         let mut copy = crate::edit::EditableBlock::load_game(&dir, 1).unwrap();
@@ -1417,7 +1417,7 @@ mod new_block_test {
 
 #[cfg(test)]
 mod place_name_tests {
-    use sango_core::text::TextFile;
+    use gen6_core::text::TextFile;
 
     #[test]
     fn a_new_place_name_goes_after_the_last_line_of_every_language() {
@@ -1442,8 +1442,8 @@ mod map_after_the_game_test {
     /// size that the plugin accepts.
     #[test]
     fn a_map_after_the_game_makes_the_table_grow() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
-        let sd = std::env::temp_dir().join(format!("sango_new_map_{}", std::process::id()));
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        let sd = std::env::temp_dir().join(format!("gen6_new_map_{}", std::process::id()));
         let sd_text = sd.to_str().unwrap();
         assert_eq!(new_map_numbers(sd_text)[0], FIRST_NEW_MAP);
         write_zone_pack(&dir, sd_text, FIRST_NEW_MAP, 6, 6, &MapEvents::default()).unwrap();
@@ -1451,12 +1451,12 @@ mod map_after_the_game_test {
         let table = std::fs::read(sd.join("zone/536.bin")).unwrap();
         assert_eq!(table.len(), MAP_LIMIT * 56);
         let pack = unpack(&std::fs::read(sd.join("zone/538.bin")).unwrap()).unwrap();
-        let (_, parts) = sango_core::bundle::split(&pack).unwrap();
+        let (_, parts) = gen6_core::bundle::split(&pack).unwrap();
         assert_eq!(&table[FIRST_NEW_MAP * 56..FIRST_NEW_MAP * 56 + 56], &parts[0][..56]);
         // The map before it is the one of the game.
         assert_eq!(new_map_numbers(sd_text)[0], FIRST_NEW_MAP + 1);
         let index = std::fs::read(sd.join("zone/index.bin")).unwrap();
-        assert!(sango_core::file_lists::parse_index(&index).unwrap().contains(&(536, (MAP_LIMIT * 56) as u32)));
+        assert!(gen6_core::file_lists::parse_index(&index).unwrap().contains(&(536, (MAP_LIMIT * 56) as u32)));
         std::fs::remove_dir_all(sd).unwrap();
     }
 }

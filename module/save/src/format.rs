@@ -340,7 +340,7 @@ mod test {
     /// With a save of X or Y of the emulator: the file parses and the trainer is read.
     #[test]
     fn a_real_save_of_x_and_y_is_read() {
-        let Ok(path) = std::env::var("SANGO_SAVE_X_Y") else { return };
+        let Ok(path) = std::env::var("GEN6_SAVE_X_Y") else { return };
         let save = Save::read(std::path::Path::new(&path)).unwrap();
         assert!(save.is_x_y());
         assert!(!crate::data::Trainer::read(&save).name.is_empty());
@@ -350,7 +350,7 @@ mod test {
     }
 
     fn folder(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("sango_save_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_save_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         folder

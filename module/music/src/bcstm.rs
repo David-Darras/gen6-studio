@@ -28,7 +28,7 @@
 //! block `DATA`. Each channel has 16 coefficients, the first frame header and two history samples, and the same three values for the
 //! start of the loop.
 
-use sango_cry::adpcm::{self, Coefficients, FRAME_BYTES, FRAME_SAMPLES};
+use gen6_cry::adpcm::{self, Coefficients, FRAME_BYTES, FRAME_SAMPLES};
 
 /// The bytes of a block of samples for each channel in the files that Studio writes (the files of the game use this size).
 const BLOCK_BYTES: usize = 0x2000;

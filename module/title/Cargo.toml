@@ -1,18 +1,18 @@
 [package]
-name = "sango-title"
+name = "gen6-title"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Title Screen page of Sango Studio: the pictures, the Pokémon and the sequences of the title screen."
+description = "The Title Screen page of Gen6 Studio: the pictures, the Pokémon and the sequences of the title screen."
 
 [dependencies]
-sango-core.workspace = true
-sango-feature.workspace = true
-sango-stage.workspace = true
-sango-ui.workspace = true
-sango-layout.workspace = true
-sango-species-base.workspace = true
-sango-species.workspace = true
-sango-music.workspace = true
+gen6-core.workspace = true
+gen6-feature.workspace = true
+gen6-stage.workspace = true
+gen6-ui.workspace = true
+gen6-layout.workspace = true
+gen6-species-base.workspace = true
+gen6-species.workspace = true
+gen6-music.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 rfd.workspace = true

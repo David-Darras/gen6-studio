@@ -27,7 +27,7 @@
 //! the table of the next forms: the form 1 of a species is at `next[species]`, the form 2 at
 //! `next[next[species]]`, and so on.
 
-use sango_core::Bundle;
+use gen6_core::Bundle;
 
 /// The number of the archive.
 pub const ARCHIVE: usize = 132;
@@ -149,8 +149,8 @@ mod test {
     /// With the dump of the game: Bulbasaur is a quadruped, Charizard is bipedal with a tail.
     #[test]
     fn the_shapes_of_the_dump_are_the_ones_of_bulbapedia() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let garc = sango_core::Garc::open(&std::path::Path::new(&root).join("a/1/3/2")).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let garc = gen6_core::Garc::open(&std::path::Path::new(&root).join("a/1/3/2")).unwrap();
         let d = PokedexData::from_bytes(garc.first_file(FILE).unwrap().to_vec()).unwrap();
         assert_eq!(d.to_bytes(), garc.first_file(FILE).unwrap());
         assert_eq!(d.shape(1, 0), Some(4)); // Bulbasaur: four-legged

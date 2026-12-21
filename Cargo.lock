@@ -1199,6 +1199,683 @@ dependencies = [
 ]
 
 [[package]]
+name = "gen6-ability"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-rules",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-amie"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-archive"
+version = "0.1.0"
+dependencies = [
+ "gen6-choreography",
+ "gen6-core",
+ "gen6-effect",
+ "gen6-encounter",
+ "gen6-item",
+ "gen6-move",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "gen6-zone",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-battle"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-stage",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-berry-tree"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-ui",
+]
+
+[[package]]
+name = "gen6-camera"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-stage",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-character"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-modelport",
+ "gen6-species",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-check"
+version = "0.1.0"
+dependencies = [
+ "gen6-choreography",
+ "gen6-core",
+ "gen6-cry",
+ "gen6-pack",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+ "zip",
+]
+
+[[package]]
+name = "gen6-choreography"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-music",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-contest"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-core"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "memmap2",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "gen6-cry"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "puremp3",
+]
+
+[[package]]
+name = "gen6-effect"
+version = "0.1.0"
+dependencies = [
+ "gen6-choreography",
+ "gen6-core",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-encounter"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-feature"
+version = "0.1.0"
+dependencies = [
+ "gen6-character",
+ "gen6-core",
+ "gen6-layout",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-ui",
+ "gen6-zone",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-fixed"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-font"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "gen6-core",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-formula"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-hidden-item"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-ui",
+]
+
+[[package]]
+name = "gen6-home"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-item"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-rules",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-layout"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-leveling-rate"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-machine"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-maison"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-menu"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+]
+
+[[package]]
+name = "gen6-modelport"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "image",
+ "serde_json",
+]
+
+[[package]]
+name = "gen6-move"
+version = "0.1.0"
+dependencies = [
+ "gen6-choreography",
+ "gen6-core",
+ "gen6-rules",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-music"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-cry",
+ "gen6-pack",
+ "gen6-species-base",
+ "gen6-ui",
+ "mp3lame-encoder",
+ "puremp3",
+ "rfd",
+ "rodio",
+ "symphonia",
+]
+
+[[package]]
+name = "gen6-nature"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-overworld"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "eframe",
+ "gen6-core",
+ "gen6-species-base",
+ "gen6-ui",
+ "glam",
+ "image",
+ "naga",
+ "png 0.17.16",
+ "rfd",
+ "serde_json",
+]
+
+[[package]]
+name = "gen6-pack"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-modelport",
+ "image",
+ "serde",
+ "serde_json",
+ "zip",
+]
+
+[[package]]
+name = "gen6-packs"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-pack",
+ "gen6-species",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-player"
+version = "0.1.0"
+dependencies = [
+ "gen6-character",
+ "gen6-core",
+ "gen6-layout",
+ "gen6-modelport",
+ "gen6-species",
+ "gen6-trainer",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-rules"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species-base",
+ "gen6-ui",
+]
+
+[[package]]
+name = "gen6-save"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-layout",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-trainer",
+ "gen6-ui",
+ "gen6-zone",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-script"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "gen6-shop"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-soaring"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-modelport",
+ "gen6-species",
+ "gen6-ui",
+]
+
+[[package]]
+name = "gen6-special-motion"
+version = "0.1.0"
+dependencies = [
+ "gen6-character",
+ "gen6-core",
+ "gen6-modelport",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-ui",
+]
+
+[[package]]
+name = "gen6-species"
+version = "0.1.0"
+dependencies = [
+ "gen6-choreography",
+ "gen6-core",
+ "gen6-cry",
+ "gen6-effect",
+ "gen6-modelport",
+ "gen6-music",
+ "gen6-pack",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+ "rodio",
+ "serde",
+ "serde_json",
+ "zerocopy",
+]
+
+[[package]]
+name = "gen6-species-base"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-layout",
+ "gen6-pack",
+ "gen6-ui",
+ "zerocopy",
+]
+
+[[package]]
+name = "gen6-stage"
+version = "0.1.0"
+dependencies = [
+ "gen6-choreography",
+ "gen6-core",
+ "gen6-effect",
+ "gen6-layout",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+]
+
+[[package]]
+name = "gen6-status"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-rules",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-story"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species-base",
+ "gen6-ui",
+ "gen6-zone",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-studio"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "gen6-ability",
+ "gen6-amie",
+ "gen6-archive",
+ "gen6-battle",
+ "gen6-berry-tree",
+ "gen6-camera",
+ "gen6-character",
+ "gen6-check",
+ "gen6-choreography",
+ "gen6-contest",
+ "gen6-core",
+ "gen6-effect",
+ "gen6-encounter",
+ "gen6-feature",
+ "gen6-fixed",
+ "gen6-font",
+ "gen6-formula",
+ "gen6-hidden-item",
+ "gen6-home",
+ "gen6-item",
+ "gen6-layout",
+ "gen6-leveling-rate",
+ "gen6-machine",
+ "gen6-maison",
+ "gen6-menu",
+ "gen6-move",
+ "gen6-music",
+ "gen6-nature",
+ "gen6-overworld",
+ "gen6-packs",
+ "gen6-player",
+ "gen6-save",
+ "gen6-script",
+ "gen6-shop",
+ "gen6-soaring",
+ "gen6-special-motion",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-stage",
+ "gen6-status",
+ "gen6-story",
+ "gen6-title",
+ "gen6-trainer",
+ "gen6-training",
+ "gen6-training-battle",
+ "gen6-type",
+ "gen6-ui",
+ "gen6-weather",
+ "gen6-zone",
+ "image",
+]
+
+[[package]]
+name = "gen6-title"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-feature",
+ "gen6-layout",
+ "gen6-music",
+ "gen6-species",
+ "gen6-species-base",
+ "gen6-stage",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-trainer"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-modelport",
+ "gen6-overworld",
+ "gen6-species",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-training"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-layout",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-training-battle"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-type"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-species-base",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-ui"
+version = "0.1.0"
+dependencies = [
+ "eframe",
+ "gen6-core",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-weather"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-effect",
+ "gen6-rules",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
+name = "gen6-zone"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-music",
+ "gen6-overworld",
+ "gen6-ui",
+ "rfd",
+]
+
+[[package]]
 name = "gethostname"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2729,683 +3406,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502"
 dependencies = [
  "winapi-util",
-]
-
-[[package]]
-name = "sango-ability"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-rules",
- "sango-species",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-amie"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-archive"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-choreography",
- "sango-core",
- "sango-effect",
- "sango-encounter",
- "sango-item",
- "sango-move",
- "sango-species",
- "sango-species-base",
- "sango-ui",
- "sango-zone",
-]
-
-[[package]]
-name = "sango-battle"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-stage",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-berry-tree"
-version = "0.1.0"
-dependencies = [
- "sango-core",
- "sango-overworld",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-camera"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-stage",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-character"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-modelport",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-check"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-choreography",
- "sango-core",
- "sango-cry",
- "sango-pack",
- "sango-species-base",
- "sango-ui",
- "zip",
-]
-
-[[package]]
-name = "sango-choreography"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-music",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-contest"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-core"
-version = "0.1.0"
-dependencies = [
- "image",
- "memmap2",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "sango-cry"
-version = "0.1.0"
-dependencies = [
- "puremp3",
- "sango-core",
-]
-
-[[package]]
-name = "sango-effect"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-choreography",
- "sango-core",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-encounter"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-overworld",
- "sango-species",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-feature"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-character",
- "sango-core",
- "sango-layout",
- "sango-overworld",
- "sango-species",
- "sango-ui",
- "sango-zone",
-]
-
-[[package]]
-name = "sango-fixed"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-font"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "image",
- "rfd",
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-formula"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-hidden-item"
-version = "0.1.0"
-dependencies = [
- "sango-core",
- "sango-overworld",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-home"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-item"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-rules",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-layout"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-leveling-rate"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-machine"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-maison"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-menu"
-version = "0.1.0"
-dependencies = [
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-modelport"
-version = "0.1.0"
-dependencies = [
- "image",
- "sango-core",
- "serde_json",
-]
-
-[[package]]
-name = "sango-move"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-choreography",
- "sango-core",
- "sango-rules",
- "sango-species",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-music"
-version = "0.1.0"
-dependencies = [
- "mp3lame-encoder",
- "puremp3",
- "rfd",
- "rodio",
- "sango-core",
- "sango-cry",
- "sango-pack",
- "sango-species-base",
- "sango-ui",
- "symphonia",
-]
-
-[[package]]
-name = "sango-nature"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-overworld"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "eframe",
- "glam",
- "image",
- "naga",
- "png 0.17.16",
- "rfd",
- "sango-core",
- "sango-species-base",
- "sango-ui",
- "serde_json",
-]
-
-[[package]]
-name = "sango-pack"
-version = "0.1.0"
-dependencies = [
- "image",
- "sango-core",
- "sango-modelport",
- "serde",
- "serde_json",
- "zip",
-]
-
-[[package]]
-name = "sango-packs"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-pack",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-player"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-character",
- "sango-core",
- "sango-layout",
- "sango-modelport",
- "sango-species",
- "sango-trainer",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-rules"
-version = "0.1.0"
-dependencies = [
- "sango-core",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-save"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-layout",
- "sango-overworld",
- "sango-species",
- "sango-species-base",
- "sango-trainer",
- "sango-ui",
- "sango-zone",
-]
-
-[[package]]
-name = "sango-script"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-overworld",
- "sango-species",
- "sango-species-base",
- "sango-ui",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "sango-shop"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-soaring"
-version = "0.1.0"
-dependencies = [
- "sango-core",
- "sango-modelport",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-special-motion"
-version = "0.1.0"
-dependencies = [
- "sango-character",
- "sango-core",
- "sango-modelport",
- "sango-overworld",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-species"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "rodio",
- "sango-choreography",
- "sango-core",
- "sango-cry",
- "sango-effect",
- "sango-modelport",
- "sango-music",
- "sango-pack",
- "sango-species-base",
- "sango-ui",
- "serde",
- "serde_json",
- "zerocopy",
-]
-
-[[package]]
-name = "sango-species-base"
-version = "0.1.0"
-dependencies = [
- "sango-core",
- "sango-layout",
- "sango-pack",
- "sango-ui",
- "zerocopy",
-]
-
-[[package]]
-name = "sango-stage"
-version = "0.1.0"
-dependencies = [
- "image",
- "sango-choreography",
- "sango-core",
- "sango-effect",
- "sango-layout",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-status"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-rules",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-story"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species-base",
- "sango-ui",
- "sango-zone",
-]
-
-[[package]]
-name = "sango-studio"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "image",
- "sango-ability",
- "sango-amie",
- "sango-archive",
- "sango-battle",
- "sango-berry-tree",
- "sango-camera",
- "sango-character",
- "sango-check",
- "sango-choreography",
- "sango-contest",
- "sango-core",
- "sango-effect",
- "sango-encounter",
- "sango-feature",
- "sango-fixed",
- "sango-font",
- "sango-formula",
- "sango-hidden-item",
- "sango-home",
- "sango-item",
- "sango-layout",
- "sango-leveling-rate",
- "sango-machine",
- "sango-maison",
- "sango-menu",
- "sango-move",
- "sango-music",
- "sango-nature",
- "sango-overworld",
- "sango-packs",
- "sango-player",
- "sango-save",
- "sango-script",
- "sango-shop",
- "sango-soaring",
- "sango-special-motion",
- "sango-species",
- "sango-species-base",
- "sango-stage",
- "sango-status",
- "sango-story",
- "sango-title",
- "sango-trainer",
- "sango-training",
- "sango-training-battle",
- "sango-type",
- "sango-ui",
- "sango-weather",
- "sango-zone",
-]
-
-[[package]]
-name = "sango-title"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-feature",
- "sango-layout",
- "sango-music",
- "sango-species",
- "sango-species-base",
- "sango-stage",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-trainer"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-modelport",
- "sango-overworld",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-training"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-layout",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-training-battle"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-species",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-type"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-species-base",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-ui"
-version = "0.1.0"
-dependencies = [
- "eframe",
- "image",
- "rfd",
- "sango-core",
-]
-
-[[package]]
-name = "sango-weather"
-version = "0.1.0"
-dependencies = [
- "image",
- "rfd",
- "sango-core",
- "sango-effect",
- "sango-rules",
- "sango-ui",
-]
-
-[[package]]
-name = "sango-zone"
-version = "0.1.0"
-dependencies = [
- "rfd",
- "sango-core",
- "sango-music",
- "sango-overworld",
- "sango-ui",
 ]
 
 [[package]]

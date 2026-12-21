@@ -22,15 +22,15 @@
 mod data;
 
 use data::{Battles, Field, Kind, Show, Table};
-use sango_core::SdCard;
-use sango_ui::picker::{picker, Group};
-use sango_ui::text_lines::TextLines;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::text_lines::TextLines;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[(u16, &str)], width: f32) -> bool {
-    let shown = sango_ui::picker::numbered(*value, sango_ui::picker::max_of(names.iter().map(|(v, _)| *v)), names.iter().find(|(v, _)| v == value).map_or("Unknown", |(_, n)| n));
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().map(|(v, n)| (*v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(names.iter().map(|(v, _)| *v)), n))).collect() }])
+    let shown = gen6_ui::picker::numbered(*value, gen6_ui::picker::max_of(names.iter().map(|(v, _)| *v)), names.iter().find(|(v, _)| v == value).map_or("Unknown", |(_, n)| n));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().map(|(v, n)| (*v, gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(names.iter().map(|(v, _)| *v)), n))).collect() }])
 }
 
 /// The page.
@@ -43,7 +43,7 @@ pub struct TrainingBattlePage {
     game: Option<Battles>,
     saved: Option<Battles>,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Option<Battles>>,
+    history: gen6_ui::history::History<Option<Battles>>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -87,7 +87,7 @@ impl TrainingBattlePage {
         let Some(data) = &self.data else { return };
         let table = &self.tables[self.tab];
         let name = format!("training_battle_{}.csv", table.name.to_lowercase().replace(' ', "_"));
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, data.text(self.tab, table)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -96,7 +96,7 @@ impl TrainingBattlePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
@@ -141,12 +141,12 @@ impl TrainingBattlePage {
     fn label(&self, data: &Battles, t: usize, i: usize) -> String {
         let record = &data.records[t][i];
         match self.tables[t].archive {
-            117 => sango_ui::picker::numbered(i, data.records[t].len(), &format!("(level {})", self.tables[t].fields[0].get(record).unwrap_or(0.0))),
+            117 => gen6_ui::picker::numbered(i, data.records[t].len(), &format!("(level {})", self.tables[t].fields[0].get(record).unwrap_or(0.0))),
             118 | 119 => {
                 let species = self.tables[t].fields[0].get(record).unwrap_or(65535.0) as usize;
-                if species == 65535 { sango_ui::picker::numbered(i, data.records[t].len(), "(no Pokémon)") } else { sango_ui::picker::numbered(i, data.records[t].len(), &sango_species::species_name(species)) }
+                if species == 65535 { gen6_ui::picker::numbered(i, data.records[t].len(), "(no Pokémon)") } else { gen6_ui::picker::numbered(i, data.records[t].len(), &gen6_species::species_name(species)) }
             }
-            _ => sango_ui::picker::numbered(i, data.records[t].len(), ""),
+            _ => gen6_ui::picker::numbered(i, data.records[t].len(), ""),
         }
     }
 
@@ -230,7 +230,7 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
         let now = f.get(record).unwrap_or(0.0);
         if f.show == Show::Species {
             let mut pair = (now as usize, form.and_then(|g| g.get(record)).unwrap_or(0.0) as usize);
-            if sango_species::menus::pokemon_menu(ui, &format!("training_battle_species_{t}_{n}"), &mut pair, 220.0, None, None) {
+            if gen6_species::menus::pokemon_menu(ui, &format!("training_battle_species_{t}_{n}"), &mut pair, 220.0, None, None) {
                 f.set(record, pair.0 as f64);
                 if let Some(g) = form {
                     g.set(record, pair.1 as f64);
@@ -238,13 +238,13 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
             }
         } else if f.show == Show::Item {
             let mut item = now as u16;
-            if sango_species::menus::item_menu(ui, &format!("training_battle_item_{t}_{n}"), &mut item, 220.0, false) {
+            if gen6_species::menus::item_menu(ui, &format!("training_battle_item_{t}_{n}"), &mut item, 220.0, false) {
                 f.set(record, f64::from(item));
             }
         } else if f.show == Show::Goods {
             let mut id = now as u16;
-            let shown = goods.iter().find(|(v, _)| *v == id).map_or_else(|| sango_ui::picker::numbered(id, sango_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), "Unknown"), |(_, name)| sango_ui::picker::numbered(id, sango_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), name));
-            if picker(ui, &format!("training_battle_goods_{t}_{n}"), &shown, 220.0, &mut id, None, || vec![Group { title: String::new(), entries: goods.iter().map(|(v, name)| (*v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), name))).collect() }]) {
+            let shown = goods.iter().find(|(v, _)| *v == id).map_or_else(|| gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), "Unknown"), |(_, name)| gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), name));
+            if picker(ui, &format!("training_battle_goods_{t}_{n}"), &shown, 220.0, &mut id, None, || vec![Group { title: String::new(), entries: goods.iter().map(|(v, name)| (*v, gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(goods.iter().map(|(v, _)| *v)), name))).collect() }]) {
                 f.set(record, f64::from(id));
             }
         } else if !f.choices.is_empty() {

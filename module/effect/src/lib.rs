@@ -28,9 +28,9 @@ pub use effect_file::Effect;
 pub use preview::{length, looks, mix, seen, turned_axes, Look, Placed, Seen, View};
 
 use effect_file::{ColorCurve, FieldKind, FormKind, NumberCurve};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 /// The archive of the particle effects.
 const ARCHIVE: usize = 31;
@@ -137,13 +137,13 @@ pub struct EffectPage {
     status: Option<(bool, String)>,
     /// The pictures of the open effect, as textures.
     textures: Vec<Option<egui::TextureHandle>>,
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
     /// The preview of the open effect.
     view: PreviewState,
     /// The places in front of the camera that the choreographies give to the effects.
-    places: std::collections::HashMap<i32, Vec<sango_choreography::ScreenPlacement>>,
+    places: std::collections::HashMap<i32, Vec<gen6_choreography::ScreenPlacement>>,
     /// Undo and redo of the open effect.
-    history: sango_ui::history::History<Option<Effect>>,
+    history: gen6_ui::history::History<Option<Effect>>,
 }
 
 impl Default for EffectPage {
@@ -288,7 +288,7 @@ fn path(file: usize) -> String {
 
 /// The bytes of a file of the SD card, decompressed when they are compressed.
 fn plain(bytes: Vec<u8>) -> Vec<u8> {
-    if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).unwrap_or_default() } else { bytes }
+    if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).unwrap_or_default() } else { bytes }
 }
 
 /// A white box with an outline, like the number boxes of the other pages: the user sees that it can be edited.
@@ -366,14 +366,14 @@ impl EffectPage {
             Ok(garc) => {
                 self.names = match &self.source.files {
                     Some(files) => files.iter().map(|(_, name)| name.clone()).collect(),
-                    None => (1..garc.file_count()).map(|id| sango_choreography::EFFECT_NAMES.iter().find(|(number, _)| *number as usize == id).map_or_else(|| format!("Effect {id}"), |(_, name)| name.to_string())).collect(),
+                    None => (1..garc.file_count()).map(|id| gen6_choreography::EFFECT_NAMES.iter().find(|(number, _)| *number as usize == id).map_or_else(|| format!("Effect {id}"), |(_, name)| name.to_string())).collect(),
                 };
                 self.garc = Some(garc);
             }
             Err(message) => self.error = Some(message),
         }
         // The places on the top screen come from the choreographies: only the effects of the battles have some.
-        self.places = if self.source.files.is_none() { sango_choreography::screen_placements(dump) } else { Default::default() };
+        self.places = if self.source.files.is_none() { gen6_choreography::screen_placements(dump) } else { Default::default() };
         self.view.viewed = None;
         self.effect = None;
         self.history.clear();
@@ -496,7 +496,7 @@ impl EffectPage {
         } else {
             bytes.clone()
         };
-        let stored = if self.source.compressed { sango_core::lz::compress_lz11(&whole) } else { whole.clone() };
+        let stored = if self.source.compressed { gen6_core::lz::compress_lz11(&whole) } else { whole.clone() };
         match sd.write(&self.sd_path(self.file), &stored) {
             Ok(_) => {
                 self.container = whole;
@@ -524,7 +524,7 @@ impl EffectPage {
             return;
         }
         let (Some(sd), Some(garc)) = (session.sd.as_ref(), self.garc.as_ref()) else { return };
-        let stamp = sango_core::change_count();
+        let stamp = gen6_core::change_count();
         if self.extra_for == Some(stamp) {
             return;
         }
@@ -532,7 +532,7 @@ impl EffectPage {
         let count = garc.file_count();
         let mut files: Vec<usize> = sd.files_in(FOLDER).iter().filter_map(|file| file.strip_prefix("effect/")?.strip_suffix(".bin")?.parse::<usize>().ok()).filter(|&number| number >= count).collect();
         files.sort_unstable();
-        let names = sango_choreography::new_effect_names(sd);
+        let names = gen6_choreography::new_effect_names(sd);
         self.extra = files.into_iter().map(|number| (number, names.iter().find(|(known, _)| *known == number).map_or_else(|| format!("New effect {number}"), |(_, name)| name.clone()))).collect();
     }
 
@@ -554,7 +554,7 @@ impl EffectPage {
             ui.horizontal(|ui| {
                 ui.label("Starts from");
                 let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
-                sango_species_base::searchable_picker(ui, "effect_new_from", &mut from, &names, 280.0);
+                gen6_species_base::searchable_picker(ui, "effect_new_from", &mut from, &names, 280.0);
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
@@ -566,7 +566,7 @@ impl EffectPage {
             // The bytes of the effect that it starts from: the SD card first, then the game.
             let bytes = sd.read(&self.sd_path(from)).map(plain).or_else(|| self.garc.as_ref().and_then(|garc| garc.first_file_decompressed(from)));
             match bytes {
-                Some(bytes) => match sd.write(&self.sd_path(number), &sango_core::lz::compress_lz11(&bytes)) {
+                Some(bytes) => match sd.write(&self.sd_path(number), &gen6_core::lz::compress_lz11(&bytes)) {
                     Ok(_) => {
                         self.file = number;
                         self.extra_for = None;
@@ -631,9 +631,9 @@ impl EffectPage {
                 ui.horizontal(|ui| {
                     ui.label("Place");
                     let mut chosen = view.place as u16;
-                    let entries = || vec![sango_ui::picker::Group { title: String::new(), entries: (0..places.len()).map(|at| (at as u16, sango_ui::picker::numbered(at, places.len(), &label(at)))).collect() }];
+                    let entries = || vec![gen6_ui::picker::Group { title: String::new(), entries: (0..places.len()).map(|at| (at as u16, gen6_ui::picker::numbered(at, places.len(), &label(at)))).collect() }];
                     let width = (ui.available_width() - 10.0).clamp(160.0, 420.0);
-                    if sango_ui::picker::picker(ui, "effect_place", &sango_ui::picker::numbered(view.place, places.len(), &label(view.place)), width, &mut chosen, None, entries) {
+                    if gen6_ui::picker::picker(ui, "effect_place", &gen6_ui::picker::numbered(view.place, places.len(), &label(view.place)), width, &mut chosen, None, entries) {
                         view.place = usize::from(chosen);
                     }
                 });
@@ -693,7 +693,7 @@ impl EffectPage {
                     // A picture of the same size goes into the texture that exists: no new texture for each picture.
                     match &mut view.texture {
                         Some(texture) if texture.size() == [answer.width, answer.height] => texture.set(image, egui::TextureOptions::LINEAR),
-                        _ => view.texture = Some(sango_ui::textures::load(ui.ctx(), "effect_preview", image, egui::TextureOptions::LINEAR)),
+                        _ => view.texture = Some(gen6_ui::textures::load(ui.ctx(), "effect_preview", image, egui::TextureOptions::LINEAR)),
                     }
                     view.shown = Some(answer.shown);
                 }
@@ -765,10 +765,10 @@ impl EffectPage {
                 names.extend(self.extra.iter().map(|(_, label)| label.as_str()));
                 let mut place = if self.file <= count { self.file } else { self.extra.iter().position(|(file, _)| *file == self.file).map_or(self.file, |at| count + 1 + at) };
                 if !limited {
-                    sango_species_base::searchable_picker(ui, "effect_file", &mut place, &names, 320.0);
+                    gen6_species_base::searchable_picker(ui, "effect_file", &mut place, &names, 320.0);
                 } else if let Some((list, value)) = self.picker.as_mut() {
                     let list: Vec<&str> = list.iter().map(String::as_str).collect();
-                    sango_species_base::searchable_picker(ui, "effect_choice", value, &list, 320.0);
+                    gen6_species_base::searchable_picker(ui, "effect_choice", value, &list, 320.0);
                 }
                 let file = if place <= count { place } else { self.extra.get(place - count - 1).map_or(place, |(file, _)| *file) };
                 if !limited && file != self.file && place >= 1 && place <= names.len() {
@@ -791,7 +791,7 @@ impl EffectPage {
                 if let (true, Some(sd)) = (clicks.delete, session.sd.as_ref()) {
                     // A new effect goes away with its name. A choreography that uses it keeps its number: it shows nothing.
                     let _ = sd.remove(&self.sd_path(self.file));
-                    let _ = sango_choreography::set_new_effect_name(sd, self.file, "");
+                    let _ = gen6_choreography::set_new_effect_name(sd, self.file, "");
                     self.status = Some((true, format!("The new effect {} is deleted.", self.file)));
                     self.file = 1;
                     self.extra_for = None;
@@ -805,9 +805,9 @@ impl EffectPage {
                         self.new_name = self.extra.iter().find(|(file, _)| *file == self.file).map(|(_, label)| label.clone()).filter(|label| !label.starts_with("New effect ")).unwrap_or_default();
                     }
                     ui.label("Name");
-                    if sango_ui::game_text::edit_line(ui, "effect_new_name", &mut self.new_name, 170.0).changed() {
+                    if gen6_ui::game_text::edit_line(ui, "effect_new_name", &mut self.new_name, 170.0).changed() {
                         if let Some(sd) = session.sd.as_ref() {
-                            let _ = sango_choreography::set_new_effect_name(sd, self.file, &self.new_name);
+                            let _ = gen6_choreography::set_new_effect_name(sd, self.file, &self.new_name);
                             self.extra_for = None;
                         }
                     }
@@ -876,19 +876,19 @@ impl EffectPage {
                 .map(|layer| {
                     let name = effect.emitter_name(layer);
                     let off = if effect.emission(layer).ratio <= 0.0 { "  (off)" } else { "" };
-                    sango_ui::picker::numbered(layer + 1, count, &if name.is_empty() { format!("Layer {}{off}", layer + 1) } else { format!("{name}{off}") })
+                    gen6_ui::picker::numbered(layer + 1, count, &if name.is_empty() { format!("Layer {}{off}", layer + 1) } else { format!("{name}{off}") })
                 })
                 .collect();
             ui.horizontal(|ui| {
                 ui.label("Layer").on_hover_text("An effect is made of layers. Each layer makes its own particles: choose one to change it.");
                 let width = (ui.available_width() - if structural { 270.0 } else { 20.0 }).clamp(160.0, 420.0);
-                let combo = sango_ui::menu::ComboBox::from_id_salt("effect_layer").width(width).selected_text(labels[self.layer].as_str()).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("effect_layer").width(width).selected_text(labels[self.layer].as_str()).show_ui(ui, |ui| {
                     for (layer, label) in labels.iter().enumerate() {
-                        sango_ui::widget::menu_value(ui, &mut self.layer, layer, label);
+                        gen6_ui::widget::menu_value(ui, &mut self.layer, layer, label);
                     }
                 });
                 let places: Vec<usize> = (0..count).collect();
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.layer, &places);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.layer, &places);
                 // A layer that is off makes no particle.
                 let mut emission = effect.emission(self.layer);
                 if structural {
@@ -985,7 +985,7 @@ fn pictures_card(ui: &mut egui::Ui, effect: &mut Effect, textures: &mut Vec<Opti
                     ui.label(widget::hint(&format!("{} x {}", picture.width, picture.height)));
                     if textures[place].is_none() {
                         if let Some(rgba) = effect.picture_rgba(place) {
-                            textures[place] = Some(sango_ui::textures::load(ui.ctx(), format!("effect_picture_{place}"), egui::ColorImage::from_rgba_unmultiplied([picture.width, picture.height], &rgba), egui::TextureOptions::NEAREST));
+                            textures[place] = Some(gen6_ui::textures::load(ui.ctx(), format!("effect_picture_{place}"), egui::ColorImage::from_rgba_unmultiplied([picture.width, picture.height], &rgba), egui::TextureOptions::NEAREST));
                         }
                     }
                     let size = egui::vec2(112.0, 84.0);
@@ -1022,7 +1022,7 @@ fn pictures_card(ui: &mut egui::Ui, effect: &mut Effect, textures: &mut Vec<Opti
 fn export_picture(effect: &Effect, place: usize, name: &str) -> Option<(bool, String)> {
     let picture = &effect.pictures()[place];
     let file_name = if name.is_empty() { format!("picture_{}.png", place + 1) } else { format!("{name}.png") };
-    let path = sango_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(file_name).add_filter("PNG picture", &["png"]).save_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(file_name).add_filter("PNG picture", &["png"]).save_file()?;
     let result = effect.picture_rgba(place).ok_or_else(|| "The picture cannot be read.".to_string()).and_then(|rgba| image::save_buffer(&path, &rgba, picture.width as u32, picture.height as u32, image::ColorType::Rgba8).map_err(|e| format!("{}: {e}", path.display())));
     Some(match result {
         Ok(()) => (true, format!("Exported {}.", path.display())),
@@ -1032,7 +1032,7 @@ fn export_picture(effect: &Effect, place: usize, name: &str) -> Option<(bool, St
 
 /// Replaces a picture by a PNG file that the user chooses. The file must have the size of the picture.
 fn import_picture(effect: &mut Effect, place: usize) -> Option<(bool, String)> {
-    let path = sango_ui::dialog::FileDialog::new().set_title("Import a picture").add_filter("PNG picture", &["png"]).pick_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title("Import a picture").add_filter("PNG picture", &["png"]).pick_file()?;
     let picture = effect.pictures()[place].clone();
     let result = image::open(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|image| {
         let image = image.to_rgba8();
@@ -1099,12 +1099,12 @@ fn shape_card(ui: &mut egui::Ui, effect: &mut Effect, layer: usize) {
         ui.set_min_width(ui.available_width());
         ui.horizontal(|ui| {
             ui.label(widget::title("Shape")).on_hover_text("The area where the particles appear.");
-            let combo = sango_ui::menu::ComboBox::from_id_salt(("effect_shape_kind", layer)).selected_text(kind.name()).width(120.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt(("effect_shape_kind", layer)).selected_text(kind.name()).width(120.0).show_ui(ui, |ui| {
                 for choice in &choices {
-                    sango_ui::widget::menu_value(ui, &mut new_kind, *choice, choice.name());
+                    gen6_ui::widget::menu_value(ui, &mut new_kind, *choice, choice.name());
                 }
             });
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut new_kind, &choices);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut new_kind, &choices);
             if choices.len() <= 1 {
                 widget::help(ui, "The shapes that this layer can take need no more room than the shape that the file had when you opened it: the file keeps its size. A point cannot become another shape.");
             }
@@ -1314,7 +1314,7 @@ fn gpu_texture(ctx: &egui::Context, place: usize, look: &preview::Look) -> egui:
     }
     let wrap = if look.wrap.contains(&2) { egui::TextureWrapMode::Repeat } else if look.wrap.contains(&3) { egui::TextureWrapMode::MirroredRepeat } else { egui::TextureWrapMode::ClampToEdge };
     let options = egui::TextureOptions { wrap_mode: wrap, ..egui::TextureOptions::LINEAR };
-    sango_ui::textures::load(ctx, format!("effect_set_{place}"), egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba), options)
+    gen6_ui::textures::load(ctx, format!("effect_set_{place}"), egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba), options)
 }
 
 /// Draws the rectangles of the particles in `rect`, in their order, on a dark background. A set that adds its light (the destination
@@ -1602,7 +1602,7 @@ mod test {
     /// more particles than its capacity, and a layer that is removed makes no particle.
     #[test]
     fn the_shape_the_capacity_and_the_removed_layer_work() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         // Fire Spin: the effects 719 and 720.
@@ -1652,8 +1652,8 @@ mod test {
     /// With the dump: a new effect is a file after the ones of the archive. The page lists it, and the next one comes after it.
     #[test]
     fn a_new_effect_is_a_file_after_the_ones_of_the_game() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_effect_new_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_effect_new_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -1663,7 +1663,7 @@ mod test {
         let count = page.garc.as_ref().unwrap().file_count();
         assert_eq!(page.next_new_effect(), count);
         let source = page.garc.as_ref().unwrap().first_file_decompressed(1).unwrap();
-        sd.write(&path(count), &sango_core::lz::compress_lz11(&source)).unwrap();
+        sd.write(&path(count), &gen6_core::lz::compress_lz11(&source)).unwrap();
         page.read_new_files(&session);
         assert_eq!(page.extra, vec![(count, format!("New effect {count}"))]);
         assert_eq!(page.next_new_effect(), count + 1);
@@ -1677,8 +1677,8 @@ mod test {
     /// With the dump: the page opens an effect, a change is saved on the SD card, read back, and reset.
     #[test]
     fn an_effect_is_edited_saved_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_effect_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_effect_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -1698,7 +1698,7 @@ mod test {
         page.effect.as_mut().unwrap().set_emission(0, &emission);
         assert!(page.dirty());
         // Ctrl+Z and Ctrl+Y on the change.
-        for (input, undone) in [(Default::default(), false), (sango_ui::history::test_keys(egui::Key::Z), true), (sango_ui::history::test_keys(egui::Key::Y), false)] {
+        for (input, undone) in [(Default::default(), false), (gen6_ui::history::test_keys(egui::Key::Z), true), (gen6_ui::history::test_keys(egui::Key::Y), false)] {
             let _ = ctx.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
@@ -1720,7 +1720,7 @@ mod test {
     /// With the dump of the game: with the keys alone, the button of the layers adds a layer, and Ctrl+Z takes it away.
     #[test]
     fn the_keys_add_a_layer() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let mut page = EffectPage::default();
         let ctx = egui::Context::default();
@@ -1741,7 +1741,7 @@ mod test {
                 egui::Shape::Text(text) if text.galley.text() == "+ Add a layer" => Some(text.pos + text.galley.size() / 2.0),
                 _ => None,
             });
-            let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget"))).and_then(|id| ctx.read_response(id));
+            let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget"))).and_then(|id| ctx.read_response(id));
             button.zip(active).is_some_and(|(at, active)| active.rect.contains(at) && active.rect.width() < 200.0)
         };
         let key = |key: egui::Key| egui::RawInput { events: vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }], ..Default::default() };
@@ -1768,7 +1768,7 @@ mod test {
         frame(&mut page, Default::default());
         assert_eq!(page.effect.as_ref().unwrap().layer_count(), layers + 1, "{:?}", page.status);
         assert_eq!(page.layer, layers, "the new layer is shown");
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.effect.as_ref().unwrap().layer_count(), layers);
     }
 
@@ -1776,7 +1776,7 @@ mod test {
     /// file does not change.
     #[test]
     fn a_screen_effect_opens_on_the_top_screen() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let mut page = EffectPage::default();
         let ctx = egui::Context::default();
@@ -1825,7 +1825,7 @@ mod test {
     /// the file by itself. Only the keyboard is used to reach a number of the cards.
     #[test]
     fn the_cards_of_the_child_particles_do_not_change_the_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let mut page = EffectPage::default();
         let ctx = egui::Context::default();
@@ -1889,7 +1889,7 @@ mod test {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -1898,6 +1898,6 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (decompressed when it is compressed like the files of the game).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
-    Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or(b) } else { b }))
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if gen6_core::lz::is_compressed(&b) { gen6_core::lz::decompress(&b).unwrap_or(b) } else { b }))
 }

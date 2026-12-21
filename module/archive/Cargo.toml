@@ -1,19 +1,19 @@
 [package]
-name = "sango-archive"
+name = "gen6-archive"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The archive page of Sango Studio: the tree of a GARC file and the bytes of its files."
+description = "The archive page of Gen6 Studio: the tree of a GARC file and the bytes of its files."
 
 [dependencies]
-sango-choreography.workspace = true
-sango-core.workspace = true
-sango-effect.workspace = true
-sango-encounter.workspace = true
-sango-item.workspace = true
-sango-move.workspace = true
-sango-species.workspace = true
-sango-species-base.workspace = true
-sango-ui.workspace = true
-sango-zone.workspace = true
+gen6-choreography.workspace = true
+gen6-core.workspace = true
+gen6-effect.workspace = true
+gen6-encounter.workspace = true
+gen6-item.workspace = true
+gen6-move.workspace = true
+gen6-species.workspace = true
+gen6-species-base.workspace = true
+gen6-ui.workspace = true
+gen6-zone.workspace = true
 rfd.workspace = true

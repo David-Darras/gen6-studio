@@ -44,7 +44,7 @@ struct Search {
 
 /// Where the rows of the list that is being drawn find [`Search`].
 fn current() -> egui::Id {
-    egui::Id::new("sango_menu_search")
+    egui::Id::new("gen6_menu_search")
 }
 
 /// A row of a list: see [`widget::menu_row`]. Outside of a list of this module, it is a plain row.
@@ -52,7 +52,7 @@ pub(crate) fn row(ui: &mut egui::Ui, chosen: bool, text: egui::WidgetText) -> eg
     let name = text.text().to_string();
     entry(ui, &name, chosen, |ui| ui.selectable_label(chosen, text)).unwrap_or_else(|| {
         // A row that the search hides: a response that nothing can touch.
-        let id = ui.id().with(("sango_hidden_row", &name));
+        let id = ui.id().with(("gen6_hidden_row", &name));
         ui.interact(egui::Rect::NOTHING, id, egui::Sense::hover())
     })
 }

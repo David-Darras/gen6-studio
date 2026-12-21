@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The sound archive of the game (`sound/sango_sound.bcsar`): the list of all the sounds with their names.
+//! The sound archive of the game (`sound/gen6_sound.bcsar`): the list of all the sounds with their names.
 //!
 //! All the numbers are little-endian. The file has a header and three blocks: the strings (`STRG`), the information (`INFO`) and
 //! the data of the sounds (`FILE`).

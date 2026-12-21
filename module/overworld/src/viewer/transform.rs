@@ -365,7 +365,7 @@ impl Viewer {
     /// The selection as it will be, drawn over the map, and what the keys do.
     pub(super) fn modal_overlay(&self, painter: &egui::Painter, rect: egui::Rect) {
         let (Some(modal), Some(pivot), Some((low, high))) = (&self.modal, self.pivot(), self.selection_box()) else { return };
-        let stroke = egui::Stroke::new(1.0_f32, sango_ui::theme::color::ACCENT);
+        let stroke = egui::Stroke::new(1.0_f32, gen6_ui::theme::color::ACCENT);
         let line = |a: [f32; 3], b: [f32; 3]| {
             if let (Some(a), Some(b)) = (self.on_screen(rect, modal.change.point(a, pivot)), self.on_screen(rect, modal.change.point(b, pivot))) {
                 painter.line_segment([a, b], stroke);

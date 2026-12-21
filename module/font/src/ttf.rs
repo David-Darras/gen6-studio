@@ -161,12 +161,12 @@ pub fn generate(base: &Font, file: &[u8], settings: &Settings) -> Result<(Font, 
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// With the dump and a font of the computer: the letters of the game font are drawn from the computer font, and the font stays valid.
     #[test]
     fn a_computer_font_makes_the_glyphs() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let Some(computer) = system_fonts().into_iter().find(|f| f.name.eq_ignore_ascii_case("arial")) else { return };
         let garc = Garc::open(&Dump::open(&root).unwrap().archive(crate::ARCHIVE)).unwrap();
         for id in [0usize, 2] {
@@ -181,7 +181,7 @@ mod test {
             assert!(reread.glyph_ink(index).iter().filter(|v| **v > 0).count() > 20);
             assert_ne!(reread.glyph_pixels(index), base.glyph_pixels(index));
             assert!(reread.width_of(index as u16).advance > 0);
-            if let Ok(folder) = std::env::var("SANGO_FONT_OUT") {
+            if let Ok(folder) = std::env::var("GEN6_FONT_OUT") {
                 std::fs::write(format!("{folder}/generated_{id}.png"), crate::sheet::write_png(&crate::sheet::draw(&reread)).unwrap()).unwrap();
             }
         }

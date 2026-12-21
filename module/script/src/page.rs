@@ -29,10 +29,10 @@ use crate::highlight::{self, Mode};
 use crate::symbols::{self, Renames};
 use crate::zone::{self, Part};
 use crate::{assembly, decompile, files, natives};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::HashMap;
 
 /// The kinds of script files: the archive, the folder of the SD card and the name. The two last kinds are in the files of the maps.
@@ -96,7 +96,7 @@ struct Item {
 /// The page.
 pub struct ScriptPage {
     /// Undo and redo of the text of the open script.
-    history: sango_ui::history::History<String>,
+    history: gen6_ui::history::History<String>,
     /// The window of the button Reset.
     reset_open: bool,
     root: Option<std::path::PathBuf>,
@@ -152,7 +152,7 @@ pub struct ScriptPage {
 
 impl Default for ScriptPage {
     fn default() -> Self {
-        ScriptPage { history: Default::default(), reset_open: false, root: None, card: None, error: None, garcs: Vec::new(), items: Vec::new(), chosen: 0, tab: 0, text: String::new(), baseline: String::new(), built: None, status: None, search: String::new(), names: HashMap::new(), pawn: Vec::new(), assembly_lines: Vec::new(), pawn_from: String::new(), pawn_error: None, selected: None, scripts: Vec::new(), starters: HashMap::new(), script: None, plain: Vec::new(), renames: Renames::new(), names_folder: sango_core::setting::own_folder().map(|folder| folder.join("script_names")), word: None, renaming: None, find: None, scroll_pawn: false, scroll_assembly: false, cursor_line: None, creator: Default::default(), #[cfg(test)] pawn_visible: false }
+        ScriptPage { history: Default::default(), reset_open: false, root: None, card: None, error: None, garcs: Vec::new(), items: Vec::new(), chosen: 0, tab: 0, text: String::new(), baseline: String::new(), built: None, status: None, search: String::new(), names: HashMap::new(), pawn: Vec::new(), assembly_lines: Vec::new(), pawn_from: String::new(), pawn_error: None, selected: None, scripts: Vec::new(), starters: HashMap::new(), script: None, plain: Vec::new(), renames: Renames::new(), names_folder: gen6_core::setting::own_folder().map(|folder| folder.join("script_names")), word: None, renaming: None, find: None, scroll_pawn: false, scroll_assembly: false, cursor_line: None, creator: Default::default(), #[cfg(test)] pawn_visible: false }
     }
 }
 
@@ -168,10 +168,10 @@ pub(crate) fn is_script(bytes: &[u8]) -> bool {
 /// The script of a file. The files of the game are not compressed; the older versions of the studio wrote compressed files on
 /// the SD card. A script can start with the byte of a compressed file, so the script is looked for first.
 fn plain(bytes: Vec<u8>) -> Option<Vec<u8>> {
-    if is_script(&bytes) || !sango_core::lz::is_compressed(&bytes) {
+    if is_script(&bytes) || !gen6_core::lz::is_compressed(&bytes) {
         Some(bytes)
     } else {
-        sango_core::lz::decompress(&bytes).ok()
+        gen6_core::lz::decompress(&bytes).ok()
     }
 }
 
@@ -311,17 +311,17 @@ impl ScriptPage {
             let Some(garc) = self.garcs[kind].as_ref() else { continue };
             if let Some(part) = map_part(kind) {
                 // The maps of the game (the two last files of the archive are not maps), then those of the studio.
-                let made = sd.map_or_else(Vec::new, |sd| sango_overworld::names::made_maps(&sd.overworld_folder().join("zone")));
+                let made = sd.map_or_else(Vec::new, |sd| gen6_overworld::names::made_maps(&sd.overworld_folder().join("zone")));
                 for map in (0..garc.file_count().saturating_sub(2)).chain(made) {
                     if zone::script(garc, sd, map, part).is_some() {
-                        self.items.push(Item { kind, index: map, label: sango_overworld::names::map_label(map), group });
+                        self.items.push(Item { kind, index: map, label: gen6_overworld::names::map_label(map), group });
                     }
                 }
                 continue;
             }
             for index in 0..garc.file_count() {
                 if garc.first_file(index).and_then(|b| plain(b.to_vec())).is_some_and(|b| is_script(&b)) {
-                    self.items.push(Item { kind, index, label: sango_ui::picker::numbered(index + 1, garc.file_count(), group), group });
+                    self.items.push(Item { kind, index, label: gen6_ui::picker::numbered(index + 1, garc.file_count(), group), group });
                 }
             }
         }
@@ -432,7 +432,7 @@ impl ScriptPage {
     /// Writes the assembly of the open script in a text file that the user chooses.
     fn export_text(&mut self) {
         let name = self.items.get(self.chosen).map_or("script".to_string(), |i| format!("script_{}_{}", KINDS[i.kind].1, i.index));
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the assembly").set_file_name(format!("{name}.txt")).add_filter("Text", &["txt"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the assembly").set_file_name(format!("{name}.txt")).add_filter("Text", &["txt"]).save_file() else { return };
         self.status = Some(match std::fs::write(&path, &self.text) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(e) => (false, format!("{}: {e}", path.display())),
@@ -441,7 +441,7 @@ impl ScriptPage {
 
     /// Reads a text file of assembly in place of the text of the open script. Save builds it.
     fn import_text(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import an assembly").add_filter("Text", &["txt"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import an assembly").add_filter("Text", &["txt"]).pick_file() else { return };
         self.status = Some(match std::fs::read_to_string(&path) {
             Ok(text) => {
                 self.text = text;
@@ -564,8 +564,8 @@ impl ScriptPage {
             return;
         }
         let label = |number: u16| match self.starters.get(&number) {
-            Some(by) => sango_ui::picker::numbered(number, self.scripts.iter().map(|s| s.0).max().unwrap_or(0) as usize, &format!("Script: {}", by.join("; "))),
-            None => sango_ui::picker::numbered(number, self.scripts.iter().map(|s| s.0).max().unwrap_or(0) as usize, "Script"),
+            Some(by) => gen6_ui::picker::numbered(number, self.scripts.iter().map(|s| s.0).max().unwrap_or(0) as usize, &format!("Script: {}", by.join("; "))),
+            None => gen6_ui::picker::numbered(number, self.scripts.iter().map(|s| s.0).max().unwrap_or(0) as usize, "Script"),
         };
         ui.horizontal(|ui| {
             ui.label(widget::hint("Script")).on_hover_text("The game starts a script by its number: the characters, the signs and the squares of a map have the number of theirs.");
@@ -901,7 +901,7 @@ impl ScriptPage {
             ui.label(widget::hint("🔍"));
             ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search a function or what it does…").desired_width(320.0));
         });
-        let needle = sango_ui::picker::simple(&self.search);
+        let needle = gen6_ui::picker::simple(&self.search);
         ui.add_space(4.0);
         egui::ScrollArea::vertical().id_salt("script_api").auto_shrink([false, false]).show(ui, |ui| {
             let mut groups: Vec<&str> = Vec::new();
@@ -911,7 +911,7 @@ impl ScriptPage {
                 }
             }
             for group in groups {
-                let shown: Vec<&natives::Native> = natives::NATIVES.iter().filter(|n| n.group == group && (needle.is_empty() || sango_ui::picker::simple(&format!("{} {}", n.alias.replace('_', " "), n.name)).contains(&needle) || sango_ui::picker::simple(n.help).contains(&needle))).collect();
+                let shown: Vec<&natives::Native> = natives::NATIVES.iter().filter(|n| n.group == group && (needle.is_empty() || gen6_ui::picker::simple(&format!("{} {}", n.alias.replace('_', " "), n.name)).contains(&needle) || gen6_ui::picker::simple(n.help).contains(&needle))).collect();
                 if shown.is_empty() {
                     continue;
                 }
@@ -1089,8 +1089,8 @@ mod test {
 
     #[test]
     fn a_script_is_changed_built_saved_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_script_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_script_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -1110,7 +1110,7 @@ mod test {
         page.text.insert_str(at, "    nop\n");
         assert!(page.dirty());
         // Ctrl+Z and Ctrl+Y on the change.
-        for (input, undone) in [(Default::default(), false), (sango_ui::history::test_keys(egui::Key::Z), true), (sango_ui::history::test_keys(egui::Key::Y), false)] {
+        for (input, undone) in [(Default::default(), false), (gen6_ui::history::test_keys(egui::Key::Z), true), (gen6_ui::history::test_keys(egui::Key::Y), false)] {
             let _ = ctx.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
@@ -1128,7 +1128,7 @@ mod test {
         page.creator.rename(0, "A test");
         frame(&mut page, &mut session, Default::default());
         assert!(page.creator.unsaved());
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(!page.creator.unsaved());
         page.tab = 0;
         page.save(session.sd.as_ref().unwrap());

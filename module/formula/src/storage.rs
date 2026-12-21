@@ -20,7 +20,7 @@
 
 use crate::defaults::{KEYS, STATS};
 use crate::expr;
-use sango_core::SdCard;
+use gen6_core::SdCard;
 
 pub const TEXT_FILE: &str = "formula/formulas.txt";
 pub const BIN_FILE: &str = "formula/formulas.bin";
@@ -53,7 +53,7 @@ impl Formulas {
     pub fn parse(text: &str) -> Result<Formulas, String> {
         let mut formulas = Formulas::game();
         if text.contains(',') {
-            if let Ok(records) = sango_core::csv_text::records(text) {
+            if let Ok(records) = gen6_core::csv_text::records(text) {
                 let mut found_any = false;
                 for (line_no, fields) in records {
                     if fields.is_empty() {
@@ -104,14 +104,14 @@ impl Formulas {
     pub fn to_csv(&self) -> String {
         let mut text = String::from("stat,formula\n");
         for stat in 0..6 {
-            text += &format!("{},{}\n", KEYS[stat], sango_core::csv_text::quote(self.texts[stat].trim()));
+            text += &format!("{},{}\n", KEYS[stat], gen6_core::csv_text::quote(self.texts[stat].trim()));
         }
         text
     }
 
     /// The text file.
     pub fn to_text(&self) -> String {
-        let mut text = String::from("# The formulas of Sango Studio. The page Formula writes this file.\n");
+        let mut text = String::from("# The formulas of Gen6 Studio. The page Formula writes this file.\n");
         for stat in 0..6 {
             if !Formulas::is_game_text(stat, &self.texts[stat]) {
                 text += &format!("{} = {}\n", KEYS[stat], self.texts[stat].trim());

@@ -240,7 +240,7 @@ mod test {
 
     #[test]
     fn the_names_are_kept_in_a_file() {
-        let folder = std::env::temp_dir().join(format!("sango_names_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_names_{}", std::process::id()));
         let path = folder.join("field_1.csv");
         let names: Renames = [((String::new(), "func_1".to_string()), "heal".to_string()), (("func_1".to_string(), "arg1".to_string()), "who".to_string())].into();
         save(&path, &names).unwrap();

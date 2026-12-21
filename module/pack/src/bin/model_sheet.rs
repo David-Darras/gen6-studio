@@ -19,9 +19,9 @@
 //!
 //! The software renderer of the model page draws the pictures: the result is a check, not what the game shows.
 
-use sango_core::model::{parse_model, parse_textures};
-use sango_core::render::{render_framed, Camera};
-use sango_pack::Pack;
+use gen6_core::model::{parse_model, parse_textures};
+use gen6_core::render::{render_framed, Camera};
+use gen6_pack::Pack;
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -29,13 +29,13 @@ const VIEW: usize = 160;
 
 fn view_of(files: &[Vec<u8>], yaw: f32, shiny: bool) -> Result<Vec<u8>, String> {
     let part = |file: &[u8], index: usize| -> Result<Vec<u8>, String> {
-        let bundle = sango_core::Bundle::parse(file.to_vec())?;
+        let bundle = gen6_core::Bundle::parse(file.to_vec())?;
         bundle.resource(index).map(|b| b.to_vec()).ok_or_else(|| "A pack of the model is empty.".to_string())
     };
     let model = parse_model(&part(&files[0], 0)?)?;
-    let textures: HashMap<String, sango_core::model::Texture> = parse_textures(&part(&files[if shiny { 3 } else { 2 }], 0)?)?.into_iter().map(|t| (t.name.clone(), t)).collect();
+    let textures: HashMap<String, gen6_core::model::Texture> = parse_textures(&part(&files[if shiny { 3 } else { 2 }], 0)?)?.into_iter().map(|t| (t.name.clone(), t)).collect();
     let camera = Camera { yaw, ..Camera::default() };
-    let frame = sango_core::render::bounds(&model);
+    let frame = gen6_core::render::bounds(&model);
     Ok(render_framed(&model, &textures, &camera, frame, VIEW, VIEW))
 }
 

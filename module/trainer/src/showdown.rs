@@ -30,8 +30,8 @@
 //!
 //! The blocks are separated by an empty line. Only what the trainers can use is kept: the happiness has no place in the data.
 
-use sango_core::trainer::{BattleExtras, PokemonExtras, Team, TrainerPokemon, MAX_TEAM, NICKNAME_LETTERS};
-use sango_species::{live, ABILITY_NAMES, ITEM_NAMES, MOVE_NAMES, SPECIES};
+use gen6_core::trainer::{BattleExtras, PokemonExtras, Team, TrainerPokemon, MAX_TEAM, NICKNAME_LETTERS};
+use gen6_species::{live, ABILITY_NAMES, ITEM_NAMES, MOVE_NAMES, SPECIES};
 
 /// The natures, in the order of the game.
 pub const NATURES: [&str; 25] = [
@@ -92,7 +92,7 @@ pub fn export(team: &Team, extras: &BattleExtras, ability_of: &dyn Fn(usize, u8)
     for (place, pokemon) in team.pokemon.iter().enumerate() {
         let more = extras.pokemon.get(place).cloned().unwrap_or_else(PokemonExtras::none);
         let number = pokemon.species as usize;
-        let species = if number <= SPECIES.len() { name_of(&SPECIES, number) } else { sango_species::species_name(number) };
+        let species = if number <= SPECIES.len() { name_of(&SPECIES, number) } else { gen6_species::species_name(number) };
         let mut header = if more.nickname.is_empty() { species } else { format!("{} ({})", more.nickname, species) };
         match pokemon.gender {
             1 => header.push_str(" (M)"),
@@ -180,7 +180,7 @@ fn species_of(name: &str) -> Option<usize> {
         }
         // A species that the user renamed, or a species of a pack.
         let wanted = simple(name);
-        if let Some(at) = sango_species::species_ids().into_iter().find(|&id| !wanted.is_empty() && simple(&sango_species::species_name(id)) == wanted) {
+        if let Some(at) = gen6_species::species_ids().into_iter().find(|&id| !wanted.is_empty() && simple(&gen6_species::species_name(id)) == wanted) {
             return Some(at);
         }
         name = &name[..name.rfind('-')?];

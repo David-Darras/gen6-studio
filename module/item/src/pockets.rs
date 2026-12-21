@@ -22,7 +22,7 @@
 //!
 //! The changed table goes on the SD card as one file of 776 bytes.
 
-use sango_core::{Garc, SdCard};
+use gen6_core::{Garc, SdCard};
 
 /// The archive of the battle pockets.
 pub const ARCHIVE: usize = 198;

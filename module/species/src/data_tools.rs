@@ -34,11 +34,11 @@ use crate::pokedex_data::{self, PokedexData};
 use crate::text_csv;
 use crate::text_tab::FIELDS;
 use crate::{csv, icon_tab, Species};
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{evolution, learnset, Backup, Garc, SdCard};
-use sango_ui::task::Task;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{evolution, learnset, Backup, Garc, SdCard};
+use gen6_ui::task::Task;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -209,10 +209,10 @@ pub fn reset(sd: &SdCard, scope: Scope, parts: &[Part], species: usize, form: us
             }
             (Part::Texts, _) => reset_texts(sd, species, &forms, library)?,
             (Part::Mega, Scope::All) => remove(sd.files_in("species/mega_evolution"))?,
-            (Part::Mega, _) => remove(vec![sango_core::mega_evolution::sd_path(species)])?,
+            (Part::Mega, _) => remove(vec![gen6_core::mega_evolution::sd_path(species)])?,
             (Part::Cries, Scope::All) => remove(sd.files_in("species/cry"))?,
             (Part::Cries, _) => {
-                let waves: BTreeSet<u32> = forms.iter().flat_map(|&f| (0..sango_cry::table::KINDS.len()).filter_map(move |kind| sango_cry::table::voice(species, f, kind))).map(|voice| voice.wave).collect();
+                let waves: BTreeSet<u32> = forms.iter().flat_map(|&f| (0..gen6_cry::table::KINDS.len()).filter_map(move |kind| gen6_cry::table::voice(species, f, kind))).map(|voice| voice.wave).collect();
                 remove(waves.into_iter().map(crate::cry_tab::cry_path).collect())?;
             }
         }
@@ -465,11 +465,11 @@ impl Species {
                         widget::checkbox(ui, &mut self.tools.files.ticked[kind], label).on_hover_text(note);
                         if kind == 1 && !import {
                             let wav = &mut self.tools.files.wav;
-                            let combo = sango_ui::menu::ComboBox::from_id_salt("bulk_cry_format").width(52.0).selected_text(if *wav { "WAV" } else { "MP3" }).show_ui(ui, |ui| {
-                                sango_ui::widget::menu_value(ui, wav, false, "MP3");
-                                sango_ui::widget::menu_value(ui, wav, true, "WAV");
+                            let combo = gen6_ui::menu::ComboBox::from_id_salt("bulk_cry_format").width(52.0).selected_text(if *wav { "WAV" } else { "MP3" }).show_ui(ui, |ui| {
+                                gen6_ui::widget::menu_value(ui, wav, false, "MP3");
+                                gen6_ui::widget::menu_value(ui, wav, true, "WAV");
                             });
-                            sango_ui::focus::combo_arrows(ui, &combo.response, wav, &[false, true]);
+                            gen6_ui::focus::combo_arrows(ui, &combo.response, wav, &[false, true]);
                         }
                     });
                 }
@@ -485,7 +485,7 @@ impl Species {
             });
             if run {
                 let title = if import { "Folder of the files to import" } else { "Folder for the export" };
-                if let Some(folder) = sango_ui::dialog::FileDialog::new().set_title(title).pick_folder() {
+                if let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title(title).pick_folder() {
                     self.run_all(session, &folder, import);
                 }
             }
@@ -643,7 +643,7 @@ impl Species {
                     let (species, form) = name.split_once('_')?;
                     garc.first_file(crate::file_index(garc, species.parse().ok()?, form.parse().ok()?)).map(|bytes| bytes.to_vec())
                 };
-                sango_core::modified::remove_unchanged(sd, "species/data", &romfs)?;
+                gen6_core::modified::remove_unchanged(sd, "species/data", &romfs)?;
                 Ok(report.written + report.shape_written as usize)
             }
             Part::Moves => self.learnset.csv_import(sd, text),
@@ -660,7 +660,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> SdCard {
-        let path = std::env::temp_dir().join(format!("sango_tools_{name}_{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("gen6_tools_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         SdCard::open(path.to_str().unwrap()).unwrap()
@@ -669,11 +669,11 @@ mod test {
     /// With the dump of the game: the resets reach the scope that is asked, and only the parts that are asked.
     #[test]
     fn the_resets_reach_the_scope_and_the_parts() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let species = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let archives: Vec<Option<Garc>> = LANGUAGES.iter().map(|l| Garc::open(&dump.archive(l.archive)).ok()).collect();
-        let texts = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|b| TextFile::from_bytes(b).ok());
+        let texts = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(gen6_core::text::native(file)).and_then(|b| TextFile::from_bytes(b).ok());
         let rom_pokedex = Garc::open(&dump.archive(pokedex_data::ARCHIVE)).ok().and_then(|g| g.first_file(pokedex_data::FILE).and_then(|b| PokedexData::from_bytes(b.to_vec()).ok()));
         let library = RomLibrary { species: &species, pokedex: rom_pokedex.as_ref(), texts: &texts };
         let sd = card("reset");

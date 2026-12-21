@@ -13,11 +13,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Sango Studio: one window, one page for each module.
+//! Gen6 Studio: one window, one page for each module.
 
 use eframe::egui;
-use sango_ui::theme::color;
-use sango_ui::{widget, Module, Session};
+use gen6_ui::theme::color;
+use gen6_ui::{widget, Module, Session};
 
 /// The width of the side bar, in points.
 const SIDE_BAR_WIDTH: f32 = 184.0;
@@ -136,23 +136,23 @@ fn entry_hits(wanted: &str) -> Vec<EntryHit> {
     let mut starts = Vec::new();
     let mut inside = Vec::new();
     let mut check = |page: &'static str, entry: usize, name: String| {
-        let simple = sango_ui::picker::simple(&name);
+        let simple = gen6_ui::picker::simple(&name);
         if simple.starts_with(wanted) {
             starts.push(EntryHit { page, entry, name });
         } else if simple.contains(wanted) {
             inside.push(EntryHit { page, entry, name });
         }
     };
-    for species in 1..=sango_species_base::SPECIES_COUNT {
-        check("Species", sango_species_base::form_key(species, 0) as usize, sango_species_base::species_name(species));
+    for species in 1..=gen6_species_base::SPECIES_COUNT {
+        check("Species", gen6_species_base::form_key(species, 0) as usize, gen6_species_base::species_name(species));
     }
-    for (place, name) in sango_species_base::live::moves().iter().enumerate() {
+    for (place, name) in gen6_species_base::live::moves().iter().enumerate() {
         check("Move", place + 1, name.clone());
     }
-    for (place, name) in sango_species_base::live::items().iter().enumerate() {
+    for (place, name) in gen6_species_base::live::items().iter().enumerate() {
         check("Item", place + 1, name.clone());
     }
-    for (place, name) in sango_species_base::live::abilities().iter().enumerate() {
+    for (place, name) in gen6_species_base::live::abilities().iter().enumerate() {
         check("Ability", place + 1, name.clone());
     }
     starts.extend(inside);
@@ -168,19 +168,19 @@ fn section_of(place: usize) -> &'static str {
 impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // The mode of the last run (light or dark), before the window gets its colors.
-        color::set_dark(sango_core::remembered_dark());
-        sango_ui::theme::apply(&cc.egui_ctx);
+        color::set_dark(gen6_core::remembered_dark());
+        gen6_ui::theme::apply(&cc.egui_ctx);
         // The World page draws in 3D with the graphics of the window.
         if let Some(state) = cc.wgpu_render_state.clone() {
-            cc.egui_ctx.data_mut(|d| d.insert_temp(egui::Id::new(sango_overworld::RENDER_STATE_KEY), state));
+            cc.egui_ctx.data_mut(|d| d.insert_temp(egui::Id::new(gen6_overworld::RENDER_STATE_KEY), state));
         }
         // The menus of the languages start with the language of the save: the pages ask for it when they are made.
         let session = Session::restore();
-        sango_ui::language::set_preferred(session.save_file.as_deref().and_then(sango_save::language_of));
+        gen6_ui::language::set_preferred(session.save_file.as_deref().and_then(gen6_save::language_of));
         let modules = Self::pages();
-        // The page of the last run opens, then SANGO_PAGE=2 opens the third page at once (to test a page without clicking).
-        let last = sango_core::remembered_page().and_then(|title| modules.iter().position(|m| m.title() == title));
-        let current = std::env::var("SANGO_PAGE").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&i| i < modules.len()).or(last).unwrap_or(0);
+        // The page of the last run opens, then GEN6_PAGE=2 opens the third page at once (to test a page without clicking).
+        let last = gen6_core::remembered_page().and_then(|title| modules.iter().position(|m| m.title() == title));
+        let current = std::env::var("GEN6_PAGE").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&i| i < modules.len()).or(last).unwrap_or(0);
         App { modules, current, session, frames: 0, side_bar_focus: true, warmed: 0, confirm_close: false,
             pending_page: None, remembered: String::new(), in_sight: None, jump: None, trail: Trail::default(), saving: Saving::default() }
     }
@@ -189,59 +189,59 @@ impl App {
     /// pages with the same title: to add a page, write it in the right run with the title of its section.
     fn layout() -> Vec<(&'static str, Box<dyn Module>)> {
         vec![
-            ("", Box::new(sango_home::Home::default())),
+            ("", Box::new(gen6_home::Home::default())),
             // Tools. The save of the player is used all the time: it comes first.
-            ("Tools", Box::new(sango_save::SavePage::default())),
-            ("Tools", Box::new(sango_feature::FeaturePage::default())),
-            ("Tools", Box::new(sango_menu::MenuPage::default())),
-            ("Tools", Box::new(sango_check::ChangesPage::default())),
-            ("Tools", Box::new(sango_check::CheckPage::default())),
-            ("Tools", Box::new(sango_packs::Packs::default())),
-            ("Tools", Box::new(sango_archive::Archive::default())),
+            ("Tools", Box::new(gen6_save::SavePage::default())),
+            ("Tools", Box::new(gen6_feature::FeaturePage::default())),
+            ("Tools", Box::new(gen6_menu::MenuPage::default())),
+            ("Tools", Box::new(gen6_check::ChangesPage::default())),
+            ("Tools", Box::new(gen6_check::CheckPage::default())),
+            ("Tools", Box::new(gen6_packs::Packs::default())),
+            ("Tools", Box::new(gen6_archive::Archive::default())),
             // Database.
-            ("Database", Box::new(sango_species::Species::default())),
-            ("Database", Box::new(sango_move::Move::default())),
-            ("Database", Box::new(sango_ability::Ability::default())),
-            ("Database", Box::new(sango_item::Item::default())),
-            ("Database", Box::new(sango_type::Type::default())),
-            ("Database", Box::new(sango_status::StatusPage::default())),
-            ("Database", Box::new(sango_nature::Nature::default())),
-            ("Database", Box::new(sango_leveling_rate::LevelingRate::default())),
-            ("Database", Box::new(sango_formula::Formula::default())),
-            ("Database", Box::new(sango_machine::MachinePage::default())),
+            ("Database", Box::new(gen6_species::Species::default())),
+            ("Database", Box::new(gen6_move::Move::default())),
+            ("Database", Box::new(gen6_ability::Ability::default())),
+            ("Database", Box::new(gen6_item::Item::default())),
+            ("Database", Box::new(gen6_type::Type::default())),
+            ("Database", Box::new(gen6_status::StatusPage::default())),
+            ("Database", Box::new(gen6_nature::Nature::default())),
+            ("Database", Box::new(gen6_leveling_rate::LevelingRate::default())),
+            ("Database", Box::new(gen6_formula::Formula::default())),
+            ("Database", Box::new(gen6_machine::MachinePage::default())),
             // Overworld.
-            ("Overworld", Box::new(sango_overworld::Overworld::default())),
-            ("Overworld", Box::new(sango_zone::ZonePage::default())),
-            ("Overworld", Box::new(sango_encounter::EncounterPage::default())),
-            ("Overworld", Box::new(sango_trainer::Trainer::default())),
-            ("Overworld", Box::new(sango_fixed::FixedPage::default())),
-            ("Overworld", Box::new(sango_player::PlayerPage::default())),
-            ("Overworld", Box::new(sango_soaring::SoaringPage::default())),
-            ("Overworld", Box::new(sango_character::Character::default())),
-            ("Overworld", Box::new(sango_special_motion::SpecialMotionPage::default())),
-            ("Overworld", Box::new(sango_weather::WeatherPage::overworld())),
-            ("Overworld", Box::new(sango_script::ScriptPage::default())),
-            ("Overworld", Box::new(sango_story::StoryPage::default())),
-            ("Overworld", Box::new(sango_hidden_item::HiddenItemPage::default())),
-            ("Overworld", Box::new(sango_berry_tree::BerryTreePage::default())),
-            ("Overworld", Box::new(sango_shop::ShopPage::default())),
-            ("Overworld", Box::new(sango_amie::AmiePage::default())),
-            ("Overworld", Box::new(sango_training::TrainingPage::default())),
+            ("Overworld", Box::new(gen6_overworld::Overworld::default())),
+            ("Overworld", Box::new(gen6_zone::ZonePage::default())),
+            ("Overworld", Box::new(gen6_encounter::EncounterPage::default())),
+            ("Overworld", Box::new(gen6_trainer::Trainer::default())),
+            ("Overworld", Box::new(gen6_fixed::FixedPage::default())),
+            ("Overworld", Box::new(gen6_player::PlayerPage::default())),
+            ("Overworld", Box::new(gen6_soaring::SoaringPage::default())),
+            ("Overworld", Box::new(gen6_character::Character::default())),
+            ("Overworld", Box::new(gen6_special_motion::SpecialMotionPage::default())),
+            ("Overworld", Box::new(gen6_weather::WeatherPage::overworld())),
+            ("Overworld", Box::new(gen6_script::ScriptPage::default())),
+            ("Overworld", Box::new(gen6_story::StoryPage::default())),
+            ("Overworld", Box::new(gen6_hidden_item::HiddenItemPage::default())),
+            ("Overworld", Box::new(gen6_berry_tree::BerryTreePage::default())),
+            ("Overworld", Box::new(gen6_shop::ShopPage::default())),
+            ("Overworld", Box::new(gen6_amie::AmiePage::default())),
+            ("Overworld", Box::new(gen6_training::TrainingPage::default())),
             // Battle.
-            ("Battle", Box::new(sango_choreography::Choreography::with_viewer(Box::new(sango_stage::StageViewer::default())))),
-            ("Battle", Box::new(sango_effect::EffectPage::default())),
-            ("Battle", Box::new(sango_battle::BattlePage::default())),
-            ("Battle", Box::new(sango_weather::WeatherPage::battle())),
-            ("Battle", Box::new(sango_camera::CameraPage::default())),
-            ("Battle", Box::new(sango_maison::MaisonPage::default())),
-            ("Battle", Box::new(sango_contest::ContestPage::default())),
-            ("Battle", Box::new(sango_training_battle::TrainingBattlePage::default())),
+            ("Battle", Box::new(gen6_choreography::Choreography::with_viewer(Box::new(gen6_stage::StageViewer::default())))),
+            ("Battle", Box::new(gen6_effect::EffectPage::default())),
+            ("Battle", Box::new(gen6_battle::BattlePage::default())),
+            ("Battle", Box::new(gen6_weather::WeatherPage::battle())),
+            ("Battle", Box::new(gen6_camera::CameraPage::default())),
+            ("Battle", Box::new(gen6_maison::MaisonPage::default())),
+            ("Battle", Box::new(gen6_contest::ContestPage::default())),
+            ("Battle", Box::new(gen6_training_battle::TrainingBattlePage::default())),
             // Look and sound.
-            ("Look and sound", Box::new(sango_font::FontPage::default())),
-            ("Look and sound", Box::new(sango_music::MusicPage::default())),
-            ("Look and sound", Box::new(sango_layout::LayoutPage::default())),
-            ("Look and sound", Box::new(sango_choreography::Choreography::cutscenes_with_viewer(Box::new(sango_stage::CutsceneViewer::default())))),
-            ("Look and sound", Box::new(sango_title::TitlePage::default())),
+            ("Look and sound", Box::new(gen6_font::FontPage::default())),
+            ("Look and sound", Box::new(gen6_music::MusicPage::default())),
+            ("Look and sound", Box::new(gen6_layout::LayoutPage::default())),
+            ("Look and sound", Box::new(gen6_choreography::Choreography::cutscenes_with_viewer(Box::new(gen6_stage::CutsceneViewer::default())))),
+            ("Look and sound", Box::new(gen6_title::TitlePage::default())),
         ]
     }
 
@@ -253,7 +253,7 @@ impl App {
     /// After "Start from zero": the pages keep a copy of the files in memory, so they are made again (Home stays, it shows the result).
     fn forget_erased_files(&mut self) {
         static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
-        let count = sango_core::erase_count();
+        let count = gen6_core::erase_count();
         if SEEN.swap(count, std::sync::atomic::Ordering::Relaxed) == count {
             return;
         }
@@ -269,16 +269,16 @@ impl App {
         let frame = egui::Frame::none().fill(color::surface()).inner_margin(egui::Margin::same(14.0)).stroke(egui::Stroke::new(1.0_f32, color::border()));
         egui::SidePanel::left("side_bar").exact_width(SIDE_BAR_WIDTH).resizable(false).frame(frame).show(ctx, |ui| {
             ui.add_space(4.0);
-            ui.label(egui::RichText::new("Sango Studio").strong().size(22.0).color(color::ACCENT));
+            ui.label(egui::RichText::new("Gen6 Studio").strong().size(22.0).color(color::ACCENT));
             ui.label(widget::hint("Created By ZettaD"));
             // The version, and a small button on the same line: it changes the colors only (light or dark), and the choice is kept.
             ui.horizontal(|ui| {
-                ui.label(widget::hint(&format!("v{}", sango_core::VERSION)));
+                ui.label(widget::hint(&format!("v{}", gen6_core::VERSION)));
                 let (label, hint) = if color::is_dark() { ("Light", "Changes the colors to the light mode.") } else { ("Dark", "Changes the colors to the dark mode.") };
                 if ui.add(egui::Button::new(egui::RichText::new(label).size(11.0)).small()).on_hover_text(hint).clicked() {
                     color::set_dark(!color::is_dark());
-                    sango_core::save_dark(color::is_dark());
-                    sango_ui::theme::apply_mode(ctx);
+                    gen6_core::save_dark(color::is_dark());
+                    gen6_ui::theme::apply_mode(ctx);
                 }
             });
             ui.add_space(8.0);
@@ -350,8 +350,8 @@ impl App {
             let mut key = |key| i.consume_key(egui::Modifiers::NONE, key);
             (key(egui::Key::ArrowDown), key(egui::Key::ArrowUp), key(egui::Key::Enter), key(egui::Key::Escape))
         });
-        let wanted = sango_ui::picker::simple(&jump.search);
-        let found: Vec<usize> = (0..self.modules.len()).filter(|&i| sango_ui::picker::simple(self.modules[i].title()).contains(&wanted)).collect();
+        let wanted = gen6_ui::picker::simple(&jump.search);
+        let found: Vec<usize> = (0..self.modules.len()).filter(|&i| gen6_ui::picker::simple(self.modules[i].title()).contains(&wanted)).collect();
         let entries = if self.session.missing().is_none() { entry_hits(&wanted) } else { Vec::new() };
         let total = found.len() + entries.len();
         if down {
@@ -516,7 +516,7 @@ impl App {
         if let Some(entry) = entry {
             self.modules[target].show_entry(entry);
         }
-        ctx.data_mut(|d| d.remove::<egui::Id>(egui::Id::new("sango_active_widget")));
+        ctx.data_mut(|d| d.remove::<egui::Id>(egui::Id::new("gen6_active_widget")));
     }
 
     /// Goes to the page that was open before, or comes back from it.
@@ -657,7 +657,7 @@ impl App {
         let Some(place) = self.modules.iter().position(|module| module.unsaved()) else {
             // Every page is saved or left: the window closes.
             self.confirm_close = false;
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_close_now"), true));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_close_now"), true));
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             return;
         };
@@ -718,7 +718,7 @@ impl App {
                 });
                 if enter_page {
                     self.side_bar_focus = false;
-                    ctx.data_mut(|d| d.remove::<egui::Id>(egui::Id::new("sango_active_widget")));
+                    ctx.data_mut(|d| d.remove::<egui::Id>(egui::Id::new("gen6_active_widget")));
                     ctx.request_repaint();
                 }
             }
@@ -732,7 +732,7 @@ impl App {
             }
         }
 
-        if let Some(target) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new("sango_switch_module"))) {
+        if let Some(target) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new("gen6_switch_module"))) {
             self.side_bar_focus = false;
             self.go_to(ctx, target);
         }
@@ -747,24 +747,24 @@ impl App {
         let frame = egui::Frame::none().fill(color::bg()).inner_margin(egui::Margin::same(margin));
         // The menus of Pokémon, items and moves read the dump and the SD card of the session.
         // The names that the user changed show in every page.
-        sango_species_base::live::refresh(&self.session);
-        sango_species::menus::set_source(&self.session);
+        gen6_species_base::live::refresh(&self.session);
+        gen6_species::menus::set_source(&self.session);
         // Another save file gives the menus of the languages another first language.
-        let seen = egui::Id::new("sango_language_save");
+        let seen = egui::Id::new("gen6_language_save");
         if ctx.data(|d| d.get_temp::<Option<std::path::PathBuf>>(seen)).as_ref() != Some(&self.session.save_file) {
-            sango_ui::language::set_preferred(self.session.save_file.as_deref().and_then(sango_save::language_of));
+            gen6_ui::language::set_preferred(self.session.save_file.as_deref().and_then(gen6_save::language_of));
             ctx.data_mut(|d| d.insert_temp(seen, self.session.save_file.clone()));
         }
         // The item pictures of the SD card take the place of the ones of the game.
-        sango_ui::item_menu::set_card(self.session.sd.as_ref());
+        gen6_ui::item_menu::set_card(self.session.sd.as_ref());
         // The text fields of the game texts read the font of the game from the dump.
         // An archive that the user imported is read in place of the one of the dump, by every page.
         if let (Some(dump), Some(sd)) = (self.session.dump.as_mut(), self.session.sd.as_ref()) {
             let game = dump.game();
-            dump.set_layer(Some(sango_core::mods::romfs_folder(&sd.root(), game)));
+            dump.set_layer(Some(gen6_core::mods::romfs_folder(&sd.root(), game)));
         }
-        sango_ui::game_text::set_dump(self.session.dump.as_ref());
-        sango_overworld::set_dump(self.session.dump.as_ref().map(|dump| dump.root()));
+        gen6_ui::game_text::set_dump(self.session.dump.as_ref());
+        gen6_overworld::set_dump(self.session.dump.as_ref().map(|dump| dump.root()));
         let page = egui::CentralPanel::default().frame(frame).show(ctx, |ui| {
             widget::update_navigation(ui);
             if let Some(module) = self.modules.get_mut(self.current) {
@@ -797,7 +797,7 @@ impl App {
             }
         }
 
-        if let Some(target) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new("sango_switch_module"))) {
+        if let Some(target) = ctx.data_mut(|d| d.remove_temp::<usize>(egui::Id::new("gen6_switch_module"))) {
             self.side_bar_focus = false;
             self.go_to(ctx, target);
         }
@@ -806,15 +806,15 @@ impl App {
 
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        sango_ui::textures::sweep(ctx);
+        gen6_ui::textures::sweep(ctx);
         // The page that is open is kept for the next run.
         if let Some(module) = self.modules.get(self.current) {
             if self.remembered != module.title() {
                 self.remembered = module.title().to_string();
-                sango_core::save_page(&self.remembered);
+                gen6_core::save_page(&self.remembered);
             }
         }
-        if !ctx.data(|d| d.get_temp::<bool>(egui::Id::new("sango_close_now")).unwrap_or(false)) {
+        if !ctx.data(|d| d.get_temp::<bool>(egui::Id::new("gen6_close_now")).unwrap_or(false)) {
             self.close_guard(ctx);
         }
         self.update_ctx(ctx);
@@ -831,12 +831,12 @@ fn window_icon() -> Option<egui::IconData> {
 /// Opens the window and runs the application until it closes.
 fn run() -> eframe::Result<()> {
     // The files of the studio stay on the computer: the SD card only gets the files that the plugin reads (see `SdCard`). The variable
-    // SANGO_WORKSPACE chooses another folder.
-    let workspace = std::env::var_os("SANGO_WORKSPACE").map(std::path::PathBuf::from).or_else(sango_core::default_workspace);
+    // GEN6_WORKSPACE chooses another folder.
+    let workspace = std::env::var_os("GEN6_WORKSPACE").map(std::path::PathBuf::from).or_else(gen6_core::default_workspace);
     if let Some(folder) = workspace {
-        sango_core::set_workspace(folder);
+        gen6_core::set_workspace(folder);
     }
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([720.0, 480.0]).with_title(format!("{} v{} - Created By ZettaD", sango_core::NAME, env!("CARGO_PKG_VERSION")));
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([720.0, 480.0]).with_title(format!("{} v{} - Created By ZettaD", gen6_core::NAME, env!("CARGO_PKG_VERSION")));
     if let Some(icon) = window_icon() {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }
@@ -848,14 +848,14 @@ fn run() -> eframe::Result<()> {
         wgpu_options: wgpu_options(),
         ..Default::default()
     };
-    eframe::run_native(sango_core::NAME, options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
+    eframe::run_native(gen6_core::NAME, options, Box::new(|cc| Ok(Box::new(App::new(cc)))))
 }
 
-/// The graphics of the window. Vulkan is the default. The variable SANGO_BACKEND (`dx12`, `vulkan` or `gl`) chooses another interface of
+/// The graphics of the window. Vulkan is the default. The variable GEN6_BACKEND (`dx12`, `vulkan` or `gl`) chooses another interface of
 /// the graphics card: when the card is reset by the system the window stops with "Parent device is lost".
 fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     let mut options = eframe::egui_wgpu::WgpuConfiguration::default();
-    let backends = match std::env::var("SANGO_BACKEND").ok().as_deref() {
+    let backends = match std::env::var("GEN6_BACKEND").ok().as_deref() {
         Some("dx12") => Some(eframe::wgpu::Backends::DX12),
         Some("vulkan") => Some(eframe::wgpu::Backends::VULKAN),
         Some("gl") => Some(eframe::wgpu::Backends::GL),
@@ -868,11 +868,11 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
 }
 
 /// The number of times that the window started again after a crash, given by the environment.
-const RESTARTS: &str = "SANGO_RESTARTS";
+const RESTARTS: &str = "GEN6_RESTARTS";
 
 /// Writes the reason of a crash in `crash.log` in the folder of the studio, with the place and the calls.
 fn log_crash(info: &std::panic::PanicHookInfo<'_>) {
-    let folder = sango_core::default_workspace().unwrap_or_else(std::env::temp_dir);
+    let folder = gen6_core::default_workspace().unwrap_or_else(std::env::temp_dir);
     let _ = std::fs::create_dir_all(&folder);
     let text = format!("{info}
 {}
@@ -916,7 +916,7 @@ mod test {
     #[test]
     fn the_other_pages_are_loaded_out_of_sight() {
         let mut app = App {
-            modules: vec![Box::new(sango_home::Home::default()), Box::new(sango_species::Species::default()), Box::new(sango_item::Item::default())],
+            modules: vec![Box::new(gen6_home::Home::default()), Box::new(gen6_species::Species::default()), Box::new(gen6_item::Item::default())],
             current: 0,
             session: Session::restore(),
             frames: 20,
@@ -947,12 +947,12 @@ mod test {
     #[test]
     fn the_list_finds_entries_by_name() {
         let hits = entry_hits("pikachu");
-        assert!(hits.iter().any(|hit| hit.page == "Species" && hit.entry == sango_species_base::form_key(25, 0) as usize), "Pikachu is a Pokémon");
+        assert!(hits.iter().any(|hit| hit.page == "Species" && hit.entry == gen6_species_base::form_key(25, 0) as usize), "Pikachu is a Pokémon");
         let thunder = entry_hits("thunder");
         assert!(thunder.iter().any(|hit| hit.page == "Move" && hit.name == "Thunder"), "Thunder is a move");
         assert!(thunder.iter().any(|hit| hit.page == "Item" && hit.name == "Thunder Stone"), "Thunder Stone is an item");
         let first = thunder.first().unwrap();
-        assert!(sango_ui::picker::simple(&first.name).starts_with("thunder"), "the names that start with the text come first");
+        assert!(gen6_ui::picker::simple(&first.name).starts_with("thunder"), "the names that start with the text come first");
         assert!(entry_hits("p").is_empty(), "one letter finds nothing");
         assert!(entry_hits("an").len() <= MAX_ENTRY_HITS);
     }
@@ -1115,12 +1115,12 @@ mod test {
     /// A page that only opens has nothing to save: with the automatic save, it would write files by itself.
     #[test]
     fn a_page_that_opens_writes_nothing() {
-        let Ok(dump) = std::env::var("SANGO_DUMP") else { return };
-        let card = std::env::temp_dir().join(format!("sango_opens_{}", std::process::id()));
+        let Ok(dump) = std::env::var("GEN6_DUMP") else { return };
+        let card = std::env::temp_dir().join(format!("gen6_opens_{}", std::process::id()));
         std::fs::create_dir_all(&card).unwrap();
         let mut session = Session::default();
-        session.dump = Some(sango_core::Dump::open(&dump).unwrap());
-        session.sd = Some(sango_core::SdCard::open_with(card.to_str().unwrap(), None).unwrap());
+        session.dump = Some(gen6_core::Dump::open(&dump).unwrap());
+        session.sd = Some(gen6_core::SdCard::open_with(card.to_str().unwrap(), None).unwrap());
         let before = files(&card);
         let mut app = App {
             modules: App::pages(),
@@ -1174,7 +1174,7 @@ mod test {
     #[test]
     fn another_page_waits_for_the_answer_about_the_changes() {
         let mut app = App {
-            modules: vec![Box::new(sango_home::Home::default()), Box::new(Changed { changed: true, fails: true, ..Default::default() })],
+            modules: vec![Box::new(gen6_home::Home::default()), Box::new(Changed { changed: true, fails: true, ..Default::default() })],
             current: 1,
             session: Session::restore(),
             frames: 20,
@@ -1203,7 +1203,7 @@ mod test {
     #[test]
     fn the_keys_go_to_any_page() {
         let mut app = App {
-            modules: vec![Box::new(sango_home::Home::default()), Box::new(Changed::default()), Box::new(sango_archive::Archive::default())],
+            modules: vec![Box::new(gen6_home::Home::default()), Box::new(Changed::default()), Box::new(gen6_archive::Archive::default())],
             current: 0,
             session: Session::default(),
             frames: 20,
@@ -1248,14 +1248,14 @@ mod test {
     fn clicking_in_species_page() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 2,
             session: Session::restore(),
@@ -1296,14 +1296,14 @@ mod test {
     fn sidebar_wraps_around_up_and_down() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 0,
             session: Session::restore(),
@@ -1354,14 +1354,14 @@ mod test {
     fn entering_home_page_with_arrow_right_focuses_browse_button() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 0,
             session: Session::restore(),
@@ -1400,7 +1400,7 @@ mod test {
 
         assert!(!app.side_bar_focus);
         assert!(app.session.focus_page);
-        let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert!(active.is_some());
 
         // Frame 3: normal idle frame
@@ -1409,7 +1409,7 @@ mod test {
         });
         assert!(!app.side_bar_focus);
         assert!(app.session.focus_page);
-        let active3 = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active3 = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert_eq!(active, active3);
     }
 
@@ -1417,14 +1417,14 @@ mod test {
     fn arrow_down_navigates_between_home_buttons() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 0,
             session: Session::restore(),
@@ -1449,7 +1449,7 @@ mod test {
         let _ = ctx.run(Default::default(), |ctx| {
             app.update_ctx(ctx);
         });
-        let first_active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let first_active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert!(first_active.is_some());
 
         // Frame 3: press ArrowDown to navigate to the "Use this folder" button
@@ -1464,7 +1464,7 @@ mod test {
         let _ = ctx.run(down_input, |ctx| {
             app.update_ctx(ctx);
         });
-        let second_active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let second_active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert!(second_active.is_some());
         assert_ne!(first_active, second_active);
     }
@@ -1473,14 +1473,14 @@ mod test {
     fn archive_missing_card_has_focusable_go_to_home_button() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 1, // Archive module
             session: Session::default(), // No dump loaded -> missing
@@ -1506,7 +1506,7 @@ mod test {
         let _ = ctx.run(Default::default(), |ctx| {
             app.update_ctx(ctx);
         });
-        let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert!(active.is_some());
 
         // Pressing Enter activates "Go to Home" and switches module to Home (0)
@@ -1528,14 +1528,14 @@ mod test {
     fn exiting_species_page_with_arrow_left_returns_to_sidebar() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 2,
             session: Session::restore(),
@@ -1580,14 +1580,14 @@ mod test {
     fn sidebar_navigates_with_ctrl_arrows_and_enters_page() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 0,
             session: Session::restore(),
@@ -1655,14 +1655,14 @@ mod test {
     fn ctrl_arrow_navigates_between_species_tabs() {
         let mut app = App {
             modules: vec![
-                Box::new(sango_home::Home::default()),
-                Box::new(sango_archive::Archive::default()),
-                Box::new(sango_species::Species::default()),
-                Box::new(sango_leveling_rate::LevelingRate::default()),
-                Box::new(sango_item::Item::default()),
-                Box::new(sango_move::Move::default()),
-                Box::new(sango_ability::Ability::default()),
-                Box::new(sango_type::Type::default()),
+                Box::new(gen6_home::Home::default()),
+                Box::new(gen6_archive::Archive::default()),
+                Box::new(gen6_species::Species::default()),
+                Box::new(gen6_leveling_rate::LevelingRate::default()),
+                Box::new(gen6_item::Item::default()),
+                Box::new(gen6_move::Move::default()),
+                Box::new(gen6_ability::Ability::default()),
+                Box::new(gen6_type::Type::default()),
             ],
             current: 2, // Species module
             session: Session::restore(),
@@ -1689,7 +1689,7 @@ mod test {
         let tab0_id = egui::Id::new("species_tab_0");
         let tab1_id = egui::Id::new("species_tab_1");
         let _ = ctx.run(Default::default(), |ctx| {
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), tab0_id));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), tab0_id));
             app.update_ctx(ctx);
         });
 
@@ -1705,7 +1705,7 @@ mod test {
         let _ = ctx.run(right_input, |ctx| {
             app.update_ctx(ctx);
         });
-        let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert_eq!(active, Some(tab1_id));
 
         // Frame 4: press Ctrl + ArrowLeft to move back to tab 0 ("General")
@@ -1720,7 +1720,7 @@ mod test {
         let _ = ctx.run(left_input, |ctx| {
             app.update_ctx(ctx);
         });
-        let active_back = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active_back = ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         assert_eq!(active_back, Some(tab0_id));
 
         // Frame 5: press Ctrl + ArrowLeft from leftmost tab 0 returns to sidebar

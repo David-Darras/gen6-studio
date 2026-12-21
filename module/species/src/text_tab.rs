@@ -24,14 +24,14 @@
 //! | Form name | 5 | the place of the form in the Pokédex tables |
 //! | Height and weight as the Pokédex shows them | 4 and 1 | the place of the form |
 //!
-//! The files of texts are the ones of `sango_core::text`. A file that the user changed goes on the SD card
+//! The files of texts are the ones of `gen6_core::text`. A file that the user changed goes on the SD card
 //! with the layout of the romfs. A text is written in the plain form of that module: the letters, `[tag ...]`
 //! for the names and numbers that the game fills in, and `[char XXXX]` for a character that has no usual form.
 
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::{HashMap, HashSet};
 
 /// Which line of a file a field uses.
@@ -73,7 +73,7 @@ struct Limit {
 impl Limit {
     /// The characters and the lines of a text. None while a tag is not complete.
     fn measure(text: &str) -> Option<(usize, usize)> {
-        let codes = sango_core::text::text_to_chars(text).ok()?;
+        let codes = gen6_core::text::text_to_chars(text).ok()?;
         let characters = codes.iter().filter(|code| **code != 0).count();
         Some((characters, codes.iter().filter(|code| **code == 0x000A).count() + 1))
     }
@@ -149,7 +149,7 @@ impl TextTab {
         self.buffers.clear();
         self.errors.clear();
         self.current = None;
-        self.language = sango_ui::language::preferred();
+        self.language = gen6_ui::language::preferred();
     }
 
     /// Reads a file of texts if it is not read yet: the SD card first, then the romfs.
@@ -171,7 +171,7 @@ impl TextTab {
 
     /// A file of texts as the romfs has it.
     pub(crate) fn romfs(&self, language: usize, file: usize) -> Option<TextFile> {
-        self.archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
+        self.archives.get(language)?.as_ref()?.first_file(gen6_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
     }
 
     /// True when a file of texts changed since it was read or saved.
@@ -240,7 +240,7 @@ impl TextTab {
             // The language of these texts.
             ui.horizontal(|ui| {
                 ui.label("Language").on_hover_text("The language of the texts that the page shows and changes.");
-                sango_ui::language::menu(ui, "species_text_language", &mut self.language, None);
+                gen6_ui::language::menu(ui, "species_text_language", &mut self.language, None);
             });
             ui.vertical(|ui| {
                 for field in fields {
@@ -312,7 +312,7 @@ impl TextTab {
         };
         let buffer = self.buffers.entry(key).or_insert(original);
         let before = buffer.clone();
-        let response = sango_ui::game_text::edit(ui, key, buffer, if field.rows == 1 { 1 } else { 3 }, self.box_width);
+        let response = gen6_ui::game_text::edit(ui, key, buffer, if field.rows == 1 { 1 } else { 3 }, self.box_width);
         if response.changed() && field.limit.is_some_and(|limit| limit.refuses(&before, buffer)) {
             *buffer = before;
         } else if response.changed() {
@@ -351,8 +351,8 @@ mod test {
     /// the SD card and read again, and a text with a wrong tag is not kept.
     #[test]
     fn the_texts_of_bulbasaur_are_read_changed_and_saved() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_text_test_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_text_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let dump = Dump::open(&root).unwrap();

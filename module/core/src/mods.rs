@@ -45,11 +45,11 @@ mod test {
 
     #[test]
     fn the_emulator_and_the_console_have_their_own_folder() {
-        let root = std::env::temp_dir().join(format!("sango_mods_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("gen6_mods_{}", std::process::id()));
         std::fs::create_dir_all(root.join("emulator").join("load")).unwrap();
-        let emulator = root.join("emulator").join("sdmc").join("sango-studio");
+        let emulator = root.join("emulator").join("sdmc").join("gen6-studio");
         assert_eq!(romfs_folder(&emulator, Game::Y), root.join("emulator").join("load").join("mods").join(Game::Y.title_id()).join("romfs"));
-        let console = root.join("card").join("sango-studio");
+        let console = root.join("card").join("gen6-studio");
         assert_eq!(romfs_folder(&console, Game::Y), root.join("card").join("luma").join("titles").join(Game::Y.title_id()).join("romfs"));
         assert_eq!(romfs_folder(&emulator.join(Game::Y.title_id()), Game::Y), romfs_folder(&emulator, Game::Y));
         let _ = std::fs::remove_dir_all(&root);

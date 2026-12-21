@@ -19,11 +19,11 @@
 //! on the SD card with the layout of the romfs, in the folder `text`. The names of the new types, in every language, are in the
 //! list of the types (see `types.rs`).
 
-use sango_core::csv_text::{quote, records};
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::csv_text::{quote, records};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::collections::{HashMap, HashSet};
 
 /// The file of texts with the names of the types.
@@ -63,7 +63,7 @@ impl TypeTexts {
     pub fn open(&mut self, dump: &Dump) {
         self.archives = LANGUAGES.iter().map(|language| Garc::open(&dump.archive(language.archive)).ok()).collect();
         self.originals.clear();
-        self.language = sango_ui::language::preferred();
+        self.language = gen6_ui::language::preferred();
         self.reload();
     }
 
@@ -78,7 +78,7 @@ impl TypeTexts {
 
     /// The file of texts as the romfs has it.
     pub fn romfs(&self, language: usize, file: usize) -> Option<TextFile> {
-        self.archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
+        self.archives.get(language)?.as_ref()?.first_file(gen6_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok())
     }
 
     /// Reads the file of a language if it is not read yet: the SD card first, then the romfs.
@@ -142,7 +142,7 @@ impl TypeTexts {
 
     /// The menu of the eight languages, English first.
     pub fn language_menu(&mut self, ui: &mut egui::Ui) {
-        sango_ui::language::menu(ui, "type_text_language", &mut self.language, None);
+        gen6_ui::language::menu(ui, "type_text_language", &mut self.language, None);
     }
 
     /// The name of a type of the game in the chosen language as the romfs has it.
@@ -191,7 +191,7 @@ impl TypeTexts {
             return;
         };
         let buffer = self.buffers.entry(key).or_insert(original);
-        let response = sango_ui::game_text::edit_line(ui, ("type_name", key), buffer, width);
+        let response = gen6_ui::game_text::edit_line(ui, ("type_name", key), buffer, width);
         if response.changed() {
             match file.set_text(kind, buffer) {
                 Ok(()) => {
@@ -306,11 +306,11 @@ mod test {
     /// With the dump of the game: the names go out and come back, a changed name is written, and a reset gives the romfs back.
     #[test]
     fn the_names_of_the_types_go_out_come_back_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let mut texts = TypeTexts::default();
         texts.open(&dump);
-        let folder = std::env::temp_dir().join(format!("sango_type_texts_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_type_texts_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let romfs = |language: usize, file: usize| texts.romfs(language, file);

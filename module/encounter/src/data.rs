@@ -27,7 +27,7 @@
 //! A place is `u16` (the species in the 11 low bits, the form in the 5 high bits), then the two levels. The game picks the place by a
 //! percentage of its own (see [`Method::chances`]), and then the species and a level between the two levels of the place.
 
-use sango_core::{bundle, lz, Garc};
+use gen6_core::{bundle, lz, Garc};
 use std::path::{Path, PathBuf};
 
 /// The number of places in the table.
@@ -105,7 +105,7 @@ pub enum RateKind {
 impl Method {
     /// What the rate byte of the kind means.
     pub fn rate_kind(&self) -> RateKind {
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             return RateKind::Chance;
         }
         match self.rate_at {
@@ -182,7 +182,7 @@ impl Encounter {
 
     /// The resource of a map.
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.to_bytes_for(sango_core::game::Game::current().is_x_y())
+        self.to_bytes_for(gen6_core::game::Game::current().is_x_y())
     }
 
     /// The resource of a map in the layout of X and Y (`x_y`) or of the other games.
@@ -258,14 +258,14 @@ pub struct Zones {
 pub struct Pack {
     /// The bundle, not compressed.
     pub bytes: Vec<u8>,
-    /// True when the file was compressed (the file that Sango Studio writes is compressed the same way).
+    /// True when the file was compressed (the file that Gen6 Studio writes is compressed the same way).
     pub compressed: bool,
     /// True when the file is the one of the SD card, false for the one of the game.
     pub from_sd: bool,
 }
 
 impl Zones {
-    pub fn open(dump: &sango_core::Dump, overworld_folder: &Path) -> Result<Zones, String> {
+    pub fn open(dump: &gen6_core::Dump, overworld_folder: &Path) -> Result<Zones, String> {
         let garc = Garc::open(&dump.archive(ZONE_ARCHIVE))?;
         Ok(Zones { garc, folder: overworld_folder.join("zone") })
     }
@@ -277,12 +277,12 @@ impl Zones {
 
     /// The number of maps of the game: the files of the archive without the table of all the maps and the file after it.
     pub fn game_count(&self) -> usize {
-        self.count().saturating_sub(if sango_core::game::Game::current().is_x_y() { 1 } else { 2 })
+        self.count().saturating_sub(if gen6_core::game::Game::current().is_x_y() { 1 } else { 2 })
     }
 
-    /// The maps that Sango Studio made.
+    /// The maps that Gen6 Studio made.
     pub fn made_maps(&self) -> Vec<usize> {
-        sango_overworld::names::made_maps(&self.folder)
+        gen6_overworld::names::made_maps(&self.folder)
     }
 
     fn file_of(&self, zone: usize) -> PathBuf {
@@ -328,7 +328,7 @@ impl Zones {
         let bytes = if pack.compressed { lz::compress_lz11(&new_pack) } else { new_pack };
         std::fs::create_dir_all(&self.folder).map_err(|e| format!("{}: {e}", self.folder.display()))?;
         let path = self.file_of(zone);
-        sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         write_index(&self.folder, zone, bytes.len())?;
         Ok(bytes.len())
     }
@@ -381,22 +381,22 @@ fn table_of(pack: &[u8]) -> Result<Option<Encounter>, String> {
 fn write_index(folder: &Path, id: usize, size: usize) -> Result<(), String> {
     let path = folder.join("index.bin");
     let mut entries: std::collections::BTreeMap<u32, u32> =
-        std::fs::read(&path).ok().map(|old| sango_core::file_lists::parse_index(&old)).transpose()?.unwrap_or_default().into_iter().collect();
+        std::fs::read(&path).ok().map(|old| gen6_core::file_lists::parse_index(&old)).transpose()?.unwrap_or_default().into_iter().collect();
     entries.insert(id as u32, size as u32);
     let files: Vec<(u32, u32)> = entries.into_iter().collect();
-    sango_core::write_whole(&path, sango_core::file_lists::index_bytes(&files)).map_err(|e| format!("{}: {e}", path.display()))
+    gen6_core::write_whole(&path, gen6_core::file_lists::index_bytes(&files)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 fn remove_index(folder: &Path, id: usize) -> Result<(), String> {
     let path = folder.join("index.bin");
     let Ok(old) = std::fs::read(&path) else { return Ok(()) };
-    let mut entries: std::collections::BTreeMap<u32, u32> = sango_core::file_lists::parse_index(&old)?.into_iter().collect();
+    let mut entries: std::collections::BTreeMap<u32, u32> = gen6_core::file_lists::parse_index(&old)?.into_iter().collect();
     entries.remove(&(id as u32));
     if entries.is_empty() {
         return std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()));
     }
     let files: Vec<(u32, u32)> = entries.into_iter().collect();
-    sango_core::write_whole(&path, sango_core::file_lists::index_bytes(&files)).map_err(|e| format!("{}: {e}", path.display()))
+    gen6_core::write_whole(&path, gen6_core::file_lists::index_bytes(&files)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// The header line of the CSV file of the wild Pokémon of a map. A line `rate` gives a rate of the table (its place from 0, and the value); a
@@ -486,9 +486,9 @@ mod test {
 
     #[test]
     fn a_map_after_the_game_has_a_table() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_encounter_new_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_encounter_new_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("zone")).unwrap();
         let zones = Zones::open(&dump, &folder).unwrap();
         std::fs::write(folder.join("zone/538.bin"), zones.garc.file_or_first(2, 0).unwrap()).unwrap();
@@ -533,9 +533,9 @@ mod test {
 
     #[test]
     fn a_table_is_written_and_given_back() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&path).unwrap();
-        let folder = std::env::temp_dir().join("sango_encounter_write_test");
+        let Ok(path) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&path).unwrap();
+        let folder = std::env::temp_dir().join("gen6_encounter_write_test");
         let _ = std::fs::remove_dir_all(&folder);
         let zones = Zones::open(&dump, &folder).unwrap();
         let zone = zones.with_tables().0[0];
@@ -560,9 +560,9 @@ mod test {
 
     #[test]
     fn a_table_is_added_to_a_map_without_wild_pokemon_and_taken_away() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&path).unwrap();
-        let card = std::env::temp_dir().join(format!("sango_encounter_added_{}", std::process::id()));
+        let Ok(path) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&path).unwrap();
+        let card = std::env::temp_dir().join(format!("gen6_encounter_added_{}", std::process::id()));
         let zones = Zones::open(&dump, &card).unwrap();
         let (game, _) = zones.with_tables();
         let mut table = Encounter::default();
@@ -572,7 +572,7 @@ mod test {
         assert!(empty.len() > 300);
         for zone in empty {
             // The last files of the archive are not maps.
-            let parts = sango_core::bundle::ranges(&zones.pack(zone).unwrap().bytes).map_or(0, |ranges| ranges.len());
+            let parts = gen6_core::bundle::ranges(&zones.pack(zone).unwrap().bytes).map_or(0, |ranges| ranges.len());
             if parts <= PART_INDEX {
                 println!("file {zone} of {} is not a map ({parts} parts)", zones.count());
                 assert!(zone >= 536, "map {zone}");
@@ -590,9 +590,9 @@ mod test {
 
     #[test]
     fn the_real_maps_keep_their_bytes() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&path).unwrap();
-        let folder = std::env::temp_dir().join("sango_encounter_test");
+        let Ok(path) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&path).unwrap();
+        let folder = std::env::temp_dir().join("gen6_encounter_test");
         let zones = Zones::open(&dump, &folder).unwrap();
         let (with_table, _) = zones.with_tables();
         assert!(with_table.len() > 100, "{}", with_table.len());

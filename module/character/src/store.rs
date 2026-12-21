@@ -20,12 +20,12 @@
 //! `overworld/model/<pack>.bin`: the plugin gives this file to the game in place of the pack. The files are compressed (LZ11) like the files of the archive: the plugin gives them to the game as they are.
 
 use crate::names::NAMES;
-use sango_core::bundle;
-use sango_core::model::{parse_model, parse_textures};
-use sango_core::motion::MotionPack;
-use sango_core::{Dump, Garc, SdCard};
-use sango_modelport::skeleton::Joint;
-use sango_species::model_export::{glb, Clip};
+use gen6_core::bundle;
+use gen6_core::model::{parse_model, parse_textures};
+use gen6_core::motion::MotionPack;
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_modelport::skeleton::Joint;
+use gen6_species::model_export::{glb, Clip};
 use std::collections::HashMap;
 
 /// The folder of the packs on the SD card.
@@ -83,7 +83,7 @@ impl Store {
 
     /// The pack that the game uses now: the SD card first.
     pub fn pack(&self, sd: Option<&SdCard>, pack: usize) -> Option<Vec<u8>> {
-        sd.and_then(|sd| sd.read(&path(pack))).map(|bytes| if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).unwrap_or(bytes) } else { bytes }).or_else(|| self.game_pack(pack))
+        sd.and_then(|sd| sd.read(&path(pack))).map(|bytes| if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).unwrap_or(bytes) } else { bytes }).or_else(|| self.game_pack(pack))
     }
 
     /// True when the SD card replaces a pack.
@@ -132,18 +132,18 @@ impl Store {
         let current = self.pack(Some(sd), pack).ok_or("This model is not in the archive.")?;
         let parts = Store::parts(&current)?;
         let original = parts.first().ok_or("The pack has no model.")?;
-        let source = sango_modelport::gltf::read(file)?;
+        let source = gen6_modelport::gltf::read(file)?;
         let bones = parse_model(original)?.bones;
         let joints: Vec<Joint> = bones
             .iter()
             .map(|b| Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation })
             .collect();
-        let made = sango_modelport::trainer::trainer_model_within(&source, original, &joints, scale, original.len() / 2, true)?;
+        let made = gen6_modelport::trainer::trainer_model_within(&source, original, &joints, scale, original.len() / 2, true)?;
         if made.len() > original.len() * 2 {
             return Err(format!("The new model is too big for the game ({} KB, the old one has {} KB). Use a model with fewer polygons or smaller pictures.", made.len() / 1024, original.len() / 1024));
         }
         // The fields that the engine reads, as the models of the game have them.
-        let made = sango_core::model::normalize_for_engine(&made)?.unwrap_or(made);
+        let made = gen6_core::model::normalize_for_engine(&made)?.unwrap_or(made);
         let new_pack = bundle::replace_part_with(&current, 0, &made, ALIGNMENT)?;
         Store::write(sd, pack, &new_pack)
     }
@@ -164,7 +164,7 @@ impl Store {
     }
 
     /// Writes the model of every character in a folder of the computer. A character whose model cannot be read is left out.
-    pub fn export_all(&self, sd: Option<&SdCard>, folder: &std::path::Path, progress: &sango_ui::task::Progress) -> sango_ui::task::Outcome {
+    pub fn export_all(&self, sd: Option<&SdCard>, folder: &std::path::Path, progress: &gen6_ui::task::Progress) -> gen6_ui::task::Outcome {
         let labels = self.labels();
         progress.set_total(labels.len());
         let mut written = 0;
@@ -183,7 +183,7 @@ impl Store {
 
     /// Takes the models of the files of a folder that an export of all the characters named. A file that did not change since its
     /// export is left alone: the character keeps its model.
-    pub fn import_all(&self, sd: &SdCard, folder: &std::path::Path, scale: f64, progress: &sango_ui::task::Progress) -> sango_ui::task::Outcome {
+    pub fn import_all(&self, sd: &SdCard, folder: &std::path::Path, scale: f64, progress: &gen6_ui::task::Progress) -> gen6_ui::task::Outcome {
         let mut files: Vec<(usize, std::path::PathBuf)> = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?.flatten().filter_map(|entry| self.pack_of(&entry.path()).map(|pack| (pack, entry.path()))).collect();
         files.sort();
         if files.is_empty() {
@@ -216,7 +216,7 @@ impl Store {
 
     /// Writes a pack on the SD card, compressed as the game reads it.
     fn write(sd: &SdCard, pack: usize, bytes: &[u8]) -> Result<(), String> {
-        sd.write(&path(pack), &sango_core::lz::compress_lz11(bytes))?;
+        sd.write(&path(pack), &gen6_core::lz::compress_lz11(bytes))?;
         sd.mark_changed(&path(pack))
     }
 
@@ -243,8 +243,8 @@ impl Store {
 
 /// A model, its pictures and its motions.
 pub struct Loaded {
-    pub model: sango_core::model::Model,
-    pub textures: HashMap<String, sango_core::model::Texture>,
+    pub model: gen6_core::model::Model,
+    pub textures: HashMap<String, gen6_core::model::Texture>,
     pub motions: Option<MotionPack>,
 }
 
@@ -261,7 +261,7 @@ impl Loaded {
             .filter(|&i| pack.has(i))
             .filter_map(|index| {
                 let motion = pack.motion(index).ok()?;
-                let frames = sango_species::model_export::motion_frames(&self.model, pack, &motion);
+                let frames = gen6_species::model_export::motion_frames(&self.model, pack, &motion);
                 Some(Clip { name: format!("motion {index}"), frames })
             })
             .collect()
@@ -273,7 +273,7 @@ mod test {
     use super::*;
 
     fn store() -> Option<Store> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         Store::open(&Dump::open(&root).unwrap()).ok()
     }
 
@@ -297,7 +297,7 @@ mod test {
     #[test]
     fn a_character_is_imported_and_given_back() {
         let Some(store) = store() else { return };
-        let folder = std::env::temp_dir().join(format!("sango_character_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_character_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -325,16 +325,16 @@ mod size {
     /// With the dump: an imported model is not much bigger than the old one (a bigger one froze the game), and its pictures are the right way up.
     #[test]
     fn an_imported_model_is_not_much_bigger_than_the_old_one() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let store = Store::open(&Dump::open(&root).unwrap()).unwrap();
         let orig = store.game_pack(172).unwrap();
         let o = Store::parts(&orig).unwrap();
         let src = std::env::temp_dir().join("scr172.glb");
         std::fs::write(&src, store.export(None, 172).unwrap()).unwrap();
-        let source = sango_modelport::gltf::read(&src).unwrap();
+        let source = gen6_modelport::gltf::read(&src).unwrap();
         let bones = parse_model(&o[0]).unwrap().bones;
         let joints: Vec<Joint> = bones.iter().map(|b| Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation }).collect();
-        let made = sango_modelport::trainer::trainer_model_within(&source, &o[0], &joints, 1.0, 1000, true).unwrap();
+        let made = gen6_modelport::trainer::trainer_model_within(&source, &o[0], &joints, 1.0, 1000, true).unwrap();
         assert!(made.len() <= o[0].len() * 2, "{} bytes against {}", made.len(), o[0].len());
         let names: Vec<String> = parse_textures(&made).unwrap().into_iter().map(|t| t.name).collect();
         for t in parse_textures(&o[0]).unwrap() {

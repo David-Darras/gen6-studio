@@ -32,7 +32,7 @@
 //! models of the places, so nothing hides a particle.
 
 use crate::effect_file::{Animation, AnimationKind, Builder, ChildTiming, Effect, FormKind, InitRule, Initializer, UpdRule, Updater};
-use sango_core::model::{RenderState, Stage};
+use gen6_core::model::{RenderState, Stage};
 
 /// The most particles that the preview draws at one frame.
 const MAX_PARTICLES: usize = 3000;
@@ -1015,14 +1015,14 @@ fn paint(pixel: &mut [f32; 3], look: &Look, spot: [f32; 2], coordinates: ([f32; 
     let [u, v] = look.matrix.map(|row| row[0] * own[0] + row[1] * own[1] + row[2]);
     // The rows of a decoded picture count like the V axis of the graphics chip (as for the models).
     let Some(texel) = sample(look, u, v, spot) else { return };
-    let mixed = sango_core::render::combine_values(&look.stages, look.buffer_color, &[texel, [1.0; 4], [1.0; 4]], 1.0, primary, false);
+    let mixed = gen6_core::render::combine_values(&look.stages, look.buffer_color, &[texel, [1.0; 4], [1.0; 4]], 1.0, primary, false);
     if let Some((function, reference)) = look.state.alpha_test {
         if !passes(function, (mixed[3] * 255.0).round(), f32::from(reference)) {
             return;
         }
     }
     let behind = pixel.map(|c| c / 255.0);
-    let (color, _) = sango_core::render::blend(&look.state, [mixed[0], mixed[1], mixed[2]], mixed[3], behind, 1.0);
+    let (color, _) = gen6_core::render::blend(&look.state, [mixed[0], mixed[1], mixed[2]], mixed[3], behind, 1.0);
     *pixel = color.map(|c| c.clamp(0.0, 1.0) * 255.0);
 }
 
@@ -1547,12 +1547,12 @@ pub fn render_scene(items: &[Item], markers: &[Marker], grid: bool, camera: Came
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// With the dump of the game: the particles of some effects are computed, and the preview draws something that is not the background.
     #[test]
     fn the_preview_draws_the_particles_of_the_effects() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(31)).unwrap();
         let (mut drawn, mut tried) = (0, 0);
@@ -1585,7 +1585,7 @@ mod test {
     /// particles, and the steps and the colors of the materials are the ones of the file.
     #[test]
     fn the_particles_follow_the_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(31)).unwrap();
         let read = |id: usize| Effect::parse(&garc.first_file_decompressed(id).unwrap()).unwrap();
@@ -1644,7 +1644,7 @@ mod test {
     /// its choreography gives, and the same effect is smaller when it is farther.
     #[test]
     fn the_top_screen_shows_an_effect_from_the_front() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let effect = Effect::parse(&Garc::open(&dump.archive(31)).unwrap().first_file_decompressed(464).unwrap()).unwrap();
         let pictures = looks(&effect);
@@ -1654,11 +1654,11 @@ mod test {
         assert!(near > 200 * 120 / 10 && far < near / 2, "{near} pixels, then {far}");
     }
 
-    /// Writes a strip of pictures of some effects in the folder named by `SANGO_PREVIEW_OUT`, to look at them.
+    /// Writes a strip of pictures of some effects in the folder named by `GEN6_PREVIEW_OUT`, to look at them.
     #[test]
     fn write_a_sheet_of_frames() {
-        let (Ok(root), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("SANGO_PREVIEW_OUT")) else { return };
-        let Some(id) = std::env::var("SANGO_SHEET_ID").ok().and_then(|v| v.parse::<usize>().ok()) else { return };
+        let (Ok(root), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("GEN6_PREVIEW_OUT")) else { return };
+        let Some(id) = std::env::var("GEN6_SHEET_ID").ok().and_then(|v| v.parse::<usize>().ok()) else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(31)).unwrap();
         let effect = Effect::parse(&garc.first_file_decompressed(id).unwrap()).unwrap();
@@ -1673,11 +1673,11 @@ mod test {
         sheet.save(std::path::Path::new(&out).join(format!("sheet_{id}.png"))).unwrap();
     }
 
-    /// Writes frames of an effect on the top screen, at the place `SANGO_PLACE` (distance, scale, shift y, turn y), in the
-    /// folder named by `SANGO_PREVIEW_OUT`.
+    /// Writes frames of an effect on the top screen, at the place `GEN6_PLACE` (distance, scale, shift y, turn y), in the
+    /// folder named by `GEN6_PREVIEW_OUT`.
     #[test]
     fn write_the_top_screen_to_look_at() {
-        let (Ok(root), Ok(out), Ok(place)) = (std::env::var("SANGO_DUMP"), std::env::var("SANGO_PREVIEW_OUT"), std::env::var("SANGO_PLACE")) else { return };
+        let (Ok(root), Ok(out), Ok(place)) = (std::env::var("GEN6_DUMP"), std::env::var("GEN6_PREVIEW_OUT"), std::env::var("GEN6_PLACE")) else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(31)).unwrap();
         let numbers: Vec<f32> = place.split(',').map(|v| v.parse().unwrap()).collect();
@@ -1696,11 +1696,11 @@ mod test {
 
     #[test]
     fn write_some_pictures_to_look_at() {
-        let (Ok(root), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("SANGO_PREVIEW_OUT")) else { return };
+        let (Ok(root), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("GEN6_PREVIEW_OUT")) else { return };
         let dump = Dump::open(&root).unwrap();
-        let archive: usize = std::env::var("SANGO_PREVIEW_ARCHIVE").ok().and_then(|v| v.parse().ok()).unwrap_or(31);
+        let archive: usize = std::env::var("GEN6_PREVIEW_ARCHIVE").ok().and_then(|v| v.parse().ok()).unwrap_or(31);
         let garc = Garc::open(&dump.archive(archive)).unwrap();
-        let ids: Vec<usize> = std::env::var("SANGO_PREVIEW_IDS").ok().map(|v| v.split(',').filter_map(|n| n.trim().parse().ok()).collect()).unwrap_or_else(|| vec![0, 5, 100, 250, 723]);
+        let ids: Vec<usize> = std::env::var("GEN6_PREVIEW_IDS").ok().map(|v| v.split(',').filter_map(|n| n.trim().parse().ok()).collect()).unwrap_or_else(|| vec![0, 5, 100, 250, 723]);
         for id in ids {
             let Some(bytes) = garc.first_file_decompressed(id) else { continue };
             let Ok(effect) = Effect::parse(&bytes) else { continue };
@@ -1720,7 +1720,7 @@ mod test {
     /// and in the view of the top screen.
     #[test]
     fn the_rectangles_of_the_graphics_card_cover_what_the_exact_drawing_paints() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(31)).unwrap();
         let inside = |q: &Quad, x: f32, y: f32| {

@@ -1,4 +1,4 @@
-"""Makes the logo of Sango Studio: a white coral branch on an indigo square.
+"""Makes the logo of Gen6 Studio: a white coral branch on an indigo square.
 
 Writes app/assets/logo.svg and the pictures app/assets/logo_256.png and app/assets/logo_512.png.
 The picture is drawn here with Pillow, with the same shapes as the SVG file (no SVG program is needed).
@@ -28,7 +28,7 @@ BASE = [(56, 134), (104, 134)]
 DOTS = [((54, 56), 7), ((108, 48), 7), ((80, 38), 7), ((38, 70), 6), ((124, 60), 6)]
 
 SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" width="160" height="160">
-  <title>Sango Studio</title>
+  <title>Gen6 Studio</title>
   <rect width="160" height="160" rx="36" fill="#4F46E5"/>
   <g fill="none" stroke="#FFFFFF" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
     <path d="M80 130V70"/>

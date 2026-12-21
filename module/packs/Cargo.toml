@@ -1,14 +1,14 @@
 [package]
-name = "sango-packs"
+name = "gen6-packs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Packs page of Sango Studio: install and remove species packs."
+description = "The Packs page of Gen6 Studio: install and remove species packs."
 
 [dependencies]
-sango-core.workspace = true
-sango-pack.workspace = true
-sango-species.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-pack.workspace = true
+gen6-species.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

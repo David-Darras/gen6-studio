@@ -35,9 +35,9 @@ pub use names::TYPE as TYPE_NAMES;
 pub use names::{is_unused_rate, LEVELING_RATE, SPECIES};
 
 use data::SpeciesData;
-use sango_core::{Clim, Garc};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{Clim, Garc};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::HashMap;
 
 /// True for a form that a Pokémon only has for a time in a battle, after its item: a Mega Evolution or a Primal Reversion.
@@ -64,7 +64,7 @@ pub const ARCHIVE: usize = 195;
 pub const SPECIES_COUNT: usize = names::SPECIES.len();
 
 /// The key, in the memory of the interface, of the species that another page asks this page to open.
-pub const OPEN_SPECIES: &str = "sango_open_species";
+pub const OPEN_SPECIES: &str = "gen6_open_species";
 
 /// Asks the Species page to show a species (its form 0) and switches to that page.
 pub fn open_species(ctx: &egui::Context, species: usize) {
@@ -82,7 +82,7 @@ pub fn open_species_form(ctx: &egui::Context, species: usize, form: usize) {
 pub fn species_form_name(species: usize, form: usize) -> String {
     if form == 0 {
         // A species that has a form for the females shows its normal form as the males.
-        if extras::gender_form(species, sango_pack::pack::Gender::Female).is_some() && extras::gender_form(species, sango_pack::pack::Gender::Male).is_none() {
+        if extras::gender_form(species, gen6_pack::pack::Gender::Female).is_some() && extras::gender_form(species, gen6_pack::pack::Gender::Male).is_none() {
             return format!("{}-Male", species_name(species));
         }
         return species_name(species);
@@ -195,7 +195,7 @@ pub struct SpeciesIcons {
 
 impl SpeciesIcons {
     /// Opens the archive of the icons of a dump.
-    pub fn open(&mut self, dump: &sango_core::Dump) {
+    pub fn open(&mut self, dump: &gen6_core::Dump) {
         self.garc = Garc::open(&dump.archive(icons::ICON_ARCHIVE)).ok();
         self.textures.clear();
     }
@@ -306,7 +306,7 @@ const UNKNOWN_ICON_FILE: usize = 0;
 
 /// Reads the table of the icons of the packs (`species/icon_map.bin`) when it changed, and finds the folder of the icon files of the SD
 /// card. It looks once each second and a half at most. The textures of the icons are made again when something changed.
-pub fn refresh_icons(sd: Option<&sango_core::SdCard>) {
+pub fn refresh_icons(sd: Option<&gen6_core::SdCard>) {
     let Ok(mut guard) = ICON_SOURCE.lock() else { return };
     let source = guard.get_or_insert_with(|| IconSource { folder: None, files: Default::default(), stamp: (Vec::new(), None), checked: None, generation: 0 });
     if source.checked.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1500)) {
@@ -314,7 +314,7 @@ pub fn refresh_icons(sd: Option<&sango_core::SdCard>) {
     }
     source.checked = Some(std::time::Instant::now());
     let folder = sd.and_then(|sd| sd.path("species/icon").ok());
-    let bytes = sd.and_then(|sd| sd.read(sango_pack::library::ICON_MAP_PATH)).unwrap_or_default();
+    let bytes = sd.and_then(|sd| sd.read(gen6_pack::library::ICON_MAP_PATH)).unwrap_or_default();
     // A file that is written again does not change the date of its folder: the list of the files is written at each change.
     let date = |path: &std::path::Path| std::fs::metadata(path).ok().and_then(|m| m.modified().ok());
     let time = folder.as_ref().and_then(|folder| date(folder).max(date(&folder.join("index.bin"))));
@@ -336,7 +336,7 @@ pub fn refresh_icons(sd: Option<&sango_core::SdCard>) {
 
 /// A number that grows each time that the icons of the SD card change (see [`refresh_icons`], which it calls): a page that keeps
 /// textures of icons makes them again then.
-pub fn icon_generation(sd: Option<&sango_core::SdCard>) -> u32 {
+pub fn icon_generation(sd: Option<&gen6_core::SdCard>) -> u32 {
     refresh_icons(sd);
     ICON_SOURCE.lock().ok().and_then(|g| g.as_ref().map(|s| s.generation)).unwrap_or(0)
 }
@@ -351,7 +351,7 @@ fn icon_bytes(garc: Option<&Garc>, species: usize) -> Option<Vec<u8>> {
     let file = mapped.map(usize::from).or_else(|| icons::files().get(species).map(|&f| f as usize)).filter(|_| species != 0).unwrap_or(UNKNOWN_ICON_FILE);
     let on_card = folder.and_then(|f| std::fs::read(f.join(format!("{file}.bin"))).ok());
     let bytes = on_card.or_else(|| garc?.first_file(file).map(|b| b.to_vec()))?;
-    Some(if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).ok()? } else { bytes })
+    Some(if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).ok()? } else { bytes })
 }
 
 /// The icon file that the packs give to a species or to a form, when they give one.
@@ -364,13 +364,13 @@ pub fn mapped_icon(species: usize, form: usize) -> Option<usize> {
 pub const RATE_NAMES_PATH: &str = "leveling_rate_names.txt";
 
 /// The names that the user gave to the new leveling rates, by number.
-pub fn rate_names(sd: &sango_core::SdCard) -> std::collections::BTreeMap<usize, String> {
+pub fn rate_names(sd: &gen6_core::SdCard) -> std::collections::BTreeMap<usize, String> {
     let bytes = sd.read(RATE_NAMES_PATH).unwrap_or_default();
     String::from_utf8_lossy(&bytes).lines().filter_map(|line| line.split_once('=')).filter_map(|(number, name)| Some((number.trim().parse().ok()?, name.trim().to_string()))).filter(|(_, name)| !name.is_empty()).collect()
 }
 
 /// Gives a new leveling rate a name, or takes it away (an empty name).
-pub fn set_rate_name(sd: &sango_core::SdCard, rate: usize, name: &str) -> Result<(), String> {
+pub fn set_rate_name(sd: &gen6_core::SdCard, rate: usize, name: &str) -> Result<(), String> {
     let mut names = rate_names(sd);
     let name: String = name.chars().filter(|c| !c.is_control()).collect();
     if name.trim().is_empty() {
@@ -385,7 +385,7 @@ pub fn set_rate_name(sd: &sango_core::SdCard, rate: usize, name: &str) -> Result
     sd.write(RATE_NAMES_PATH, text.as_bytes()).map(|_| ())
 }
 
-pub use sango_ui::textures::icon_filter;
+pub use gen6_ui::textures::icon_filter;
 
 /// The texture of the icon of a species: decoded at the first display, then kept. It is made again when the icons of the SD card changed
 /// (see [`refresh_icons`]).
@@ -409,13 +409,13 @@ pub fn icon_texture<'a>(
             let image = Clim::parse(&bytes).ok()?;
             let rgba = image.to_rgba().ok()?;
             let pixels = egui::ColorImage::from_rgba_unmultiplied([image.width(), image.height()], &rgba);
-            Some(sango_ui::textures::load(ctx, format!("species_icon_{species}_{generation}"), pixels, icon_filter(&rgba)))
+            Some(gen6_ui::textures::load(ctx, format!("species_icon_{species}_{generation}"), pixels, icon_filter(&rgba)))
         })
         .as_ref()
 }
 
 /// The menus of the species and of the moves with their pictures and their numbers (the same ones as in the Species and Moves pages). They are
-/// written in `sango-species`, which is above this crate: it gives them here with [`register_rich_menus`] so that the pages below it use
+/// written in `gen6-species`, which is above this crate: it gives them here with [`register_rich_menus`] so that the pages below it use
 /// the same menus. Without them (in a test) the menus are the plain lists of names.
 pub struct RichMenus {
     /// A menu of the species: the value is a species and a form. With `base_only`, the list has the species only, not their forms.
@@ -488,11 +488,11 @@ pub fn searchable_picker_marked<T>(
 {
     let current_id: usize = (*value).into();
     let label = if current_id == 0 {
-        sango_ui::picker::numbered(0, names.len(), "None")
+        gen6_ui::picker::numbered(0, names.len(), "None")
     } else if let Some(&name) = names.get(current_id.saturating_sub(1)) {
-        sango_ui::picker::numbered(current_id, names.len(), name)
+        gen6_ui::picker::numbered(current_id, names.len(), name)
     } else {
-        sango_ui::picker::numbered(current_id, names.len(), "Unknown")
+        gen6_ui::picker::numbered(current_id, names.len(), "Unknown")
     };
 
     let picker_id = ui.make_persistent_id(id_salt);
@@ -617,7 +617,7 @@ pub fn searchable_picker_marked<T>(
                 }
                 let c_name = clean(name);
                 let num_str = id.to_string();
-                let formatted = sango_ui::picker::numbered(id, names.len(), "");
+                let formatted = gen6_ui::picker::numbered(id, names.len(), "");
                 let is_match = clean_q.is_empty()
                     || c_name.contains(&clean_q)
                     || formatted.contains(&clean_q)
@@ -668,11 +668,11 @@ pub fn searchable_picker_marked<T>(
                     for &id in &matches {
                         let chosen = current_id == id;
                         let text = if id == 0 {
-                            sango_ui::picker::numbered(0, names.len(), "None")
+                            gen6_ui::picker::numbered(0, names.len(), "None")
                         } else if let Some(&name) = names.get(id - 1) {
-                            sango_ui::picker::numbered(id, names.len(), name)
+                            gen6_ui::picker::numbered(id, names.len(), name)
                         } else {
-                            sango_ui::picker::numbered(id, names.len(), "Unknown")
+                            gen6_ui::picker::numbered(id, names.len(), "Unknown")
                         };
                         let marked = id != 0 && changed(id);
                         let text = egui::RichText::new(text);
@@ -745,14 +745,14 @@ pub fn type_menu_of(ui: &mut egui::Ui, id: &str, value: &mut u8, first: Option<u
         return menu(ui, id, value, &names::TYPE, 130.0);
     }
     let entries = type_entries(with_custom);
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(battle_icons::ICON_SIZE.x + 12.0).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(battle_icons::ICON_SIZE.x + 12.0).show_ui(ui, |ui| {
         let size = battle_icons::ICON_SIZE;
         let named = |place: u8| battle_icons::custom_type_name(place).unwrap_or_else(|| name_from(&names::TYPE, place as usize, 0).to_string());
-        let shown: Vec<u8> = entries.iter().copied().filter(|&place| sango_ui::menu::matches(ui, &named(place))).collect();
+        let shown: Vec<u8> = entries.iter().copied().filter(|&place| gen6_ui::menu::matches(ui, &named(place))).collect();
         for row in shown.chunks(3) {
             ui.horizontal(|ui| {
                 for &place in row {
-                    let response = sango_ui::menu::entry(ui, &named(place), *value == place, |ui| {
+                    let response = gen6_ui::menu::entry(ui, &named(place), *value == place, |ui| {
                         let (rect, response) = ui.allocate_exact_size(size + egui::vec2(6.0, 4.0), egui::Sense::click());
                         if *value == place {
                             widget::glow(ui, rect, 5.0);
@@ -809,13 +809,13 @@ pub fn shape_menu(ui: &mut egui::Ui, id: &str, value: &mut u8) {
             ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         }
     };
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(52.0).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(52.0).show_ui(ui, |ui| {
         let size = egui::vec2(52.0, 52.0);
-        let shown: Vec<u8> = (0..names::SHAPE.len() as u8).filter(|&shape| sango_ui::menu::matches(ui, names::SHAPE[usize::from(shape)])).collect();
+        let shown: Vec<u8> = (0..names::SHAPE.len() as u8).filter(|&shape| gen6_ui::menu::matches(ui, names::SHAPE[usize::from(shape)])).collect();
         for row in shown.chunks(7) {
             ui.horizontal(|ui| {
                 for &shape in row {
-                    let response = sango_ui::menu::entry(ui, names::SHAPE[usize::from(shape)], *value == shape, |ui| {
+                    let response = gen6_ui::menu::entry(ui, names::SHAPE[usize::from(shape)], *value == shape, |ui| {
                         let (rect, response) = ui.allocate_exact_size(size + egui::vec2(6.0, 6.0), egui::Sense::click());
                         if *value == shape {
                             widget::glow(ui, rect, 5.0);
@@ -854,7 +854,7 @@ pub fn shape_menu(ui: &mut egui::Ui, id: &str, value: &mut u8) {
 
 /// A menu of names: the value is the place in the list.
 pub fn menu(ui: &mut egui::Ui, id: &str, value: &mut u8, list: &[&str], width: f32) {
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(name_from(list, *value as usize, 0)).width(width).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(name_from(list, *value as usize, 0)).width(width).show_ui(ui, |ui| {
         for (place, name) in list.iter().enumerate() {
             // An empty name is a place that the list does not offer.
             if name.is_empty() && *value != place as u8 {

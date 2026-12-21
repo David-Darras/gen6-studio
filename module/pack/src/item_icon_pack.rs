@@ -67,7 +67,7 @@ pub fn add_item_icons(pack_file: &Path, folder: &Path, credit: &str) -> Result<R
             continue;
         }
         match path.file_stem().and_then(|s| s.to_str()).and_then(|s| s.parse::<u16>().ok()) {
-            Some(file) if (file as usize) < sango_core::item_icons::no_icon() as usize => entries.push((file, path)),
+            Some(file) if (file as usize) < gen6_core::item_icons::no_icon() as usize => entries.push((file, path)),
             _ => report.skipped.push(format!("{}: the name is not a file number of the item icons", path.display())),
         }
     }
@@ -86,7 +86,7 @@ pub fn add_item_icons(pack_file: &Path, folder: &Path, credit: &str) -> Result<R
     }
     pack.item_icons.sort_by_key(|icon| icon.game_file);
     pack.check()?;
-    let temporary = pack_file.with_extension("sangopack.tmp");
+    let temporary = pack_file.with_extension("gen6pack.tmp");
     match &source {
         Some(old) => pack.save_with_models(&temporary, &mut |name| old.read_model(name))?,
         None => pack.save(&temporary)?,
@@ -108,14 +108,14 @@ mod test {
 
     #[test]
     fn the_pictures_of_a_folder_go_in_a_new_pack() {
-        let folder = std::env::temp_dir().join(format!("sango_item_icon_pack_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_item_icon_pack_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join("3.png"), png(30)).unwrap();
         std::fs::write(folder.join("4.png"), png(24)).unwrap();
         std::fs::write(folder.join("potion.png"), png(30)).unwrap();
         std::fs::write(folder.join("labels.tsv"), "3\tPotion (SV)\n").unwrap();
-        let file = folder.join("items.sangopack");
+        let file = folder.join("items.gen6pack");
         let report = add_item_icons(&file, &folder, "credit").unwrap();
         assert_eq!(report.added, 1);
         assert_eq!(report.skipped.len(), 2, "a picture of the wrong size and a wrong name are left out");

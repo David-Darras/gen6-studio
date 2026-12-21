@@ -1,11 +1,11 @@
 [package]
-name = "sango-amie"
+name = "gen6-amie"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Pokémon-Amie page of Sango Studio: the Poké Puffs, the decorations and the backgrounds of the room."
+description = "The Pokémon-Amie page of Gen6 Studio: the Poké Puffs, the decorations and the backgrounds of the room."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true

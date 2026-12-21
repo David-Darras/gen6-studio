@@ -18,9 +18,9 @@
 //!
 //! A design that the user changed goes on the SD card in `layout/28/0.bin`: the whole file of the layout, as the Layout page writes it.
 
-use sango_core::{Dump, Garc, SdCard};
-use sango_layout::bundle::Bundle;
-use sango_layout::tex;
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_layout::bundle::Bundle;
+use gen6_layout::tex;
 
 pub const ARCHIVE: usize = 28;
 pub const PATH: &str = "layout/28/0.bin";
@@ -117,12 +117,12 @@ impl BagPictures {
 mod test {
     use super::*;
 
-    /// With the dump (SANGO_DUMP): a design is changed, saved, read again, then the design of the game is put back.
+    /// With the dump (GEN6_DUMP): a design is changed, saved, read again, then the design of the game is put back.
     #[test]
     fn a_design_is_changed_saved_and_put_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_training_pictures_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_training_pictures_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

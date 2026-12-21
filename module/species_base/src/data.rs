@@ -27,7 +27,7 @@ pub const FILE_SIZE_X_Y: usize = 64;
 
 /// The size of a file of the archive in the game that is open.
 pub fn file_size() -> usize {
-    if sango_core::game::Game::current().is_x_y() {
+    if gen6_core::game::Game::current().is_x_y() {
         FILE_SIZE_X_Y
     } else {
         FILE_SIZE
@@ -318,8 +318,8 @@ mod test {
     /// With the dump of the game: every file of the archive 195 is read and written back.
     #[test]
     fn every_file_of_the_dump_is_written_back_the_same() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let garc = sango_core::Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let garc = gen6_core::Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
         assert_eq!(garc.file_count(), 827);
         // The last file is the whole table in one piece: the 826 files before it, one after the other.
         let last = garc.file_count() - 1;
@@ -335,9 +335,9 @@ mod test {
     /// With the dump: the effort values of some species are the ones that Bulbapedia gives.
     #[test]
     fn the_effort_values_of_the_game_are_read_in_the_right_order() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&path).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
+        let Ok(path) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&path).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let yields = |species: usize| {
             let d = SpeciesData::from_bytes(garc.first_file(species).unwrap()).unwrap();
             [d.ev_hp(), d.ev_attack(), d.ev_defense(), d.ev_special_attack(), d.ev_special_defense(), d.ev_speed()]

@@ -92,8 +92,8 @@ impl ModelBank {
             let mut model = Self::parse(packs.get(kind as usize)?.first()?).ok()?;
             // The pictures of the build models of the tileset.
             let raw = tilesets.get(tileset)?.first()?;
-            let data = if raw.first() == Some(&0x11) { sango_core::lz::decompress(raw).ok()? } else { raw.clone() };
-            let (_, parts) = sango_core::bundle::split(&data).ok()?;
+            let data = if raw.first() == Some(&0x11) { gen6_core::lz::decompress(raw).ok()? } else { raw.clone() };
+            let (_, parts) = gen6_core::bundle::split(&data).ok()?;
             if let Some(part) = parts.get(1).filter(|p| p.starts_with(b"BCH\0")) {
                 if let Ok(bch) = Bch::parse(part) {
                     for t in bch.textures().unwrap_or_default() {
@@ -187,8 +187,8 @@ impl ModelBank {
 
     /// Reads a pack of the archive (or a file of the SD card).
     fn parse(raw: &[u8]) -> Result<LoadedModel, String> {
-        let data = if raw.first() == Some(&0x11) { sango_core::lz::decompress(raw)? } else { raw.to_vec() };
-        let (_, parts) = sango_core::bundle::split(&data)?;
+        let data = if raw.first() == Some(&0x11) { gen6_core::lz::decompress(raw)? } else { raw.to_vec() };
+        let (_, parts) = gen6_core::bundle::split(&data)?;
         let model = parts.first().ok_or("the model has no part")?;
         let bch = Bch::parse(model)?;
         let found = bch.meshes_with_faces()?;
@@ -279,7 +279,7 @@ mod test {
     /// With the dump: the characters of the maps have a model to draw, the Pokemon of the overworld among them.
     #[test]
     fn the_characters_of_the_maps_have_their_models() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let arc = crate::config::archives(Some(&root)).unwrap();
         let maps = garc::read(&garc::locate(&arc, garc::Archive::Maps)).unwrap();
         let mut used = std::collections::BTreeSet::new();

@@ -113,7 +113,7 @@ mod test {
 
     #[test]
     fn the_list_has_the_new_abilities_at_their_ids() {
-        let folder = std::env::temp_dir().join(format!("sango_custom_list_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_custom_list_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         sd.write("ability/194.bin", &file(194, "Quick Start")).unwrap();

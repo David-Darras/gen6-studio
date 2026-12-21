@@ -230,11 +230,11 @@ mod test {
     /// With the dump: every script of the three archives is read and written again with the same bytes.
     #[test]
     fn the_scripts_of_the_game_keep_their_bytes() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let mut checked = 0;
         for archive in [7usize, 29, 89] {
-            let garc = sango_core::Garc::open(&dump.archive(archive)).unwrap();
+            let garc = gen6_core::Garc::open(&dump.archive(archive)).unwrap();
             for id in 0..garc.file_count() {
                 let Some(bytes) = garc.first_file_decompressed(id) else { continue };
                 if bytes.len() < 8 || u16::from_le_bytes([bytes[4], bytes[5]]) != MAGIC {

@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! A new ability: its id, its texts in the eight languages and its rules (see the crate `sango-rules` for the rules).
+//! A new ability: its id, its texts in the eight languages and its rules (see the crate `gen6-rules` for the rules).
 //!
 //! # The file `ability/<id>.bin`
 //!
@@ -29,7 +29,7 @@
 //! | 8 | … | For each of the eight languages, the name then the description. A text is a 16-bit length (in UTF-16 units) and the UTF-16 units. An ability of the game has empty texts: the game keeps its own texts. |
 //! | … | … | The rules. |
 
-pub use sango_rules::*;
+pub use gen6_rules::*;
 
 
 /// The first id of a new ability: the game has the abilities 1 to 191.
@@ -109,7 +109,7 @@ impl CustomAbility {
         if !self.is_game() && self.names[ENGLISH].trim().is_empty() {
             problems.push("The English name is empty.".into());
         }
-        problems.extend(sango_rules::problems(&self.rules, Context::Ability));
+        problems.extend(gen6_rules::problems(&self.rules, Context::Ability));
         problems
     }
 
@@ -250,6 +250,6 @@ mod test {
         assert_eq!(moments(Context::Item)[0].value, 94);
         assert_eq!(moment_label(85), "The move hit all its targets");
         let rule = Rule { moment: 36, conditions: vec![Condition { kind: ConditionKind::MoveUserIsOwner, arg: 0 }], actions: vec![Action::new(ActionKind::Heal)] };
-        assert!(sango_rules::problems(&[rule], Context::Move).is_empty());
+        assert!(gen6_rules::problems(&[rule], Context::Move).is_empty());
     }
 }

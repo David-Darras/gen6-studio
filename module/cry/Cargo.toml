@@ -1,10 +1,10 @@
 [package]
-name = "sango-cry"
+name = "gen6-cry"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The cries of the Pokemon: the files of the game, sound files, and the conversions between them (Sango Studio)."
+description = "The cries of the Pokemon: the files of the game, sound files, and the conversions between them (Gen6 Studio)."
 
 [dependencies]
 puremp3 = "0.1"
-sango-core.workspace = true
+gen6-core.workspace = true

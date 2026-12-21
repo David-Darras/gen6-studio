@@ -53,7 +53,7 @@ impl Node {
 /// Builds the tree of some names, in the form of the file. The names are in the order of the table: the node `k + 1` is for the name `k`.
 /// The place of the name in the strings comes from `offsets`. The tree itself is built in the core.
 pub fn build(names: &[&[u8]], offsets: &[u32]) -> Vec<Node> {
-    sango_core::patricia::build(names)
+    gen6_core::patricia::build(names)
         .into_iter()
         .enumerate()
         .map(|(index, node)| Node { bit: node.ref_bit, left: node.left as u16, right: node.right as u16, name: if index == 0 { 0 } else { offsets[index - 1] } })

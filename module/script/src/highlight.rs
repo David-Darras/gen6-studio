@@ -18,7 +18,7 @@
 //! One scan of a line gives the parts of the line with a kind (a comment, a number, a call...), and each kind has a color that is readable on the
 //! light theme and on the dark theme.
 
-use sango_ui::egui::{text::LayoutJob, Color32, FontId, TextFormat};
+use gen6_ui::egui::{text::LayoutJob, Color32, FontId, TextFormat};
 
 /// The language that is colored.
 #[derive(Clone, Copy, PartialEq, Eq)]

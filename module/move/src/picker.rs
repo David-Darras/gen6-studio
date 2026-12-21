@@ -18,10 +18,10 @@
 //! The button shows the type icon and the name of the chosen move. The list has a search box, a header that sorts the list
 //! when it is clicked, the arrow keys, Enter, and it shows the chosen move at the middle when it opens.
 
-use sango_core::moves::Category;
-use sango_species_base::battle_icons;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::moves::Category;
+use gen6_species_base::battle_icons;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// What the list shows for one move. The rows are in the order of the move numbers, the row 0 is for "no move".
 #[derive(Clone, Debug, Default)]
@@ -82,7 +82,7 @@ fn category_of(damage_kind: u8) -> Category {
     }
 }
 
-use sango_core::moves::{accuracy_number_text as accuracy_text, power_text};
+use gen6_core::moves::{accuracy_number_text as accuracy_text, power_text};
 
 /// A drop-down list of moves. `value` is the move number. The button is `width` points wide. Gives true when the move
 /// changed.
@@ -241,7 +241,7 @@ pub fn move_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, width: f32
                     ui.painter().circle_filled(egui::pos2(name_rect.right() + 8.0, y), 3.0, color::ACCENT);
                 }
                 if battle_icons::paint_type(ui.painter(), data.kind, egui::pos2(row.left() + COLUMNS[2].0, y)).is_none() {
-                    ui.painter().text(egui::pos2(row.left() + COLUMNS[2].0, y), egui::Align2::LEFT_CENTER, battle_icons::custom_type_name(data.kind).or_else(|| sango_species_base::TYPE_NAMES.get(data.kind as usize).map(|n| n.to_string())).unwrap_or_else(|| "-".into()), egui::FontId::proportional(12.0), color::muted());
+                    ui.painter().text(egui::pos2(row.left() + COLUMNS[2].0, y), egui::Align2::LEFT_CENTER, battle_icons::custom_type_name(data.kind).or_else(|| gen6_species_base::TYPE_NAMES.get(data.kind as usize).map(|n| n.to_string())).unwrap_or_else(|| "-".into()), egui::FontId::proportional(12.0), color::muted());
                 }
                 if let Some(texture) = battle_icons::category_texture(ui.ctx(), category_of(data.damage_kind)) {
                     battle_icons::paint(ui.painter(), &texture, egui::pos2(row.left() + COLUMNS[3].0, y));

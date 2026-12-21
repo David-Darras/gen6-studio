@@ -17,8 +17,8 @@
 
 use crate::{egui, widget};
 use crate::theme::color;
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{Dump, Garc, SdCard};
 use std::collections::HashMap;
 
 /// The lines of the files of texts that a page changes, in the eight languages: the SD card first, then the romfs. A file that was changed
@@ -53,7 +53,7 @@ impl TextLines {
             return;
         }
         let on_card = sd.and_then(|sd| sd.read(&text::sd_path(language, file))).and_then(|bytes| TextFile::from_bytes(&bytes).ok());
-        let found = on_card.or_else(|| self.archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok()));
+        let found = on_card.or_else(|| self.archives.get(language)?.as_ref()?.first_file(gen6_core::text::native(file)).and_then(|bytes| TextFile::from_bytes(bytes).ok()));
         if let Some(found) = found {
             self.saved.insert((language, file), found.clone());
             self.files.insert((language, file), found);

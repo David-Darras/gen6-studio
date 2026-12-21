@@ -22,7 +22,7 @@
 use crate::bclyt::Bclyt;
 use crate::bundle::Bundle;
 use crate::tex;
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::{Dump, Garc, SdCard};
 
 /// The size of the two buttons compared with the Mega Evolution button of the game.
 pub const BUTTON_SCALE: f32 = 0.75;
@@ -156,12 +156,12 @@ pub fn uninstall(sd: &SdCard) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// The move choice with the button is written, read again, and has the new pane, picture and material.
     #[test]
     fn the_move_choice_gets_a_dynamax_button() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();

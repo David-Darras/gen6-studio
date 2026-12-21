@@ -16,9 +16,9 @@
 //! The pictures of the eight badges: the file of the Trainer Card has them, the page shows them and replaces them.
 
 use crate::wallpaper::{export_picture, replace_picture};
-use sango_core::{Dump, Garc, SdCard};
-use sango_layout::bundle::Bundle;
-use sango_ui::egui;
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_layout::bundle::Bundle;
+use gen6_ui::egui;
 use std::collections::HashMap;
 
 /// The number of badges.
@@ -54,9 +54,9 @@ impl Badges {
     /// The picture of a badge.
     pub fn picture(&mut self, ctx: &egui::Context, number: usize) -> Option<&egui::TextureHandle> {
         if !self.textures.contains_key(&number) {
-            let picture = sango_layout::tex::decode(self.files.get(number)?).ok()?;
+            let picture = gen6_layout::tex::decode(self.files.get(number)?).ok()?;
             let image = egui::ColorImage::from_rgba_unmultiplied([picture.width, picture.height], &picture.rgba);
-            self.textures.insert(number, sango_ui::textures::load(ctx, format!("badge_{number}"), image, egui::TextureOptions::LINEAR));
+            self.textures.insert(number, gen6_ui::textures::load(ctx, format!("badge_{number}"), image, egui::TextureOptions::LINEAR));
         }
         self.textures.get(&number)
     }

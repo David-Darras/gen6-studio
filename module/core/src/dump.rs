@@ -237,7 +237,7 @@ mod test {
     use std::path::Path;
 
     fn folder(name: &str, files: &[&str]) -> String {
-        let root = std::env::temp_dir().join(format!("sango_dump_test_{name}"));
+        let root = std::env::temp_dir().join(format!("gen6_dump_test_{name}"));
         let _ = fs::remove_dir_all(&root);
         for file in files {
             let path = root.join(file);
@@ -325,10 +325,10 @@ mod test {
         assert!(!dump.archive(277).exists());
     }
 
-    /// With a game file (SANGO_CART): the dump opens from it, and the update that is next to it comes with it.
+    /// With a game file (GEN6_CART): the dump opens from it, and the update that is next to it comes with it.
     #[test]
     fn a_game_file_opens_like_a_dump() {
-        let Ok(path) = std::env::var("SANGO_CART") else { return };
+        let Ok(path) = std::env::var("GEN6_CART") else { return };
         let dump = Dump::open(&path).unwrap();
         assert!(dump.root().join("a").is_dir());
         assert!(crate::game::Game::from_title_id(&dump.root().to_string_lossy()).is_some());

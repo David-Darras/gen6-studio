@@ -19,8 +19,8 @@
 use crate::cry_bulk;
 use crate::icon_tab::IconTab;
 use crate::model_tab::ModelTab;
-use sango_core::{Dump, SdCard};
-use sango_ui::task::{Outcome, Progress};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::task::{Outcome, Progress};
 use std::path::Path;
 
 /// The kinds of files, in the order of the check boxes.
@@ -112,8 +112,8 @@ mod test {
     /// With the dump: the icons go out and come back without a change, and another picture changes one icon.
     #[test]
     fn all_the_icons_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let outer = std::env::temp_dir().join(format!("sango_bulk_icons_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let outer = std::env::temp_dir().join(format!("gen6_bulk_icons_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outer);
         std::fs::create_dir_all(outer.join("sd")).unwrap();
         std::fs::create_dir_all(outer.join("out")).unwrap();
@@ -132,8 +132,8 @@ mod test {
     /// With the dump: the model of one species goes out as a file, and the same file changes nothing when it comes back.
     #[test]
     fn a_model_that_is_the_same_is_not_imported() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let outer = std::env::temp_dir().join(format!("sango_bulk_models_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let outer = std::env::temp_dir().join(format!("gen6_bulk_models_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outer);
         std::fs::create_dir_all(outer.join("sd")).unwrap();
         std::fs::create_dir_all(outer.join("models")).unwrap();

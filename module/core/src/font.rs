@@ -293,7 +293,7 @@ mod test {
     /// its picture.
     #[test]
     fn the_font_of_the_dump_is_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let font = GameFont::open(&dump).unwrap();
         let characters = font.characters();
@@ -304,8 +304,8 @@ mod test {
         assert!(a.alpha.iter().filter(|&&v| v > 128).count() > 20);
         assert!(a.widths.advance > 0);
         // A picture to look at: the letters "A", "g" and the sign 0xE08E side by side, in the folder of the tests.
-        if let Ok(folder) = std::env::var("SANGO_FONT_PNG") {
-            let codes: Vec<u16> = std::env::var("SANGO_FONT_CODES").ok().map(|list| list.split(',').filter_map(|c| u16::from_str_radix(c, 16).ok()).collect()).unwrap_or_else(|| vec!['A' as u16, 'g' as u16, 0xE08E, 0xE08F]);
+        if let Ok(folder) = std::env::var("GEN6_FONT_PNG") {
+            let codes: Vec<u16> = std::env::var("GEN6_FONT_CODES").ok().map(|list| list.split(',').filter_map(|c| u16::from_str_radix(c, 16).ok()).collect()).unwrap_or_else(|| vec!['A' as u16, 'g' as u16, 0xE08E, 0xE08F]);
             let mut rgba = Vec::new();
             for y in 0..a.height {
                 for &code in &codes {

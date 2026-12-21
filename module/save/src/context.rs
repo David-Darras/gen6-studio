@@ -18,13 +18,13 @@
 
 use crate::data::Place;
 use crate::pokemon::{self, Pokemon};
-use sango_core::experience::{self, Curve};
-use sango_core::learnset::{self, LevelUp};
-use sango_core::natures::NatureTable;
-use sango_core::text::{TextFile, LANGUAGES};
-use sango_core::{moves, Dump, Garc, SdCard};
-use sango_species_base::data::SpeciesData;
-use sango_species_base::extras;
+use gen6_core::experience::{self, Curve};
+use gen6_core::learnset::{self, LevelUp};
+use gen6_core::natures::NatureTable;
+use gen6_core::text::{TextFile, LANGUAGES};
+use gen6_core::{moves, Dump, Garc, SdCard};
+use gen6_species_base::data::SpeciesData;
+use gen6_species_base::extras;
 use std::collections::HashMap;
 
 /// The files of the texts that have the names of the species and of the items.
@@ -85,12 +85,12 @@ impl GameData {
     pub fn open(dump: &Dump, sd: Option<&SdCard>) -> Result<GameData, String> {
         let open = |number: usize| Garc::open(&dump.archive(number));
         extras::refresh(sd);
-        sango_species::custom_moves::refresh(sd);
+        gen6_species::custom_moves::refresh(sd);
         let natures = sd.and_then(|sd| sd.read("nature/natures.csv")).and_then(|b| NatureTable::parse(&String::from_utf8_lossy(&b)).ok()).unwrap_or_else(NatureTable::game);
         Ok(GameData {
             dump: dump.clone(),
             sd: sd.cloned(),
-            species: open(sango_species::ARCHIVE)?,
+            species: open(gen6_species::ARCHIVE)?,
             experience: open(experience::ARCHIVE)?,
             learnsets: open(learnset::LEVEL_UP_ARCHIVE)?,
             moves: moves::MoveTable::from_garc(&open(moves::ARCHIVE)?).ok(),
@@ -115,8 +115,8 @@ impl GameData {
     /// The data of a species or of a form.
     pub fn species(&self, species: u16, form: u8) -> Option<SpeciesData> {
         let (species, form) = (usize::from(species), usize::from(form));
-        let on_card = self.card(&sango_species_base::sd_path(species, form)).and_then(|b| SpeciesData::from_bytes(&b).ok());
-        on_card.or_else(|| sango_species_base::game_data(&self.species, species, form)).or_else(|| extras::data(species, form))
+        let on_card = self.card(&gen6_species_base::sd_path(species, form)).and_then(|b| SpeciesData::from_bytes(&b).ok());
+        on_card.or_else(|| gen6_species_base::game_data(&self.species, species, form)).or_else(|| extras::data(species, form))
     }
 
     /// The experience table of a species.
@@ -145,7 +145,7 @@ impl GameData {
         if let Some(changed) = self.card(&format!("move/data/{id}.bin")).filter(|b| b.len() == moves::ENTRY_SIZE) {
             return changed[5];
         }
-        sango_species::custom_moves::info_of(id).or_else(|| self.moves.as_ref().and_then(|table| table.get(usize::from(id)).copied())).map_or(5, |m| m.pp)
+        gen6_species::custom_moves::info_of(id).or_else(|| self.moves.as_ref().and_then(|table| table.get(usize::from(id)).copied())).map_or(5, |m| m.pp)
     }
 
     /// The most power points of a move with a number of PP Ups.
@@ -156,12 +156,12 @@ impl GameData {
 
     /// The four last moves that a species learns at a level or before it.
     pub fn moves_at(&self, species: u16, form: u8, level: u8) -> Vec<u16> {
-        let file = sango_species_base::file_index(&self.species, usize::from(species), usize::from(form));
+        let file = gen6_species_base::file_index(&self.species, usize::from(species), usize::from(form));
         let bytes = self.card(&learnset::level_up_sd_path(file)).or_else(|| self.learnsets.first_file(file).map(<[u8]>::to_vec));
         // A species of a pack has no file of the game: its moves are in the pack.
         let learned: Vec<(u16, u16)> = match bytes.and_then(|b| LevelUp::from_bytes(&b).ok()) {
             Some(table) => table.moves.iter().map(|m| (m.id, m.level)).collect(),
-            None if form == 0 => sango_species_base::extras::pack_species(usize::from(species)).map_or(Vec::new(), |s| s.moves.iter().map(|&(id, level)| (id, u16::from(level))).collect()),
+            None if form == 0 => gen6_species_base::extras::pack_species(usize::from(species)).map_or(Vec::new(), |s| s.moves.iter().map(|&(id, level)| (id, u16::from(level))).collect()),
             None => Vec::new(),
         };
         let mut known: Vec<u16> = Vec::new();
@@ -177,8 +177,8 @@ impl GameData {
         let index = language_index(language);
         let (dump, sd) = (&self.dump, &self.sd);
         let file = self.names.entry(index).or_insert_with(|| {
-            let on_card = sd.as_ref().and_then(|sd| sd.read(&sango_core::text::sd_path(index, SPECIES_NAMES)));
-            let bytes = on_card.or_else(|| Garc::open(&dump.archive(LANGUAGES[index].archive)).ok()?.first_file(sango_core::text::native(SPECIES_NAMES)).map(<[u8]>::to_vec))?;
+            let on_card = sd.as_ref().and_then(|sd| sd.read(&gen6_core::text::sd_path(index, SPECIES_NAMES)));
+            let bytes = on_card.or_else(|| Garc::open(&dump.archive(LANGUAGES[index].archive)).ok()?.first_file(gen6_core::text::native(SPECIES_NAMES)).map(<[u8]>::to_vec))?;
             TextFile::from_bytes(&bytes).ok()
         });
         file.as_ref()
@@ -210,23 +210,23 @@ impl GameData {
 
 /// The English class and name of each trainer. The texts of the SD card come first.
 fn read_trainers(dump: &Dump, sd: Option<&SdCard>) -> Vec<String> {
-    use sango_core::trainer::{CLASS_NAMES, DATA_ARCHIVE, TRAINER_NAMES};
+    use gen6_core::trainer::{CLASS_NAMES, DATA_ARCHIVE, TRAINER_NAMES};
     const ENGLISH: usize = 2;
     let archive = Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok();
     let text = |file: usize| {
-        let on_card = sd.and_then(|sd| sd.read(&sango_core::text::sd_path(ENGLISH, file)));
-        let bytes = on_card.or_else(|| archive.as_ref()?.first_file(sango_core::text::native(file)).map(<[u8]>::to_vec))?;
+        let on_card = sd.and_then(|sd| sd.read(&gen6_core::text::sd_path(ENGLISH, file)));
+        let bytes = on_card.or_else(|| archive.as_ref()?.first_file(gen6_core::text::native(file)).map(<[u8]>::to_vec))?;
         TextFile::from_bytes(&bytes).ok()
     };
     let (classes, names) = (text(CLASS_NAMES), text(TRAINER_NAMES));
     let data = Garc::open(&dump.archive(DATA_ARCHIVE)).ok();
-    (0..sango_core::trainer::trainer_count())
+    (0..gen6_core::trainer::trainer_count())
         .map(|id| {
             let name = names.as_ref().and_then(|file| file.text(id)).unwrap_or_default();
             let class = data
                 .as_ref()
                 .and_then(|data| data.first_file(id))
-                .and_then(|bytes| sango_core::trainer::TrainerData::from_bytes(bytes).ok())
+                .and_then(|bytes| gen6_core::trainer::TrainerData::from_bytes(bytes).ok())
                 .and_then(|trainer| classes.as_ref()?.text(usize::from(trainer.class)))
                 .unwrap_or_default();
             format!("{class} {name}").trim().to_string()
@@ -235,7 +235,7 @@ fn read_trainers(dump: &Dump, sd: Option<&SdCard>) -> Vec<String> {
 }
 
 fn read_maps(dump: &Dump, sd: Option<&SdCard>) -> Vec<Map> {
-    use sango_zone::data::{self as zone, Store};
+    use gen6_zone::data::{self as zone, Store};
     let Ok(store) = Store::open(dump) else { return Vec::new() };
     let names = store.name_files(sd);
     let settings: Vec<Option<zone::Settings>> = (0..store.zone_count()).map(|id| store.settings(sd, id).ok().map(|(settings, _)| settings)).collect();

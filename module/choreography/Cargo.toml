@@ -1,13 +1,13 @@
 [package]
-name = "sango-choreography"
+name = "gen6-choreography"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The choreography editor of Sango Studio: the steps of the choreography of a move, on a timeline."
+description = "The choreography editor of Gen6 Studio: the steps of the choreography of a move, on a timeline."
 
 [dependencies]
-sango-core.workspace = true
-sango-music.workspace = true
-sango-species-base.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-music.workspace = true
+gen6-species-base.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true

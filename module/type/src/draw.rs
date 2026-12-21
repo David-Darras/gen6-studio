@@ -207,16 +207,16 @@ mod test {
         // The stars add pixels.
         assert_ne!(make_icon("SOUND", [30, 120, 90], [60, 220, 180], true), named);
     }
-    /// A drawn icon goes in an icon file and comes out with the same shape. With `SANGO_TYPE_ICON_OUT` the test also writes PNG files.
+    /// A drawn icon goes in an icon file and comes out with the same shape. With `GEN6_TYPE_ICON_OUT` the test also writes PNG files.
     #[test]
     fn a_drawn_icon_goes_through_an_icon_file() {
         let pixels = make_icon("COSMIC", [58, 42, 154], [138, 70, 208], true);
-        let file = sango_core::clim::Clim::from_rgba4(WIDTH, HEIGHT, &pixels).unwrap().to_bytes();
-        let back = sango_core::clim::decode_sized(&file, WIDTH, HEIGHT).unwrap();
+        let file = gen6_core::clim::Clim::from_rgba4(WIDTH, HEIGHT, &pixels).unwrap().to_bytes();
+        let back = gen6_core::clim::decode_sized(&file, WIDTH, HEIGHT).unwrap();
         for (a, b) in pixels.chunks(4).zip(back.chunks(4)) {
             assert_eq!(a[3] > 127, b[3] > 127, "the shape changed");
         }
-        if let Ok(folder) = std::env::var("SANGO_TYPE_ICON_OUT") {
+        if let Ok(folder) = std::env::var("GEN6_TYPE_ICON_OUT") {
             let save = |name: &str, rgba: &[u8]| {
                 let big = image::imageops::resize(&image::RgbaImage::from_raw(WIDTH as u32, HEIGHT as u32, rgba.to_vec()).unwrap(), 300, 120, image::imageops::FilterType::Nearest);
                 big.save(std::path::Path::new(&folder).join(name)).unwrap();

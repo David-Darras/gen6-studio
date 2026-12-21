@@ -21,9 +21,9 @@
 
 use crate::data::SpeciesData;
 use crate::names;
-use sango_core::SdCard;
-use sango_pack::table::{FormRecord, SpeciesRecord, FIRST_SPECIES};
-use sango_pack::Table;
+use gen6_core::SdCard;
+use gen6_pack::table::{FormRecord, SpeciesRecord, FIRST_SPECIES};
+use gen6_pack::Table;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
@@ -38,7 +38,7 @@ struct State {
     /// The names of the forms of the packs that have one: the species, the form and the name.
     names: Vec<(u16, u16, String)>,
     /// The forms of the packs that belong to one gender: the species, the form and the gender.
-    genders: Vec<(u16, u16, sango_pack::pack::Gender)>,
+    genders: Vec<(u16, u16, gen6_pack::pack::Gender)>,
     /// The bytes that the table was read from, to know when the file changed.
     bytes: Vec<u8>,
     checked: Option<Instant>,
@@ -53,15 +53,15 @@ pub fn refresh(sd: Option<&SdCard>) -> bool {
     if STATE.read().ok().and_then(|state| state.checked).is_some_and(|at| at.elapsed() < KEEP) {
         return false;
     }
-    let bytes = sd.and_then(|sd| sd.read(sango_pack::library::TABLE_PATH)).unwrap_or_default();
+    let bytes = sd.and_then(|sd| sd.read(gen6_pack::library::TABLE_PATH)).unwrap_or_default();
     let Ok(mut state) = STATE.write() else { return false };
     state.checked = Some(Instant::now());
     if state.bytes == bytes {
         return false;
     }
     state.table = if bytes.is_empty() { Table::default() } else { Table::from_bytes(&bytes).unwrap_or_default() };
-    state.names = sd.and_then(|sd| sango_pack::Library::open(sd).ok()).map(|library| library.form_names()).unwrap_or_default();
-    state.genders = sd.and_then(|sd| sango_pack::Library::open(sd).ok()).map(|library| library.form_genders()).unwrap_or_default();
+    state.names = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| library.form_names()).unwrap_or_default();
+    state.genders = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| library.form_genders()).unwrap_or_default();
     state.bytes = bytes;
     true
 }
@@ -73,13 +73,13 @@ pub fn pack_form_name(species: usize, form: usize) -> Option<String> {
 }
 
 /// The gender that a form of a pack belongs to, when it belongs to one (see `PackForm::gender`).
-pub fn form_gender(species: usize, form: usize) -> Option<sango_pack::pack::Gender> {
+pub fn form_gender(species: usize, form: usize) -> Option<gen6_pack::pack::Gender> {
     let state = STATE.read().ok()?;
     state.genders.iter().find(|(s, f, _)| *s as usize == species && *f as usize == form).map(|(_, _, gender)| *gender)
 }
 
 /// The number of the form of a species for one gender, when a pack has one.
-pub fn gender_form(species: usize, gender: sango_pack::pack::Gender) -> Option<usize> {
+pub fn gender_form(species: usize, gender: gen6_pack::pack::Gender) -> Option<usize> {
     let state = STATE.read().ok()?;
     state.genders.iter().find(|(s, _, x)| *s as usize == species && *x == gender).map(|(_, f, _)| *f as usize)
 }
@@ -87,23 +87,23 @@ pub fn gender_form(species: usize, gender: sango_pack::pack::Gender) -> Option<u
 /// The gender number of the gender that a form belongs to (0 male, 1 female), when it belongs to one.
 pub fn gender_number_of_form(species: usize, form: usize) -> Option<u8> {
     form_gender(species, form).map(|gender| match gender {
-        sango_pack::pack::Gender::Male => 0,
-        sango_pack::pack::Gender::Female => 1,
+        gen6_pack::pack::Gender::Male => 0,
+        gen6_pack::pack::Gender::Female => 1,
     })
 }
 
 /// The form of a species for a gender number (0 male, 1 female), when a pack has one.
 pub fn form_of_gender_number(species: usize, gender: u8) -> Option<usize> {
     match gender {
-        0 => gender_form(species, sango_pack::pack::Gender::Male),
-        1 => gender_form(species, sango_pack::pack::Gender::Female),
+        0 => gender_form(species, gen6_pack::pack::Gender::Male),
+        1 => gender_form(species, gen6_pack::pack::Gender::Female),
         _ => None,
     }
 }
 
 /// Gives the genders of the forms to a test (see [`set_for_test`]; it keeps the lock of that call).
 #[doc(hidden)]
-pub fn set_genders_for_test(genders: Vec<(u16, u16, sango_pack::pack::Gender)>) {
+pub fn set_genders_for_test(genders: Vec<(u16, u16, gen6_pack::pack::Gender)>) {
     if let Ok(mut state) = STATE.write() {
         state.genders = genders;
     }
@@ -213,7 +213,7 @@ mod test {
         let record = |id: u16, name: &str| SpeciesRecord { id, model_form: 1, name: name.into(), data: vec![7; 0x50], moves: vec![(33, 1)], evolutions: Vec::new() };
         Table {
             species: vec![record(724, "Rowlet"), record(725, ""), record(726, "Decidueye")],
-            forms: vec![FormRecord { species: 3, form: 2, model_form: 0, data: vec![9; 0x50], mega: sango_pack::table::MegaCondition::Never, gender: None }, FormRecord { species: 726, form: 1, model_form: 4, data: vec![5; 0x50], mega: sango_pack::table::MegaCondition::Never, gender: None }],
+            forms: vec![FormRecord { species: 3, form: 2, model_form: 0, data: vec![9; 0x50], mega: gen6_pack::table::MegaCondition::Never, gender: None }, FormRecord { species: 726, form: 1, model_form: 4, data: vec![5; 0x50], mega: gen6_pack::table::MegaCondition::Never, gender: None }],
         }
     }
 

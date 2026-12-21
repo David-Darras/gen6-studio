@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use eframe::egui;
-use sango_core::Session;
+use gen6_core::Session;
 
 /// A page of the application: an editor or the start page.
 ///

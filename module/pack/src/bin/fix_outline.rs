@@ -13,14 +13,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Repairs the outline of the models of a pack that an older importer wrote (see `sango_modelport::outline`).
+//! Repairs the outline of the models of a pack that an older importer wrote (see `gen6_modelport::outline`).
 //!
 //! Usage: `fix_outline <pack> <new pack>`
 //!
 //! The pack is not changed: the repaired pack is written to a new file. The models go one by one, so that they never sit in memory
 //! together.
 
-use sango_pack::Pack;
+use gen6_pack::Pack;
 use std::path::Path;
 
 fn run(args: &[String]) -> Result<String, String> {
@@ -35,7 +35,7 @@ fn run(args: &[String]) -> Result<String, String> {
     pack.save_with_models(Path::new(&args[1]), &mut |name| {
         let mut files = source.read_model(name)?;
         total += 1;
-        if let Some(fixed) = sango_modelport::outline::repair(&files[0])? {
+        if let Some(fixed) = gen6_modelport::outline::repair(&files[0])? {
             files[0] = fixed;
             repaired += 1;
         }

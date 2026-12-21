@@ -30,10 +30,10 @@ mod tools;
 pub mod types;
 
 use chart::{Chart, GAME_TYPES, MAX_CUSTOM};
-use sango_core::{Dump, SdCard};
-use sango_species_base::battle_icons;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, SdCard};
+use gen6_species_base::battle_icons;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 use types::TypeList;
 
@@ -53,7 +53,7 @@ pub struct Type {
     /// The chart as the user has it, and as it was loaded or saved.
     chart: Chart,
     /// Undo and redo of the chart and of the new types.
-    history: sango_ui::history::History<(Chart, types::TypeList)>,
+    history: gen6_ui::history::History<(Chart, types::TypeList)>,
     chart_baseline: Chart,
     /// The new types, and as they were loaded or saved.
     list: TypeList,
@@ -294,7 +294,7 @@ impl Type {
                 ui.horizontal(|ui| {
                     ui.label("Color of the buttons in battle");
                     let mut colour = entry.colour;
-                    sango_species_base::game_type_menu(ui, &format!("type_colour_{id}"), &mut colour);
+                    gen6_species_base::game_type_menu(ui, &format!("type_colour_{id}"), &mut colour);
                     entry.colour = colour;
                 });
                 if ui.button("Remove this type").clicked() {
@@ -308,7 +308,7 @@ impl Type {
         let changed = if let Some(entry) = self.list.custom.iter_mut().find(|c| c.id == id) {
             // A new type: its names are in the list of the types. Without a name of its own, a language shows the English name.
             let mut text = entry.name_in(language).to_string();
-            let response = sango_ui::game_text::edit_line(ui, ("type_new_name", language, id), &mut text, NAME_W - 52.0);
+            let response = gen6_ui::game_text::edit_line(ui, ("type_new_name", language, id), &mut text, NAME_W - 52.0);
             if response.changed() {
                 if language == texts::ENGLISH {
                     entry.rename(&text);
@@ -510,16 +510,16 @@ impl Type {
         let mut done = false;
         egui::Window::new("Draw an icon").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0)).show(ctx, |ui| {
             let pixels = draw::make_icon(&drawer.text, drawer.left.map(|c| c as u8), drawer.right.map(|c| c as u8), drawer.stars);
-            let texture = sango_ui::textures::load(ctx, "type_icon_draw".to_string(), egui::ColorImage::from_rgba_unmultiplied([draw::WIDTH, draw::HEIGHT], &pixels), egui::TextureOptions::NEAREST);
+            let texture = gen6_ui::textures::load(ctx, "type_icon_draw".to_string(), egui::ColorImage::from_rgba_unmultiplied([draw::WIDTH, draw::HEIGHT], &pixels), egui::TextureOptions::NEAREST);
             ui.image((texture.id(), egui::vec2(draw::WIDTH as f32 * 6.0, draw::HEIGHT as f32 * 6.0)));
             ui.add_space(6.0);
             egui::Grid::new("type_draw_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                 ui.label("Name").on_hover_text("The letters A to Z, at most 8. The icon shows them in capitals.");
-                sango_ui::game_text::edit_line(ui, "type_draw_name", &mut drawer.text, 180.0);
+                gen6_ui::game_text::edit_line(ui, "type_draw_name", &mut drawer.text, 180.0);
                 ui.end_row();
                 ui.label("Colors from a type").on_hover_text("Takes the colors of the icon of a type of the game: then change them as you want.");
                 let before = drawer.from_type;
-                sango_species_base::game_type_menu(ui, "type_draw_from", &mut drawer.from_type);
+                gen6_species_base::game_type_menu(ui, "type_draw_from", &mut drawer.from_type);
                 if drawer.from_type != before {
                     if let Some((left, right)) = Drawer::colours_of(&battle_icons::type_rgba(drawer.from_type).map(|(_, _, rgba)| rgba)) {
                         (drawer.left, drawer.right) = (left, right);
@@ -562,7 +562,7 @@ impl Type {
             // The page opens the window before this call.
             IconAction::Draw => {}
             IconAction::Import => {
-                if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() {
+                if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() {
                     self.status = Some(match self.icons.import(id, language, &path) {
                         Ok(()) => (true, "Icon imported.".to_string()),
                         Err(message) => (false, message),
@@ -570,7 +570,7 @@ impl Type {
                 }
             }
             IconAction::Export => {
-                if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("type_{id}_{}.png", sango_core::text::LANGUAGES[language].folder)).save_file() {
+                if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("type_{id}_{}.png", gen6_core::text::LANGUAGES[language].folder)).save_file() {
                     self.status = Some(match self.icons.export(id, language, &path) {
                         Ok(()) => (true, format!("Exported the icon to {}.", path.display())),
                         Err(message) => (false, message),
@@ -697,8 +697,8 @@ mod test {
     /// is saved and read again.
     #[test]
     fn the_page_draws_edits_and_saves() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_type_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_type_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Type::default();
@@ -755,7 +755,7 @@ mod add_test {
     /// others (its name, its picture).
     #[test]
     fn a_type_is_added_with_one_click_and_edited_like_the_others() {
-        let folder = std::env::temp_dir().join(format!("sango_type_add_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_type_add_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let png = folder.join("cosmic.png");
         let mut picture = image::RgbaImage::new(icons::WIDTH as u32, icons::HEIGHT as u32);

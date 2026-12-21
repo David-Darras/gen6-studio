@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The look of Sango Studio: a white theme, a few widgets, and the trait of a module.
+//! The look of Gen6 Studio: a white theme, a few widgets, and the trait of a module.
 
 pub mod dialog;
 pub mod focus;
@@ -35,4 +35,4 @@ pub mod widget;
 
 pub use eframe::egui;
 pub use module::Module;
-pub use sango_core::Session;
+pub use gen6_core::Session;

@@ -298,7 +298,7 @@ pub const SETTINGS: &[Setting] = &[
     setting(5, "System", "system.script_log", "Script log", "Shows the scripts that start, with their number and their zone, at the top-right of the top screen.", Kind::Switch(false)),
     setting(5, "System", "system.tile_info", "Tile info", "Shows the zone, the tile, the event and the weather under the player, at the bottom-left of the top screen.", Kind::Switch(false)),
     setting(5, "System", "system.crash_report", "Crash report", "Keeps the last scripts, the zone and the process in the file crash_report.txt on the SD card, to read after a crash or a freeze.", Kind::Switch(false)),
-    setting(5, "System", "system.change_message", "Message after a change", "The game shows what it read again from Sango Studio.", Kind::Switch(false)),
+    setting(5, "System", "system.change_message", "Message after a change", "The game shows what it read again from Gen6 Studio.", Kind::Switch(false)),
     setting(6, "Seed", "random.seed", "Seed of the fixed values", "The same seed gives the same game. Used by every setting set to Fixed seed.", Kind::Whole { default: 1, min: 0, max: 999999999 }),
     setting(6, "Species", "random.stats", "Base stats", "The six base stats of every species. The values with a fixed seed are the same every time; with new values, they change at each start of the game. The total of the stats keeps the limits 5 to 255 for each stat; Shedinja keeps its HP.", Kind::Choice { default: 0, names: &RANDOM_MODES }),
     setting(6, "Species", "random.stats_method", "How the stats change", "With Base stats.", Kind::Choice { default: 1, names: &STATS_METHODS }),
@@ -368,7 +368,7 @@ pub fn parse(text: &str) -> (Choices, usize) {
 
 /// The text of the file.
 pub fn format(choices: &Choices) -> String {
-    let mut text = format!("; The settings of the plugin that Sango Studio changes. 1 = on, 0 = off.\n{SECTION}\n");
+    let mut text = format!("; The settings of the plugin that Gen6 Studio changes. 1 = on, 0 = off.\n{SECTION}\n");
     for (key, value) in choices {
         text.push_str(&std::format!("{key} = {}\n", value.text()));
     }
@@ -436,13 +436,13 @@ mod test {
         assert!(matches!(find("graphics.no_outlines").unwrap().kind, Kind::Switch(false)));
     }
 
-    /// With `SANGO_PLUGIN` (the folder of the plugin): the plugin knows every key of the page, and the page every key of the plugin.
+    /// With `GEN6_PLUGIN` (the folder of the plugin): the plugin knows every key of the page, and the page every key of the plugin.
     #[test]
     fn the_plugin_knows_the_same_settings() {
-        let Ok(plugin) = std::env::var("SANGO_PLUGIN") else { return };
+        let Ok(plugin) = std::env::var("GEN6_PLUGIN") else { return };
         let source = std::fs::read_to_string(std::path::Path::new(&plugin).join("lib/src/studio/features.cc")).unwrap();
         let keys_after = |mark: &str| source.split(mark).skip(1).filter_map(|part| part.split('"').next()).map(str::to_string).collect::<Vec<_>>();
-        let mut theirs = keys_after("SANGO_FEATURE(\"");
+        let mut theirs = keys_after("GEN6_FEATURE(\"");
         theirs.extend(keys_after("ApplyCheatCode(line(\""));
         let mut ours: Vec<String> = SETTINGS.iter().map(|setting| setting.key.to_string()).collect();
         theirs.sort_unstable();

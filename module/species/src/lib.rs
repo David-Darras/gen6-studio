@@ -61,15 +61,15 @@ pub use names::ABILITY as ABILITY_NAMES;
 pub use names::ITEM as ITEM_NAMES;
 pub use names::TYPE as TYPE_NAMES;
 
-pub use sango_species_base::{battle_icons, data, extras, form_names, icons, live, move_names, names};
-pub use sango_species_base::{icon_filter, form_choices, form_key, form_leveling_rates, from_form_key, menu_form_count, species_form_menu, species_form_name, game_type_menu, leveling_rates, open_species, open_species_form, searchable_picker, searchable_picker_marked, species_abilities, summaries, type_menu, SpeciesAbilities, SpeciesIcons, Summary};
-use sango_species_base::{file_index, game_data, menu, name_from, sd_path, OPEN_SPECIES, SPECIES_COUNT};
+pub use gen6_species_base::{battle_icons, data, extras, form_names, icons, live, move_names, names};
+pub use gen6_species_base::{icon_filter, form_choices, form_key, form_leveling_rates, from_form_key, menu_form_count, species_form_menu, species_form_name, game_type_menu, leveling_rates, open_species, open_species_form, searchable_picker, searchable_picker_marked, species_abilities, summaries, type_menu, SpeciesAbilities, SpeciesIcons, Summary};
+use gen6_species_base::{file_index, game_data, menu, name_from, sd_path, OPEN_SPECIES, SPECIES_COUNT};
 use data::SpeciesData;
 use examples::{Examples, Field};
 use pokedex_data::PokedexData;
-use sango_core::Garc;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::Garc;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -80,7 +80,7 @@ pub const ARCHIVE: usize = 195;
 
 pub use extras::{is_species, max_species, species_ids, species_name};
 pub use names::{is_unused_rate, LEVELING_RATE, SPECIES};
-pub use sango_species_base::{rate_names, set_rate_name};
+pub use gen6_species_base::{rate_names, set_rate_name};
 pub use learners::{machine_learners, move_learners, Learners, WAYS as LEARNING_WAYS};
 pub use machines::{load_moves as load_machine_moves, machine_name, moves_text as machine_moves_text, set_moves as set_machine_moves, read_moves as read_machine_moves, game_moves as game_machine_moves, tutor_slot, ALL as MACHINE_ALL, MACHINE_COUNT, PATH as MACHINE_PATH, TM_COUNT};
 pub use table::SpeciesTable;
@@ -88,9 +88,9 @@ pub use table::SpeciesTable;
 /// A GLB file of a model of the game that is a plain BCH with its textures (the models of the trainers): the skeleton, the meshes and
 /// the pictures, in the rest pose.
 pub fn glb_of_bch(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    let model = sango_core::model::parse_model(bytes)?;
-    let textures = sango_core::model::parse_textures(bytes)?;
-    let by_name: HashMap<String, sango_core::model::Texture> = textures.into_iter().map(|t| (t.name.clone(), t)).collect();
+    let model = gen6_core::model::parse_model(bytes)?;
+    let textures = gen6_core::model::parse_textures(bytes)?;
+    let by_name: HashMap<String, gen6_core::model::Texture> = textures.into_iter().map(|t| (t.name.clone(), t)).collect();
     model_export::glb(&model, &by_name, &[])
 }
 
@@ -117,7 +117,7 @@ pub struct Species {
     /// The data in the form.
     data: Option<SpeciesData>,
     /// Undo and redo of the data of the open species and form.
-    history: sango_ui::history::History<SpeciesData>,
+    history: gen6_ui::history::History<SpeciesData>,
     /// The data of the game (or of the pack) of the open species and form: the fields that differ from it show a mark and a button
     /// that puts the value of the game back.
     game: Option<SpeciesData>,
@@ -157,7 +157,7 @@ pub struct Species {
     /// The archive of the Mega Evolution tables (archive 193).
     mega_garc: Option<Garc>,
     /// The Mega Evolution table of the open species (archive 193).
-    pub(crate) mega_table: Option<sango_core::mega_evolution::MegaEvolutionTable>,
+    pub(crate) mega_table: Option<gen6_core::mega_evolution::MegaEvolutionTable>,
     /// True when the Mega Evolution table came from the SD card.
     mega_from_sd: bool,
     /// The icon textures, one per species: decoded at the first display, then kept.
@@ -187,7 +187,7 @@ pub struct Species {
     /// The state of the Model tab.
     model_tab: model_tab::ModelTab,
     /// The list of items (the rows and the pictures) that the fields of held items use.
-    item_list: std::sync::Arc<std::sync::Mutex<sango_ui::item_menu::ItemList>>,
+    item_list: std::sync::Arc<std::sync::Mutex<gen6_ui::item_menu::ItemList>>,
     /// The CSV files, the resets and the undo.
     tools: data_tools::Tools,
 }
@@ -278,7 +278,7 @@ struct ListEntry {
 pub(crate) fn form_icon<'a>(
     textures: &'a mut HashMap<(usize, usize), Option<egui::TextureHandle>>,
     icon_garc: Option<&Garc>,
-    sd: Option<&sango_core::SdCard>,
+    sd: Option<&gen6_core::SdCard>,
     ctx: &egui::Context,
     species: usize,
     form: usize,
@@ -290,32 +290,32 @@ pub(crate) fn form_icon<'a>(
 fn form_icon_of<'a>(
     textures: &'a mut HashMap<(usize, usize), Option<egui::TextureHandle>>,
     icon_garc: Option<&Garc>,
-    sd: Option<&sango_core::SdCard>,
+    sd: Option<&gen6_core::SdCard>,
     ctx: &egui::Context,
     species: usize,
     form: usize,
     female: bool,
 ) -> Option<&'a egui::TextureHandle> {
     // A form for the females shows the icon of the females of its species.
-    let female = female || extras::form_gender(species, form) == Some(sango_pack::pack::Gender::Female);
+    let female = female || extras::form_gender(species, form) == Some(gen6_pack::pack::Gender::Female);
     // The key with the species `usize::MAX` marks the state of the SD card that the textures of this list come from.
-    let marker = (usize::MAX, sango_species_base::icon_generation(sd) as usize);
+    let marker = (usize::MAX, gen6_species_base::icon_generation(sd) as usize);
     if !textures.contains_key(&marker) {
         textures.clear();
         textures.insert(marker, None);
     }
-    let file = sango_species_base::mapped_icon(species, form)
+    let file = gen6_species_base::mapped_icon(species, form)
         .or_else(|| crate::icon_tab::icon_file(species, form, female))
-        .or_else(|| sango_species_base::mapped_icon(species, 0))
+        .or_else(|| gen6_species_base::mapped_icon(species, 0))
         .or_else(|| crate::icon_tab::icon_file(species, 0, female))?;
     textures
         .entry((species, form))
         .or_insert_with(|| {
             let on_card = sd.and_then(|sd| sd.read(&crate::icon_tab::sd_path(file)));
             let bytes = on_card.or_else(|| icon_garc?.first_file(file).map(|b| b.to_vec()))?;
-            let rgba = sango_core::clim::decode_sized(&bytes, 40, 30).ok()?;
+            let rgba = gen6_core::clim::decode_sized(&bytes, 40, 30).ok()?;
             let pixels = egui::ColorImage::from_rgba_unmultiplied([40, 30], &rgba);
-            Some(sango_ui::textures::load(ctx, format!("form_icon_{species}_{form}_{female}"), pixels, icon_filter(&rgba)))
+            Some(gen6_ui::textures::load(ctx, format!("form_icon_{species}_{form}_{female}"), pixels, icon_filter(&rgba)))
         })
         .as_ref()
 }
@@ -330,14 +330,14 @@ pub struct FormIcons {
 
 impl FormIcons {
     /// Opens the archive of the icons of a dump.
-    pub fn open(&mut self, dump: &sango_core::Dump) {
+    pub fn open(&mut self, dump: &gen6_core::Dump) {
         self.garc = Garc::open(&dump.archive(icons::ICON_ARCHIVE)).ok();
         self.males.clear();
         self.females.clear();
     }
 
     /// The icon (40 by 30 pixels) of a Pokémon: the one of its form, and of the females when the species has one.
-    pub fn get(&mut self, ctx: &egui::Context, sd: Option<&sango_core::SdCard>, species: usize, form: usize, female: bool) -> Option<&egui::TextureHandle> {
+    pub fn get(&mut self, ctx: &egui::Context, sd: Option<&gen6_core::SdCard>, species: usize, form: usize, female: bool) -> Option<&egui::TextureHandle> {
         let textures = if female { &mut self.females } else { &mut self.males };
         form_icon_of(textures, self.garc.as_ref(), sd, ctx, species, form, female)
     }
@@ -355,7 +355,7 @@ struct NewPokemon {
     copy: bool,
     /// The gender that the new form belongs to: the form is then the stats, the icon, the picture and the model of the Pokémon of that gender.
     /// None is a form of its own, like Rotom-Ice.
-    gender: Option<sango_pack::pack::Gender>,
+    gender: Option<gen6_pack::pack::Gender>,
 }
 
 /// The data of a new species-form made from a template: the data of the open Pokémon with stats of 50, the Normal type, no EV yield and
@@ -550,7 +550,7 @@ fn match_entries(entries: &[ListEntry], query: &str) -> Vec<usize> {
 
 /// Sorts the places of the list on one column. Equal lines stay in the order of the numbers and of the forms.
 fn sort_entries(list: &mut [usize], entries: &[ListEntry], column: SortColumn, descending: bool) {
-    let type_name = sango_species_base::type_name;
+    let type_name = gen6_species_base::type_name;
     list.sort_by(|&a, &b| {
         let (x, y) = (&entries[a], &entries[b]);
         let order = match column {
@@ -611,7 +611,7 @@ fn second_type(row: &ListRow) -> String {
     if row.types[1] == row.types[0] {
         "-".to_string()
     } else {
-        sango_species_base::type_name(row.types[1])
+        gen6_species_base::type_name(row.types[1])
     }
 }
 
@@ -625,20 +625,20 @@ fn modified_species(garc: Option<&Garc>, session: &Session) -> std::collections:
     };
     let mut found = std::collections::HashSet::new();
     let mut note = |names: Vec<String>| found.extend(names.iter().filter_map(|name| name.split('_').next()?.parse::<usize>().ok()));
-    note(sango_core::modified::changed_files(sd, "species/data", &|name| garc.first_file(form_file(name)?).map(|bytes| bytes.to_vec())));
+    note(gen6_core::modified::changed_files(sd, "species/data", &|name| garc.first_file(form_file(name)?).map(|bytes| bytes.to_vec())));
     // The files of the moves and of the evolutions are named by the place of the form in the archive: this finds the species of a place.
     let species_of_file: std::collections::HashMap<usize, usize> = (1..=SPECIES_COUNT).flat_map(|species| (0..csv::form_count(garc, species)).map(move |form| (file_index(garc, species, form), species))).collect();
-    for (folder, archive) in [("species/level_up_moves", sango_core::learnset::LEVEL_UP_ARCHIVE), ("species/evolution", sango_core::evolution::ARCHIVE)] {
+    for (folder, archive) in [("species/level_up_moves", gen6_core::learnset::LEVEL_UP_ARCHIVE), ("species/evolution", gen6_core::evolution::ARCHIVE)] {
         if let Ok(other) = Garc::open(&dump.archive(archive)) {
-            let names = sango_core::modified::changed_files(sd, folder, &|name| other.first_file(name.parse().ok()?).map(|bytes| bytes.to_vec()));
+            let names = gen6_core::modified::changed_files(sd, folder, &|name| other.first_file(name.parse().ok()?).map(|bytes| bytes.to_vec()));
             note(names.iter().filter_map(|name| species_of_file.get(&name.parse::<usize>().ok()?).map(|species| species.to_string())).collect());
         }
     }
-    if let Ok(eggs) = Garc::open(&dump.archive(sango_core::learnset::EGG_ARCHIVE)) {
-        note(sango_core::modified::changed_files(sd, "species/egg_moves", &|name| eggs.first_file(name.parse().ok()?).map(|bytes| bytes.to_vec())));
+    if let Ok(eggs) = Garc::open(&dump.archive(gen6_core::learnset::EGG_ARCHIVE)) {
+        note(gen6_core::modified::changed_files(sd, "species/egg_moves", &|name| eggs.first_file(name.parse().ok()?).map(|bytes| bytes.to_vec())));
     }
-    if let Ok(mega) = Garc::open(&dump.archive(sango_core::mega_evolution::ARCHIVE)) {
-        let names = sango_core::modified::changed_files(sd, "species/mega_evolution", &|name| mega.first_file(name.parse().ok()?).map(|bytes| bytes.to_vec()));
+    if let Ok(mega) = Garc::open(&dump.archive(gen6_core::mega_evolution::ARCHIVE)) {
+        let names = gen6_core::modified::changed_files(sd, "species/mega_evolution", &|name| mega.first_file(name.parse().ok()?).map(|bytes| bytes.to_vec()));
         note(names.iter().filter_map(|name| name.parse::<usize>().ok().map(|species| species.to_string())).collect());
     }
     found
@@ -704,7 +704,7 @@ fn paint_named_row(ui: &egui::Ui, rect: egui::Rect, number: usize, name: &str, r
     if let Some(row) = row {
         // The icons of the types; the text when the dump has no icons.
         if battle_icons::paint_type(ui.painter(), row.types[0], egui::pos2(left + 236.0, y)).is_none() {
-            let type_1 = sango_species_base::type_name(row.types[0]);
+            let type_1 = gen6_species_base::type_name(row.types[0]);
             ui.painter().text(egui::pos2(left + 240.0, y), egui::Align2::LEFT_CENTER, type_1, egui::FontId::proportional(12.5), color::text());
         }
         let type_2 = second_type(row);
@@ -811,13 +811,13 @@ impl Species {
     /// Reads the Mega Evolution table of the open species: the SD card first, then the romfs.
     fn load_mega_table(&mut self, session: &Session) {
         let on_card = session.sd.as_ref()
-            .and_then(|sd| sd.read(&sango_core::mega_evolution::sd_path(self.species)))
-            .and_then(|b| sango_core::mega_evolution::MegaEvolutionTable::from_bytes(&b).ok());
+            .and_then(|sd| sd.read(&gen6_core::mega_evolution::sd_path(self.species)))
+            .and_then(|b| gen6_core::mega_evolution::MegaEvolutionTable::from_bytes(&b).ok());
         self.mega_from_sd = on_card.is_some();
         self.mega_table = on_card.or_else(|| {
             self.mega_garc.as_ref()
                 .and_then(|g| g.first_file(self.species))
-                .and_then(|b| sango_core::mega_evolution::MegaEvolutionTable::from_bytes(b).ok())
+                .and_then(|b| gen6_core::mega_evolution::MegaEvolutionTable::from_bytes(b).ok())
         });
     }
 
@@ -827,11 +827,11 @@ impl Species {
     }
 
     /// Adds a form for one gender to the pack of the user and opens it.
-    fn add_gender_form(&mut self, session: &Session, species: usize, form: usize, gender: sango_pack::pack::Gender, data: &SpeciesData) {
+    fn add_gender_form(&mut self, session: &Session, species: usize, form: usize, gender: gen6_pack::pack::Gender, data: &SpeciesData) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let reference = if species <= SPECIES_COUNT { sango_pack::Ref::Game(species as u16) } else { sango_pack::Ref::key(&species_name(species)) };
+        let reference = if species <= SPECIES_COUNT { gen6_pack::Ref::Game(species as u16) } else { gen6_pack::Ref::key(&species_name(species)) };
         let result = u16::try_from(form).map_err(|_| "The species has too many forms.".to_string()).and_then(|number| {
-            let mut library = sango_pack::Library::open(sd)?;
+            let mut library = gen6_pack::Library::open(sd)?;
             library.add_gender_form(sd, reference, number, gender, &data.to_bytes())?;
             library.save(sd)
         });
@@ -1161,7 +1161,7 @@ impl Species {
             egui::Grid::new("new_pokemon").num_columns(2).spacing(egui::vec2(10.0, 8.0)).show(ui, |ui| {
                 if state.own {
                     ui.label("Name of the species");
-                    sango_ui::game_text::edit_plain(ui, "new_species_name", &mut state.name, 260.0, None);
+                    gen6_ui::game_text::edit_plain(ui, "new_species_name", &mut state.name, 260.0, None);
                     ui.end_row();
                 } else {
                     ui.label("Species");
@@ -1174,13 +1174,13 @@ impl Species {
                     ui.label("The form is for");
                     ui.vertical(|ui| {
                         ui.radio_value(&mut state.gender, None, "No gender: a form of its own (Rotom-Ice, a regional form...)");
-                        ui.radio_value(&mut state.gender, Some(sango_pack::pack::Gender::Female), "The females: own stats, the female icon, picture and model (the list then shows Name-Male and Name-Female)");
-                        ui.radio_value(&mut state.gender, Some(sango_pack::pack::Gender::Male), "The males: own stats, the male icon, picture and model");
+                        ui.radio_value(&mut state.gender, Some(gen6_pack::pack::Gender::Female), "The females: own stats, the female icon, picture and model (the list then shows Name-Male and Name-Female)");
+                        ui.radio_value(&mut state.gender, Some(gen6_pack::pack::Gender::Male), "The males: own stats, the male icon, picture and model");
                     });
                     ui.end_row();
                     if state.gender.is_none() {
                         ui.label("Name of the form");
-                        sango_ui::game_text::edit_plain(ui, "new_form_name", &mut state.name, 260.0, None);
+                        gen6_ui::game_text::edit_plain(ui, "new_form_name", &mut state.name, 260.0, None);
                         ui.end_row();
                     }
                 }
@@ -1218,7 +1218,7 @@ impl Species {
             data.alternate_form_file = 0;
             data.alternate_form_model = 0;
             let native_model = borrowed_model(self.species) as u16;
-            let result = sango_pack::Library::open(sd).and_then(|mut library| {
+            let result = gen6_pack::Library::open(sd).and_then(|mut library| {
                 let number = library.add_species(sd, &state.name, &data.to_bytes(), native_model)?;
                 library.save(sd)?;
                 Ok(number)
@@ -1243,11 +1243,11 @@ impl Species {
             self.add_gender_form(session, species, form, gender, &data);
             return;
         }
-        let reference = if species <= SPECIES_COUNT { sango_pack::Ref::Game(species as u16) } else { sango_pack::Ref::key(&species_name(species)) };
+        let reference = if species <= SPECIES_COUNT { gen6_pack::Ref::Game(species as u16) } else { gen6_pack::Ref::key(&species_name(species)) };
         let form = form_count_of(self.garc.as_ref(), species);
         let result = u16::try_from(form).map_err(|_| "The species has too many forms.".to_string()).and_then(|number| {
-            let mut library = sango_pack::Library::open(sd)?;
-            library.add_form(sd, reference, number, &state.name, &data.to_bytes(), sango_pack::table::MegaCondition::Never)?;
+            let mut library = gen6_pack::Library::open(sd)?;
+            library.add_form(sd, reference, number, &state.name, &data.to_bytes(), gen6_pack::table::MegaCondition::Never)?;
             library.save(sd)
         });
         match result {
@@ -1268,7 +1268,7 @@ impl Species {
     fn delete_species(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
         let name = species_name(self.species);
-        let result = sango_pack::Library::open(sd).and_then(|mut library| {
+        let result = gen6_pack::Library::open(sd).and_then(|mut library| {
             library.remove_species(sd, &name)?;
             library.save(sd)?;
             library.write_species_icon(sd, &name)
@@ -1278,8 +1278,8 @@ impl Species {
                 for form in 0..self.total_form_count() {
                     let _ = sd.remove(&sd_path(self.species, form));
                 }
-                if let Some(first) = self.species.checked_sub(usize::from(sango_pack::table::FIRST_SPECIES)) {
-                    let _ = sd.remove(&cry_tab::cry_path(sango_cry::FIRST_NEW_SPECIES_FILE + first as u32));
+                if let Some(first) = self.species.checked_sub(usize::from(gen6_pack::table::FIRST_SPECIES)) {
+                    let _ = sd.remove(&cry_tab::cry_path(gen6_cry::FIRST_NEW_SPECIES_FILE + first as u32));
                 }
                 extras::invalidate();
                 extras::refresh(Some(sd));
@@ -1296,7 +1296,7 @@ impl Species {
     pub(crate) fn delete_form(&mut self, session: &Session, form: u16) {
         let Some(sd) = session.sd.as_ref() else { return };
         let species = self.pack_ref();
-        let result = sango_pack::Library::open(sd).and_then(|mut library| {
+        let result = gen6_pack::Library::open(sd).and_then(|mut library| {
             library.remove_form(sd, &species, form)?;
             library.save(sd)
         });
@@ -1318,14 +1318,14 @@ impl Species {
     }
 
     /// Changes an entry in the game mega evolution table for the open species and writes it to SD card.
-    pub(crate) fn set_game_mega(&mut self, session: &Session, entry_index: usize, entry: sango_core::mega_evolution::MegaEntry) {
+    pub(crate) fn set_game_mega(&mut self, session: &Session, entry_index: usize, entry: gen6_core::mega_evolution::MegaEntry) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let mut table = self.mega_table.clone().unwrap_or_else(sango_core::mega_evolution::MegaEvolutionTable::empty);
+        let mut table = self.mega_table.clone().unwrap_or_else(gen6_core::mega_evolution::MegaEvolutionTable::empty);
         if entry_index < table.entries.len() {
             table.entries[entry_index] = entry;
         }
         let bytes = table.to_bytes();
-        let path = sango_core::mega_evolution::sd_path(self.species);
+        let path = gen6_core::mega_evolution::sd_path(self.species);
         let result = sd.write(&path, &bytes).and_then(|_| sd.mark_changed(&path));
         match result {
             Ok(()) => {
@@ -1341,7 +1341,7 @@ impl Species {
     pub(crate) fn form_icon_texture<'a>(
         &'a mut self,
         ctx: &egui::Context,
-        session: &sango_core::Session,
+        session: &gen6_core::Session,
         species: usize,
         form: usize,
     ) -> Option<&'a egui::TextureHandle> {
@@ -1631,15 +1631,15 @@ fn height_field(ui: &mut egui::Ui, id_salt: &str, cm_value: &mut u16) {
             HeightUnit::Inches => "in",
         };
         let mut new_unit = unit;
-        let combo = sango_ui::menu::ComboBox::from_id_salt(unit_id)
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(unit_id)
             .selected_text(unit_label)
             .width(42.0)
             .show_ui(ui, |ui| {
-                sango_ui::widget::menu_value(ui, &mut new_unit, HeightUnit::Meters, "m");
-                sango_ui::widget::menu_value(ui, &mut new_unit, HeightUnit::Centimeters, "cm");
-                sango_ui::widget::menu_value(ui, &mut new_unit, HeightUnit::Inches, "in");
+                gen6_ui::widget::menu_value(ui, &mut new_unit, HeightUnit::Meters, "m");
+                gen6_ui::widget::menu_value(ui, &mut new_unit, HeightUnit::Centimeters, "cm");
+                gen6_ui::widget::menu_value(ui, &mut new_unit, HeightUnit::Inches, "in");
             });
-        sango_ui::focus::combo_arrows(ui, &combo.response, &mut new_unit, &[HeightUnit::Meters, HeightUnit::Centimeters, HeightUnit::Inches]);
+        gen6_ui::focus::combo_arrows(ui, &combo.response, &mut new_unit, &[HeightUnit::Meters, HeightUnit::Centimeters, HeightUnit::Inches]);
         if new_unit != unit {
             unit = new_unit;
             ui.data_mut(|d| d.insert_temp(unit_id, unit));
@@ -1689,14 +1689,14 @@ fn weight_field(ui: &mut egui::Ui, id_salt: &str, hg_value: &mut u16) {
             WeightUnit::Lbs => "lbs",
         };
         let mut new_unit = unit;
-        let combo = sango_ui::menu::ComboBox::from_id_salt(unit_id)
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(unit_id)
             .selected_text(unit_label)
             .width(46.0)
             .show_ui(ui, |ui| {
-                sango_ui::widget::menu_value(ui, &mut new_unit, WeightUnit::Kg, "kg");
-                sango_ui::widget::menu_value(ui, &mut new_unit, WeightUnit::Lbs, "lbs");
+                gen6_ui::widget::menu_value(ui, &mut new_unit, WeightUnit::Kg, "kg");
+                gen6_ui::widget::menu_value(ui, &mut new_unit, WeightUnit::Lbs, "lbs");
             });
-        sango_ui::focus::combo_arrows(ui, &combo.response, &mut new_unit, &[WeightUnit::Kg, WeightUnit::Lbs]);
+        gen6_ui::focus::combo_arrows(ui, &combo.response, &mut new_unit, &[WeightUnit::Kg, WeightUnit::Lbs]);
         if new_unit != unit {
             unit = new_unit;
             ui.data_mut(|d| d.insert_temp(unit_id, unit));
@@ -1728,7 +1728,7 @@ const ABILITY_LIST_ID: &str = "species_ability_list";
 const LEVELING_RATE_LIST_ID: &str = "species_leveling_rate_list";
 
 /// The names of the leveling rates: the rates of the game, then the custom rates of the SD card.
-fn leveling_rate_names(ctx: &egui::Context, sd: Option<&sango_core::SdCard>) -> std::sync::Arc<Vec<String>> {
+fn leveling_rate_names(ctx: &egui::Context, sd: Option<&gen6_core::SdCard>) -> std::sync::Arc<Vec<String>> {
     let id = egui::Id::new(LEVELING_RATE_LIST_ID);
     let cached: Option<(std::time::Instant, std::sync::Arc<Vec<String>>)> = ctx.data(|d| d.get_temp(id));
     if let Some((when, names)) = cached {
@@ -1744,7 +1744,7 @@ fn leveling_rate_names(ctx: &egui::Context, sd: Option<&sango_core::SdCard>) -> 
         for path in sd.files_in("leveling_rate") {
             let Some(file_name) = path.strip_prefix("leveling_rate/").and_then(|p| p.strip_suffix(".bin")) else { continue };
             let Ok(rate) = file_name.parse::<usize>() else { continue };
-            if rate >= sango_core::experience::MAX_RATES {
+            if rate >= gen6_core::experience::MAX_RATES {
                 continue;
             }
             files.push(rate);
@@ -1752,7 +1752,7 @@ fn leveling_rate_names(ctx: &egui::Context, sd: Option<&sango_core::SdCard>) -> 
                 max_rate = rate + 1;
             }
         }
-        let own = sango_species_base::rate_names(sd);
+        let own = gen6_species_base::rate_names(sd);
         for rate in names.len()..max_rate {
             let name = || own.get(&rate).cloned().unwrap_or_else(|| format!("Rate {rate}"));
             names.push(if files.contains(&rate) { name() } else { String::new() });
@@ -1765,7 +1765,7 @@ fn leveling_rate_names(ctx: &egui::Context, sd: Option<&sango_core::SdCard>) -> 
 
 /// The names of the abilities: the abilities of the game, then the new ones of the SD card. The card is read again once each
 /// second at most, so a new ability shows in the lists soon after it is saved.
-fn ability_names(ctx: &egui::Context, sd: Option<&sango_core::SdCard>) -> std::sync::Arc<Vec<String>> {
+fn ability_names(ctx: &egui::Context, sd: Option<&gen6_core::SdCard>) -> std::sync::Arc<Vec<String>> {
     let id = egui::Id::new(ABILITY_LIST_ID);
     let cached: Option<(std::time::Instant, std::sync::Arc<Vec<String>>)> = ctx.data(|d| d.get_temp(id));
     if let Some((when, names)) = cached {
@@ -1773,7 +1773,7 @@ fn ability_names(ctx: &egui::Context, sd: Option<&sango_core::SdCard>) -> std::s
             return names;
         }
     }
-    let names = std::sync::Arc::new(sango_core::custom_ability::list(&names::ABILITY, sd));
+    let names = std::sync::Arc::new(gen6_core::custom_ability::list(&names::ABILITY, sd));
     ctx.data_mut(|d| d.insert_temp(id, (std::time::Instant::now(), names.clone())));
     names
 }
@@ -1893,10 +1893,10 @@ fn color_menu(ui: &mut egui::Ui, id: &str, value: &mut u8) {
         egui::Color32::from_rgb(r, g, b)
     };
     let size = egui::vec2(110.0, 22.0);
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(size.x + 12.0).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text("").width(size.x + 12.0).show_ui(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 3.0;
         for place in 0..POKEDEX_COLORS.len() {
-            let response = sango_ui::menu::entry(ui, names::COLOR[place], *value == place as u8, |ui| {
+            let response = gen6_ui::menu::entry(ui, names::COLOR[place], *value == place as u8, |ui| {
                 let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
                 ui.painter().rect_filled(rect, 4.0, swatch(place));
                 if *value == place as u8 {
@@ -2164,7 +2164,7 @@ fn group_characteristics(ui: &mut egui::Ui, d: &mut SpeciesData, shape: &mut u8)
             );
             let rate_list = leveling_rate_names(ui.ctx(), None);
             let mut rate_refs: Vec<String> = (*rate_list).clone();
-            if (d.leveling_rate as usize) >= rate_refs.len() && (d.leveling_rate as usize) < sango_core::experience::MAX_RATES {
+            if (d.leveling_rate as usize) >= rate_refs.len() && (d.leveling_rate as usize) < gen6_core::experience::MAX_RATES {
                 for r in rate_refs.len()..=(d.leveling_rate as usize) {
                     rate_refs.push(format!("Rate {r}"));
                 }
@@ -2196,7 +2196,7 @@ fn group_characteristics(ui: &mut egui::Ui, d: &mut SpeciesData, shape: &mut u8)
                     example: Some((Field::Shape, *shape as u32)),
                 }),
                 |ui| {
-                    sango_species_base::shape_menu(ui, "shape", shape);
+                    gen6_species_base::shape_menu(ui, "shape", shape);
                 },
             );
             line_with_note(
@@ -2581,7 +2581,7 @@ impl Module for Species {
                 }
             }
             self.pokedex_archive = Garc::open(&dump.archive(pokedex_data::ARCHIVE)).ok();
-            self.mega_garc = Garc::open(&dump.archive(sango_core::mega_evolution::ARCHIVE)).ok();
+            self.mega_garc = Garc::open(&dump.archive(gen6_core::mega_evolution::ARCHIVE)).ok();
             self.icon_garc = Garc::open(&dump.archive(icons::ICON_ARCHIVE)).ok();
             self.learnset.open(&dump);
             self.evolution.open(&dump);
@@ -2934,20 +2934,20 @@ mod test {
     /// tabs, like the ones of the game.
     #[test]
     fn the_species_and_the_forms_of_the_packs_are_shown_like_the_ones_of_the_game() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        use sango_pack::table::{FormRecord, SpeciesRecord};
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        use gen6_pack::table::{FormRecord, SpeciesRecord};
         let mut rowlet = vec![0u8; 0x50];
         rowlet[0] = 68;
         rowlet[1] = 55;
         let mut mega = vec![0u8; 0x50];
         mega[0] = 99;
-        let _table = extras::set_for_test(sango_pack::Table {
+        let _table = extras::set_for_test(gen6_pack::Table {
             species: vec![SpeciesRecord { id: 724, model_form: 1, name: "Rowlet".into(), data: rowlet, moves: vec![(33, 1), (45, 4)], evolutions: vec![(4, 17, 725)] }, SpeciesRecord { id: 725, model_form: 2, name: "Dartrix".into(), data: vec![1; 0x50], moves: Vec::new(), evolutions: Vec::new() }],
-            forms: vec![FormRecord { species: 3, form: 2, model_form: 0, data: mega, mega: sango_pack::table::MegaCondition::Never, gender: None }],
+            forms: vec![FormRecord { species: 3, form: 2, model_form: 0, data: mega, mega: gen6_pack::table::MegaCondition::Never, gender: None }],
         });
-        let folder = std::env::temp_dir().join(format!("sango_species_packs_{}", std::process::id()));
-        std::fs::create_dir_all(folder.join("sdmc").join("sango-studio")).unwrap();
-        let mut session = Session { dump: Some(sango_core::Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.join("sdmc").to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
+        let folder = std::env::temp_dir().join(format!("gen6_species_packs_{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("sdmc").join("gen6-studio")).unwrap();
+        let mut session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.join("sdmc").to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
         let mut page = Species::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Species, session: &mut Session| {
@@ -3001,7 +3001,7 @@ mod test {
         page.loaded = None;
         frame(&mut page, &mut session);
         page.data.as_mut().unwrap().base_hp = 77;
-        let changed = sango_pack::Table { species: vec![SpeciesRecord { id: 724, model_form: 3, name: "Rowlet".into(), data: vec![2; 0x50], moves: Vec::new(), evolutions: Vec::new() }], forms: Vec::new() };
+        let changed = gen6_pack::Table { species: vec![SpeciesRecord { id: 724, model_form: 3, name: "Rowlet".into(), data: vec![2; 0x50], moves: Vec::new(), evolutions: Vec::new() }], forms: Vec::new() };
         session.sd.as_ref().unwrap().write("species/table.bin", &changed.to_bytes().unwrap()).unwrap();
         extras::invalidate();
         frame(&mut page, &mut session);
@@ -3099,8 +3099,8 @@ mod test {
     /// because a form without data of its own uses the file of the form 0.
     #[test]
     fn each_species_and_form_has_its_own_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         let mut seen = HashMap::new();
         for species in 1..=SPECIES_COUNT {
@@ -3124,14 +3124,14 @@ mod test {
     /// then the texture is kept.
     #[test]
     fn the_icon_of_a_species_becomes_a_texture() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(icons::ICON_ARCHIVE)).ok();
         let ctx = egui::Context::default();
         let mut textures = HashMap::new();
-        let texture = sango_species_base::icon_texture(&mut textures, garc.as_ref(), &ctx, 25).expect("no texture");
+        let texture = gen6_species_base::icon_texture(&mut textures, garc.as_ref(), &ctx, 25).expect("no texture");
         assert_eq!(texture.size(), [40, 30]);
-        let _ = sango_species_base::icon_texture(&mut textures, garc.as_ref(), &ctx, 25);
+        let _ = gen6_species_base::icon_texture(&mut textures, garc.as_ref(), &ctx, 25);
         // One texture; the other entry is the mark of the generation of the icons.
         assert_eq!(textures.values().filter(|t| t.is_some()).count(), 1);
     }
@@ -3140,18 +3140,18 @@ mod test {
     /// the Pokemon icons and decodes to a 40 x 30 image.
     #[test]
     fn every_species_icon_of_the_table_is_in_the_dump() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(icons::ICON_ARCHIVE)).unwrap();
         for species in 1..icons::ICON_FILES.len() {
             let file = icons::ICON_FILES[species] as usize;
             let bytes = garc.first_file(file).unwrap_or_else(|| panic!("species {species}: no file {file}"));
-            let bytes = if sango_core::lz::is_compressed(bytes) {
-                sango_core::lz::decompress(bytes).unwrap_or_else(|e| panic!("species {species}: {e}"))
+            let bytes = if gen6_core::lz::is_compressed(bytes) {
+                gen6_core::lz::decompress(bytes).unwrap_or_else(|e| panic!("species {species}: {e}"))
             } else {
                 bytes.to_vec()
             };
-            let image = sango_core::Clim::parse(&bytes).unwrap_or_else(|e| panic!("species {species}: {e}"));
+            let image = gen6_core::Clim::parse(&bytes).unwrap_or_else(|e| panic!("species {species}: {e}"));
             assert_eq!((image.width(), image.height()), (40, 30), "species {species}");
         }
     }
@@ -3185,14 +3185,14 @@ mod test {
     /// The icon of a Pokémon that the page already shows is made again when its file changes on the SD card.
     #[test]
     fn an_icon_that_changes_on_the_card_is_made_again() {
-        let folder = std::env::temp_dir().join(format!("sango_species_icon_cache_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_species_icon_cache_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let sd = sango_core::SdCard::open(&folder.to_string_lossy()).unwrap();
+        let sd = gen6_core::SdCard::open(&folder.to_string_lossy()).unwrap();
         let file = crate::icon_tab::icon_file(1, 0, false).unwrap();
         let write = |colour: [u8; 4]| {
-            let image = sango_core::Clim::from_rgba(40, 30, &colour.repeat(40 * 30)).unwrap();
-            sd.write(&crate::icon_tab::sd_path(file), &sango_core::lz::compress_lz11(&image.to_bytes())).unwrap();
+            let image = gen6_core::Clim::from_rgba(40, 30, &colour.repeat(40 * 30)).unwrap();
+            sd.write(&crate::icon_tab::sd_path(file), &gen6_core::lz::compress_lz11(&image.to_bytes())).unwrap();
         };
         let ctx = egui::Context::default();
         let mut textures = HashMap::new();

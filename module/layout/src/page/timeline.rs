@@ -18,8 +18,8 @@
 
 use super::{Open, HISTORY};
 use crate::bclan::{self, Bclan, Key};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// How many frames in a second: the menus of the game run at 60.
 const RATE: f32 = 60.0;
@@ -129,13 +129,13 @@ pub(super) fn bar(ui: &mut egui::Ui, open: &mut Open) {
         ui.label(widget::title("Animation"));
         let shown = open.animation.as_deref().map(|n| n.trim_end_matches(".bclan").to_string()).unwrap_or_else(|| "No animation".to_string());
         let before = open.animation.clone();
-        let combo = sango_ui::menu::ComboBox::from_id_salt("layout_animation_menu").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt("layout_animation_menu").selected_text(shown).width(260.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
-                if sango_ui::widget::menu_row(ui, open.animation.is_none(), "No animation").clicked() {
+                if gen6_ui::widget::menu_row(ui, open.animation.is_none(), "No animation").clicked() {
                     open.animation = None;
                 }
                 for name in &names {
-                    if sango_ui::widget::menu_row(ui, open.animation.as_deref() == Some(name.as_str()), name.trim_end_matches(".bclan")).clicked() {
+                    if gen6_ui::widget::menu_row(ui, open.animation.as_deref() == Some(name.as_str()), name.trim_end_matches(".bclan")).clicked() {
                         open.animation = Some(name.clone());
                     }
                 }
@@ -144,7 +144,7 @@ pub(super) fn bar(ui: &mut egui::Ui, open: &mut Open) {
         let mut at = open.animation.as_ref().and_then(|n| names.iter().position(|x| x == n)).map(|i| i + 1).unwrap_or(0);
         let mut all: Vec<usize> = vec![0];
         all.extend(1..=names.len());
-        if sango_ui::focus::combo_arrows(ui, &combo.response, &mut at, &all) {
+        if gen6_ui::focus::combo_arrows(ui, &combo.response, &mut at, &all) {
             open.animation = at.checked_sub(1).and_then(|i| names.get(i)).cloned();
         }
         if open.animation != before {
@@ -183,15 +183,15 @@ pub(super) fn bar(ui: &mut egui::Ui, open: &mut Open) {
         }
         let speeds = [0.25_f32, 0.5, 1.0, 2.0];
         let mut speed_at = speeds.iter().position(|s| (*s - open.play.speed).abs() < 0.01).unwrap_or(2);
-        let combo = sango_ui::menu::ComboBox::from_id_salt("layout_animation_speed").selected_text(format!("Speed ×{}", speeds[speed_at])).width(100.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt("layout_animation_speed").selected_text(format!("Speed ×{}", speeds[speed_at])).width(100.0).show_ui(ui, |ui| {
             for (i, s) in speeds.iter().enumerate() {
-                if sango_ui::widget::menu_row(ui, speed_at == i, format!("×{s}")).clicked() {
+                if gen6_ui::widget::menu_row(ui, speed_at == i, format!("×{s}")).clicked() {
                     speed_at = i;
                 }
             }
         });
         let all: Vec<usize> = (0..speeds.len()).collect();
-        sango_ui::focus::combo_arrows(ui, &combo.response, &mut speed_at, &all);
+        gen6_ui::focus::combo_arrows(ui, &combo.response, &mut speed_at, &all);
         open.play.speed = speeds[speed_at];
         let _ = (&name, &mut anim);
     });

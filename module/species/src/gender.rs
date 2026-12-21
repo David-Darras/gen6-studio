@@ -20,7 +20,7 @@
 //! species. The other species have one entry; their female model, icon and picture are choices of the tabs.
 
 use crate::extras;
-use sango_pack::pack::Gender;
+use gen6_pack::pack::Gender;
 
 /// True when a form of a pack is bound to a gender for the species: its normal form is then the males.
 pub fn splits(species: usize) -> bool {
@@ -30,9 +30,9 @@ pub fn splits(species: usize) -> bool {
 /// The name of a form for the list: `Pyroar-Male` for the normal form of a species that splits.
 pub fn entry_name(species: usize, form: usize) -> String {
     if form == 0 && splits(species) {
-        return format!("{}-Male", sango_species_base::species_name(species));
+        return format!("{}-Male", gen6_species_base::species_name(species));
     }
-    sango_species_base::species_form_name(species, form)
+    gen6_species_base::species_form_name(species, form)
 }
 
 /// What the icon, the picture and the model of a form show: the form, and the gender when the form belongs to one. A form that belongs to a gender
@@ -51,7 +51,7 @@ mod test {
 
     #[test]
     fn only_a_species_with_a_form_for_a_gender_shows_male_and_female() {
-        let _guard = extras::set_for_test(sango_pack::Table::default());
+        let _guard = extras::set_for_test(gen6_pack::Table::default());
         assert!(!splits(668));
         assert_eq!(entry_name(668, 0), "Pyroar");
         extras::set_genders_for_test(vec![(668, 1, Gender::Female)]);
@@ -66,12 +66,12 @@ mod test {
 
     #[test]
     fn the_list_has_the_entries_of_the_genders_after_a_form_is_made() {
-        let guard = extras::set_for_test(sango_pack::Table::default());
-        let names = |species: usize| crate::read_list_entries(None, &sango_ui::Session::default()).iter().filter(|e| e.species == species).map(|e| e.name.clone()).collect::<Vec<_>>();
+        let guard = extras::set_for_test(gen6_pack::Table::default());
+        let names = |species: usize| crate::read_list_entries(None, &gen6_ui::Session::default()).iter().filter(|e| e.species == species).map(|e| e.name.clone()).collect::<Vec<_>>();
         assert_eq!(names(668), vec!["Pyroar".to_string()]);
-        let form = sango_pack::table::FormRecord { species: 668, form: 1, model_form: 0, data: vec![9; 0x50], mega: sango_pack::table::MegaCondition::Never, gender: Some(Gender::Female) };
+        let form = gen6_pack::table::FormRecord { species: 668, form: 1, model_form: 0, data: vec![9; 0x50], mega: gen6_pack::table::MegaCondition::Never, gender: Some(Gender::Female) };
         drop(guard);
-        let _table = extras::set_for_test(sango_pack::Table { species: Vec::new(), forms: vec![form] });
+        let _table = extras::set_for_test(gen6_pack::Table { species: Vec::new(), forms: vec![form] });
         extras::set_genders_for_test(vec![(668, 1, Gender::Female)]);
         assert_eq!(names(668), vec!["Pyroar-Male".to_string(), "Pyroar-Female".to_string()]);
         extras::set_genders_for_test(Vec::new());

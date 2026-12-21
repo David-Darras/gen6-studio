@@ -1,22 +1,22 @@
 [package]
-name = "sango-species"
+name = "gen6-species"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The species editor of Sango Studio."
+description = "The species editor of Gen6 Studio."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-pack.workspace = true
-sango-modelport.workspace = true
-sango-cry.workspace = true
-sango-effect.workspace = true
-sango-choreography.workspace = true
-sango-music.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-pack.workspace = true
+gen6-modelport.workspace = true
+gen6-cry.workspace = true
+gen6-effect.workspace = true
+gen6-choreography.workspace = true
+gen6-music.workspace = true
 rodio = { version = "0.20", default-features = false }
 rfd.workspace = true
-sango-ui.workspace = true
+gen6-ui.workspace = true
 zerocopy.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

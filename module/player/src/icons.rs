@@ -37,7 +37,7 @@ const FIRST_PIECE: usize = NAMES.len() + 1;
 /// The name of an icon for the menus: the number of the file, then its name.
 pub fn label(file: usize, max: usize) -> String {
     match file.checked_sub(1).and_then(|place| NAMES.get(place)) {
-        Some(name) => sango_ui::picker::numbered(file, max, name),
-        None => sango_ui::picker::numbered(file, max, &format!("Avatar piece of X and Y {}", file.saturating_sub(FIRST_PIECE) + 1)),
+        Some(name) => gen6_ui::picker::numbered(file, max, name),
+        None => gen6_ui::picker::numbered(file, max, &format!("Avatar piece of X and Y {}", file.saturating_sub(FIRST_PIECE) + 1)),
     }
 }

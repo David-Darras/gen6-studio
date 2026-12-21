@@ -33,13 +33,13 @@ fn main() {
             continue;
         }
         let name = path.file_stem().unwrap().to_string_lossy().to_string();
-        let result = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| sango_cry::sound::read(&bytes)).and_then(|sound| {
-            let mut made = sango_cry::sound::resample(&sound, 32728);
-            let mut built = sango_cry::archive::build_archive(&made);
-            while built.len() > sango_cry::MAX_ARCHIVE_BYTES && made.samples.len() > 1000 {
+        let result = std::fs::read(&path).map_err(|e| e.to_string()).and_then(|bytes| gen6_cry::sound::read(&bytes)).and_then(|sound| {
+            let mut made = gen6_cry::sound::resample(&sound, 32728);
+            let mut built = gen6_cry::archive::build_archive(&made);
+            while built.len() > gen6_cry::MAX_ARCHIVE_BYTES && made.samples.len() > 1000 {
                 let keep = made.samples.len() * 9 / 10;
                 made.samples.truncate(keep);
-                built = sango_cry::archive::build_archive(&made);
+                built = gen6_cry::archive::build_archive(&made);
                 cut += 1;
             }
             std::fs::write(format!("{}/{name}.bin", args[2]), built).map_err(|e| e.to_string())

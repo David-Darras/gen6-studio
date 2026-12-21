@@ -13,59 +13,59 @@ eframe = { version = "0.29", default-features = false, features = ["wgpu", "defa
 rfd = "0.15"
 zerocopy = { version = "0.8", features = ["derive"] }
 
-sango-core = { path = "module/core" }
-sango-ui = { path = "module/ui" }
-sango-home = { path = "module/home" }
-sango-archive = { path = "module/archive" }
-sango-species = { path = "module/species" }
-sango-species-base = { path = "module/species_base" }
-sango-leveling-rate = { path = "module/leveling_rate" }
-sango-item = { path = "module/item" }
-sango-move = { path = "module/move" }
-sango-ability = { path = "module/ability" }
-sango-rules = { path = "module/rules" }
-sango-type = { path = "module/type" }
-sango-status = { path = "module/status" }
-sango-pack = { path = "module/pack" }
-sango-packs = { path = "module/packs" }
-sango-modelport = { path = "module/modelport" }
-sango-cry = { path = "module/cry" }
-sango-music = { path = "module/music" }
-sango-overworld = { path = "module/overworld" }
-sango-trainer = { path = "module/trainer" }
-sango-choreography = { path = "module/choreography" }
-sango-effect = { path = "module/effect" }
-sango-weather = { path = "module/weather" }
-sango-shop = { path = "module/shop" }
-sango-machine = { path = "module/machine" }
-sango-hidden-item = { path = "module/hidden_item" }
-sango-berry-tree = { path = "module/berry_tree" }
-sango-training = { path = "module/training" }
-sango-amie = { path = "module/amie" }
-sango-maison = { path = "module/maison" }
-sango-training-battle = { path = "module/training_battle" }
-sango-contest = { path = "module/contest" }
-sango-story = { path = "module/story" }
-sango-fixed = { path = "module/fixed" }
-sango-script = { path = "module/script" }
-sango-encounter = { path = "module/encounter" }
-sango-formula = { path = "module/formula" }
-sango-character = { path = "module/character" }
-sango-nature = { path = "module/nature" }
-sango-camera = { path = "module/camera" }
-sango-font = { path = "module/font" }
-sango-player = { path = "module/player" }
-sango-soaring = { path = "module/soaring" }
-sango-special-motion = { path = "module/special_motion" }
-sango-zone = { path = "module/zone" }
-sango-title = { path = "module/title" }
-sango-menu = { path = "module/menu" }
-sango-feature = { path = "module/feature" }
-sango-save = { path = "module/save" }
-sango-layout = { path = "module/layout" }
-sango-battle = { path = "module/battle" }
-sango-stage = { path = "module/stage" }
-sango-check = { path = "module/check" }
+gen6-core = { path = "module/core" }
+gen6-ui = { path = "module/ui" }
+gen6-home = { path = "module/home" }
+gen6-archive = { path = "module/archive" }
+gen6-species = { path = "module/species" }
+gen6-species-base = { path = "module/species_base" }
+gen6-leveling-rate = { path = "module/leveling_rate" }
+gen6-item = { path = "module/item" }
+gen6-move = { path = "module/move" }
+gen6-ability = { path = "module/ability" }
+gen6-rules = { path = "module/rules" }
+gen6-type = { path = "module/type" }
+gen6-status = { path = "module/status" }
+gen6-pack = { path = "module/pack" }
+gen6-packs = { path = "module/packs" }
+gen6-modelport = { path = "module/modelport" }
+gen6-cry = { path = "module/cry" }
+gen6-music = { path = "module/music" }
+gen6-overworld = { path = "module/overworld" }
+gen6-trainer = { path = "module/trainer" }
+gen6-choreography = { path = "module/choreography" }
+gen6-effect = { path = "module/effect" }
+gen6-weather = { path = "module/weather" }
+gen6-shop = { path = "module/shop" }
+gen6-machine = { path = "module/machine" }
+gen6-hidden-item = { path = "module/hidden_item" }
+gen6-berry-tree = { path = "module/berry_tree" }
+gen6-training = { path = "module/training" }
+gen6-amie = { path = "module/amie" }
+gen6-maison = { path = "module/maison" }
+gen6-training-battle = { path = "module/training_battle" }
+gen6-contest = { path = "module/contest" }
+gen6-story = { path = "module/story" }
+gen6-fixed = { path = "module/fixed" }
+gen6-script = { path = "module/script" }
+gen6-encounter = { path = "module/encounter" }
+gen6-formula = { path = "module/formula" }
+gen6-character = { path = "module/character" }
+gen6-nature = { path = "module/nature" }
+gen6-camera = { path = "module/camera" }
+gen6-font = { path = "module/font" }
+gen6-player = { path = "module/player" }
+gen6-soaring = { path = "module/soaring" }
+gen6-special-motion = { path = "module/special_motion" }
+gen6-zone = { path = "module/zone" }
+gen6-title = { path = "module/title" }
+gen6-menu = { path = "module/menu" }
+gen6-feature = { path = "module/feature" }
+gen6-save = { path = "module/save" }
+gen6-layout = { path = "module/layout" }
+gen6-battle = { path = "module/battle" }
+gen6-stage = { path = "module/stage" }
+gen6-check = { path = "module/check" }
 
 # The code of the studio compiles fast with few optimizations. The libraries (egui, wgpu, image, the decoders) change
 # rarely: they are optimized fully once, so the 3D views and the decoding stay fast. The debug information keeps only
@@ -79,14 +79,14 @@ opt-level = 3
 debug = false
 
 # The compression of the files of the game is slow without it.
-[profile.dev.package.sango-core]
+[profile.dev.package.gen6-core]
 opt-level = 3
 
 # The viewer of the choreographies draws a battle on the processor: it is slow without it.
-[profile.dev.package.sango-effect]
+[profile.dev.package.gen6-effect]
 opt-level = 3
 
-[profile.dev.package.sango-stage]
+[profile.dev.package.gen6-stage]
 opt-level = 3
 
 [profile.release]

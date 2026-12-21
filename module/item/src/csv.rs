@@ -25,8 +25,8 @@
 //! a part of the items.
 
 use crate::data::{count, ItemData, Kind, DEFS};
-use sango_core::csv_text::{quote, records};
-use sango_core::SdCard;
+use gen6_core::csv_text::{quote, records};
+use gen6_core::SdCard;
 
 /// The scale of a field: the CSV has the value times this number.
 fn scale(kind: Kind) -> i32 {
@@ -177,10 +177,10 @@ mod test {
     /// does not show are kept.
     #[test]
     fn the_items_of_the_dump_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(crate::data::ARCHIVE)).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_item_csv_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(crate::data::ARCHIVE)).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_item_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let data = |item: usize| {
@@ -188,7 +188,7 @@ mod test {
             on_card.or_else(|| garc.first_file(item).and_then(|b| ItemData::from_bytes(b).ok()))
         };
         let mut name = |item: usize| format!("Item {item}");
-        let pockets = crate::pockets::current(Some(&sango_core::Garc::open(&dump.archive(crate::pockets::ARCHIVE)).unwrap()), Some(&sd));
+        let pockets = crate::pockets::current(Some(&gen6_core::Garc::open(&dump.archive(crate::pockets::ARCHIVE)).unwrap()), Some(&sd));
         let text = export(&data, &pockets, &mut name);
         assert_eq!(text.lines().count(), count() + 1);
         let rows = parse(&text).unwrap();

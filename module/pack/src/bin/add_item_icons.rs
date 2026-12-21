@@ -26,7 +26,7 @@ fn main() {
         std::process::exit(2);
     }
     let credit = args.get(3).map(String::as_str).unwrap_or("");
-    match sango_pack::item_icon_pack::add_item_icons(std::path::Path::new(&args[1]), std::path::Path::new(&args[2]), credit) {
+    match gen6_pack::item_icon_pack::add_item_icons(std::path::Path::new(&args[1]), std::path::Path::new(&args[2]), credit) {
         Ok(report) => {
             println!("{} item icons added", report.added);
             for line in &report.skipped {

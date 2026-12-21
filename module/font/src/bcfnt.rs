@@ -28,7 +28,7 @@
 //! A sheet is a texture. Its pixels are in tiles of 8 × 8 pixels (the Morton order inside a tile). A cell has one more pixel on the right and
 //! at the bottom than the size of the glyph, as a border. The glyph with the index `n` is in the sheet `n / (columns × rows)`.
 
-use sango_core::bytes::{u16_at, u32_at};
+use gen6_core::bytes::{u16_at, u32_at};
 
 /// The size of the header of the file.
 const HEADER: usize = 0x14;
@@ -465,11 +465,11 @@ impl Font {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
-    /// The font archive of the dump, when `SANGO_DUMP` is set.
+    /// The font archive of the dump, when `GEN6_DUMP` is set.
     fn game_fonts() -> Option<Garc> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         Garc::open(&Dump::open(&root).ok()?.archive(crate::ARCHIVE)).ok()
     }
 

@@ -21,12 +21,12 @@
 
 use crate::gen6::{self, Set};
 use crate::showdown;
-use sango_ui::focus;
-use sango_ui::picker::{picker, Group};
-use sango_core::trainer::{self as data, BattleExtras, PokemonExtras, Team, TrainerPokemon};
-use sango_species::{battle_icons, live, species_name, SpeciesIcons, Summary, MOVE_NAMES, TYPE_NAMES};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_ui::focus;
+use gen6_ui::picker::{picker, Group};
+use gen6_core::trainer::{self as data, BattleExtras, PokemonExtras, Team, TrainerPokemon};
+use gen6_species::{battle_icons, live, species_name, SpeciesIcons, Summary, MOVE_NAMES, TYPE_NAMES};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 
 /// The link of the team builder of Pokémon Showdown.
 pub const SHOWDOWN_LINK: &str = "https://play.pokemonshowdown.com/teambuilder";
@@ -115,7 +115,7 @@ fn used_by_sets(species: usize, pick: impl Fn(&Set) -> Vec<u16>) -> Vec<u16> {
 
 /// The entry of a menu: a number and its name in a list of names.
 fn entry(list: &[String], number: u16) -> (u16, String) {
-    (number, sango_ui::picker::numbered(number, list.len(), &live::name_in(list, number as usize)))
+    (number, gen6_ui::picker::numbered(number, list.len(), &live::name_in(list, number as usize)))
 }
 
 /// The stat of a Pokémon at a level, with the formula of the games.
@@ -151,7 +151,7 @@ fn nature_text(nature: u8) -> String {
 impl Builder {
     /// Reads what the builder needs of the species. Call it when the dump changes.
     pub fn open(&mut self, session: &Session) {
-        self.summaries = sango_species::summaries(session).unwrap_or_default();
+        self.summaries = gen6_species::summaries(session).unwrap_or_default();
         if let Some(dump) = session.dump.as_ref() {
             self.icons.open(dump);
             battle_icons::load(dump);
@@ -432,14 +432,14 @@ impl Builder {
         row(ui, "Nickname", &mut |ui| {
             let mut nickname = more.nickname.clone();
             // The nickname is a text of the game, like the other names: an empty one is the name of the species.
-            if sango_ui::game_text::edit_line(ui, ("trainer_nickname", place), &mut nickname, width).on_hover_text("Empty: the name of the species.").changed() {
+            if gen6_ui::game_text::edit_line(ui, ("trainer_nickname", place), &mut nickname, width).on_hover_text("Empty: the name of the species.").changed() {
                 more.nickname = nickname.chars().take(data::NICKNAME_LETTERS).collect();
             }
         });
         // One menu for the species and the form: each form is a Pokémon of its own ("Rotom-Heat").
         row(ui, "Species", &mut |ui| {
             let mut value = (pokemon.species as usize, pokemon.form as usize);
-            if sango_species::menus::pokemon_menu(ui, &format!("builder_species_{place}"), &mut value, width, None, None) {
+            if gen6_species::menus::pokemon_menu(ui, &format!("builder_species_{place}"), &mut value, width, None, None) {
                 let (species, form) = value;
                 if species != pokemon.species as usize {
                     // The first ability of the new species, then the moves stay: the list below tells which ones it cannot learn.
@@ -482,7 +482,7 @@ impl Builder {
         if items_on {
             row(ui, "Item", &mut |ui| {
                 let mut value = pokemon.item;
-                if sango_species::menus::item_menu(ui, &format!("builder_item_{place}"), &mut value, width, true) {
+                if gen6_species::menus::item_menu(ui, &format!("builder_item_{place}"), &mut value, width, true) {
                     pokemon.item = value;
                 }
             });
@@ -516,9 +516,9 @@ impl Builder {
         });
         row(ui, "Nature", &mut |ui| {
             let mut value = u16::from(more.nature);
-            let shown = if more.nature == 255 { nature_text(more.nature) } else { sango_ui::picker::numbered(more.nature, live::natures().natures.len(), &nature_text(more.nature)) };
+            let shown = if more.nature == 255 { nature_text(more.nature) } else { gen6_ui::picker::numbered(more.nature, live::natures().natures.len(), &nature_text(more.nature)) };
             if picker(ui, &format!("builder_nature_{place}"), &shown, width, &mut value, None, || {
-                vec![Group { title: "Natures".to_string(), entries: std::iter::once((255u16, "Of the game".to_string())).chain((0..live::natures().natures.len() as u8).map(|n| (u16::from(n), sango_ui::picker::numbered(n, live::natures().natures.len(), &nature_text(n))))).collect() }]
+                vec![Group { title: "Natures".to_string(), entries: std::iter::once((255u16, "Of the game".to_string())).chain((0..live::natures().natures.len() as u8).map(|n| (u16::from(n), gen6_ui::picker::numbered(n, live::natures().natures.len(), &nature_text(n))))).collect() }]
             }) {
                 more.nature = value as u8;
             }
@@ -529,7 +529,7 @@ impl Builder {
                 row(ui, if slot == 0 { "Moves" } else { "" }, &mut |ui| {
                     let mut value = pokemon.moves[slot];
                     let allowed = |m: u16| learns(species, m as usize) != Some(false);
-                    if sango_species::menus::move_menu_of(ui, &format!("builder_move_{place}_{slot}"), &mut value, width, if legal { Some(&allowed) } else { None }) {
+                    if gen6_species::menus::move_menu_of(ui, &format!("builder_move_{place}_{slot}"), &mut value, width, if legal { Some(&allowed) } else { None }) {
                         pokemon.moves[slot] = value;
                     }
                     if value != 0 {
@@ -659,9 +659,9 @@ impl Builder {
         ui.horizontal(|ui| {
             let ivs = if own_ivs { more.ivs } else { [team_iv as u8; 6] };
             let mut kind = hidden_power_type(&ivs) as u16;
-            let shown = format!("Hidden Power: {}", sango_ui::picker::numbered(kind, HIDDEN_POWER_TYPES.len() - 1, HIDDEN_POWER_TYPES[usize::from(kind)]));
+            let shown = format!("Hidden Power: {}", gen6_ui::picker::numbered(kind, HIDDEN_POWER_TYPES.len() - 1, HIDDEN_POWER_TYPES[usize::from(kind)]));
             if picker(ui, &format!("builder_hidden_power_{place}"), &shown, 200.0, &mut kind, None, || {
-                vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, HIDDEN_POWER_TYPES.len() - 1, name))).collect() }]
+                vec![Group { title: "Type of Hidden Power".to_string(), entries: HIDDEN_POWER_TYPES.iter().enumerate().map(|(at, name)| (at as u16, gen6_ui::picker::numbered(at, HIDDEN_POWER_TYPES.len() - 1, name))).collect() }]
             }) {
                 let mut changed = ivs;
                 set_hidden_power(&mut changed, usize::from(kind));
@@ -696,10 +696,10 @@ mod test {
 
     #[test]
     fn a_nature_of_the_user_has_its_name_and_changes_the_stats() {
-        let folder = std::env::temp_dir().join(format!("sango_builder_natures_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_builder_natures_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let sd = sango_core::SdCard::open_with(folder.to_str().unwrap(), None).unwrap();
+        let sd = gen6_core::SdCard::open_with(folder.to_str().unwrap(), None).unwrap();
         sd.write("nature/natures.csv", b"25,900,0,0,0,700,xxx").unwrap();
         let session = Session { dump: None, sd: Some(sd), save_file: None, focus_page: false };
         live::refresh(&session);

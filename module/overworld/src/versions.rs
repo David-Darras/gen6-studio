@@ -139,7 +139,7 @@ pub fn panel(ui: &mut egui::Ui, versions: &[Version], name: &mut String) -> Opti
     let mut request = None;
     ui.horizontal(|ui| {
         ui.add(egui::TextEdit::singleline(name).hint_text("Name, for example: before the signs").desired_width(220.0));
-        if sango_ui::widget::button(ui, "Save a version (Ctrl+Alt+S)") {
+        if gen6_ui::widget::button(ui, "Save a version (Ctrl+Alt+S)") {
             request = Some(Request::Save);
         }
     });
@@ -149,10 +149,10 @@ pub fn panel(ui: &mut egui::Ui, versions: &[Version], name: &mut String) -> Opti
     egui::ScrollArea::vertical().id_salt("map_versions").max_height(160.0).show(ui, |ui| {
         for version in versions {
             ui.horizontal(|ui| {
-                if sango_ui::widget::button(ui, "Restore") {
+                if gen6_ui::widget::button(ui, "Restore") {
                     request = Some(Request::Restore(version.number));
                 }
-                if sango_ui::widget::button(ui, "Delete") {
+                if gen6_ui::widget::button(ui, "Delete") {
                     request = Some(Request::Delete(version.number));
                 }
                 ui.label(format!("{}. {}  ({})", version.number, if version.name.is_empty() { "no name" } else { &version.name }, age(version.made)));
@@ -168,7 +168,7 @@ mod tests {
 
     #[test]
     fn a_version_puts_the_maps_back_as_they_were() {
-        let base = std::env::temp_dir().join("sango_versions_test");
+        let base = std::env::temp_dir().join("gen6_versions_test");
         let _ = std::fs::remove_dir_all(&base);
         let export = base.join("sd");
         let export_dir = export.to_str().unwrap();
@@ -206,8 +206,8 @@ mod tests {
             let _ = ctx.run(egui::RawInput { events, ..Default::default() }, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     // As in the application: the page has the keys, and moves from a widget to the next one.
-                    sango_ui::widget::set_page_focus(ui.ctx(), true);
-                    sango_ui::widget::update_navigation(ui);
+                    gen6_ui::widget::set_page_focus(ui.ctx(), true);
+                    gen6_ui::widget::update_navigation(ui);
                     asked.extend(panel(ui, &versions, &mut name));
                 });
             });

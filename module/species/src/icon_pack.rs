@@ -26,7 +26,7 @@ use crate::icon_files::{female_icons, form_icons};
 #[cfg(test)]
 use crate::icons::ICON_FILES;
 use crate::icons::files;
-use sango_pack::{pack::PackIcon, Pack, Ref};
+use gen6_pack::{pack::PackIcon, Pack, Ref};
 use serde::Deserialize;
 use std::path::Path;
 
@@ -99,7 +99,7 @@ pub fn clear_icons(pack_file: &Path) -> Result<usize, String> {
     let count = pack.icons.len();
     pack.icons.clear();
     pack.icon_files.clear();
-    let temporary = pack_file.with_extension("sangopack.tmp");
+    let temporary = pack_file.with_extension("gen6pack.tmp");
     pack.save_with_models(&temporary, &mut |name| source.read_model(name))?;
     std::fs::rename(&temporary, pack_file).map_err(|e| format!("{}: {e}", pack_file.display()))?;
     Ok(count)
@@ -156,14 +156,14 @@ pub fn add_icons(pack_file: &Path, folder: &Path, game: bool) -> Result<Report, 
         let name = icon.file.trim_start_matches("icons/").trim_end_matches(".png").to_string();
         let path = folder.join(&entry.file);
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        sango_pack::library::icon_file_bytes(&bytes)?;
+        gen6_pack::library::icon_file_bytes(&bytes)?;
         pack.icons.retain(|i| !(i.species == icon.species && i.form == icon.form && i.game_file == icon.game_file));
         pack.icon_files.insert(name.clone(), bytes);
         pack.icons.push(PackIcon { file: name, ..icon });
         report.added += 1;
     }
     pack.check()?;
-    let temporary = pack_file.with_extension("sangopack.tmp");
+    let temporary = pack_file.with_extension("gen6pack.tmp");
     match &source {
         Some(old) => pack.save_with_models(&temporary, &mut |name| old.read_model(name))?,
         None => pack.save(&temporary)?,

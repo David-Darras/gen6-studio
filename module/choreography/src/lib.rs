@@ -52,10 +52,10 @@ pub use schema::EFFECT_NAMES;
 pub use move_choreography::{kind_of, MoveChoreography, Step, Value, FILE_HEADER, STEP_HEADER};
 pub use schema::{Param, ParamKind, StepKind, ENUMS, FILE_LABELS, KINDS};
 
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 
 /// The file of the choreography of the move 1 is the file after this one.
 pub const FILE_OF_NO_MOVE: usize = 119;
@@ -109,7 +109,7 @@ pub struct Choreography {
     /// The sound effects of the game, for the menu of a sound.
     sounds: Vec<(i32, usize, String)>,
     /// The sound effects of the sound archive of the dump, with their names.
-    effect_sounds: Vec<sango_music::sound_names::EffectSound>,
+    effect_sounds: Vec<gen6_music::sound_names::EffectSound>,
     /// The names of the moves that the lists were made with (see `live::generation`).
     names_generation: u64,
     file: usize,
@@ -123,7 +123,7 @@ pub struct Choreography {
     /// The kind of the step that "Add a step" makes.
     new_kind: u16,
     /// Undo and redo of the open choreography.
-    history: sango_ui::history::History<Option<MoveChoreography>>,
+    history: gen6_ui::history::History<Option<MoveChoreography>>,
     /// What plays the choreography, above the timeline.
     viewer: Option<Box<dyn Viewer>>,
     /// The step that was chosen when the timeline was last drawn: the list scrolls to a new one.
@@ -177,13 +177,13 @@ fn folder_of(demo: bool) -> &'static str {
 /// The name of a choreography of a move for a species, in the menu of the files.
 fn variant_label(variant: &variants::Variant) -> String {
     let form = variant.form.map_or_else(String::new, |form| format!(", form {form}"));
-    format!("{} for {}{form}", sango_species_base::live::move_name(variant.move_id), sango_species_base::species_name(variant.species))
+    format!("{} for {}{form}", gen6_species_base::live::move_name(variant.move_id), gen6_species_base::species_name(variant.species))
 }
 
 /// The number of forms of a species: the ones of the game and of the packs.
 fn forms_of(session: &Session, species: usize) -> usize {
-    let game = session.dump.as_ref().and_then(|dump| Garc::open(&dump.archive(sango_species_base::ARCHIVE)).ok()).and_then(|garc| sango_species_base::game_data(&garc, species, 0)).map_or(1, |data| usize::from(data.total_form_count));
-    sango_species_base::extras::form_count(species, game)
+    let game = session.dump.as_ref().and_then(|dump| Garc::open(&dump.archive(gen6_species_base::ARCHIVE)).ok()).and_then(|garc| gen6_species_base::game_data(&garc, species, 0)).map_or(1, |data| usize::from(data.total_form_count));
+    gen6_species_base::extras::form_count(species, game)
 }
 
 /// The first word of the name of a type of step: its family ("Effect Spawn" and "Model: show" have the words Effect and Model).
@@ -314,10 +314,10 @@ const MOVE_FILES: usize = 119;
 fn file_label(file: usize) -> String {
     let label = schema::FILE_LABELS.get(file).copied().unwrap_or("Choreography");
     let number = file.saturating_sub(MOVE_FILES);
-    if let Some(game) = number.checked_sub(1).and_then(|at| sango_species_base::MOVE_NAMES.get(at)) {
+    if let Some(game) = number.checked_sub(1).and_then(|at| gen6_species_base::MOVE_NAMES.get(at)) {
         // The label is the name of the move, sometimes with a word between brackets after it.
         if let Some(rest) = label.strip_prefix(*game).filter(|rest| rest.is_empty() || rest.starts_with(" (")) {
-            return format!("{}{rest}", sango_species_base::live::move_name(number));
+            return format!("{}{rest}", gen6_species_base::live::move_name(number));
         }
     }
     label.to_string()
@@ -338,10 +338,10 @@ fn asset_list(kind: &str) -> &'static [(i32, &'static str)] {
 
 /// A menu of the names of a list of numbers.
 fn named_menu(ui: &mut egui::Ui, id: &str, value: &mut i32, entries: &[(i32, String)], width: f32) {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| gen6_ui::picker::numbered(*value, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
     // The menu works with the places of the list: the numbers can be big.
     let mut place = entries.iter().position(|(number, _)| number == value).map_or(u16::MAX, |at| at as u16);
-    let changed = picker(ui, id, &shown, width, &mut place, None, || vec![Group { title: String::new(), entries: entries.iter().enumerate().take(u16::MAX as usize).map(|(at, (number, name))| (at as u16, sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name))).collect() }]);
+    let changed = picker(ui, id, &shown, width, &mut place, None, || vec![Group { title: String::new(), entries: entries.iter().enumerate().take(u16::MAX as usize).map(|(at, (number, name))| (at as u16, gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name))).collect() }]);
     if changed {
         if let Some((number, _)) = entries.get(place as usize) {
             *value = *number;
@@ -381,7 +381,7 @@ impl Choreography {
         match Garc::open(&dump.archive(self.archive())) {
             Ok(garc) => {
                 self.garc = Some(garc);
-                self.effect_sounds = sango_music::sound_names::effects(&dump.root().join("sound"));
+                self.effect_sounds = gen6_music::sound_names::effects(&dump.root().join("sound"));
                 self.make_names();
             }
             Err(message) => self.error = Some(message),
@@ -394,7 +394,7 @@ impl Choreography {
 
     /// Makes the names of the files and of the sounds, with the names that the moves have now.
     fn make_names(&mut self) {
-        self.names_generation = sango_species_base::live::generation();
+        self.names_generation = gen6_species_base::live::generation();
         let Some(garc) = self.garc.as_ref() else { return };
         // The menu counts from 1: the name at the place n is the one of the file n + 1.
         if self.demo {
@@ -409,7 +409,7 @@ impl Choreography {
     /// Reads the open choreography: the SD card first, then the game.
     fn load(&mut self, sd: Option<&SdCard>) {
         let Some(garc) = self.garc.as_ref() else { return };
-        let bytes = sd.and_then(|sd| sd.read(&self.path(self.file))).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or_default() } else { b }).or_else(|| garc.first_file_decompressed(self.file));
+        let bytes = sd.and_then(|sd| sd.read(&self.path(self.file))).map(|b| if gen6_core::lz::is_compressed(&b) { gen6_core::lz::decompress(&b).unwrap_or_default() } else { b }).or_else(|| garc.first_file_decompressed(self.file));
         match bytes.map(|b| (MoveChoreography::parse(&b), b)) {
             Some((Ok(choreography), bytes)) => {
                 self.choreography = Some(choreography);
@@ -511,7 +511,7 @@ impl Choreography {
                 // The place in the menu counts from 1: it is the number of the file for the choreographies, and one more for the sequences.
                 let shift = usize::from(self.demo);
                 let mut place = if self.file + shift <= count { self.file + shift } else { self.extra.iter().position(|(file, _)| *file == self.file).map_or(self.file, |at| count + 1 + at) };
-                sango_species_base::searchable_picker(ui, "choreography_file", &mut place, &names, 320.0);
+                gen6_species_base::searchable_picker(ui, "choreography_file", &mut place, &names, 320.0);
                 let file = if place <= count { place - shift.min(place) } else { self.extra.get(place - count - 1).map_or(place, |(file, _)| *file) };
                 if file != self.file && place >= 1 && place <= names.len() {
                     if dirty {
@@ -529,7 +529,7 @@ impl Choreography {
                 if clicks.new {
                     // The variant of a species starts with the move that is open.
                     let open_move = self.file.saturating_sub(FILE_OF_NO_MOVE);
-                    let known = open_move >= 1 && open_move <= sango_species_base::live::moves().len();
+                    let known = open_move >= 1 && open_move <= gen6_species_base::live::moves().len();
                     let move_id = variant.map_or(if known { open_move } else { 1 }, |v| v.move_id);
                     self.new_window = Some(NewChoreography { id: 0, start: link::Start::default(), kind: 0, move_id, species: 25, form: 0, forms: (0, 0) });
                 }
@@ -598,15 +598,15 @@ impl Choreography {
     /// steps.
     fn read_new_files(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let stamp = sango_core::change_count();
+        let stamp = gen6_core::change_count();
         if self.extra_for == Some(stamp) {
             return;
         }
         self.extra_for = Some(stamp);
-        let mut extra: Vec<(usize, String)> = sango_core::custom_item::moves(sd).into_iter().filter(|new| link::has_file(sd, new.id)).map(|new| (link::file_of_move(new.id), format!("New move {}: {}", new.id, new.name))).collect();
+        let mut extra: Vec<(usize, String)> = gen6_core::custom_item::moves(sd).into_iter().filter(|new| link::has_file(sd, new.id)).map(|new| (link::file_of_move(new.id), format!("New move {}: {}", new.id, new.name))).collect();
         extra.sort_unstable_by_key(|(file, _)| *file);
         // The choreographies of a move for a species: their files come after the others.
-        sango_species_base::extras::refresh(Some(sd));
+        gen6_species_base::extras::refresh(Some(sd));
         let mut species_variants = variants::read(sd);
         species_variants.sort_unstable_by_key(|v| v.file);
         extra.extend(species_variants.iter().map(|v| (v.file, variant_label(v))));
@@ -656,7 +656,7 @@ impl Choreography {
         let Some(mut window) = self.new_window.take() else { return };
         let Some(sd) = session.sd.as_ref() else { return };
         // The new moves that have no choreography yet.
-        let moves: Vec<(usize, String)> = sango_core::custom_item::moves(sd).into_iter().filter(|new| !link::has_file(sd, new.id)).map(|new| (new.id, format!("{}  ·  {}", new.name, new.id))).collect();
+        let moves: Vec<(usize, String)> = gen6_core::custom_item::moves(sd).into_iter().filter(|new| !link::has_file(sd, new.id)).map(|new| (new.id, format!("{}  ·  {}", new.name, new.id))).collect();
         if window.id == 0 {
             window.id = moves.first().map_or(0, |(id, _)| *id);
         }
@@ -665,26 +665,26 @@ impl Choreography {
             let kinds = ["A new move", "A move for a species"];
             egui::Grid::new("choreography_new").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                 ui.label("For");
-                let combo = sango_ui::menu::ComboBox::from_id_salt("choreography_new_kind").selected_text(kinds[window.kind]).width(240.0).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("choreography_new_kind").selected_text(kinds[window.kind]).width(240.0).show_ui(ui, |ui| {
                     for (at, name) in kinds.iter().enumerate() {
-                        sango_ui::widget::menu_value(ui, &mut window.kind, at, *name);
+                        gen6_ui::widget::menu_value(ui, &mut window.kind, at, *name);
                     }
                 });
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut window.kind, &[0, 1]);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut window.kind, &[0, 1]);
                 ui.end_row();
                 if window.kind == 0 {
                     if moves.is_empty() {
                         return;
                     }
                     ui.label("The new move");
-                    let shown = moves.iter().find(|(id, _)| *id == window.id).map_or_else(String::new, |(id, name)| sango_ui::picker::numbered(id, sango_ui::picker::max_of(moves.iter().map(|(id, _)| *id)), name));
-                    let combo = sango_ui::menu::ComboBox::from_id_salt("choreography_new_move").selected_text(shown).width(240.0).show_ui(ui, |ui| {
+                    let shown = moves.iter().find(|(id, _)| *id == window.id).map_or_else(String::new, |(id, name)| gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(moves.iter().map(|(id, _)| *id)), name));
+                    let combo = gen6_ui::menu::ComboBox::from_id_salt("choreography_new_move").selected_text(shown).width(240.0).show_ui(ui, |ui| {
                         for (id, name) in &moves {
-                            sango_ui::widget::menu_value(ui, &mut window.id, *id, &sango_ui::picker::numbered(id, sango_ui::picker::max_of(moves.iter().map(|(id, _)| *id)), name));
+                            gen6_ui::widget::menu_value(ui, &mut window.id, *id, &gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(moves.iter().map(|(id, _)| *id)), name));
                         }
                     });
                     let ids: Vec<_> = moves.iter().map(|(id, _)| *id).collect();
-                    sango_ui::focus::combo_arrows(ui, &combo.response, &mut window.id, &ids);
+                    gen6_ui::focus::combo_arrows(ui, &combo.response, &mut window.id, &ids);
                     ui.end_row();
                     ui.label("Starts from");
                     window.start.ui(ui, "choreography_new");
@@ -692,13 +692,13 @@ impl Choreography {
                 } else {
                     ui.label("The move");
                     let mut move_id = window.move_id as u16;
-                    if sango_species_base::move_menu(ui, "choreography_variant_move", &mut move_id, 240.0) {
+                    if gen6_species_base::move_menu(ui, "choreography_variant_move", &mut move_id, 240.0) {
                         window.move_id = usize::from(move_id);
                     }
                     ui.end_row();
                     ui.label("The species");
                     let mut pair = (window.species, 0);
-                    if sango_species_base::pokemon_menu(ui, "choreography_variant_species", &mut pair, 240.0, true) {
+                    if gen6_species_base::pokemon_menu(ui, "choreography_variant_species", &mut pair, 240.0, true) {
                         window.species = pair.0;
                     }
                     ui.end_row();
@@ -708,13 +708,13 @@ impl Choreography {
                     }
                     ui.label("The form");
                     let label = |form: usize| form.checked_sub(1).map_or_else(|| "All the forms".to_string(), |form| format!("Form {form}"));
-                    let combo = sango_ui::menu::ComboBox::from_id_salt("choreography_variant_form").selected_text(label(window.form)).width(240.0).show_ui(ui, |ui| {
+                    let combo = gen6_ui::menu::ComboBox::from_id_salt("choreography_variant_form").selected_text(label(window.form)).width(240.0).show_ui(ui, |ui| {
                         for form in 0..=window.forms.1 {
-                            sango_ui::widget::menu_value(ui, &mut window.form, form, &label(form));
+                            gen6_ui::widget::menu_value(ui, &mut window.form, form, &label(form));
                         }
                     });
                     let forms: Vec<usize> = (0..=window.forms.1).collect();
-                    sango_ui::focus::combo_arrows(ui, &combo.response, &mut window.form, &forms);
+                    gen6_ui::focus::combo_arrows(ui, &combo.response, &mut window.form, &forms);
                     ui.end_row();
                 }
             });
@@ -1219,7 +1219,7 @@ fn sound_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, sounds: &[(i32, us
         let mut place = at.map_or(u16::MAX, |at| at as u16);
         let groups = || {
             let of = |kind: usize| sounds.iter().enumerate().filter(|(_, sound)| sound.1 == kind).map(|(at, sound)| (at as u16, sound.2.clone())).collect();
-            sango_music::sound_names::KINDS.iter().enumerate().map(|(kind, title)| Group { title: title.to_string(), entries: of(kind) }).collect()
+            gen6_music::sound_names::KINDS.iter().enumerate().map(|(kind, title)| Group { title: title.to_string(), entries: of(kind) }).collect()
         };
         if picker(ui, id, &shown, 340.0, &mut place, None, groups) {
             if let Some(sound) = sounds.get(place as usize) {
@@ -1235,7 +1235,7 @@ fn sound_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, sounds: &[(i32, us
 
 /// All the sound effects for the menu: the id, the kind and the name, with the choreographies that play the sound. A sound that a
 /// choreography plays and that is not in the list of the effects is at the end.
-fn sounds_of(garc: &Garc, names: &[String], effects: &[sango_music::sound_names::EffectSound]) -> Vec<(i32, usize, String)> {
+fn sounds_of(garc: &Garc, names: &[String], effects: &[gen6_music::sound_names::EffectSound]) -> Vec<(i32, usize, String)> {
     let mut found: std::collections::BTreeMap<i32, Vec<&str>> = Default::default();
     for file in 1..garc.file_count() {
         let Some(choreography) = garc.first_file_decompressed(file).and_then(|bytes| MoveChoreography::parse(&bytes).ok()) else { continue };
@@ -1266,7 +1266,7 @@ fn sounds_of(garc: &Garc, names: &[String], effects: &[sango_music::sound_names:
             Some((id, effect.kind, played(effect.name.clone(), found.remove(&id))))
         })
         .collect();
-    out.extend(found.into_iter().map(|(sound, users)| (sound, sango_music::sound_names::KINDS.len() - 1, played(format!("Sound {sound}"), Some(users)))));
+    out.extend(found.into_iter().map(|(sound, users)| (sound, gen6_music::sound_names::KINDS.len() - 1, played(format!("Sound {sound}"), Some(users)))));
     out
 }
 
@@ -1385,8 +1385,8 @@ impl Module for Choreography {
             }
         }
         // A move that the user renamed has its new name in the lists.
-        sango_species_base::live::refresh(session);
-        if self.names_generation != sango_species_base::live::generation() {
+        gen6_species_base::live::refresh(session);
+        if self.names_generation != gen6_species_base::live::generation() {
             self.make_names();
         }
         if let Some(message) = &self.error {
@@ -1458,7 +1458,7 @@ mod test {
     /// With the dump: the menu of the sounds says which choreographies play each sound.
     #[test]
     fn each_sound_says_which_choreographies_play_it() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut page = Choreography::default();
         page.open(&Dump::open(&root).unwrap());
         assert!(page.sounds.len() > 100, "{}", page.sounds.len());
@@ -1470,8 +1470,8 @@ mod test {
     /// With the dump: the page opens the choreography of a move, edits a parameter, saves it, reads it back and resets it.
     #[test]
     fn a_choreography_is_edited_saved_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_choreography_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_choreography_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -1490,7 +1490,7 @@ mod test {
         page.choreography.as_mut().unwrap().steps[place].set_value(&kind.params[0], &Value::Vec3([9.0, 9.0, 9.0]));
         assert!(page.dirty());
         // Ctrl+Z and Ctrl+Y on the change.
-        for (input, undone) in [(Default::default(), false), (sango_ui::history::test_keys(egui::Key::Z), true), (sango_ui::history::test_keys(egui::Key::Y), false)] {
+        for (input, undone) in [(Default::default(), false), (gen6_ui::history::test_keys(egui::Key::Z), true), (gen6_ui::history::test_keys(egui::Key::Y), false)] {
             let _ = ctx.run(input, |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
@@ -1521,8 +1521,8 @@ mod variant_test {
     /// With the dump: a variant of a move for a species is made, listed and shown on the page, then deleted.
     #[test]
     fn a_variant_of_a_species_is_made_shown_and_deleted() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_variant_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_variant_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -1533,7 +1533,7 @@ mod variant_test {
         assert_eq!(sd.read(variants::LIST).map(|b| variants::parse(&String::from_utf8_lossy(&b)).len()), Some(1));
         // A copy of the choreography of the move, not compressed.
         let saved = sd.read(&link::path_of_file(file)).unwrap();
-        assert!(!sango_core::lz::is_compressed(&saved));
+        assert!(!gen6_core::lz::is_compressed(&saved));
         let mut session = Session { dump: Some(dump), sd: Some(sd), focus_page: true, ..Session::default() };
         let mut page = Choreography { file, ..Choreography::default() };
         let ctx = egui::Context::default();
@@ -1583,7 +1583,7 @@ mod viewer_test {
     /// With the dump: the keys reach the timeline from the top of the page, choose a step and move the frame of the viewer.
     #[test]
     fn the_keys_choose_a_step_and_a_frame_on_the_timeline() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let frame = Rc::new(Cell::new(0));
         let mut page = Choreography::with_viewer(Box::new(Marked(frame.clone())));
@@ -1604,7 +1604,7 @@ mod viewer_test {
             draw(&mut page, None);
         }
         let keys = egui::Id::new("choreography_timeline_keys");
-        let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         for _ in 0..8 {
             if active() == Some(keys) {
                 break;
@@ -1700,7 +1700,7 @@ mod order_test {
 
         /// The widgets under the timeline: the ones that change the steps.
         fn under_the_timeline(&self) -> Vec<egui::Id> {
-            let widgets = self.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+            let widgets = self.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
             let bottom = widgets.iter().find(|w| w.id == egui::Id::new("choreography_timeline_keys")).expect("the timeline").rect.bottom();
             widgets.iter().filter(|w| w.rect.top() >= bottom).map(|w| w.id).collect()
         }
@@ -1710,7 +1710,7 @@ mod order_test {
     /// remove), the steps stay in the order of their first frames: the game stops reading at a step that is out of order.
     #[test]
     fn the_controls_keep_the_steps_in_order() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let controls = Page::new(&root).under_the_timeline();
         let (mut added, mut later, mut earlier) = (false, false, false);
         for id in controls {
@@ -1718,7 +1718,7 @@ mod order_test {
                 let mut page = Page::new(&root);
                 let chosen = page.page.selected.unwrap();
                 let (count, step) = (page.steps().len(), page.steps()[chosen].clone());
-                page.ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), id));
+                page.ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), id));
                 // Two times: the button that removes asks for a second press.
                 for _ in 0..2 {
                     page.draw(Some(key));
@@ -1747,7 +1747,7 @@ mod order_test {
     /// middle of the bar moves the whole step.
     #[test]
     fn the_mouse_stretches_a_bar_by_its_end() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         for (end_held, from_end) in [(Grip::Start, 2.0), (Grip::End, 2.0), (Grip::Move, 0.0)] {
             let mut page = Page::new(&root);
             let long = page.steps().iter().position(|s| s.end - s.start >= 20).expect("a long step");
@@ -1828,16 +1828,16 @@ mod order_test {
     /// templates. Both work with the keys.
     #[test]
     fn the_keys_clear_the_timeline_and_open_the_templates() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let page = Page::new(&root);
-        let widgets = page.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+        let widgets = page.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
         let top = widgets.iter().find(|w| w.id == egui::Id::new("choreography_timeline_keys")).expect("the timeline").rect.top();
         let header: Vec<egui::Id> = widgets.iter().filter(|w| w.rect.bottom() <= top && w.rect.top() > 100.0).map(|w| w.id).collect();
         let (mut cleared, mut templates) = (false, false);
         for id in header {
             let mut page = Page::new(&root);
             assert!(!page.steps().is_empty());
-            page.ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), id));
+            page.ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), id));
             // The first press opens the window of the templates, or asks to clear; the second one clears.
             page.draw(Some((egui::Key::Enter, egui::Modifiers::NONE)));
             page.draw(None);
@@ -1852,7 +1852,7 @@ mod order_test {
     /// With the dump: Alt and the arrows move the chosen step by one frame, Alt and Shift stretch it, and the steps stay in order.
     #[test]
     fn the_keys_move_and_stretch_the_chosen_step() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut page = Page::new(&root);
         let chosen = page.page.selected.unwrap();
         let before = page.steps()[chosen].clone();
@@ -1871,7 +1871,7 @@ mod order_test {
 
 /// Writes bytes in a file that the user chooses. Gives what happened, or `None` when the user closed the window.
 fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) -> Option<(bool, String)> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).add_filter(filter.0, filter.1).save_file()?;
     Some(match std::fs::write(&path, bytes) {
         Ok(()) => (true, format!("Exported to {}.", path.display())),
         Err(e) => (false, format!("{}: {e}", path.display())),
@@ -1880,8 +1880,8 @@ fn export_bytes(title: &str, name: &str, filter: (&str, &[&str]), bytes: &[u8]) 
 
 /// Reads a file that the user chooses (decompressed when it is compressed like the files of the game).
 fn import_bytes(title: &str, filter: (&str, &[&str])) -> Option<Result<Vec<u8>, String>> {
-    let path = sango_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
-    Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if sango_core::lz::is_compressed(&b) { sango_core::lz::decompress(&b).unwrap_or(b) } else { b }))
+    let path = gen6_ui::dialog::FileDialog::new().set_title(title).add_filter(filter.0, filter.1).pick_file()?;
+    Some(std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).map(|b| if gen6_core::lz::is_compressed(&b) { gen6_core::lz::decompress(&b).unwrap_or(b) } else { b }))
 }
 
 /// With the dump: every cutscene of the game is read with the steps of the cutscenes, and written again with the same bytes.
@@ -1891,7 +1891,7 @@ mod sequence_test {
 
     #[test]
     fn the_cutscenes_of_the_game_are_read_and_written_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(demo::ARCHIVE)).unwrap();
         assert_eq!(garc.file_count(), demo::FILE_NAMES.len());
@@ -1909,8 +1909,8 @@ mod sequence_test {
     /// With the dump: the page of the cutscenes opens a file, and a change is saved in the folder of the title sequences.
     #[test]
     fn the_page_of_the_cutscenes_saves_in_its_folder() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_sequence_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_sequence_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

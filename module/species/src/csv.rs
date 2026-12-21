@@ -16,7 +16,7 @@
 //! The CSV export and import of the species data.
 //!
 //! One file holds one row per species and form, with the fields of the General tab.
-//! This layout is the model of all the text exports of Sango Studio:
+//! This layout is the model of all the text exports of Gen6 Studio:
 //!
 //! - The first line is the header, exactly as in [`HEADER`].
 //! - Each other line is one record. The fields are plain decimal numbers with commas
@@ -53,7 +53,7 @@
 use crate::data::SpeciesData;
 use crate::pokedex_data::PokedexData;
 use crate::{file_index, names, pokedex_data, sd_path, SPECIES_COUNT};
-use sango_core::{Garc, SdCard};
+use gen6_core::{Garc, SdCard};
 use std::fmt::Write as _;
 
 /// The header line of the file.
@@ -102,7 +102,7 @@ fn current(garc: &Garc, sd: Option<&SdCard>, species: usize, form: usize) -> Opt
     on_card.or_else(|| garc.first_file(file_index(garc, species, form)).and_then(|b| SpeciesData::from_bytes(b).ok()))
 }
 
-pub(crate) use sango_species_base::form_count;
+pub(crate) use gen6_species_base::form_count;
 
 /// Writes one row per species and form, from the current data (the SD card first,
 /// then the romfs). A missing Pokédex data gives the shape 0.
@@ -395,13 +395,13 @@ mod test {
     /// writes only the changed files, and a bad row stops the import.
     #[test]
     fn the_export_and_the_import_give_the_same_data() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let pokedex_garc = Garc::open(&dump.archive(pokedex_data::ARCHIVE)).unwrap();
         let mut pokedex = Some(PokedexData::from_bytes(pokedex_garc.first_file(pokedex_data::FILE).unwrap().to_vec()).unwrap());
 
-        let folder = std::env::temp_dir().join("sango_csv_test");
+        let folder = std::env::temp_dir().join("gen6_csv_test");
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(&folder.to_string_lossy()).unwrap();

@@ -20,11 +20,11 @@
 //! read, in `type/icon/<number>.bclim`. A new type without a file is drawn as a pill with its name, in the color of its
 //! color type.
 
-use sango_core::text::LANGUAGES;
-use sango_core::{Clim, SdCard};
-use sango_species_base::battle_icons;
-use sango_ui::theme::color;
-use sango_ui::egui;
+use gen6_core::text::LANGUAGES;
+use gen6_core::{Clim, SdCard};
+use gen6_species_base::battle_icons;
+use gen6_ui::theme::color;
+use gen6_ui::egui;
 use std::collections::{HashMap, HashSet};
 
 /// The size of an icon, in pixels.
@@ -74,7 +74,7 @@ pub struct TypeIcons {
     removed: HashSet<Key>,
     textures: HashMap<Key, Option<egui::TextureHandle>>,
     /// The textures that were forgotten: they live on a few frames, because the frame may still draw them.
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
 }
 
 impl TypeIcons {
@@ -127,7 +127,7 @@ impl TypeIcons {
         if let Some(found) = self.textures.get(&(id, language)) {
             return found.clone();
         }
-        let made = self.rgba(id, language).map(|rgba| sango_ui::textures::load(ctx, format!("type_icon_{id}_{language}"), egui::ColorImage::from_rgba_unmultiplied([WIDTH, HEIGHT], &rgba), egui::TextureOptions::NEAREST));
+        let made = self.rgba(id, language).map(|rgba| gen6_ui::textures::load(ctx, format!("type_icon_{id}_{language}"), egui::ColorImage::from_rgba_unmultiplied([WIDTH, HEIGHT], &rgba), egui::TextureOptions::NEAREST));
         self.textures.insert((id, language), made.clone());
         made
     }
@@ -273,7 +273,7 @@ fn read_png(path: &std::path::Path) -> Result<Vec<u8>, String> {
 
 /// The RGBA pixels of an icon file.
 fn decode(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    sango_core::clim::decode_sized(bytes, WIDTH, HEIGHT)
+    gen6_core::clim::decode_sized(bytes, WIDTH, HEIGHT)
 }
 
 #[cfg(test)]
@@ -282,7 +282,7 @@ mod test {
 
     #[test]
     fn an_icon_is_imported_saved_and_reset_in_each_language() {
-        let folder = std::env::temp_dir().join(format!("sango_type_icons_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_type_icons_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut icons = TypeIcons::default();

@@ -18,7 +18,7 @@
 
 use crate::link;
 use crate::move_choreography::MoveChoreography;
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::{Dump, Garc, SdCard};
 
 /// The list of the variants on the SD card, one line `move,species,form,file` for each.
 pub const LIST: &str = "choreography/species.csv";

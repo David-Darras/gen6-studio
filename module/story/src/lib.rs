@@ -15,21 +15,21 @@
 
 //! The Story Text page: the texts that the characters, the signs and the scripts show, in the eight languages of the game.
 //!
-//! The game has one archive of story texts for each language (the archives 79 to 86, see `sango_core::text::story_archive`). Each file
+//! The game has one archive of story texts for each language (the archives 79 to 86, see `gen6_core::text::story_archive`). Each file
 //! of the archive holds the texts of one map: the setting `script_text_file` of the map names it. Some files belong to no map: they are
 //! shared by several scripts. A file has the same lines in all the languages.
 //!
 //! A file that the page changed is on the SD card: `story_text/<language>/<file>.bin`, with the layout of the romfs. The plugin reads it when
-//! the game asks for the text. A line is written in the plain form of `sango_core::text`: the letters, `[page]` for a new page, and
+//! the game asks for the text. A line is written in the plain form of `gen6_core::text`: the letters, `[page]` for a new page, and
 //! `[tag ...]` for the names and numbers that the game fills in.
 
-use sango_core::csv_text;
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, game_text, widget, Module, Session};
-use sango_zone::data::{Store, PLACE_NAME, SCRIPT_TEXT};
+use gen6_core::csv_text;
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, game_text, widget, Module, Session};
+use gen6_zone::data::{Store, PLACE_NAME, SCRIPT_TEXT};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -64,9 +64,9 @@ pub fn entries(archive: &Garc, zones: &BTreeMap<usize, usize>, names: &HashMap<u
             Some(zone) => {
                 let place = names.get(zone).filter(|name| !name.is_empty()).cloned().unwrap_or_else(|| "Map".to_string());
                 let more = if maps.len() > 1 { format!(" and {} more", maps.len() - 1) } else { String::new() };
-                sango_ui::picker::numbered(file, max, &format!("{place} - map {zone}{more} ({lines} lines)"))
+                gen6_ui::picker::numbered(file, max, &format!("{place} - map {zone}{more} ({lines} lines)"))
             }
-            None => sango_ui::picker::numbered(file, max, &format!("Shared texts ({lines} lines)")),
+            None => gen6_ui::picker::numbered(file, max, &format!("Shared texts ({lines} lines)")),
         };
         found.push(Entry { file, zones: maps, lines, label });
     }
@@ -128,7 +128,7 @@ pub struct StoryPage {
     /// The height of the rows that were drawn, for the open file.
     heights: HashMap<usize, f32>,
     filter: String,
-    history: sango_ui::history::History<TextFile>,
+    history: gen6_ui::history::History<TextFile>,
     status: Option<(bool, String)>,
 }
 
@@ -141,7 +141,7 @@ impl Default for StoryPage {
             selected: 0,
             shared_map: Default::default(),
             map: None,
-            language: sango_ui::language::preferred(),
+            language: gen6_ui::language::preferred(),
             files: HashMap::new(),
             saved: HashMap::new(),
             from_card: HashSet::new(),
@@ -179,7 +179,7 @@ impl StoryPage {
             for zone in 0..store.zone_count() {
                 if let Ok((settings, _)) = store.settings(Some(sd), zone) {
                     zones.insert(zone, settings.get(SCRIPT_TEXT) as usize);
-                    names.insert(zone, sango_zone::data::name_of(&name_files, 2, settings.get(PLACE_NAME) as usize).unwrap_or_default());
+                    names.insert(zone, gen6_zone::data::name_of(&name_files, 2, settings.get(PLACE_NAME) as usize).unwrap_or_default());
                 }
             }
         }
@@ -252,7 +252,7 @@ impl StoryPage {
     fn export(&mut self, key: (usize, usize)) {
         let Some(file) = self.files.get(&key) else { return };
         let name = format!("story_{}_{}.csv", LANGUAGES[key.0].folder, key.1);
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, csv_of(file)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -261,7 +261,7 @@ impl StoryPage {
     }
 
     fn import(&mut self, key: (usize, usize)) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let result = std::fs::read_to_string(&path).map_err(|error| error.to_string()).and_then(|text| match self.files.get_mut(&key) {
             Some(file) => {
                 let mut copy = file.clone();
@@ -328,7 +328,7 @@ impl StoryPage {
                 });
                 widget::help(ui, "Choose the texts of a map. A file can be used by several maps. The shared texts belong to no map.");
                 ui.label("Language");
-                sango_ui::language::menu(ui, "story_language", &mut self.language, None);
+                gen6_ui::language::menu(ui, "story_language", &mut self.language, None);
                 ui.label("Search");
                 ui.add(egui::TextEdit::singleline(&mut self.filter).desired_width(180.0));
             });
@@ -488,8 +488,8 @@ mod test {
     /// With the dump: a page draws, a text is changed and saved, and the file of the SD card is read back.
     #[test]
     fn a_text_is_changed_saved_and_read_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_story_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_story_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
@@ -518,7 +518,7 @@ mod test {
         let before = page.files[&key].clone();
         page.files.get_mut(&key).unwrap().set_text(1, "Changed").unwrap();
         frame(&mut page, &mut session, egui::RawInput::default());
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.files[&key], before, "Ctrl+Z gives the text back");
         page.files.get_mut(&key).unwrap().set_text(0, "A new text for the sea.").unwrap();
         assert!(page.unsaved());
@@ -540,7 +540,7 @@ mod test {
     /// With the dump: the file of a map has lines, and the files are listed with the maps that use them.
     #[test]
     fn the_files_of_the_game_are_listed() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let english = Garc::open(&dump.archive(text::story_archive(2))).unwrap();
         let mut zones = BTreeMap::new();

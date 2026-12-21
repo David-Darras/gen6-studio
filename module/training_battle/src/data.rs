@@ -36,7 +36,7 @@
 //! A [`Field`] says where a number is in a record. A record that changed goes on the SD card with the bytes of the file of the archive, in
 //! `training_battle/<folder>/<file>.bin`. The records have the same size as in the game.
 
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::{Dump, Garc, SdCard};
 
 /// How a number is stored in a record.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -519,10 +519,10 @@ mod tests {
         assert_eq!(a.read(0, &tables[0], "number\n9,1,2\n"), 0);
     }
 
-    /// With the dump (SANGO_DUMP): the twelve archives are read, and the fields that the game uses have numbers that make sense.
+    /// With the dump (GEN6_DUMP): the twelve archives are read, and the fields that the game uses have numbers that make sense.
     #[test]
     fn the_archives_of_the_game_have_the_sizes_of_the_records() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let tables = tables();
         let game = Battles::from_dump(&dump, &tables).unwrap();

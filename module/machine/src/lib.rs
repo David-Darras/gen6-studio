@@ -23,12 +23,12 @@
 //! TM100, 101 to 107 for HM01 to HM07, then 108 to 170 for the moves of the four tutors, one after the other. A line that is not there
 //! means the move of the game. The plugin reads the file when the game starts.
 
-use sango_core::SdCard;
-use sango_species::{game_machine_moves, machine_learners, machine_name, tutor_slot, MACHINE_ALL, MACHINE_COUNT, MACHINE_PATH, TM_COUNT};
-use sango_species::{load_machine_moves, machine_moves_text, set_machine_moves, SpeciesTable};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_species::{game_machine_moves, machine_learners, machine_name, tutor_slot, MACHINE_ALL, MACHINE_COUNT, MACHINE_PATH, TM_COUNT};
+use gen6_species::{load_machine_moves, machine_moves_text, set_machine_moves, SpeciesTable};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 type Moves = [u16; MACHINE_ALL];
 
@@ -39,7 +39,7 @@ fn game() -> Moves {
 
 /// The name of a move for the lists of this page.
 fn move_name(id: u16) -> String {
-    sango_species::custom_moves::name_of(id).map(str::to_string).or_else(|| sango_species::MOVE_NAMES.get((id as usize).wrapping_sub(1)).map(|name| name.to_string())).unwrap_or_else(|| format!("Move {id}"))
+    gen6_species::custom_moves::name_of(id).map(str::to_string).or_else(|| gen6_species::MOVE_NAMES.get((id as usize).wrapping_sub(1)).map(|name| name.to_string())).unwrap_or_else(|| format!("Move {id}"))
 }
 
 /// The TM/HM page.
@@ -49,7 +49,7 @@ pub struct MachinePage {
     moves: Moves,
     saved: Moves,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Moves>,
+    history: gen6_ui::history::History<Moves>,
     history_key: u64,
     learners: Result<Vec<Vec<(usize, usize)>>, String>,
     learners_of: Option<(Option<std::path::PathBuf>, Option<std::path::PathBuf>, u64)>,
@@ -92,7 +92,7 @@ impl MachinePage {
     }
 
     fn export(&mut self) {
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("machine_moves.csv").add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("machine_moves.csv").add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, machine_moves_text(&self.moves)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -101,10 +101,10 @@ impl MachinePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
-                self.moves = sango_species::read_machine_moves(&text);
+                self.moves = gen6_species::read_machine_moves(&text);
                 self.status = Some((true, "Read.".to_string()));
             }
             Err(error) => self.status = Some((false, error.to_string())),
@@ -175,7 +175,7 @@ impl MachinePage {
                 if reset {
                     self.moves[bit] = game()[bit];
                 }
-                sango_species::menus::move_menu(ui, "machine_move", &mut self.moves[bit], 260.0);
+                gen6_species::menus::move_menu(ui, "machine_move", &mut self.moves[bit], 260.0);
                 ui.end_row();
             });
             if self.moves[bit] != game()[bit] {
@@ -191,7 +191,7 @@ impl MachinePage {
 
     /// The card of the Pokémon that can learn the open machine.
     fn learners_card(&mut self, ui: &mut egui::Ui, session: &Session, height: f32) {
-        let key = (session.dump.as_ref().map(|dump| dump.root().to_path_buf()), session.sd.as_ref().map(|sd| sd.root().to_path_buf()), sango_core::change_count());
+        let key = (session.dump.as_ref().map(|dump| dump.root().to_path_buf()), session.sd.as_ref().map(|sd| sd.root().to_path_buf()), gen6_core::change_count());
         if self.learners_of.as_ref() != Some(&key) {
             self.learners_of = Some(key);
             self.learners = machine_learners(session);
@@ -218,7 +218,7 @@ impl MachinePage {
             }
             let rows = ((height - 70.0) / SpeciesTable::ICON_ROW_HEIGHT).max(2.0);
             if let Some((species, form)) = self.table.icons(ui, "machine_learners", &list, rows * SpeciesTable::ICON_ROW_HEIGHT) {
-                sango_species_base::open_species_form(ui.ctx(), species, form);
+                gen6_species_base::open_species_form(ui.ctx(), species, form);
             }
         });
     }
@@ -251,7 +251,7 @@ impl Module for MachinePage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("TM/HM");
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             widget::missing_card(ui, "The plugin does not change the TMs and HMs of X and Y yet. The lists of the Pokémon show their machines as the game has them.");
             return;
         }
@@ -259,7 +259,7 @@ impl Module for MachinePage {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the TMs and HMs.");
             return;
         };
-        sango_species_base::live::refresh(session);
+        gen6_species_base::live::refresh(session);
         if self.loaded_for.as_deref() != Some(sd.root().as_path()) {
             self.loaded_for = Some(sd.root().to_path_buf());
             self.moves = load_machine_moves(Some(&sd));
@@ -291,7 +291,7 @@ mod test {
 
     #[test]
     fn the_page_saves_and_reads_the_moves() {
-        let folder = std::env::temp_dir().join(format!("sango_machine_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_machine_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -318,7 +318,7 @@ mod test {
     /// A frame of the page with a change, then the undo of the change by the keys.
     #[test]
     fn a_frame_draws_and_the_keys_undo_a_change() {
-        let folder = std::env::temp_dir().join(format!("sango_machine_frame_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_machine_frame_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
@@ -333,7 +333,7 @@ mod test {
         page.moves[2] = 33;
         frame(&mut page, &mut session, egui::RawInput::default());
         assert_eq!(page.moves[2], 33);
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.moves[2], game()[2], "Ctrl+Z gives the move back");
     }
 }

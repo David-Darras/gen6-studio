@@ -17,17 +17,17 @@
 
 use crate::store::{motion_name, Store, COUNT, MOTION_NAMES};
 use crate::uses::USES;
-use sango_character::store::Loaded as CharacterModel;
-use sango_core::model::Texture;
-use sango_core::motion::{Motion, MotionPack};
-use sango_core::posing::posed_by_values;
-use sango_core::render::{frame_of, render_framed_at, Camera};
-use sango_core::{Dump, SdCard};
-use sango_ui::history::{Step, Steps};
-use sango_ui::picker::{numbered, picker, Group};
-use sango_ui::retired::Retired;
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_character::store::Loaded as CharacterModel;
+use gen6_core::model::Texture;
+use gen6_core::motion::{Motion, MotionPack};
+use gen6_core::posing::posed_by_values;
+use gen6_core::render::{frame_of, render_framed_at, Camera};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::{Step, Steps};
+use gen6_ui::picker::{numbered, picker, Group};
+use gen6_ui::retired::Retired;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -85,7 +85,7 @@ pub struct SpecialMotionPage {
     steps: Steps<(usize, Option<Vec<u8>>)>,
     steps_card: Option<PathBuf>,
     /// The export or the import of all the characters, while it runs.
-    all: Option<sango_ui::task::Task>,
+    all: Option<gen6_ui::task::Task>,
 }
 
 impl Default for SpecialMotionPage {
@@ -139,7 +139,7 @@ fn used_by(file: usize) -> Vec<String> {
     let mut lines = Vec::new();
     for found in USES.iter().filter(|u| u.file == file) {
         let place = match found.map {
-            Some(map) => format!("{}{}", sango_overworld::names::map_label(map), if found.place.is_empty() { String::new() } else { format!(" ({})", found.place) }),
+            Some(map) => format!("{}{}", gen6_overworld::names::map_label(map), if found.place.is_empty() { String::new() } else { format!(" ({})", found.place) }),
             None => found.place.to_string(),
         };
         let scripts: Vec<String> = found.scripts.iter().map(|s| s.to_string()).collect();
@@ -265,7 +265,7 @@ impl SpecialMotionPage {
                 if let Some(old) = self.picture.take() {
                     self.retired.keep(old);
                 }
-                self.picture = Some(sango_ui::textures::load(ui.ctx(), "special_motion_view", image, egui::TextureOptions::LINEAR));
+                self.picture = Some(gen6_ui::textures::load(ui.ctx(), "special_motion_view", image, egui::TextureOptions::LINEAR));
             }
             self.dirty = false;
         }
@@ -319,7 +319,7 @@ impl SpecialMotionPage {
             ui.label(widget::title("Motion"));
             if count > 1 {
                 let label = |n: usize| self.models.get(file).and_then(|m| m.get(n)).and_then(|&m| self.names.get(m)).cloned().unwrap_or_default();
-                let combo = sango_ui::menu::ComboBox::from_id_salt("special_motion_character").selected_text(label(self.character)).width(300.0).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("special_motion_character").selected_text(label(self.character)).width(300.0).show_ui(ui, |ui| {
                     for n in 0..count {
                         if widget::menu_row(ui, self.character == n, label(n)).clicked() {
                             character = Some(n);
@@ -339,7 +339,7 @@ impl SpecialMotionPage {
                 format!("#{k} {}  ({frames} frames)", motion_name(file, k))
             };
             let selected = self.playing.map_or("Rest pose".to_string(), label);
-            let combo = sango_ui::menu::ComboBox::from_id_salt("special_motion_motion").selected_text(selected).width(300.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("special_motion_motion").selected_text(selected).width(300.0).show_ui(ui, |ui| {
                 if widget::menu_row(ui, self.playing.is_none(), "Rest pose").clicked() {
                     chosen = Some(None);
                 }
@@ -405,7 +405,7 @@ impl SpecialMotionPage {
         let Some(store) = &self.store else { return };
         let (file, model) = (usize::from(self.chosen), self.models.get(usize::from(self.chosen)).and_then(|m| m.get(self.character)).copied().unwrap_or(0));
         let name = Store::file_name(file, model, &self.character_label());
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the character").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the character").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = store.export(sd, file, self.character).and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}. The animations are named after their motions: keep the names.", path.display())),
@@ -415,20 +415,20 @@ impl SpecialMotionPage {
 
     /// Writes every character of every file in a folder that the user chooses.
     fn export_all(&mut self, dump: &Dump, sd: Option<&SdCard>) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for all the characters").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for all the characters").pick_folder() else { return };
         let (dump, sd) = (dump.clone(), sd.cloned());
-        self.all = Some(sango_ui::task::Task::start("Export all the characters", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
+        self.all = Some(gen6_ui::task::Task::start("Export all the characters", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
     }
 
     /// Takes the animations of the files of a folder that the user chooses.
     fn import_all(&mut self, dump: &Dump, sd: &SdCard) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
         let (dump, sd, scale) = (dump.clone(), sd.clone(), f64::from(self.scale));
-        self.all = Some(sango_ui::task::Task::start("Import all the characters", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
+        self.all = Some(gen6_ui::task::Task::start("Import all the characters", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
     }
 
     fn import(&mut self, sd: &SdCard) {
-        let Some(file) = sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
+        let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
         self.import_file(sd, &file);
     }
 
@@ -601,8 +601,8 @@ mod test {
     /// With the dump: every file shows its first character, draws it with its first motion, and the time goes on.
     #[test]
     fn every_file_draws_and_a_motion_plays() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_special_motion_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_special_motion_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = session_with(&root, &folder);
@@ -648,8 +648,8 @@ mod test {
     /// With the dump: the page imports its own export (nothing changes, nothing is written), and a reset on an untouched file is not offered.
     #[test]
     fn an_export_is_imported_through_the_page_without_change() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_special_motion_import_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_special_motion_import_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let session = session_with(&root, &folder);
@@ -671,8 +671,8 @@ mod test {
     /// With the dump: in a file with two characters (the player), the second one stays chosen.
     #[test]
     fn the_second_character_stays_chosen() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_special_motion_second_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_special_motion_second_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = session_with(&root, &folder);

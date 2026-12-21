@@ -90,13 +90,13 @@ mod test {
     /// byte for byte from their files. The small packs of settings have another alignment.
     #[test]
     fn the_packs_of_the_models_of_the_game_are_made_again_byte_for_byte() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let archive = sango_core::Garc::open(&dump.archive(8)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let mut checked = 0;
         for id in (3..3 + 8 * 200).filter(|id| matches!((id - 3) % 8, 0 | 2 | 3)) {
             let Some(bytes) = archive.first_file(id) else { continue };
-            let bytes = if sango_core::lz::is_compressed(bytes) { sango_core::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
+            let bytes = if gen6_core::lz::is_compressed(bytes) { gen6_core::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
             if bytes.get(..2) != Some(b"PC") {
                 continue;
             }

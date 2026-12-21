@@ -22,10 +22,10 @@
 use crate::assets::{Choice, Library};
 use crate::scene::{picture, Surroundings, PLACES};
 use crate::sim::{self, Run, Setup};
-use sango_choreography::{kind_of, MoveChoreography, Shown, Viewer, FILE_OF_NO_MOVE};
-use sango_core::{Garc, Session};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, retired::Retired, widget};
+use gen6_choreography::{kind_of, MoveChoreography, Shown, Viewer, FILE_OF_NO_MOVE};
+use gen6_core::{Garc, Session};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, retired::Retired, widget};
 
 /// The frames of one second of the game.
 const FRAMES_PER_SECOND: f32 = 30.0;
@@ -108,7 +108,7 @@ impl Default for StageViewer {
 fn aims_at_user(session: &Session, file: usize) -> bool {
     let Some(move_id) = file.checked_sub(FILE_OF_NO_MOVE).filter(|&id| id > 0) else { return false };
     let Some(garc) = session.dump.as_ref().and_then(|dump| Garc::open(&dump.archive(MOVES)).ok()) else { return false };
-    let Some(Ok(moves)) = garc.first_file(0).map(|bytes| sango_core::Bundle::parse(bytes.to_vec())) else { return false };
+    let Some(Ok(moves)) = garc.first_file(0).map(|bytes| gen6_core::Bundle::parse(bytes.to_vec())) else { return false };
     moves.resource(move_id).and_then(|data| data.get(TARGET_BYTE)).is_some_and(|target| ON_THE_USER.contains(target))
 }
 
@@ -155,8 +155,8 @@ impl StageViewer {
             // The files that the user changed since are read again.
             self.library.forget();
             self.setup.targets_user = aims_at_user(session, shown.file);
-            sango_species_base::extras::refresh(session.sd.as_ref());
-            self.names = (1..=sango_species_base::max_species()).map(sango_species_base::species_name).map(|name| if name == "-" { String::new() } else { name }).collect();
+            gen6_species_base::extras::refresh(session.sd.as_ref());
+            self.names = (1..=gen6_species_base::max_species()).map(gen6_species_base::species_name).map(|name| if name == "-" { String::new() } else { name }).collect();
         }
         let made = Made { file: shown.file, bytes: shown.choreography.to_bytes(), setup: self.setup, cast: self.cast };
         if self.made.as_ref() == Some(&made) {
@@ -245,7 +245,7 @@ impl StageViewer {
         let surroundings: Surroundings = PLACES[self.place.min(PLACES.len() - 1)];
         let canvas = picture(run, &mut self.library, session.sd.as_ref(), &surroundings, width, width * SCREEN.1 / SCREEN.0);
         let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &canvas.rgba());
-        let texture = sango_ui::textures::load(ctx, "choreography/stage", image, egui::TextureOptions::LINEAR);
+        let texture = gen6_ui::textures::load(ctx, "choreography/stage", image, egui::TextureOptions::LINEAR);
         if let Some(old) = self.texture.replace(texture) {
             self.retired.keep(old);
         }
@@ -343,16 +343,16 @@ impl StageViewer {
         ui.label(title);
         let before = choice.species;
         let mut pair = (choice.species, 0);
-        if sango_species_base::pokemon_menu(ui, &format!("stage_{title}"), &mut pair, 220.0, true) && pair.0 != before && pair.0 > 0 {
+        if gen6_species_base::pokemon_menu(ui, &format!("stage_{title}"), &mut pair, 220.0, true) && pair.0 != before && pair.0 > 0 {
             *choice = Choice { species: pair.0, form: 0, female: false, ..*choice };
         }
-        let forms = sango_species_base::form_choices(choice.species);
+        let forms = gen6_species_base::form_choices(choice.species);
         if forms.len() > 1 {
-            let response = sango_ui::menu::ComboBox::from_id_salt(format!("stage_form_{title}"))
+            let response = gen6_ui::menu::ComboBox::from_id_salt(format!("stage_form_{title}"))
                 .selected_text(forms.get(choice.form).cloned().unwrap_or_default())
                 .show_ui(ui, |ui| {
                     for (form, name) in forms.iter().enumerate() {
-                        sango_ui::widget::menu_value(ui, &mut choice.form, form, name);
+                        gen6_ui::widget::menu_value(ui, &mut choice.form, form, name);
                     }
                 })
                 .response;
@@ -385,12 +385,12 @@ impl StageViewer {
         });
         ui.horizontal_wrapped(|ui| {
             ui.label("Place");
-            let response = sango_ui::menu::ComboBox::from_id_salt("stage_place")
+            let response = gen6_ui::menu::ComboBox::from_id_salt("stage_place")
                 .selected_text(PLACES[self.place].name)
                 .height(320.0)
                 .show_ui(ui, |ui| {
                     for (number, place) in PLACES.iter().enumerate() {
-                        sango_ui::widget::menu_value(ui, &mut self.place, number, place.name);
+                        gen6_ui::widget::menu_value(ui, &mut self.place, number, place.name);
                     }
                 })
                 .response;

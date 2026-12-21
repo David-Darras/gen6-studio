@@ -28,12 +28,12 @@
 mod picture;
 
 use picture::{Pictures, BACKGROUND_ARCHIVE, BACKGROUND_FOLDER, PUFF_ARCHIVE, PUFF_FOLDER};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::picture_box::{Choice, PictureBox};
-use sango_ui::picker::{picker, Group};
-use sango_ui::text_lines::TextLines;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::picture_box::{Choice, PictureBox};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::text_lines::TextLines;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 pub const CAKE_PATH: &str = "amie/cake/0.bin";
 pub const GOODS_PATH: &str = "amie/goods/0.bin";
@@ -185,12 +185,12 @@ pub struct AmiePage {
     pictures: Pictures,
     background_pictures: Pictures,
     background_box: PictureBox,
-    background_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
+    background_editor: Option<(usize, gen6_ui::pixel_editor::PixelEditor)>,
     background_image: usize,
     picture_box: PictureBox,
-    pixel_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
+    pixel_editor: Option<(usize, gen6_ui::pixel_editor::PixelEditor)>,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Option<Data>>,
+    history: gen6_ui::history::History<Option<Data>>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -225,7 +225,7 @@ impl AmiePage {
             1 => ("amie_decorations.csv", Data::goods_text(&data.goods)),
             _ => ("amie_backgrounds.csv", Data::goods_text(&data.backgrounds)),
         };
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -234,7 +234,7 @@ impl AmiePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let tab = self.tab;
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
@@ -286,7 +286,7 @@ impl AmiePage {
 
     fn puffs_ui(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
         let number = usize::from(self.selected[0]).clamp(1, CAKES - 1);
-        let entries: Vec<(u16, String)> = (1..CAKES).map(|n| (n as u16, sango_ui::picker::numbered(n, CAKES, &self.puff_name(sd, n)))).collect();
+        let entries: Vec<(u16, String)> = (1..CAKES).map(|n| (n as u16, gen6_ui::picker::numbered(n, CAKES, &self.puff_name(sd, n)))).collect();
         let shown = entries[number - 1].1.clone();
         let (Some(data), Some(game)) = (&mut self.data, &self.game) else { return };
         widget::card(ui, |ui| {
@@ -329,7 +329,7 @@ impl AmiePage {
             ui.set_width(430.0);
             ui.horizontal(|ui| {
                 ui.label(widget::title("Name"));
-                sango_ui::language::menu(ui, "amie_text_language", &mut self.texts.language, None);
+                gen6_ui::language::menu(ui, "amie_text_language", &mut self.texts.language, None);
             });
             self.texts.edit(ui, sd, NAME_FILE, number - 1, 1);
         });
@@ -349,7 +349,7 @@ impl AmiePage {
                 }
                 Some(Choice::Edit) => {
                     if let (Some(p), None) = (&picture, &self.pixel_editor) {
-                        self.pixel_editor = Some((file, sango_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
+                        self.pixel_editor = Some((file, gen6_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
                     }
                 }
                 Some(Choice::Reset) => self.pictures.reset(file),
@@ -366,10 +366,10 @@ impl AmiePage {
         let label = |i: usize, g: &Good, was: &Good| {
             let star = if g != was { "  *" } else { "" };
             if background {
-                sango_ui::picker::numbered(i + 1, list.len(), &format!("{} (level {}){star}", THEMES[i.min(THEMES.len() - 1)], g.level))
+                gen6_ui::picker::numbered(i + 1, list.len(), &format!("{} (level {}){star}", THEMES[i.min(THEMES.len() - 1)], g.level))
             } else {
                 let kind = GOOD_TYPES.get(usize::from(g.kind)).map(|s| s.to_string()).unwrap_or_else(|| format!("type {}", g.kind));
-                sango_ui::picker::numbered(i + 1, list.len(), &format!("{} - {kind} (level {}){star}", THEMES[Self::decoration_theme(i).0.min(THEMES.len() - 1)], g.level))
+                gen6_ui::picker::numbered(i + 1, list.len(), &format!("{} - {kind} (level {}){star}", THEMES[Self::decoration_theme(i).0.min(THEMES.len() - 1)], g.level))
             }
         };
         let shown = label(place, &list[place], &was_list[place]);
@@ -413,13 +413,13 @@ impl AmiePage {
                 {
                     let names: Vec<String> = GOOD_TYPES.iter().map(|s| s.to_string()).collect();
                     let shown = names.get(usize::from(good.kind)).cloned().unwrap_or_else(|| good.kind.to_string());
-                    let combo = sango_ui::menu::ComboBox::from_id_salt("amie_good_type").width(200.0).selected_text(shown).show_ui(ui, |ui| {
+                    let combo = gen6_ui::menu::ComboBox::from_id_salt("amie_good_type").width(200.0).selected_text(shown).show_ui(ui, |ui| {
                         for (at, name) in names.iter().enumerate() {
-                            sango_ui::widget::menu_value(ui, &mut good.kind, at as u16, name);
+                            gen6_ui::widget::menu_value(ui, &mut good.kind, at as u16, name);
                         }
                     });
                     let values: Vec<u16> = (0..names.len() as u16).collect();
-                    sango_ui::focus::combo_arrows(ui, &combo.response, &mut good.kind, &values);
+                    gen6_ui::focus::combo_arrows(ui, &combo.response, &mut good.kind, &values);
                 }
                 ui.end_row();
                 }
@@ -464,14 +464,14 @@ impl AmiePage {
             ui.label(widget::title("Icon"));
             if files.len() > 1 {
                 let shown = label(&self.background_pictures, self.background_image);
-                let combo = sango_ui::menu::ComboBox::from_id_salt("amie_background_image").width(220.0).selected_text(shown).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("amie_background_image").width(220.0).selected_text(shown).show_ui(ui, |ui| {
                     for at in 0..files.len() {
                         let text = label(&self.background_pictures, at);
-                        sango_ui::widget::menu_value(ui, &mut self.background_image, at, &text);
+                        gen6_ui::widget::menu_value(ui, &mut self.background_image, at, &text);
                     }
                 });
                 let values: Vec<usize> = (0..files.len()).collect();
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.background_image, &values);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.background_image, &values);
             }
             let file = files[self.background_image];
             let picture = self.background_pictures.rgba(file);
@@ -487,7 +487,7 @@ impl AmiePage {
                 }
                 Some(Choice::Edit) => {
                     if let (Some(p), None) = (&picture, &self.background_editor) {
-                        self.background_editor = Some((file, sango_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
+                        self.background_editor = Some((file, gen6_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
                     }
                 }
                 Some(Choice::Reset) => self.background_pictures.reset(file),
@@ -576,7 +576,7 @@ impl Module for AmiePage {
             _ => self.goods_ui(ui, true),
         }
         if let Some((at, mut editor)) = self.pixel_editor.take() {
-            use sango_ui::pixel_editor::Outcome;
+            use gen6_ui::pixel_editor::Outcome;
             match editor.show(ui.ctx()) {
                 Outcome::Open => self.pixel_editor = Some((at, editor)),
                 Outcome::Cancel => {}
@@ -588,7 +588,7 @@ impl Module for AmiePage {
             }
         }
         if let Some((at, mut editor)) = self.background_editor.take() {
-            use sango_ui::pixel_editor::Outcome;
+            use gen6_ui::pixel_editor::Outcome;
             match editor.show(ui.ctx()) {
                 Outcome::Open => self.background_editor = Some((at, editor)),
                 Outcome::Cancel => {}
@@ -613,7 +613,7 @@ mod test {
 
     fn card() -> (std::path::PathBuf, SdCard) {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let folder = std::env::temp_dir().join(format!("sango_amie_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let folder = std::env::temp_dir().join(format!("gen6_amie_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -658,10 +658,10 @@ mod test {
         assert_eq!(goods[1], Good { level: 7, kind: 3 });
     }
 
-    /// With the dump (SANGO_DUMP), the three files of the game have the sizes that the page knows.
+    /// With the dump (GEN6_DUMP), the three files of the game have the sizes that the page knows.
     #[test]
     fn the_dump_has_the_files_that_the_page_reads() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let data = Data::from_dump(&Dump::open(&root).unwrap()).unwrap();
         assert_eq!((data.cakes.len(), data.goods.len(), data.backgrounds.len()), (CAKES, GOODS, BACKGROUNDS));
         assert_eq!(data.cakes[1], Cake { fullness: 50, friendship: 2, crowd: 70, uses: 1, excitement: 0 });

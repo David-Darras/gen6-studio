@@ -180,7 +180,7 @@ impl Chart {
     /// Reads a CSV text of the chart and gives the changed chart. `ids` are the numbers of the types that exist. Every line
     /// is checked: the chart does not change when one is wrong. A file can have some rows and some columns only.
     pub fn with_csv(&self, text: &str, ids: &[usize]) -> Result<Chart, String> {
-        let records = sango_core::csv_text::records(text.strip_prefix('\u{feff}').unwrap_or(text))?;
+        let records = gen6_core::csv_text::records(text.strip_prefix('\u{feff}').unwrap_or(text))?;
         let (_, header) = records.first().ok_or("The file is empty.")?;
         if header.first().map(|h| h.trim()) != Some("attacking") {
             return Err("The first line is not the header of a type chart file: it starts with \"attacking\".".into());

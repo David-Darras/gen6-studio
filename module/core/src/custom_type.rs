@@ -66,7 +66,7 @@ mod test {
 
     #[test]
     fn the_new_types_are_read_with_their_icons() {
-        let folder = std::env::temp_dir().join(format!("sango_custom_type_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_custom_type_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         assert!(load(&sd).is_empty());

@@ -33,12 +33,12 @@ pub use page::LayoutPage;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sango_core::{lz, Dump, Garc};
+    use gen6_core::{lz, Dump, Garc};
 
     /// Reads and writes again every layout of the dump: the bytes must be the same.
     #[test]
     fn every_layout_of_the_dump_is_written_back_the_same() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -86,12 +86,12 @@ mod tests {
 #[cfg(test)]
 mod edit {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// Copies, adds and deletes panes, saves, and reads the result again.
     #[test]
     fn edited_layout_is_still_valid() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -131,12 +131,12 @@ mod edit {
 #[cfg(test)]
 mod inspect {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// Saves the images of a bundle as PNG files (to look at them).
     #[test]
     fn dump_images() {
-        let (Ok(path), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("LAYOUT_PREVIEW")) else {
+        let (Ok(path), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("LAYOUT_PREVIEW")) else {
             return;
         };
         let dump = Dump::open(&path).unwrap();
@@ -165,12 +165,12 @@ mod inspect {
 #[cfg(test)]
 mod animations {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// Reads every animation of the dump, and checks the colors of the Bag.
     #[test]
     fn every_animation_is_read() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else {
+        let Ok(path) = std::env::var("GEN6_DUMP") else {
             return;
         };
         let dump = Dump::open(&path).unwrap();

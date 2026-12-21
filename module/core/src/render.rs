@@ -1527,10 +1527,10 @@ mod test {
     }
 
     /// With the dump of the game: the model of a species is read and drawn from four sides. When the variable
-    /// SANGO_RENDER_OUT is set, the pictures are written there as PNG files, to look at them.
+    /// GEN6_RENDER_OUT is set, the pictures are written there as PNG files, to look at them.
     #[test]
     fn a_model_of_the_dump_is_read_and_drawn() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(8)).unwrap();
         let parts = |file: usize| -> Vec<Vec<u8>> {
@@ -1544,7 +1544,7 @@ mod test {
             eprintln!("{name}: {} bones, {} materials, {} meshes, {} textures {:?}", model.bones.len(), model.materials.len(), model.meshes.len(), textures.len(), textures.keys().collect::<Vec<_>>());
             eprintln!("materials {:?}", model.materials);
             assert!(model.meshes.iter().map(|m| m.triangles.len()).sum::<usize>() > 100);
-            if let Ok(out) = std::env::var("SANGO_RENDER_OUT") {
+            if let Ok(out) = std::env::var("GEN6_RENDER_OUT") {
                 for (side, yaw) in [("front", 0.0f32), ("side", 1.57), ("back", 3.14), ("three_quarters", 0.6)] {
                     let image = render(&model, &textures, &Camera { yaw, pitch: 0.15, zoom: 1.0, outline: false, inside: false }, 400, 400);
                     image::save_buffer(format!("{out}/{name}_{side}.png"), &image, 400, 400, image::ColorType::Rgba8).unwrap();

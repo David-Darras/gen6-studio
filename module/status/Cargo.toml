@@ -1,14 +1,14 @@
 [package]
-name = "sango-status"
+name = "gen6-status"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Status Condition page of Sango Studio: the icons of the status conditions."
+description = "The Status Condition page of Gen6 Studio: the icons of the status conditions."
 
 [dependencies]
-sango-core.workspace = true
-sango-rules.workspace = true
-sango-species-base.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-rules.workspace = true
+gen6-species-base.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

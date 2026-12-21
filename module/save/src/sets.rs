@@ -20,10 +20,10 @@
 use crate::context::GameData;
 use crate::editor;
 use crate::pokemon::Pokemon;
-use sango_core::trainer::{BattleExtras, PokemonExtras, Team, TrainerPokemon};
-use sango_trainer::{gen6::Set, showdown};
+use gen6_core::trainer::{BattleExtras, PokemonExtras, Team, TrainerPokemon};
+use gen6_trainer::{gen6::Set, showdown};
 
-pub use sango_trainer::HIDDEN_POWER_TYPES;
+pub use gen6_trainer::HIDDEN_POWER_TYPES;
 
 fn ivs_of(pokemon: &Pokemon) -> [u8; 6] {
     std::array::from_fn(|stat| pokemon.iv(stat))
@@ -31,13 +31,13 @@ fn ivs_of(pokemon: &Pokemon) -> [u8; 6] {
 
 /// The type of Hidden Power of a Pokémon: the last bit of each individual value gives it.
 pub fn hidden_power_type(pokemon: &Pokemon) -> usize {
-    sango_trainer::hidden_power_type(&ivs_of(pokemon))
+    gen6_trainer::hidden_power_type(&ivs_of(pokemon))
 }
 
 /// Changes the individual values so that Hidden Power has the type. Each value changes by one at most, so the best values stay the best.
 pub fn set_hidden_power(pokemon: &mut Pokemon, kind: usize) {
     let mut ivs = ivs_of(pokemon);
-    sango_trainer::set_hidden_power(&mut ivs, kind);
+    gen6_trainer::set_hidden_power(&mut ivs, kind);
     for (stat, iv) in ivs.into_iter().enumerate() {
         pokemon.set_iv(stat, iv);
     }

@@ -17,19 +17,19 @@
 //!
 //! The page changes the files of the game archives 36 (the data), 38 (the teams) and 37 (the classes) and the texts 21 (the names of the
 //! classes) and 22 (the names of the trainers). It writes only what the user changed, in `trainer/` and `game_text/` of the SD card; the plugin
-//! reads these files instead of the files of the game (restart the game after a change). See [`sango_core::trainer`] for the formats.
+//! reads these files instead of the files of the game (restart the game after a change). See [`gen6_core::trainer`] for the formats.
 
 mod csv;
 mod pictures;
 pub mod store;
 
-use sango_core::text::LANGUAGES;
-use sango_core::trainer::{self as data, BattleExtras, PokemonExtras, Team, TrainerClass, TrainerData};
-use sango_core::SdCard;
-use sango_species::{searchable_picker, searchable_picker_marked};
-use sango_ui::theme::color;
-use sango_ui::retired::Retired;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::text::LANGUAGES;
+use gen6_core::trainer::{self as data, BattleExtras, PokemonExtras, Team, TrainerClass, TrainerData};
+use gen6_core::SdCard;
+use gen6_species::{searchable_picker, searchable_picker_marked};
+use gen6_ui::theme::color;
+use gen6_ui::retired::Retired;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -113,9 +113,9 @@ pub struct Trainer {
     /// The class of the open trainer as the game has it: its number, its data and its names.
     game_class: Option<(usize, TrainerClass, Vec<String>)>,
     /// Undo and redo of the open trainer.
-    history: sango_ui::history::History<Open>,
+    history: gen6_ui::history::History<Open>,
     status: Option<(bool, String)>,
-    item_list: Arc<Mutex<sango_ui::item_menu::ItemList>>,
+    item_list: Arc<Mutex<gen6_ui::item_menu::ItemList>>,
     /// The windows of the buttons Export, Import and Reset, and the parts of a reset: the data and the team, the class.
     export_open: bool,
     import_open: bool,
@@ -146,7 +146,7 @@ impl Default for Trainer {
             changed_classes: HashSet::new(),
             trainer: 1,
             tab: 0,
-            language: sango_ui::language::preferred(),
+            language: gen6_ui::language::preferred(),
             open: None,
             saved: None,
             game: None,
@@ -209,13 +209,13 @@ fn spin<T: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut T, min: f64, max
 
 /// A menu of a short list of choices.
 fn choice(ui: &mut egui::Ui, id: impl std::hash::Hash, value: &mut u8, list: &[&str], width: f32) {
-    let shown = list.get(*value as usize).map_or_else(|| "?".to_string(), |name| sango_ui::picker::numbered(*value, list.len(), name));
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(shown).width(width).show_ui(ui, |ui| {
+    let shown = list.get(*value as usize).map_or_else(|| "?".to_string(), |name| gen6_ui::picker::numbered(*value, list.len(), name));
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(shown).width(width).show_ui(ui, |ui| {
         for (number, name) in list.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, number as u8, &sango_ui::picker::numbered(number, list.len(), name));
+            gen6_ui::widget::menu_value(ui, value, number as u8, &gen6_ui::picker::numbered(number, list.len(), name));
         }
     });
-    if let Some(to) = sango_ui::focus::nav(ui, &combo.response, *value as usize, list.len(), false) {
+    if let Some(to) = gen6_ui::focus::nav(ui, &combo.response, *value as usize, list.len(), false) {
         *value = to as u8;
     }
 }
@@ -223,10 +223,10 @@ fn choice(ui: &mut egui::Ui, id: impl std::hash::Hash, value: &mut u8, list: &[&
 /// A menu of named things for a number of the data: the user sees names, never the numbers. A number that is not in the list shows as
 /// "Unknown" (it stays as it is until the user chooses another thing).
 fn named_menu(ui: &mut egui::Ui, id: &str, value: &mut u32, entries: &[(u32, String)], width: f32) {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| gen6_ui::picker::numbered(*value, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
     let mut small = (*value).min(u32::from(u16::MAX)) as u16;
-    if sango_ui::picker::picker(ui, id, &shown, width, &mut small, None, || {
-        vec![sango_ui::picker::Group { title: String::new(), entries: entries.iter().filter(|(number, _)| *number <= u32::from(u16::MAX)).map(|(number, name)| (*number as u16, sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name))).collect() }]
+    if gen6_ui::picker::picker(ui, id, &shown, width, &mut small, None, || {
+        vec![gen6_ui::picker::Group { title: String::new(), entries: entries.iter().filter(|(number, _)| *number <= u32::from(u16::MAX)).map(|(number, name)| (*number as u16, gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name))).collect() }]
     })
     {
         *value = u32::from(small);
@@ -535,7 +535,7 @@ impl Trainer {
             egui::Grid::new("trainer_general").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                 name!(ui, "Name", open, game, names[language]);
                 ui.horizontal(|ui| {
-                    sango_ui::game_text::edit(ui, ("trainer_name", open.id, language), &mut open.names[language], 1, 240.0);
+                    gen6_ui::game_text::edit(ui, ("trainer_name", open.id, language), &mut open.names[language], 1, 240.0);
                 });
                 ui.end_row();
 
@@ -565,7 +565,7 @@ impl Trainer {
 
                 name!(ui, "Item given after the battle", open, game, trainer.gift_item);
                 let mut gift = open.trainer.gift_item as usize;
-                if sango_ui::item_menu::shared_menu(ui, "trainer_gift", &mut gift, 240.0, &sd_item_list, true) {
+                if gen6_ui::item_menu::shared_menu(ui, "trainer_gift", &mut gift, 240.0, &sd_item_list, true) {
                     open.trainer.gift_item = gift as u16;
                 }
                 ui.end_row();
@@ -580,13 +580,13 @@ impl Trainer {
                 name!(ui, "Weather", open, game, extras.weather);
                 let extras = &mut open.extras;
                 let shown = data::WEATHERS.iter().find(|(value, _)| *value == extras.weather).map_or("?", |(_, name)| *name);
-                let combo = sango_ui::menu::ComboBox::from_id_salt("trainer_weather").selected_text(shown).width(190.0).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("trainer_weather").selected_text(shown).width(190.0).show_ui(ui, |ui| {
                     for (value, name) in data::WEATHERS {
-                        sango_ui::widget::menu_value(ui, &mut extras.weather, value, name);
+                        gen6_ui::widget::menu_value(ui, &mut extras.weather, value, name);
                     }
                 });
                 let at = data::WEATHERS.iter().position(|(value, _)| *value == extras.weather).unwrap_or(0);
-                if let Some(to) = sango_ui::focus::nav(ui, &combo.response, at, data::WEATHERS.len(), false) {
+                if let Some(to) = gen6_ui::focus::nav(ui, &combo.response, at, data::WEATHERS.len(), false) {
                     extras.weather = data::WEATHERS[to].0;
                 }
                 name!(ui, "Terrain", open, game, extras.terrain);
@@ -629,7 +629,7 @@ impl Trainer {
             ui.horizontal_wrapped(|ui| {
                 for (place, item) in open.trainer.items.iter_mut().enumerate() {
                     let mut value = *item as usize;
-                    if sango_ui::item_menu::shared_menu(ui, &format!("trainer_item_{place}"), &mut value, 200.0, &sd_item_list, true) {
+                    if gen6_ui::item_menu::shared_menu(ui, &format!("trainer_item_{place}"), &mut value, 200.0, &sd_item_list, true) {
                         *item = value as u16;
                     }
                 }
@@ -692,7 +692,7 @@ impl Trainer {
             egui::Grid::new("trainer_class_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                 name!(ui, "Name", open, game, class_names[language]);
                 ui.horizontal(|ui| {
-                    sango_ui::game_text::edit(ui, ("trainer_class_name", open.class_of, language), &mut open.class_names[language], 1, 240.0);
+                    gen6_ui::game_text::edit(ui, ("trainer_class_name", open.class_of, language), &mut open.class_names[language], 1, 240.0);
                 });
                 ui.end_row();
                 name!(ui, "Gender", open, game, class.gender);
@@ -726,7 +726,7 @@ impl Trainer {
                 named_menu(ui, "class_picture", &mut open.class.picture_2d, &pictures, 330.0);
                 ui.end_row();
                 name!(ui, "Character on the map", open, game, class.overworld_model);
-                let characters: Vec<(u32, String)> = sango_overworld::names::MODEL_NAMES.iter().enumerate().map(|(at, name)| (at as u32, name.to_string())).collect();
+                let characters: Vec<(u32, String)> = gen6_overworld::names::MODEL_NAMES.iter().enumerate().map(|(at, name)| (at as u32, name.to_string())).collect();
                 named_menu(ui, "class_character", &mut open.class.overworld_model, &characters, 260.0);
                 ui.end_row();
                 name!(ui, "Music of the sight", open, game, class.eye_music);
@@ -760,7 +760,7 @@ impl Trainer {
                 if let (true, Some(text)) = (back, game_text) {
                     message.texts[language] = text;
                 }
-                sango_ui::game_text::edit(ui, ("trainer_message", open.id, at, language), &mut message.texts[language], 3, ui.available_width());
+                gen6_ui::game_text::edit(ui, ("trainer_message", open.id, at, language), &mut message.texts[language], 3, ui.available_width());
             }
         });
     }
@@ -782,7 +782,7 @@ impl Trainer {
                         ui.label(widget::hint(data::PICTURE_KINDS[kind]));
                         let texture = self.pictures.entry(file).or_insert_with(|| {
                             let (width, height, rgba) = store.picture(sd, file).ok()?;
-                            Some(sango_ui::textures::load(ui.ctx(), format!("trainer_picture_{file}"), egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba), egui::TextureOptions::LINEAR))
+                            Some(gen6_ui::textures::load(ui.ctx(), format!("trainer_picture_{file}"), egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba), egui::TextureOptions::LINEAR))
                         });
                         if let Some(texture) = texture {
                             let size = texture.size_vec2();
@@ -825,13 +825,13 @@ impl Trainer {
             match what {
                 0 => {
                     let (width, height, rgba) = store.picture(session.sd.as_ref(), file)?;
-                    let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("trainer_picture_{file}.png")).save_file() else { return Ok("Nothing was written.".into()) };
+                    let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("trainer_picture_{file}.png")).save_file() else { return Ok("Nothing was written.".into()) };
                     image::save_buffer(&path, &rgba, width as u32, height as u32, image::ColorType::Rgba8).map_err(|e| format!("{}: {e}", path.display()))?;
                     Ok(format!("Exported {}.", path.display()))
                 }
                 1 => {
                     let sd = session.sd.as_ref().ok_or("The SD card is not chosen.")?;
-                    let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return Ok("Nothing was changed.".into()) };
+                    let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return Ok("Nothing was changed.".into()) };
                     let (width, height) = store.game_picture_size(file).ok_or("The picture of the game is not there.")?;
                     let mut picture = image::open(&path).map_err(|e| format!("{}: {e}", path.display()))?.to_rgba8();
                     if let Some(files) = all {
@@ -1055,7 +1055,7 @@ impl Module for Trainer {
                 ui.add_space(6.0);
                 // The team has no text.
                 if self.tab != 1 {
-                    sango_ui::language::bar(ui, "trainer_language", &mut self.language);
+                    gen6_ui::language::bar(ui, "trainer_language", &mut self.language);
                 }
                 egui::ScrollArea::vertical().id_salt("trainer_tab").auto_shrink([false, false]).show(ui, |ui| match self.tab {
                     // What the trainer says goes beside its settings.
@@ -1104,13 +1104,13 @@ fn two_columns<T>(ui: &mut egui::Ui, page: &mut T, left: impl FnOnce(&mut egui::
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::trainer::TrainerPokemon;
+    use gen6_core::trainer::TrainerPokemon;
 
     /// With the dump: the page opens, lists the trainers and opens the first one.
     #[test]
     fn the_page_lists_the_trainers_and_opens_one() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let mut session = Session { dump: Some(sango_core::Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let mut session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let mut page = Trainer::default();
         let ctx = egui::Context::default();
         for _ in 0..3 {
@@ -1129,8 +1129,8 @@ mod test {
     /// With the dump: another class for the open trainer shows the data and the name of this class, and only the trainer changed.
     #[test]
     fn another_class_shows_its_own_data() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let mut session = Session { dump: Some(sango_core::Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let mut session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let mut page = Trainer::default();
         let ctx = egui::Context::default();
         let frames = |page: &mut Trainer, session: &mut Session| {
@@ -1161,8 +1161,8 @@ mod test {
     /// With the dump: every value of every class of the game is in a list of names (no raw number is left for the user).
     #[test]
     fn the_values_of_the_classes_have_names() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let store = Store::open(&sango_core::Dump::open(&root).unwrap()).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let store = Store::open(&gen6_core::Dump::open(&root).unwrap()).unwrap();
         let mut unknown = Vec::new();
         for class in 1..data::class_count() {
             let Ok(c) = store.class(None, class) else { continue };
@@ -1175,7 +1175,7 @@ mod test {
             if !lists::MUSIC.iter().any(|(v, _)| u32::from(*v) == c.eye_music & 0xFFFF) {
                 unknown.push(format!("class {class}: music {}", c.eye_music));
             }
-            if c.overworld_model as usize >= sango_overworld::names::MODEL_NAMES.len() {
+            if c.overworld_model as usize >= gen6_overworld::names::MODEL_NAMES.len() {
                 unknown.push(format!("class {class}: character {}", c.overworld_model));
             }
             if c.picture_2d as usize >= data::PICTURE_COUNT / 3 {
@@ -1188,8 +1188,8 @@ mod test {
     /// With the dump: the Team tab draws a team, and the import fills the team.
     #[test]
     fn the_team_builder_draws_and_imports() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let mut session = Session { dump: Some(sango_core::Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let mut session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let mut page = Trainer::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Trainer, session: &mut Session| {
@@ -1231,12 +1231,12 @@ Timid Nature
     /// With the dump: a change of the team, of the class and of the name is saved on the SD card, read back, and reset.
     #[test]
     fn a_trainer_is_changed_saved_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_trainer_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_trainer_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
-        let mut session = Session { dump: Some(sango_core::Dump::open(&root).unwrap()), sd: Some(sd), focus_page: true, ..Session::default() };
+        let mut session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), sd: Some(sd), focus_page: true, ..Session::default() };
         let mut page = Trainer::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Trainer, session: &mut Session| {
@@ -1293,8 +1293,8 @@ Timid Nature
     /// With the dump: the two pictures that are made from a whole body of the game are near the ones of the game.
     #[test]
     fn the_pictures_made_from_a_body_look_like_the_ones_of_the_game() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let store = Store::open(&dump).unwrap();
         let picture = |file: usize| {
             let (width, height, rgba) = store.picture(None, file).unwrap();
@@ -1317,7 +1317,7 @@ Timid Nature
             };
             let (ours, theirs) = (width(&made) as f32, width(&upper) as f32);
             assert!((ours - theirs).abs() < theirs * 0.12, "class {class}: {ours} wide, {theirs} in the game");
-            if let Ok(folder) = std::env::var("SANGO_TR_OUT") {
+            if let Ok(folder) = std::env::var("GEN6_TR_OUT") {
                 made.save(format!("{folder}/made_{class}_1.png")).unwrap();
                 crate::pictures::shadow(&made).save(format!("{folder}/made_{class}_2.png")).unwrap();
             }
@@ -1327,12 +1327,12 @@ Timid Nature
     /// With the dump: a picture of a class is changed on the SD card, read back, and reset.
     #[test]
     fn a_picture_of_a_trainer_is_changed_and_read_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_trainer_picture_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_trainer_picture_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
-        let store = Store::open(&sango_core::Dump::open(&root).unwrap()).unwrap();
+        let store = Store::open(&gen6_core::Dump::open(&root).unwrap()).unwrap();
         let (width, height) = store.game_picture_size(6).unwrap();
         assert_eq!((width, height), (512, 256));
         let (w, h, game) = store.picture(Some(&sd), 6).unwrap();

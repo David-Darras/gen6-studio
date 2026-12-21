@@ -1,13 +1,13 @@
 [package]
-name = "sango-species-base"
+name = "gen6-species-base"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 description = "The names, the data, the icons and the menus of the species that the pages share."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
-sango-pack.workspace = true
-sango-layout.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
+gen6-pack.workspace = true
+gen6-layout.workspace = true
 zerocopy.workspace = true

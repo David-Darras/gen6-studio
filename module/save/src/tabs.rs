@@ -24,9 +24,9 @@ use crate::page::SavePage;
 use crate::pokemon::Pokemon;
 use crate::badges::Badges;
 use crate::wallpaper::Wallpapers;
-use sango_species::menus;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_species::menus;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 const BADGES: [&str; 8] = ["Stone", "Knuckle", "Dynamo", "Heat", "Balance", "Feather", "Mind", "Rain"];
 const GENDERS: [&str; 2] = ["Boy", "Girl"];
@@ -63,7 +63,7 @@ macro_rules! value {
 const GIVEN_UNITS: u16 = 900;
 
 /// The wallpaper of a box: the list and the picture of the one that is chosen.
-fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sango_core::SdCard>, loaded: &Save, work: &mut Save, number: usize) -> Option<(bool, String)> {
+fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&gen6_core::SdCard>, loaded: &Save, work: &mut Save, number: usize) -> Option<(bool, String)> {
     let mut status = None;
     widget::card(ui, |ui| {
         let old = data::wallpaper(loaded, number);
@@ -80,7 +80,7 @@ fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sa
         // The picture belongs to the game, not to the save: Import writes the file of the pictures on the SD card at once.
         ui.horizontal(|ui| {
             if widget::button(ui, "Export") {
-                if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the wallpaper").set_file_name(format!("wallpaper_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
+                if let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the wallpaper").set_file_name(format!("wallpaper_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
                     status = Some(match wallpapers.export(at, &path) {
                         Ok(()) => (true, format!("Exported to {}.", path.display())),
                         Err(e) => (false, e),
@@ -89,7 +89,7 @@ fn wallpaper_card(ui: &mut egui::Ui, wallpapers: &mut Wallpapers, sd: Option<&sa
             }
             ui.add_enabled_ui(sd.is_some(), |ui| {
                 if widget::button(ui, "Import") {
-                    if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a wallpaper (PNG)").add_filter("PNG", &["png"]).pick_file() {
+                    if let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import a wallpaper (PNG)").add_filter("PNG", &["png"]).pick_file() {
                         status = Some(match wallpapers.import(at, &path).and_then(|bytes| sd.ok_or("No SD card".to_string())?.write(Wallpapers::card_path(), &bytes).map(|_| ())) {
                             Ok(()) => (true, "The wallpaper is replaced in the file of the screen of the boxes.".to_string()),
                             Err(e) => (false, e),
@@ -307,8 +307,8 @@ impl SavePage {
                     }
                     // The same menu as the pages of texts, with the tag of the language. The number of the save is not the place in the
                     // list of the studio.
-                    let mut place = data::LANGUAGE_PLACES.iter().find(|(number, _)| *number == now.language).map_or(sango_ui::language::ENGLISH, |(_, place)| *place);
-                    if sango_ui::language::menu(ui, "save_language", &mut place, Some(150.0)).changed() {
+                    let mut place = data::LANGUAGE_PLACES.iter().find(|(number, _)| *number == now.language).map_or(gen6_ui::language::ENGLISH, |(_, place)| *place);
+                    if gen6_ui::language::menu(ui, "save_language", &mut place, Some(150.0)).changed() {
                         if let Some((number, _)) = data::LANGUAGE_PLACES.iter().find(|(_, of)| *of == place) {
                             now.language = *number;
                         }
@@ -750,9 +750,9 @@ impl SavePage {
         let mut to = place;
         widget::card(ui, |ui| {
             ui.label(widget::title("Move the player")).on_hover_text("A choice of a map puts the player where Fly lands on that map, looking down. Change the tiles only when you know the map: a player in a wall cannot move.");
-            let mut fields = sango_overworld::PlaceFields { map: place.map, x: (place.x / TILE).floor() as i32, z: (place.z / TILE).floor() as i32, height: place.y };
+            let mut fields = gen6_overworld::PlaceFields { map: place.map, x: (place.x / TILE).floor() as i32, z: (place.z / TILE).floor() as i32, height: place.y };
             let maps: Vec<(u16, String)> = game.maps.iter().map(|m| (m.id, map_label(m.id, &m.name))).collect();
-            if sango_overworld::place_widget(ui, "save_place", "Save", &mut fields, Some(&maps), false) {
+            if gen6_overworld::place_widget(ui, "save_place", "Save", &mut fields, Some(&maps), false) {
                 if fields.map != place.map {
                     // A new map starts where Fly lands on it, looking down, so the player is never in a wall. A map that Fly does not land on
                     // starts at the point that the game uses to arrive on it.
@@ -790,7 +790,7 @@ impl SavePage {
 
 /// The badges as the game draws them: a click on a picture gives or takes the badge (a badge that is not won is grey). Export and Import
 /// change the picture itself, in the file of the Trainer Card on the SD card. Gives the answer of an Export or of an Import.
-fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::SdCard>, won: &mut u32) -> Option<(bool, String)> {
+fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&gen6_core::SdCard>, won: &mut u32) -> Option<(bool, String)> {
     let mut status = None;
     egui::Grid::new("save_badges").num_columns(4).spacing([16.0, 10.0]).show(ui, |ui| {
         for (at, badge) in BADGES.iter().enumerate() {
@@ -811,7 +811,7 @@ fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::Sd
                 ui.label(egui::RichText::new(*badge).color(if on { color::text() } else { color::muted() }));
                 ui.horizontal(|ui| {
                     if widget::button(ui, "Export") {
-                        if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the badge").set_file_name(format!("badge_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
+                        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the badge").set_file_name(format!("badge_{}.png", at + 1)).add_filter("PNG", &["png"]).save_file() {
                             status = Some(match badges.export(at, &path) {
                                 Ok(()) => (true, format!("Exported to {}.", path.display())),
                                 Err(e) => (false, e),
@@ -820,7 +820,7 @@ fn badge_grid(ui: &mut egui::Ui, badges: &mut Badges, sd: Option<&sango_core::Sd
                     }
                     ui.add_enabled_ui(sd.is_some(), |ui| {
                         if widget::button(ui, "Import") {
-                            if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a badge (PNG)").add_filter("PNG", &["png"]).pick_file() {
+                            if let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import a badge (PNG)").add_filter("PNG", &["png"]).pick_file() {
                                 status = Some(match badges.import(at, &path).and_then(|bytes| sd.ok_or("No SD card".to_string())?.write(Badges::card_path(), &bytes).map(|_| ())) {
                                     Ok(()) => (true, "The badge is replaced in the file of the Trainer Card.".to_string()),
                                     Err(e) => (false, e),

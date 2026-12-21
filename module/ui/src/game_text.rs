@@ -16,16 +16,16 @@
 //! The text field of the texts of the game: the text shows in the colors and the sizes that its tags give, a bar of buttons puts
 //! the tags around the selected text, and a keyboard gives the characters of the font of the game.
 //!
-//! The text is in the plain form of `sango_core::text` (`[color sky]Hello[/color]`). The marks in square brackets show small and
+//! The text is in the plain form of `gen6_core::text` (`[color sky]Hello[/color]`). The marks in square brackets show small and
 //! grey; the user does not need to type them: the buttons of the bar write them.
 
 use crate::theme::color;
 use crate::widget;
 use eframe::egui;
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
-use sango_core::font::{self, GameFont};
-use sango_core::text_tags::{self, Paint};
-use sango_core::Dump;
+use gen6_core::font::{self, GameFont};
+use gen6_core::text_tags::{self, Paint};
+use gen6_core::Dump;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -133,7 +133,7 @@ fn layout(ui: &egui::Ui, text: &str, wrap: f32) -> LayoutJob {
 
 /// True when a mark in square brackets is a tag or a character that the game knows.
 fn mark_is_valid(mark: &str) -> bool {
-    sango_core::text::text_to_chars(mark).is_ok()
+    gen6_core::text::text_to_chars(mark).is_ok()
 }
 
 /// The place in bytes of a place in characters.
@@ -178,7 +178,7 @@ fn insert_at_cursor(ctx: &egui::Context, id: egui::Id, text: &mut String, insert
 
 /// The plain form of one character of the font: the usual letter, `[[` for `[`, or `[char XXXX]` for a sign of the game.
 fn plain_character(code: u16) -> String {
-    sango_core::text::chars_to_text(&[code])
+    gen6_core::text::chars_to_text(&[code])
 }
 
 /// A text field of a text of the game. `rows` is 1 for a name, more for a description; a field of more than one row also has the
@@ -199,13 +199,13 @@ pub fn edit_line(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, text: &mut St
 pub fn edit_plain(ui: &mut egui::Ui, id_salt: impl std::hash::Hash + Copy, plain: &mut String, width: f32, limit: Option<usize>) -> bool {
     let key = ui.make_persistent_id(("game_text_plain", id_salt));
     let units: Vec<u16> = plain.encode_utf16().collect();
-    let saved = sango_core::text::chars_to_text(&units);
+    let saved = gen6_core::text::chars_to_text(&units);
     let mut text = ui.data(|data| data.get_temp::<(String, String)>(key)).filter(|(of, _)| *of == saved).map_or_else(|| saved.clone(), |(_, typed)| typed);
     let response = edit_with(ui, id_salt, &mut text, 1, width, false);
     if !response.changed() {
         return false;
     }
-    match sango_core::text::text_to_chars(&text) {
+    match gen6_core::text::text_to_chars(&text) {
         Ok(units) => {
             ui.data_mut(|data| data.remove::<(String, String)>(key));
             if limit.is_some_and(|limit| units.len() > limit) {
@@ -310,7 +310,7 @@ fn mark_at(text: &str, place: usize) -> Option<String> {
 /// The bubble of a mark: the picture of a character of the font, or what a tag does.
 fn mark_tooltip(ui: &mut egui::Ui, mark: &str) {
     ui.set_max_width(360.0);
-    let chars = match sango_core::text::text_to_chars(mark) {
+    let chars = match gen6_core::text::text_to_chars(mark) {
         Ok(chars) => chars,
         Err(message) => {
             ui.label(egui::RichText::new(message).color(color::ROSE));
@@ -642,7 +642,7 @@ mod test {
     #[test]
     fn the_keyboard_follows_its_field_and_stays_in_the_screen() {
         // With the dump, the keyboard has the characters of the font; without it, only a hint.
-        if let Ok(root) = std::env::var("SANGO_DUMP") {
+        if let Ok(root) = std::env::var("GEN6_DUMP") {
             set_dump(Some(&Dump::open(&root).unwrap()));
         }
         for screen in [egui::vec2(1280.0, 800.0), egui::vec2(720.0, 480.0)] {

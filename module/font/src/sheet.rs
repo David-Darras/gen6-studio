@@ -246,10 +246,10 @@ pub fn write_png(picture: &Picture) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     fn game_fonts() -> Option<(Garc, Vec<(usize, usize)>)> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         let garc = Garc::open(&Dump::open(&root).ok()?.archive(crate::ARCHIVE)).ok()?;
         let mut fonts = Vec::new();
         for id in 0..garc.file_count() {
@@ -267,7 +267,7 @@ mod test {
     #[test]
     fn the_sheet_of_every_font_comes_back_as_it_was() {
         let Some((garc, fonts)) = game_fonts() else { return };
-        let out = std::env::var("SANGO_FONT_OUT").ok();
+        let out = std::env::var("GEN6_FONT_OUT").ok();
         for (id, language) in fonts {
             let original = Font::parse(garc.file(id, language).unwrap().to_vec()).unwrap();
             let picture = draw(&original);

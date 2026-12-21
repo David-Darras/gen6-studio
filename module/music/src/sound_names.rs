@@ -42,7 +42,7 @@ pub fn readable(label: &str) -> (String, usize) {
             if number > 0 {
                 let part = after[digits..].trim_start_matches('_');
                 let part = if part.is_empty() { String::new() } else { format!(" ({})", part.to_lowercase()) };
-                return (format!("Sound of {}{part}", sango_species_base::live::move_name(number)), 0);
+                return (format!("Sound of {}{part}", gen6_species_base::live::move_name(number)), 0);
             }
         }
     }
@@ -63,7 +63,7 @@ pub fn readable(label: &str) -> (String, usize) {
 /// All the sound effects of the sound archive of a dump (`folder` is the folder `sound`), sorted by kind. Empty when the archive
 /// cannot be read.
 pub fn effects(folder: &Path) -> Vec<EffectSound> {
-    let Some(archive) = std::fs::read(folder.join("sango_sound.bcsar")).ok().and_then(|bytes| Archive::parse(&bytes).ok()) else { return Vec::new() };
+    let Some(archive) = std::fs::read(folder.join("gen6_sound.bcsar")).ok().and_then(|bytes| Archive::parse(&bytes).ok()) else { return Vec::new() };
     let mut out: Vec<EffectSound> = crate::ids::EFFECTS
         .iter()
         .filter_map(|&(index, id)| {
@@ -91,12 +91,12 @@ mod test {
     /// With the dump: each sound effect has a name, and the sounds of the moves come first.
     #[test]
     fn the_sounds_of_the_game_have_names() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let sounds = effects(&std::path::Path::new(&root).join("sound"));
         assert_eq!(sounds.len(), 1436);
         assert!(sounds[0].name.starts_with("Sound of "));
         // The number that the page of the choreographies showed alone: the sound of the move 180.
         let spite = sounds.iter().find(|sound| sound.id == 852196).unwrap();
-        assert_eq!(spite.name, format!("Sound of {}", sango_species_base::live::move_name(180)));
+        assert_eq!(spite.name, format!("Sound of {}", gen6_species_base::live::move_name(180)));
     }
 }

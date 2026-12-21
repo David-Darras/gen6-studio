@@ -2,12 +2,12 @@
 
 Generated from the data of the game. Do not edit by hand.
 
-The names of the functions are in the words of the Sango plugin: a verb first, `facing` (not direction), `character` (not object),
+The names of the functions are in the words of the Gen6 plugin: a verb first, `facing` (not direction), `character` (not object),
 `species`, `gender`, `tile`, `variable`, `map`, `model`, `message`. The assembler and the page accept both names: the new one and the name of the game.
 
 ## The enum classes
 
-Each list of values of the page is an enum class of the Sango plugin (a header in `lib/include`). The plugin and the scripts use the same numbers.
+Each list of values of the page is an enum class of the Gen6 plugin (a header in `lib/include`). The plugin and the scripts use the same numbers.
 
 | List of the page | Enum class of the plugin | Values |
 | --- | --- | --- |

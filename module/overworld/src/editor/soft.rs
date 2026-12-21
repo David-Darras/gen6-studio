@@ -22,7 +22,7 @@ use super::{Cluster, Editor, Instance};
 use crate::edit::{EditableBlock, Portable, PortablePart, NO_ORIGIN};
 
 /// The material of the layer, made from the one of the dirt of the game.
-const MATERIAL: &str = "sango_soil";
+const MATERIAL: &str = "gen6_soil";
 /// The dirt of the game that gives its material and its picture, and a block that has it.
 const DONOR_MATERIAL: &str = "chip_soil";
 pub const SOFT_PICTURE: &str = "chip_soil_a";
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn the_path_is_drawn_saved_and_found_again() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let piece = soft_piece(&dir).unwrap();
         let mut editor = Editor::new_from_game(&dir, DONOR_BLOCK).unwrap();
         let tiles = square(10, 14);
@@ -252,7 +252,7 @@ mod tests {
             let problems = editor.built.problems(part);
             assert!(problems.is_empty(), "{problems:?}");
         }
-        let file = std::env::temp_dir().join("sango_soft_path.bin");
+        let file = std::env::temp_dir().join("gen6_soft_path.bin");
         std::fs::write(&file, editor.built.to_bytes().unwrap()).unwrap();
         let again = EditableBlock::from_file(&file, DONOR_BLOCK).unwrap();
         let mut again = Editor::from_block(again, &dir, false).unwrap();
@@ -263,7 +263,7 @@ mod tests {
         assert_eq!(third.built.compacted_pack().unwrap().len(), size);
         // The order of drawing of each object is the number of its group.
         let written = third.built.compacted_pack().unwrap();
-        let (start, end) = sango_core::bundle::ranges(&written).unwrap()[1];
+        let (start, end) = gen6_core::bundle::ranges(&written).unwrap()[1];
         let part = &written[start..end];
         let word = |at: usize| u32::from_le_bytes([part[at], part[at + 1], part[at + 2], part[at + 3]]) as usize;
         let content = word(8);
@@ -275,7 +275,7 @@ mod tests {
         }
         assert_eq!(again.soft_tiles(), tiles);
         // The layer mixes by its opacity, and the game draws it after the ground.
-        let model = sango_core::model::parse_model(&again.built.part(1)).unwrap();
+        let model = gen6_core::model::parse_model(&again.built.part(1)).unwrap();
         let state = model.materials.iter().find(|m| m.name == MATERIAL).unwrap().state;
         assert!(state.blend && (state.color_source, state.color_destination) == (6, 7), "{state:?}");
         assert!(again.meshes().iter().all(|(_, m)| m.material != MATERIAL || m.group == SEE_THROUGH));
@@ -285,7 +285,7 @@ mod tests {
         assert_eq!(again.soft_tiles(), less);
         // The mesh of before is empty now: it is written with one triangle, never with none.
         let written = again.built.compacted_pack().unwrap();
-        for range in [1, 5].map(|p| sango_core::bundle::ranges(&written).unwrap()[p]) {
+        for range in [1, 5].map(|p| gen6_core::bundle::ranges(&written).unwrap()[p]) {
             let part = &written[range.0..range.1];
             if part.starts_with(b"BCH\0") {
                 assert!(crate::bch::Bch::parse(part).unwrap().meshes().unwrap().iter().all(|m| !m.indices.is_empty()));

@@ -250,7 +250,7 @@ fn reference(number: u16, names: &std::collections::HashMap<u16, String>) -> Res
     }
 }
 
-/// The models that the plugin read before the packs: the folder `sango/pokemodel` (or `sango_off/pokemodel`) of the SD card,
+/// The models that the plugin read before the packs: the folder `sango/pokemodel` (or `gen6_off/pokemodel`) of the SD card,
 /// with `0.raw`, `index.bin` and the files `<file>.pc`. A *model form* (the number that the data files give) is a slot of a
 /// carrier species.
 pub struct OldModels {
@@ -352,7 +352,7 @@ fn pack_species(entries: &[IncSpecies], names: &HashMap<u16, String>, models: &m
 /// Install them in this order to get the numbers that the plugin gave. A model that two packs use is in both.
 pub fn packs_from_inc(gen7: &[IncSpecies], gen8: &[IncSpecies], forms: &[IncForm], old: &OldModels) -> Result<Vec<Migrated>, String> {
     let names: HashMap<u16, String> = gen7.iter().chain(gen8).map(|s| (s.id, s.name.clone())).collect();
-    let credit = "Data of the species and models, made for Sango Studio by ZettaD.".to_string();
+    let credit = "Data of the species and models, made for Gen6 Studio by ZettaD.".to_string();
     let base = |id: &str, name: &str| Pack { id: id.into(), name: name.into(), version: "1.0".into(), author: "ZettaD".into(), license: String::new(), credit: credit.clone(), ..Pack::default() };
     let mut seven = Migrated { pack: base("gen7", "Generation VII species"), models: HashMap::new(), slots: HashMap::new() };
     seven.pack.species = pack_species(gen7, &names, &mut seven.models)?;

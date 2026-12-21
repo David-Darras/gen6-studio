@@ -33,11 +33,11 @@
 mod vanilla;
 mod vanilla_x_y;
 
-use sango_core::SdCard;
-use sango_ui::item_menu::ItemList;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::item_menu::ItemList;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -97,7 +97,7 @@ impl Kind {
     }
 
     fn vanilla(self) -> &'static [VanillaShop] {
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             // X and Y have no move tutor that takes Battle Points and no decorations.
             return match self {
                 Kind::Money => &vanilla_x_y::MONEY,
@@ -248,12 +248,12 @@ fn all_shops() -> Vec<VanillaShop> {
 }
 
 fn decoration_entries() -> Vec<(u16, String)> {
-    vanilla::DECORATION_NAMES.iter().enumerate().map(|(number, name)| (number as u16, sango_ui::picker::numbered(number, vanilla::DECORATION_NAMES.len(), name))).collect()
+    vanilla::DECORATION_NAMES.iter().enumerate().map(|(number, name)| (number as u16, gen6_ui::picker::numbered(number, vanilla::DECORATION_NAMES.len(), name))).collect()
 }
 
 /// A menu of named things: a number that is not in the list shows as "Unknown".
 fn named_menu(ui: &mut egui::Ui, id: &str, value: &mut u16, entries: &[(u16, String)], width: f32) -> bool {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(_, name)| name.clone());
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| gen6_ui::picker::numbered(*value, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(_, name)| name.clone());
     picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: entries.to_vec() }])
 }
 
@@ -290,14 +290,14 @@ pub struct ShopPage {
     items: Arc<Mutex<ItemList>>,
     items_open: bool,
     /// Undo and redo of all the lists. The key is a number of the SD card that is open.
-    history: sango_ui::history::History<HashMap<usize, Stock>>,
+    history: gen6_ui::history::History<HashMap<usize, Stock>>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
 
 impl Default for ShopPage {
     fn default() -> Self {
-        ShopPage { shops: all_shops(), shops_x_y: sango_core::game::Game::current().is_x_y(), selected: 0, stocks: HashMap::new(), saved: HashMap::new(), loaded_for: None, items: Default::default(), items_open: false, history: Default::default(), history_key: 0, status: None }
+        ShopPage { shops: all_shops(), shops_x_y: gen6_core::game::Game::current().is_x_y(), selected: 0, stocks: HashMap::new(), saved: HashMap::new(), loaded_for: None, items: Default::default(), items_open: false, history: Default::default(), history_key: 0, status: None }
     }
 }
 
@@ -365,7 +365,7 @@ impl ShopPage {
         let shop = self.shops[at];
         let stock = self.stocks[&at].clone();
         let name = format!("shop_{}_{}.csv", shop.kind.folder(), shop.id);
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             let text = if stock.pokemon.is_empty() { items_text(&stock.items) } else { pokemon_text(&stock.pokemon) };
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
@@ -375,7 +375,7 @@ impl ShopPage {
     }
 
     fn import(&mut self, sd: Option<&SdCard>, at: usize) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) => {
@@ -472,13 +472,13 @@ impl ShopPage {
                 }
                 match kind {
                     Kind::Tutor => {
-                        sango_species::menus::move_menu(ui, &salt, &mut entry.id, 260.0);
+                        gen6_species::menus::move_menu(ui, &salt, &mut entry.id, 260.0);
                     }
                     Kind::Decoration => {
                         named_menu(ui, &salt, &mut entry.id, &decorations, 260.0);
                     }
                     _ => {
-                        sango_species::menus::item_menu(ui, &salt, &mut entry.id, 260.0, false);
+                        gen6_species::menus::item_menu(ui, &salt, &mut entry.id, 260.0, false);
                     }
                 }
                 ui.horizontal(|ui| {
@@ -551,7 +551,7 @@ impl ShopPage {
                     dragged = Some((place, grip.drag_stopped()));
                 }
                 let mut value = (sold.species as usize, sold.form as usize);
-                if sango_species::menus::pokemon_menu(ui, &format!("shop_pokemon_{place}"), &mut value, 260.0, None, None) {
+                if gen6_species::menus::pokemon_menu(ui, &format!("shop_pokemon_{place}"), &mut value, 260.0, None, None) {
                     sold.species = value.0.min(u16::MAX as usize) as u16;
                     sold.form = value.1.min(255) as u8;
                 }
@@ -633,7 +633,7 @@ impl Module for ShopPage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Shop");
-        if self.shops_x_y != sango_core::game::Game::current().is_x_y() {
+        if self.shops_x_y != gen6_core::game::Game::current().is_x_y() {
             self.shops_x_y = !self.shops_x_y;
             self.shops = all_shops();
             self.selected = 0;
@@ -645,7 +645,7 @@ impl Module for ShopPage {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the shop.");
             return;
         };
-        sango_species_base::live::refresh(session);
+        gen6_species_base::live::refresh(session);
         if self.loaded_for.as_deref() != Some(sd.root().as_path()) {
             self.loaded_for = Some(sd.root().to_path_buf());
             self.stocks.clear();
@@ -684,7 +684,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> SdCard {
-        let folder = std::env::temp_dir().join(format!("sango_shop_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_shop_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         SdCard::open(folder.to_str().unwrap()).unwrap()
@@ -759,7 +759,7 @@ mod test {
 
     #[test]
     fn undo_and_redo_follow_the_lists() {
-        use sango_ui::history::Step;
+        use gen6_ui::history::Step;
         let mut page = ShopPage::default();
         for at in 0..page.shops.len() {
             page.stock(None, at);

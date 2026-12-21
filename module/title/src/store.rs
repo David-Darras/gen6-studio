@@ -26,8 +26,8 @@
 
 use crate::commands::{CONDITIONS, LAYOUT_SHOW, MODEL_SHOW};
 use crate::sequence::Sequence;
-use sango_core::{lz, model, Dump, Garc, SdCard};
-use sango_layout::bundle::Bundle;
+use gen6_core::{lz, model, Dump, Garc, SdCard};
+use gen6_layout::bundle::Bundle;
 use std::path::Path;
 
 const DATA_ARCHIVE: usize = 152;
@@ -196,7 +196,7 @@ impl Store {
     fn read_picture(file: Vec<u8>, picture: &Picture) -> Result<(usize, usize, Vec<u8>), String> {
         match picture.holder {
             Holder::Logo(_) => {
-                let image = sango_layout::tex::decode(&Store::logo_image(&file, &picture.name)?)?;
+                let image = gen6_layout::tex::decode(&Store::logo_image(&file, &picture.name)?)?;
                 Ok((image.width, image.height, image.rgba))
             }
             Holder::Model => {
@@ -230,7 +230,7 @@ impl Store {
                     let images = |bytes: &[u8]| Bundle::parse(bytes).map(|bundle| bundle.darc.files).unwrap_or_default();
                     let (card, game) = (images(&card), images(&game));
                     for (place, other) in self.pictures.iter().enumerate().filter(|(_, p)| p.path() == path) {
-                        let of = |files: &[sango_layout::darc::File]| files.iter().find(|f| f.path.rsplit('/').next() == Some(other.name.as_str())).map(|f| f.data.clone());
+                        let of = |files: &[gen6_layout::darc::File]| files.iter().find(|f| f.path.rsplit('/').next() == Some(other.name.as_str())).map(|f| f.data.clone());
                         changed[place] = of(&card) != of(&game);
                     }
                 }
@@ -270,7 +270,7 @@ impl Store {
         match picture.holder {
             Holder::Logo(_) => {
                 let original = Store::logo_image(&self.game_file(picture.file)?, &picture.name)?;
-                self.write_logo(sd, picture, sango_layout::tex::encode(&original, rgba)?)
+                self.write_logo(sd, picture, gen6_layout::tex::encode(&original, rgba)?)
             }
             Holder::Model => {
                 let current = plain(self.current_file(Some(sd), picture)?)?;
@@ -313,7 +313,7 @@ impl Store {
                     let original = Bundle::parse(&game)?;
                     let mut bundle = Bundle::parse(&self.current_file(Some(sd), picture)?)?;
                     for other in self.pictures.iter().filter(|p| p.path() == path) {
-                        let name = |f: &sango_layout::darc::File| f.path.rsplit('/').next() == Some(other.name.as_str());
+                        let name = |f: &gen6_layout::darc::File| f.path.rsplit('/').next() == Some(other.name.as_str());
                         if let (Some(inside), Some(source)) = (bundle.darc.files.iter_mut().find(|f| name(f)), original.darc.files.iter().find(|f| name(f))) {
                             inside.data = source.data.clone();
                         }
@@ -336,7 +336,7 @@ impl Store {
                     .map(|&place| {
                         let name = &self.pictures[place].name;
                         let inside = bundle.darc.files.iter().find(|f| f.path.rsplit('/').next() == Some(name.as_str())).ok_or_else(|| missing(name))?;
-                        let image = sango_layout::tex::decode(&inside.data)?;
+                        let image = gen6_layout::tex::decode(&inside.data)?;
                         Ok((image.width, image.height, image.rgba))
                     })
                     .collect()
@@ -422,9 +422,9 @@ impl Store {
                     let mut bundle = Bundle::parse(&current_file)?;
                     for (place, rgba, is_game) in &new {
                         let name = &self.pictures[*place].name;
-                        let of = |f: &sango_layout::darc::File| f.path.rsplit('/').next() == Some(name.as_str());
+                        let of = |f: &gen6_layout::darc::File| f.path.rsplit('/').next() == Some(name.as_str());
                         let source = original.darc.files.iter().find(|f| of(f)).ok_or("A picture is not in the file of the game.")?;
-                        let data = if *is_game { source.data.clone() } else { sango_layout::tex::encode(&source.data, rgba)? };
+                        let data = if *is_game { source.data.clone() } else { gen6_layout::tex::encode(&source.data, rgba)? };
                         bundle.darc.files.iter_mut().find(|f| of(f)).ok_or("A picture is not in the file.")?.data = data;
                     }
                     (bundle != original).then(|| bundle.to_bytes())
@@ -480,8 +480,8 @@ mod test {
     use crate::pokemon;
 
     fn setup(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
-        let folder = std::env::temp_dir().join(format!("sango_title_{name}_{}", std::process::id()));
+        let root = std::env::var("GEN6_DUMP").ok()?;
+        let folder = std::env::temp_dir().join(format!("gen6_title_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

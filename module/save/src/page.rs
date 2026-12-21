@@ -20,12 +20,12 @@ use crate::editor::Lists;
 use crate::format::{self, Save};
 use crate::pokemon::Pokemon;
 use crate::{data, live};
-use sango_core::{Dump, SdCard};
-use sango_species::FormIcons;
-use sango_ui::history::History;
-use sango_ui::item_menu::ItemList;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, SdCard};
+use gen6_species::FormIcons;
+use gen6_ui::history::History;
+use gen6_ui::item_menu::ItemList;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -50,7 +50,7 @@ type Source = (PathBuf, PathBuf, Option<PathBuf>);
 #[derive(Default)]
 pub struct SavePage {
     source: Option<Source>,
-    /// The number of changes of the files of the studio at the last read of the lists (see `sango_core::change_count`).
+    /// The number of changes of the files of the studio at the last read of the lists (see `gen6_core::change_count`).
     lists_read_at: u64,
     /// The save as the file has it, and with the changes of the page.
     pub(crate) loaded: Option<Save>,
@@ -132,7 +132,7 @@ impl SavePage {
         let source: Source = (file.clone(), dump.root().to_path_buf(), session.sd.as_ref().map(|sd| sd.root().to_path_buf()));
         if self.source.as_ref() == Some(&source) {
             // Another page wrote files: the names and the data are read again. The changes of the save stay.
-            if self.lists_read_at != sango_core::change_count() {
+            if self.lists_read_at != gen6_core::change_count() {
                 self.read_lists(dump, session.sd.as_ref());
             }
             return;
@@ -148,12 +148,12 @@ impl SavePage {
 
     /// Reads the names of the menus and the data of the game, with the files of the other pages. False when the game cannot be read.
     fn read_lists(&mut self, dump: &Dump, sd: Option<&SdCard>) -> bool {
-        self.lists_read_at = sango_core::change_count();
+        self.lists_read_at = gen6_core::change_count();
         if let Ok(mut items) = self.items.lock() {
             items.open(dump);
             items.refresh_custom(sd);
         }
-        self.lists.abilities = sango_core::custom_ability::list(&sango_species::ABILITY_NAMES, sd);
+        self.lists.abilities = gen6_core::custom_ability::list(&gen6_species::ABILITY_NAMES, sd);
         match GameData::open(dump, sd) {
             Ok(data) => {
                 self.data = Some(data);
@@ -210,7 +210,7 @@ impl SavePage {
     /// Writes the changes in the file and sends them to the running game.
     fn save(&mut self, session: &Session) {
         let (Some(file), Some(loaded), Some(edited)) = (&session.save_file, &self.loaded, &self.edited) else { return };
-        let copies = sango_core::setting::save_copies_folder();
+        let copies = gen6_core::setting::save_copies_folder();
         let (now, changed) = match format::write_changes(file, loaded, edited, (!self.backed_up).then_some(copies.as_path())) {
             Ok(done) => done,
             Err(message) => {
@@ -255,7 +255,7 @@ impl SavePage {
 
     fn export(&mut self) {
         let Some(edited) = &self.edited else { return };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the save").set_file_name("main").save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the save").set_file_name("main").save_file() else { return };
         self.status = Some(match std::fs::write(&path, edited.to_bytes()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -263,7 +263,7 @@ impl SavePage {
     }
 
     fn import(&mut self) {
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a save (a file main)").pick_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import a save (a file main)").pick_file() {
             self.take(&path);
         }
     }
@@ -277,7 +277,7 @@ impl SavePage {
             ui.set_max_width(460.0);
             ui.add_space(4.0);
             egui::ScrollArea::vertical().id_salt("save_copies").max_height(320.0).show(ui, |ui| {
-                for path in format::copies(&sango_core::setting::save_copies_folder()).iter().rev() {
+                for path in format::copies(&gen6_core::setting::save_copies_folder()).iter().rev() {
                     if widget::button(ui, copy_name(path)) {
                         chosen = Some(path.clone());
                     }
@@ -299,7 +299,7 @@ impl SavePage {
         let ready = self.edited.is_some() && self.data.is_some();
         let changed = self.unsaved();
         let (can_new, can_delete) = if ready { (self.can_add(), self.can_delete()) } else { (false, false) };
-        let has_copies = !format::copies(&sango_core::setting::save_copies_folder()).is_empty();
+        let has_copies = !format::copies(&gen6_core::setting::save_copies_folder()).is_empty();
         let mut clicks = Default::default();
         let mut again = false;
         ui.horizontal_wrapped(|ui| {

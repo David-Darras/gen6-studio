@@ -19,7 +19,7 @@
 //! (the rules can give and test them). Its file, `status/custom.csv` on the SD card, has the name and that place; its icon is the
 //! seventh icon of the page. There is only one.
 
-use sango_rules::{Action, ActionKind, Condition, ConditionKind, Rule};
+use gen6_rules::{Action, ActionKind, Condition, ConditionKind, Rule};
 
 /// The file on the SD card.
 pub const SD_PATH: &str = "status/custom.csv";
@@ -33,7 +33,7 @@ pub const RULES_PATH: &str = "status/custom_rules.bin";
 pub const BLEED_ICON: [u8; 3] = [185, 10, 70];
 /// The places that a rule can use, with their names: the value is the number of the engine.
 pub fn slots() -> Vec<(i16, &'static str)> {
-    sango_rules::STATUSES.iter().copied().filter(|(value, _)| *value >= 8).collect()
+    gen6_rules::STATUSES.iter().copied().filter(|(value, _)| *value >= 8).collect()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -77,7 +77,7 @@ impl Custom {
     pub fn rules_bytes(&self) -> Vec<u8> {
         let mut out = b"SSTR".to_vec();
         out.extend_from_slice(&[1, 0, self.rules.len() as u8, 0]);
-        sango_rules::write_rules(&mut out, &self.rules);
+        gen6_rules::write_rules(&mut out, &self.rules);
         out
     }
 
@@ -86,7 +86,7 @@ impl Custom {
         if bytes.len() < 8 || &bytes[..4] != b"SSTR" || bytes[4] != 1 {
             return Err("The file of the rules is not valid.".into());
         }
-        sango_rules::read_rules(&mut sango_rules::Reader::new(&bytes[8..]), usize::from(bytes[6]))
+        gen6_rules::read_rules(&mut gen6_rules::Reader::new(&bytes[8..]), usize::from(bytes[6]))
     }
 
     /// The name without the characters that the file cannot keep.
@@ -95,7 +95,7 @@ impl Custom {
     }
 
     pub fn to_csv(&self) -> String {
-        format!("# Status condition added in Sango Studio.\n# name: {}\nslot,{}\nstops_healing,{}\ncancels_boosts,{}\n", self.name, self.slot, u8::from(self.stops_healing), u8::from(self.cancels_boosts))
+        format!("# Status condition added in Gen6 Studio.\n# name: {}\nslot,{}\nstops_healing,{}\ncancels_boosts,{}\n", self.name, self.slot, u8::from(self.stops_healing), u8::from(self.cancels_boosts))
     }
 
     pub fn from_csv(text: &str) -> Result<Custom, String> {
@@ -183,7 +183,7 @@ mod test {
     fn the_rules_go_through_the_file_and_follow_the_place() {
         let mut custom = Custom::new();
         assert_eq!(custom.rules.len(), 4);
-        assert!(sango_rules::problems(&custom.rules, sango_rules::Context::Ability).is_empty());
+        assert!(gen6_rules::problems(&custom.rules, gen6_rules::Context::Ability).is_empty());
         assert_eq!(Custom::read_rules(&custom.rules_bytes()).unwrap(), custom.rules);
         let other = slots()[2].0;
         custom.set_slot(other);

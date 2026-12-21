@@ -935,7 +935,7 @@ pub fn map_name(map: usize) -> String {
     own.unwrap_or_else(|| MAP_NAMES.get(map).map_or_else(|| format!("Map {map}"), |name| name.to_string()))
 }
 
-/// The maps that Sango Studio made: the files of the maps of the SD card (the folder `overworld/zone`) with a number after the
+/// The maps that Gen6 Studio made: the files of the maps of the SD card (the folder `overworld/zone`) with a number after the
 /// ones of the game.
 pub fn made_maps(zone_folder: &std::path::Path) -> Vec<usize> {
     let Ok(entries) = std::fs::read_dir(zone_folder) else { return Vec::new() };

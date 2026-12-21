@@ -20,16 +20,16 @@
 //! Mega forms. The base-game Mega Evolutions (archive 193 of the romfs, or the SD card override) can also be viewed and modified.
 
 use crate::{extras, species_name, Species, SPECIES_COUNT};
-use sango_core::mega_evolution::{MegaMethod, MegaEntry, MegaEvolutionTable};
-use sango_pack::table::MegaCondition;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::mega_evolution::{MegaMethod, MegaEntry, MegaEvolutionTable};
+use gen6_pack::table::MegaCondition;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// The most forms that a species changes into: the game keeps three places in the table of a species.
-const MAX_ENTRIES: usize = sango_core::mega_evolution::MAX_ENTRIES;
+const MAX_ENTRIES: usize = gen6_core::mega_evolution::MAX_ENTRIES;
 
 /// The items that the first Mega forms get: the Life Orb, the Choice Band, the Choice Specs, the Choice Scarf.
-const FIRST_ITEMS: [u16; 4] = sango_pack::table::LEGACY_MEGA_ITEMS;
+const FIRST_ITEMS: [u16; 4] = gen6_pack::table::LEGACY_MEGA_ITEMS;
 
 /// The width of the table, in points.
 const TABLE_WIDTH: f32 = 860.0;
@@ -98,7 +98,7 @@ fn sentence(condition: MegaCondition) -> &'static str {
 
 /// The default item for a game mega evolution form when switching method to Held Item:
 /// restores vanilla archive item if present, otherwise falls back to 659 (Venusaurite).
-fn default_game_item(garc: Option<&sango_core::Garc>, species: usize, entry_index: usize) -> u16 {
+fn default_game_item(garc: Option<&gen6_core::Garc>, species: usize, entry_index: usize) -> u16 {
     garc.and_then(|g| g.first_file(species))
         .and_then(|b| MegaEvolutionTable::from_bytes(b).ok())
         .and_then(|t| t.entries.get(entry_index).map(|e| e.argument))
@@ -146,19 +146,19 @@ impl Species {
     }
 
     /// The reference of the open species in a pack.
-    pub(crate) fn pack_ref(&self) -> sango_pack::Ref {
+    pub(crate) fn pack_ref(&self) -> gen6_pack::Ref {
         if self.species <= SPECIES_COUNT {
-            sango_pack::Ref::Game(self.species as u16)
+            gen6_pack::Ref::Game(self.species as u16)
         } else {
-            sango_pack::Ref::key(&species_name(self.species))
+            gen6_pack::Ref::key(&species_name(self.species))
         }
     }
 
     /// Changes the condition of a pack form, and writes the table on the SD card.
-    fn set_mega(&mut self, session: &sango_core::Session, form: u16, condition: MegaCondition) {
+    fn set_mega(&mut self, session: &gen6_core::Session, form: u16, condition: MegaCondition) {
         let Some(sd) = session.sd.as_ref() else { return };
         let species = self.pack_ref();
-        let result = sango_pack::Library::open(sd).and_then(|mut library| {
+        let result = gen6_pack::Library::open(sd).and_then(|mut library| {
             library.set_mega(sd, &species, form, condition)?;
             library.save(sd)
         });
@@ -173,7 +173,7 @@ impl Species {
     }
 
     /// The card of the Mega Evolutions, under the card of the evolutions in the Evolution tab.
-    pub(crate) fn mega_tab(&mut self, ui: &mut egui::Ui, session: &sango_core::Session) {
+    pub(crate) fn mega_tab(&mut self, ui: &mut egui::Ui, session: &gen6_core::Session) {
         if self.mega_table.is_none() {
             self.load_mega_table(session);
         }
@@ -288,16 +288,16 @@ impl Species {
                             // Column 1: Method
                             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(method_rect), |ui| {
                                 let mut kind = current_kind;
-                                let combo = sango_ui::menu::ComboBox::from_id_salt(format!("game_mega_kind_{form}_{entry_index}"))
+                                let combo = gen6_ui::menu::ComboBox::from_id_salt(format!("game_mega_kind_{form}_{entry_index}"))
                                     .selected_text(shown)
                                     .width(170.0)
                                     .show_ui(ui, |ui| {
                                         for (value, name) in GAME_KINDS {
-                                            sango_ui::widget::menu_value(ui, &mut kind, value, name);
+                                            gen6_ui::widget::menu_value(ui, &mut kind, value, name);
                                         }
                                     });
                                 let values: Vec<_> = GAME_KINDS.iter().map(|(v, _)| *v).collect();
-                                sango_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &values);
+                                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &values);
                                 if kind != current_kind {
                                     match kind {
                                         2 => {
@@ -370,16 +370,16 @@ impl Species {
                             ui.allocate_new_ui(egui::UiBuilder::new().max_rect(method_rect), |ui| {
                                 let mut kind = kind_of(condition);
                                 let shown = KINDS.iter().find(|(k, _)| *k == kind).map_or("?", |(_, name)| *name);
-                                let combo = sango_ui::menu::ComboBox::from_id_salt(format!("pack_mega_kind_{form}"))
+                                let combo = gen6_ui::menu::ComboBox::from_id_salt(format!("pack_mega_kind_{form}"))
                                     .selected_text(shown)
                                     .width(170.0)
                                     .show_ui(ui, |ui| {
                                         for (value, name) in KINDS {
-                                            sango_ui::widget::menu_value(ui, &mut kind, value, name);
+                                            gen6_ui::widget::menu_value(ui, &mut kind, value, name);
                                         }
                                     });
                                 let values: Vec<_> = KINDS.iter().map(|(v, _)| *v).collect();
-                                sango_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &values);
+                                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &values);
                                 if kind != kind_of(condition) {
                                     new_condition = with_kind(kind, condition);
                                 }
@@ -444,11 +444,11 @@ impl Species {
                 self.set_mega(session, form as u16, MegaCondition::Item(free_item(&used)));
             } else {
                 // A form of the game goes in the first free place of the Mega Evolution table of the species.
-                let mut table = self.mega_table.clone().unwrap_or_else(sango_core::mega_evolution::MegaEvolutionTable::empty);
+                let mut table = self.mega_table.clone().unwrap_or_else(gen6_core::mega_evolution::MegaEvolutionTable::empty);
                 match table.entries.iter().position(|e| e.is_empty()) {
                     Some(place) => {
                         let argument = default_game_item(self.mega_garc.as_ref(), self.species, place);
-                        let entry = MegaEntry { evolved_form: form as u16, method: sango_core::mega_evolution::MegaMethod::Item, argument, argument2: 0 };
+                        let entry = MegaEntry { evolved_form: form as u16, method: gen6_core::mega_evolution::MegaMethod::Item, argument, argument2: 0 };
                         table.entries[place] = entry;
                         self.mega_table = Some(table);
                         self.set_game_mega(session, place, entry);

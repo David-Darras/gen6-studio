@@ -248,7 +248,7 @@ mod tests {
     /// them away.
     #[test]
     fn stairs_go_up_a_cliff() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let (wall, steps) = (wall_piece(&dir).unwrap(), stair_piece(&dir).unwrap());
         assert!(is_stair(MATERIAL, (steps.low, steps.high)), "{:?} {:?}", steps.low, steps.high);
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();
@@ -266,7 +266,7 @@ mod tests {
         assert_eq!(editor.tiles[22 * width + 6] >> 24, 1);
 
         // Once the block is saved and opened again, they are still stairs.
-        let out = std::env::temp_dir().join(format!("sango-stairs-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("gen6-stairs-{}", std::process::id()));
         let file = editor.export_as(out.to_str().unwrap(), 4).unwrap();
         let again = Editor::from_block(crate::edit::EditableBlock::from_file(&file, 4).unwrap(), &dir, false).unwrap();
         std::fs::remove_dir_all(&out).ok();

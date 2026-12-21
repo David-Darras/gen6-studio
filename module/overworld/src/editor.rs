@@ -1954,7 +1954,7 @@ impl Editor {
     pub fn project_text(&self) -> Result<String, String> {
         use std::fmt::Write as _;
         let mut out = String::new();
-        let _ = writeln!(out, "sango-editor-project 1");
+        let _ = writeln!(out, "gen6-editor-project 1");
         let _ = writeln!(out, "block {}", self.original.id);
         let _ = writeln!(out, "objects {}", self.native);
         // The objects from other blocks: the project says where to find them.
@@ -2009,8 +2009,8 @@ impl Editor {
     /// starts again. When the text does not fit this block, nothing changes.
     pub fn load_project(&mut self, text: &str) -> Result<(), String> {
         let mut lines = text.lines();
-        if !matches!(lines.next(), Some("sango-editor-project 1") | Some("map-studio-project 1")) {
-            return Err("this is not a project of Sango Editor".into());
+        if !matches!(lines.next(), Some("gen6-editor-project 1") | Some("map-studio-project 1")) {
+            return Err("this is not a project of Gen6 Editor".into());
         }
         let mut instances: Vec<Instance> = (0..self.native)
             .map(|cluster| Instance { cluster, offset: [0.0; 3], yaw: 0.0, scale: ONE, copy: false, deleted: false, only: None, replaces: None })
@@ -2187,7 +2187,7 @@ impl Editor {
         }
         if let Some(tileset) = self.tileset {
             let (pack, compressed) = crate::data::tileset_pack_with_sd(&self.arc_dir, out_dir, tileset)?;
-            let (_, parts) = sango_core::bundle::split(&pack)?;
+            let (_, parts) = gen6_core::bundle::split(&pack)?;
             let part = parts.get(crate::data::TILESET_PICTURES).ok_or("the tileset has no pictures")?;
             // The game stops when a picture of a material is not in the tileset. The list is taken from the files,
             // not from what was copied in this window: a tileset that was taken away took its pictures with it.
@@ -2209,12 +2209,12 @@ impl Editor {
             let bigger = crate::bch_edit::add_textures(part, &wanted)?;
             if bigger.len() != part.len() {
                 let mut padded = bigger;
-                padded.resize(padded.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-                let made = sango_core::bundle::replace_part(&pack, crate::data::TILESET_PICTURES, &padded)?;
-                let bytes = if compressed { sango_core::lz::compress_lz11(&made) } else { made };
+                padded.resize(padded.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+                let made = gen6_core::bundle::replace_part(&pack, crate::data::TILESET_PICTURES, &padded)?;
+                let bytes = if compressed { gen6_core::lz::compress_lz11(&made) } else { made };
                 let folder = crate::plugin_dir::maps(out_dir, "area");
                 std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-                sango_core::write_whole(folder.join(format!("{tileset}.bin")), &bytes).map_err(|e| e.to_string())?;
+                gen6_core::write_whole(folder.join(format!("{tileset}.bin")), &bytes).map_err(|e| e.to_string())?;
                 crate::edit::write_index(&folder, tileset, bytes.len())?;
                 message += &format!("; tileset {tileset} written with the new pictures ({} bytes{})", bytes.len(), if bytes.len() > 860_000 { ", maybe too big for the game" } else { "" });
             }
@@ -2227,11 +2227,11 @@ impl Editor {
     /// The pictures of the materials of the meshes that have triangles, in the models of the block.
     fn shown_pictures(&self) -> Result<std::collections::BTreeSet<String>, String> {
         let pack = self.built.compacted_pack()?;
-        let ranges = sango_core::bundle::ranges(&pack)?;
+        let ranges = gen6_core::bundle::ranges(&pack)?;
         let mut names = std::collections::BTreeSet::new();
         for part in [1, GRASS_PART] {
             let Some(&(start, end)) = ranges.get(part).filter(|r| pack[r.0..r.1].starts_with(b"BCH\0")) else { continue };
-            let model = sango_core::model::parse_model(&pack[start..end])?;
+            let model = gen6_core::model::parse_model(&pack[start..end])?;
             for material in &model.materials {
                 if self.built.meshes.iter().any(|(p, m)| *p == part && m.material == material.name && !m.indices.is_empty()) {
                     names.extend(material.units.iter().map(|u| u.texture.clone()).filter(|name| !name.is_empty()));
@@ -2256,8 +2256,8 @@ fn drop_unused_pictures(arc_dir: &str, out_dir: &str, tileset: usize) -> Result<
     }
     let ours_pack = crate::data::tileset_pack_with_sd(arc_dir, out_dir, tileset)?.0;
     let game_pack = crate::data::tileset_pack(arc_dir, tileset)?.0;
-    let (_, ours) = sango_core::bundle::split(&ours_pack)?;
-    let (_, game) = sango_core::bundle::split(&game_pack)?;
+    let (_, ours) = gen6_core::bundle::split(&ours_pack)?;
+    let (_, game) = gen6_core::bundle::split(&game_pack)?;
     let pictures = crate::data::TILESET_PICTURES;
     if ours.len() != game.len() || ours.iter().zip(&game).enumerate().any(|(i, (a, b))| i != pictures && a != b) {
         return Ok(false);
@@ -2287,7 +2287,7 @@ fn drop_unused_pictures(arc_dir: &str, out_dir: &str, tileset: usize) -> Result<
 mod tests {
     #[test]
     fn a_resized_object_is_written_bigger_and_kept_in_the_project() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let tall = |e: &super::Editor, i: usize| {
             let (low, high) = e.instance_bounds(i);
             high[1] - low[1]
@@ -2305,7 +2305,7 @@ mod tests {
 
     #[test]
     fn the_border_of_a_path_takes_the_shape_of_the_vertices_of_the_block() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let piece = super::border_piece(&dir).unwrap();
         // A block that has the decoration of the border, with its vertices made another way than the strip.
         let mut editor = (0..857)
@@ -2323,14 +2323,14 @@ mod tests {
 
     #[test]
     fn what_was_deleted_is_not_an_object_when_the_block_is_opened_again() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let count = |e: &super::Editor| e.instances.iter().filter(|i| !i.deleted && i.replaces.is_none()).count();
         let mut editor = (0..857).filter_map(|id| super::Editor::new_from_game(&dir, id).ok()).find(|e| count(e) > 5).unwrap();
         let block = editor.block_id();
         let all: std::collections::HashSet<(usize, usize)> = (0..40).flat_map(|c| (0..40).map(move |r| (c, r))).collect();
         editor.erase_tiles(&all).unwrap();
         let left = count(&editor);
-        let file = std::env::temp_dir().join("sango_deleted_objects.bin");
+        let file = std::env::temp_dir().join("gen6_deleted_objects.bin");
         std::fs::write(&file, editor.built.to_bytes().unwrap()).unwrap();
         let again = crate::edit::EditableBlock::from_file(&file, block).unwrap();
         let again = super::Editor::from_block(again, &dir, false).unwrap();
@@ -2340,8 +2340,8 @@ mod tests {
 
     #[test]
     fn a_tileset_whose_added_pictures_no_block_shows_goes_back_to_the_game() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
-        let out = std::env::temp_dir().join("sango_unused_pictures");
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        let out = std::env::temp_dir().join("gen6_unused_pictures");
         let _ = std::fs::remove_dir_all(&out);
         let out_dir = out.to_str().unwrap();
         let (area, land) = (crate::plugin_dir::maps(out_dir, "area"), crate::plugin_dir::maps(out_dir, "land"));
@@ -2349,13 +2349,13 @@ mod tests {
         std::fs::create_dir_all(&land).unwrap();
         // The tileset of the game with one picture of another tileset.
         let (pack, _) = crate::data::tileset_pack(&dir, 8).unwrap();
-        let (_, parts) = sango_core::bundle::split(&pack).unwrap();
+        let (_, parts) = gen6_core::bundle::split(&pack).unwrap();
         let part = &parts[crate::data::TILESET_PICTURES];
         let have = crate::data::tileset_textures(&dir, 8).unwrap();
         let other = crate::data::tileset_textures(&dir, 11).unwrap().into_keys().find(|name| !have.contains_key(name)).unwrap();
         let mut bigger = crate::bch_edit::add_textures(part, &crate::data::tileset_texture_blobs(&dir, 11, &[other]).unwrap()).unwrap();
-        bigger.resize(bigger.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-        let made = sango_core::bundle::replace_part(&pack, crate::data::TILESET_PICTURES, &bigger).unwrap();
+        bigger.resize(bigger.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+        let made = gen6_core::bundle::replace_part(&pack, crate::data::TILESET_PICTURES, &bigger).unwrap();
         std::fs::write(area.join("8.bin"), &made).unwrap();
         crate::edit::write_index(&area, 8, made.len()).unwrap();
         assert!(super::drop_unused_pictures(&dir, out_dir, 8).unwrap());
@@ -2365,7 +2365,7 @@ mod tests {
 
     #[test]
     fn tall_grass_takes_the_shape_of_the_grass_of_the_block() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let grass = |e: &super::Editor| e.meshes().iter().filter(|(_, m)| is_grass_material(&m.material)).map(|(_, m)| m.indices.len() / 3).sum::<usize>();
         let layout = |e: &super::Editor| e.meshes().iter().find(|(_, m)| is_grass_material(&m.material)).map(|(_, m)| m.places.layout.clone());
         let blocks = || (0..857).filter_map(|id| super::Editor::new_from_game(&dir, id).ok());
@@ -2379,7 +2379,7 @@ mod tests {
 
     #[test]
     fn tall_grass_goes_on_past_a_full_mesh() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let blocks = || (0..400).filter_map(|block| super::Editor::new_from_game(&dir, block).ok());
         let sample = blocks().find_map(|e| e.grass_sample()).unwrap();
         // A block with a mesh of grass of small indices: it holds a few tiles only.
@@ -2411,9 +2411,9 @@ mod tests {
 
     #[test]
     fn a_picture_that_the_tileset_lacks_is_added_at_save() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let piece = super::stair_piece(&dir).unwrap();
-        let out = std::env::temp_dir().join("sango_missing_picture");
+        let out = std::env::temp_dir().join("gen6_missing_picture");
         let _ = std::fs::remove_dir_all(&out);
         std::fs::create_dir_all(&out).unwrap();
         let out_dir = out.to_str().unwrap();
@@ -2423,7 +2423,7 @@ mod tests {
         editor.import(piece).unwrap();
         editor.export(out_dir).unwrap();
         let pack = crate::data::tileset_pack_with_sd(&dir, out_dir, 8).unwrap().0;
-        let parts = sango_core::bundle::split(&pack).unwrap().1;
+        let parts = gen6_core::bundle::split(&pack).unwrap().1;
         let pictures = crate::bch::Bch::parse(parts[crate::data::TILESET_PICTURES]).unwrap().textures().unwrap();
         assert!(pictures.iter().any(|p| p.name == super::STAIR_PICTURE));
         let _ = std::fs::remove_dir_all(&out);
@@ -2431,7 +2431,7 @@ mod tests {
 
     #[test]
     fn a_block_has_nothing_to_save_until_it_changes() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let mut editor = super::Editor::new(&dir, 4).unwrap();
         editor.set_tileset(Some(8));
         assert!(!editor.pending(), "a block that only opens has no change");
@@ -2443,7 +2443,7 @@ mod tests {
 
     #[test]
     fn the_plain_grass_removes_the_shade_and_can_be_undone() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         // The first block of the game whose grass has shade painted on it.
         let shaded = |editor: &super::Editor| editor.meshes().iter().any(|(_, m)| m.texture == "chip_kusa_a" && !m.indices.is_empty() && m.colors.iter().any(|&c| c != [255; 4]));
         let has_pale = |editor: &super::Editor| editor.meshes().iter().any(|(_, m)| m.texture == "chip_kusa_b" && !m.indices.is_empty());
@@ -2458,7 +2458,7 @@ mod tests {
         assert!(!has_pale(&editor));
         assert!(editor.pending());
         // The file that is written says the same: the patches are grass, with the picture placed as around them.
-        let out = std::env::temp_dir().join(format!("sango-plain-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("gen6-plain-{}", std::process::id()));
         let block = editor.block_id();
         let file = editor.export_as(out.to_str().unwrap(), block).unwrap();
         let saved = crate::edit::EditableBlock::from_file(&file, block).unwrap();

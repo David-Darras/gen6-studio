@@ -24,9 +24,9 @@
 
 use crate::model_tab::ModelTab;
 use crate::picture_files::{PICTURES, SHINY_OFFSET};
-use sango_core::{lz, Clim, Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{lz, Clim, Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::{HashMap, HashSet};
 
 /// The archive of the pictures.
@@ -50,19 +50,19 @@ fn of_form(species: usize, form: usize) -> Vec<(u8, usize)> {
 pub const FIRST_PACK_PICTURE: usize = 2100;
 
 /// The file of the picture of the first form that a pack adds (the same number is in `SpeciesPacks::kFirstFormPictureFile`).
-pub const FIRST_FORM_PICTURE: usize = sango_pack::library::FIRST_FORM_PICTURE as usize;
+pub const FIRST_FORM_PICTURE: usize = gen6_pack::library::FIRST_FORM_PICTURE as usize;
 
 /// The file of the picture (with the normal colors) of a species, a form and a gender. A species of a pack has one picture for all its
 /// forms and both genders. None for a species that has no picture.
 pub fn picture_file(species: usize, form: usize, female: bool) -> Option<usize> {
-    let first_pack = usize::from(sango_pack::table::FIRST_SPECIES);
-    if species >= first_pack && species < first_pack + sango_pack::library::MAX_SPECIES {
+    let first_pack = usize::from(gen6_pack::table::FIRST_SPECIES);
+    if species >= first_pack && species < first_pack + gen6_pack::library::MAX_SPECIES {
         return Some(FIRST_PACK_PICTURE + species - first_pack);
     }
     // A form that a pack adds has its own picture file, after the pictures of the species: its place is the one of its icon in the table.
     if form > 0 {
-        if let Some(icon) = sango_species_base::mapped_icon(species, form).filter(|icon| *icon >= usize::from(sango_pack::library::FIRST_FORM_ICON)) {
-            return Some(FIRST_FORM_PICTURE + icon - usize::from(sango_pack::library::FIRST_FORM_ICON));
+        if let Some(icon) = gen6_species_base::mapped_icon(species, form).filter(|icon| *icon >= usize::from(gen6_pack::library::FIRST_FORM_ICON)) {
+            return Some(FIRST_FORM_PICTURE + icon - usize::from(gen6_pack::library::FIRST_FORM_ICON));
         }
     }
     let pictures = of_form(species, form);
@@ -84,31 +84,31 @@ pub fn sd_path(file: usize) -> String {
 /// normal colors (`<key>`) and the one with the other colors (`<key>.shiny`), in the format of the files of the game. A species that
 /// shows a model of the game has none. Returns the number of species that got pictures.
 pub fn make_pack_pictures(pack_file: &std::path::Path, dump_root: &str, out_file: &std::path::Path) -> Result<usize, String> {
-    let mut pack = sango_pack::Pack::open(pack_file)?;
+    let mut pack = gen6_pack::Pack::open(pack_file)?;
     let dump = Dump::open(dump_root)?;
     let archive = Garc::open(&dump.archive(ARCHIVE))?;
     let template = Clim::parse(&lz::decompress(archive.first_file(1).ok_or("The picture 1 of the game is not there.")?)?)?;
     let mut count = 0;
-    let first = usize::from(sango_pack::table::FIRST_SPECIES);
+    let first = usize::from(gen6_pack::table::FIRST_SPECIES);
     for (place, species) in pack.species.clone().iter().enumerate() {
-        let sango_pack::ModelRef::File { file } = &species.model else { continue };
+        let gen6_pack::ModelRef::File { file } = &species.model else { continue };
         let files = pack.read_model(file)?;
         for shiny in [false, true] {
             let rgba = ModelTab::picture_of_files(files.clone(), first + place, shiny).map_err(|e| format!("{}: {e}", species.name))?;
             let bytes = lz::compress_lz11(&template.with_rgba(&rgba)?.to_bytes());
-            let key = sango_pack::pack::cry_key(&species.name);
+            let key = gen6_pack::pack::cry_key(&species.name);
             pack.picture_files.insert(if shiny { format!("{key}.shiny") } else { key }, bytes);
         }
         count += 1;
     }
     for form in pack.forms.clone().iter() {
-        let Some(sango_pack::ModelRef::File { file }) = &form.model else { continue };
+        let Some(gen6_pack::ModelRef::File { file }) = &form.model else { continue };
         let files = pack.read_model(file)?;
         let number = match &form.species {
-            sango_pack::Ref::Game(number) => usize::from(*number),
-            sango_pack::Ref::Key(_) => first,
+            gen6_pack::Ref::Game(number) => usize::from(*number),
+            gen6_pack::Ref::Key(_) => first,
         };
-        let key = sango_pack::pack::form_picture_key(&form.species, form.form);
+        let key = gen6_pack::pack::form_picture_key(&form.species, form.form);
         let mut normal = Vec::new();
         for shiny in [false, true] {
             let rgba = ModelTab::picture_of_files(files.clone(), number, shiny).map_err(|e| format!("{} form {}: {e}", key, form.form))?;
@@ -130,7 +130,7 @@ pub fn make_pack_pictures(pack_file: &std::path::Path, dump_root: &str, out_file
             icon.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png).map_err(|e| e.to_string())?;
             let name = key.clone();
             pack.icon_files.insert(name.clone(), png);
-            pack.icons.push(sango_pack::pack::PackIcon { species: form.species.clone(), form: form.form, file: name, game_file: None, label: if form.name.is_empty() { format!("Form {}", form.form) } else { form.name.clone() } });
+            pack.icons.push(gen6_pack::pack::PackIcon { species: form.species.clone(), form: form.form, file: name, game_file: None, label: if form.name.is_empty() { format!("Form {}", form.form) } else { form.name.clone() } });
         }
     }
     for file in pack.files.clone() {
@@ -161,7 +161,7 @@ pub struct PictureTab {
     shown: Option<(usize, Vec<u8>)>,
     texture: Option<egui::TextureHandle>,
     /// The textures that were forgotten: they live on a few frames, because a frame that is being drawn may still use them.
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
     /// What happened at the last click: true for a success.
     status: Option<(bool, String)>,
 }
@@ -311,7 +311,7 @@ impl PictureTab {
             if let Some(old) = self.texture.take() {
                 self.retired.keep(old);
             }
-            self.texture = bytes.as_deref().and_then(|bytes| decode(bytes).ok()).map(|rgba| sango_ui::textures::load(ui.ctx(), "species_pokedex_picture", egui::ColorImage::from_rgba_unmultiplied([SIZE, SIZE], &rgba), egui::TextureOptions::LINEAR));
+            self.texture = bytes.as_deref().and_then(|bytes| decode(bytes).ok()).map(|rgba| gen6_ui::textures::load(ui.ctx(), "species_pokedex_picture", egui::ColorImage::from_rgba_unmultiplied([SIZE, SIZE], &rgba), egui::TextureOptions::LINEAR));
             self.shown = bytes.clone().map(|bytes| (file, bytes));
         }
         widget::card(ui, |ui| {
@@ -340,7 +340,7 @@ impl PictureTab {
                         if clicked {
                             let path = match self.pick {
                                 Some(pick) => pick(),
-                                None => sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
+                                None => gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
                             };
                             if let Some(path) = path {
                                 self.status = Some(match self.import(&path, file) {
@@ -404,7 +404,7 @@ impl PictureTab {
     fn export(&self, species: usize, form: usize, bytes: Option<&[u8]>) -> (bool, String) {
         let Some(rgba) = bytes.and_then(|bytes| decode(bytes).ok()) else { return (false, "The picture cannot be read.".into()) };
         let name = format!("picture_{species:04}_{form}{}{}.png", if self.female { "_f" } else { "" }, if self.shiny { "_other_colours" } else { "" });
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(name).save_file() else { return (true, String::new()) };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(name).save_file() else { return (true, String::new()) };
         match image::save_buffer(&path, &rgba, SIZE as u32, SIZE as u32, image::ColorType::Rgba8) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -414,7 +414,7 @@ impl PictureTab {
 
 /// The RGBA pixels of a compressed picture file.
 fn decode(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    sango_core::clim::decode_sized(bytes, SIZE, SIZE)
+    gen6_core::clim::decode_sized(bytes, SIZE, SIZE)
 }
 
 #[cfg(test)]
@@ -445,7 +445,7 @@ mod test {
     /// The files of the game decode to 120 × 120 pixels, and a picture that is made from pixels comes back as it was.
     #[test]
     fn a_picture_of_the_game_is_changed_and_read_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let mut tab = PictureTab::default();
         tab.open(&dump);
@@ -465,7 +465,7 @@ mod test {
         assert!(tab.make_file(FIRST_PACK_PICTURE, &rgba).is_ok());
 
         // A PNG of the right size is imported, saved, and read again from the SD card. One of the wrong size is refused.
-        let folder = std::env::temp_dir().join(format!("sango_picture_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_picture_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let png = folder.join("new.png");
@@ -491,13 +491,13 @@ mod test {
     /// A picture that is made from the model of the game: the two files are written, with the format and the size of the files of the game.
     #[test]
     fn the_pictures_are_made_from_the_model() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let mut models = ModelTab::default();
         models.open(&dump);
         let mut tab = PictureTab::default();
         tab.open(&dump);
-        let folder = std::env::temp_dir().join(format!("sango_picture_model_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_picture_model_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let (ok, message) = tab.from_model(&models, Some(&sd), 25, 0, false);
@@ -511,7 +511,7 @@ mod test {
             // The same format and size of data as the file of the game.
             let game = lz::decompress(&tab.romfs(file).unwrap()).unwrap();
             assert_eq!(lz::decompress(&bytes).unwrap().len(), game.len());
-            if let Ok(out) = std::env::var("SANGO_PICTURE_OUT") {
+            if let Ok(out) = std::env::var("GEN6_PICTURE_OUT") {
                 image::save_buffer(format!("{out}/picture_{file}.png"), &rgba, SIZE as u32, SIZE as u32, image::ColorType::Rgba8).unwrap();
             }
         }
@@ -538,7 +538,7 @@ mod test {
     }
 
     fn test_folder() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("sango_picture_keys_{}", std::process::id()))
+        std::env::temp_dir().join(format!("gen6_picture_keys_{}", std::process::id()))
     }
 
     fn pick_picture() -> Option<std::path::PathBuf> {
@@ -548,7 +548,7 @@ mod test {
     /// The card draws for a species of the game and for a species that has no picture, and its buttons answer to the keys.
     #[test]
     fn the_card_is_used_with_the_keys_only() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         std::fs::create_dir_all(test_folder().join("sd")).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(test_folder().join("sd").to_str().unwrap()).unwrap()), ..Session::default() };
@@ -573,7 +573,7 @@ mod test {
     /// A form that a pack adds has its own picture file, found from its icon in the table.
     #[test]
     fn a_form_of_a_pack_has_a_picture_file_of_its_own() {
-        let folder = std::env::temp_dir().join(format!("sango_form_picture_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_form_picture_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("species")).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut map = b"SICM".to_vec();
@@ -581,8 +581,8 @@ mod test {
         for value in [6u16, 2, 7003] {
             map.extend_from_slice(&value.to_le_bytes());
         }
-        sd.write(sango_pack::library::ICON_MAP_PATH, &map).unwrap();
-        sango_species_base::refresh_icons(Some(&sd));
+        sd.write(gen6_pack::library::ICON_MAP_PATH, &map).unwrap();
+        gen6_species_base::refresh_icons(Some(&sd));
         assert_eq!(picture_file(6, 2, false), Some(FIRST_FORM_PICTURE + 3));
         assert_eq!(picture_file(6, 0, false), picture_file(6, 0, true).or(picture_file(6, 0, false)));
         let _ = std::fs::remove_dir_all(&folder);

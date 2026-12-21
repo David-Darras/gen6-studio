@@ -24,8 +24,8 @@
 //! `0x1b`. The pack is made (id `xy-characters`) if the file does not exist. The models are compressed (LZ11) like the files of
 //! the archive: the plugin gives them to the game as they are.
 
-use sango_pack::pack::{FileKind, PackFile};
-use sango_pack::Pack;
+use gen6_pack::pack::{FileKind, PackFile};
+use gen6_pack::Pack;
 use std::path::Path;
 
 fn number(text: &str) -> Option<u16> {
@@ -99,8 +99,8 @@ fn main() {
         // A character is compressed again with the real compression (the tools write it "stored", which is bigger). The battle
         // files stay as the tools wrote them.
         let data = if kind == FileKind::Character {
-            let raw = if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display())) } else { bytes };
-            sango_core::lz::compress_lz11(&raw)
+            let raw = if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).unwrap_or_else(|e| panic!("{}: {e}", path.display())) } else { bytes };
+            gen6_core::lz::compress_lz11(&raw)
         } else {
             bytes
         };

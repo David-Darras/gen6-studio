@@ -28,9 +28,9 @@ pub mod sheet;
 pub mod ttf;
 
 use bcfnt::Font;
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
 /// The number of the archive of the fonts (`a/1/6/7`).
@@ -80,7 +80,7 @@ struct Open {
 /// The Font page.
 pub struct FontPage {
     /// Undo and redo of the open font.
-    history: sango_ui::history::History<bcfnt::Font>,
+    history: gen6_ui::history::History<bcfnt::Font>,
     /// The windows of the buttons Export, Import and Reset.
     import_open: bool,
     reset_open: bool,
@@ -201,7 +201,7 @@ impl FontPage {
     fn make_atlas(ctx: &egui::Context, font: &Font) -> (egui::TextureHandle, (usize, usize), (usize, usize), usize) {
         let (image, stride, columns) = Self::atlas_image(font);
         let size = (image.size[0], image.size[1]);
-        (sango_ui::textures::load(ctx, "font_atlas", image, egui::TextureOptions::NEAREST), stride, size, columns)
+        (gen6_ui::textures::load(ctx, "font_atlas", image, egui::TextureOptions::NEAREST), stride, size, columns)
     }
 
     /// The picture of all the glyphs. In a font with a luminance, the white fill and the black outline keep their colors.
@@ -238,16 +238,16 @@ impl FontPage {
         let mut picked = false;
         let label = |e: &Entry| format!("{} · {}", e.id, role(e.id, e.language, e.variants));
         let shown = self.entries.iter().find(|e| (e.id, e.language) == self.chosen).map_or("Choose a font".to_string(), label);
-        let combo = sango_ui::menu::ComboBox::from_id_salt("font_game_choice").selected_text(shown).width(340.0).height(420.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt("font_game_choice").selected_text(shown).width(340.0).height(420.0).show_ui(ui, |ui| {
             for entry in &self.entries {
-                if sango_ui::widget::menu_row(ui, self.chosen == (entry.id, entry.language), label(entry)).clicked() {
+                if gen6_ui::widget::menu_row(ui, self.chosen == (entry.id, entry.language), label(entry)).clicked() {
                     self.chosen = (entry.id, entry.language);
                     picked = true;
                 }
             }
         });
         let values: Vec<_> = self.entries.iter().map(|e| (e.id, e.language)).collect();
-        if sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.chosen, &values) {
+        if gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.chosen, &values) {
             picked = true;
         }
         picked
@@ -270,7 +270,7 @@ impl FontPage {
     /// Writes the sheet of the font (a PNG picture) and the file of the widths next to it.
     fn export_sheet(&self, id: usize) -> (bool, String) {
         let Some(open) = self.open.as_ref() else { return (false, String::new()) };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the sheet of glyphs").set_file_name(format!("font_{id}.png")).add_filter("PNG picture", &["png"]).save_file() else { return (true, String::new()) };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the sheet of glyphs").set_file_name(format!("font_{id}.png")).add_filter("PNG picture", &["png"]).save_file() else { return (true, String::new()) };
         let csv_path = path.with_extension("csv");
         let result = sheet::write_png(&sheet::draw(&open.font)).and_then(|png| {
             std::fs::write(&path, png).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -284,7 +284,7 @@ impl FontPage {
 
     /// Reads a sheet (and the file of widths with the same name, when there is one) and shows the result.
     fn import_sheet(&mut self, ctx: &egui::Context) -> (bool, String) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Sheet of glyphs").add_filter("PNG picture", &["png"]).pick_file() else { return (true, String::new()) };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Sheet of glyphs").add_filter("PNG picture", &["png"]).pick_file() else { return (true, String::new()) };
         let csv = std::fs::read_to_string(path.with_extension("csv")).ok();
         let Some(open) = self.open.as_ref() else { return (false, String::new()) };
         let result = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| sheet::read_png(&bytes)).and_then(|picture| sheet::import(&open.font, &picture, csv.as_deref()));
@@ -381,11 +381,11 @@ impl FontPage {
         let mut made = false;
         ui.horizontal_wrapped(|ui| {
             let shown = self.pc_choice.and_then(|i| system.get(i)).map_or("Choose a font".to_string(), |f| f.name.clone());
-            let combo = sango_ui::menu::ComboBox::from_id_salt("font_pc_choice").selected_text(shown).width(260.0).height(360.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("font_pc_choice").selected_text(shown).width(260.0).height(360.0).show_ui(ui, |ui| {
                 // Not a row of the search: this one is always there.
                 if ui.selectable_label(false, "A .ttf or .otf file").clicked() {
                     ui.memory_mut(|m| m.close_popup());
-                    if let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Font of the computer").add_filter("Font", &["ttf", "otf"]).pick_file() {
+                    if let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Font of the computer").add_filter("Font", &["ttf", "otf"]).pick_file() {
                         let name = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
                         let list = self.system.get_or_insert_with(Vec::new);
                         list.push(ttf::SystemFont { name, path });
@@ -393,11 +393,11 @@ impl FontPage {
                     }
                 }
                 for (i, font) in system.iter().enumerate() {
-                    sango_ui::widget::menu_value(ui, &mut self.pc_choice, Some(i), &font.name);
+                    gen6_ui::widget::menu_value(ui, &mut self.pc_choice, Some(i), &font.name);
                 }
             });
             let values: Vec<_> = (0..system.len()).map(Some).collect();
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.pc_choice, &values);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.pc_choice, &values);
             ui.add(egui::DragValue::new(&mut self.pc_settings.size).range(4.0..=120.0).speed(0.25).suffix(" px")).on_hover_text("The size of the letters");
             if ui.small_button("Game size").clicked() {
                 self.pc_settings.size = f32::from(height) * 0.8;
@@ -597,8 +597,8 @@ mod test {
     /// With the dump: the page draws for each font, and replacing a font writes the file and the list on the card.
     #[test]
     fn the_page_draws_every_font_and_replaces_one() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_font_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_font_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = FontPage::default();
@@ -641,7 +641,7 @@ mod test {
         page.show(&ctx, Font::parse(garc.file(3, 2).unwrap().to_vec()).unwrap());
         frame(&mut page, &mut session);
         for (key, back) in [(egui::Key::Z, true), (egui::Key::Y, false)] {
-            let _ = ctx.run(sango_ui::history::test_keys(key), |ctx| {
+            let _ = ctx.run(gen6_ui::history::test_keys(key), |ctx| {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
             let open = page.open.as_ref().unwrap();
@@ -657,7 +657,7 @@ mod test {
     /// these two colors is read back as the two values of the game.
     #[test]
     fn a_battle_font_shows_its_fill_and_its_outline() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let garc = Garc::open(&Dump::open(&root).unwrap().archive(ARCHIVE)).unwrap();
         let font = Font::parse(garc.file(3, 2).unwrap().to_vec()).unwrap();
         let (image, _, _) = FontPage::atlas_image(&font);

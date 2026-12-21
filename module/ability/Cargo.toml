@@ -1,14 +1,14 @@
 [package]
-name = "sango-ability"
+name = "gen6-ability"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The ability editor of Sango Studio."
+description = "The ability editor of Gen6 Studio."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-species.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-species.workspace = true
 rfd.workspace = true
-sango-ui.workspace = true
-sango-rules.workspace = true
+gen6-ui.workspace = true
+gen6-rules.workspace = true

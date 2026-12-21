@@ -358,10 +358,10 @@ mod test {
     /// nothing.
     #[test]
     fn the_moves_of_the_game_respect_the_rules() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        let bundle = sango_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(ARCHIVE)).unwrap();
+        let bundle = gen6_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
         let mut different = Vec::new();
         for id in 1..=COUNT {
             let game = MoveData::from_bytes(bundle.resource(id).unwrap()).unwrap();

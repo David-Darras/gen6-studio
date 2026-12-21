@@ -27,7 +27,7 @@
 //! | DARC archive | | See [`crate::darc`]. |
 
 use crate::darc::Darc;
-use sango_core::lz;
+use gen6_core::lz;
 
 const NAME: usize = 64;
 const PANE: usize = 32;

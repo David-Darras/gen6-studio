@@ -104,7 +104,7 @@ pub fn make_texture_with(name: &str, rgba: &[u8], width: usize, height: usize, a
         let format = if alpha { 4 } else { 3 };
         // The encoder wants the first row at the bottom of the picture of the game.
         let flipped: Vec<u8> = source.chunks(w * 4).rev().flatten().copied().collect();
-        if let Some(pixels) = sango_core::model::encode_texture(format, w, h, &flipped) {
+        if let Some(pixels) = gen6_core::model::encode_texture(format, w, h, &flipped) {
             return Texture { name: name.to_string(), width: w, height: h, format, mips: 1, pixels };
         }
     }
@@ -370,7 +370,7 @@ mod test {
     use super::*;
     use std::path::Path;
 
-    const TOOLS: &str = r"C:\Users\David\CLionProjects\ctrpluginframework\sango_plugin\private\tools";
+    const TOOLS: &str = r"C:\Users\David\CLionProjects\ctrpluginframework\gen6-studio-plugin\private\tools";
 
     fn read(path: &Path) -> Vec<u8> {
         std::fs::read(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
@@ -401,7 +401,7 @@ mod test {
                 (material.blend, material.mask, material.unlit) = (blend, mask, unlit);
             }
             let made = convert(&source, &templates, "pm0025_01", 0.01).unwrap();
-            let model = sango_core::model::parse_model(&made.model).unwrap();
+            let model = gen6_core::model::parse_model(&made.model).unwrap();
             for material in &model.materials {
                 let state = &material.state;
                 let mixes = (state.color_source, state.color_destination) != (1, 0);
@@ -411,7 +411,7 @@ mod test {
                     (true, false) => (true, Some(0), false),
                 }, "{}", material.name);
                 // The color comes only from the first picture, the one that the source gives.
-                let used = |stage: &sango_core::model::Stage| {
+                let used = |stage: &gen6_core::model::Stage| {
                     let count = |mode: u8| match mode {
                         0 => 1,
                         4 | 8 | 9 => 3,
@@ -421,8 +421,8 @@ mod test {
                 };
                 assert!(!material.stages.iter().any(used), "{}: {:?}", material.name, material.stages);
                 // In full light the steps give the color of the picture.
-                let picture = sango_core::model::Texture { name: String::new(), width: 1, height: 1, rgba: vec![200, 70, 40, 255] };
-                let shown = sango_core::render::combine(material, &[Some(&picture), None, None], [0.5; 2], 1.0, [1.0; 4]);
+                let picture = gen6_core::model::Texture { name: String::new(), width: 1, height: 1, rgba: vec![200, 70, 40, 255] };
+                let shown = gen6_core::render::combine(material, &[Some(&picture), None, None], [0.5; 2], 1.0, [1.0; 4]);
                 let gap = (shown[0] - 200.0 / 255.0).abs().max((shown[1] - 70.0 / 255.0).abs()).max((shown[2] - 40.0 / 255.0).abs());
                 assert!(gap < 0.3, "{}: the color is {shown:?}", material.name);
                 if unlit {
@@ -458,7 +458,7 @@ mod test {
         let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden").join("model");
         let source = crate::gltf::read(&dir.join("anim.gltf")).unwrap();
         let out = convert(&source, &templates, "pm0025_01", 1.0).unwrap();
-        let pack = sango_core::motion::MotionPack::parse(&out.battle_motions).unwrap();
+        let pack = gen6_core::motion::MotionPack::parse(&out.battle_motions).unwrap();
         let first = (0..pack.len()).find(|&i| pack.has(i)).expect("a motion");
         let motion = pack.motion(first).unwrap();
         assert_eq!(motion.frames, 48);

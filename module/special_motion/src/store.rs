@@ -29,13 +29,13 @@
 //! The page changes one motion pack at a time. A changed file goes on the SD card in `overworld/special_motion/<file>.bin`, compressed like the
 //! files of the archive: the plugin gives it to the game in place of the file.
 
-use sango_character::store::{Loaded as CharacterModel, Store as Characters};
-use sango_core::motion::{Motion, MotionPack, Pose};
-use sango_core::posing::{bone_values, BoneValues};
-use sango_core::{bundle, lz, Dump, Garc, SdCard};
-use sango_modelport::animate::{animations, write_motion};
-use sango_modelport::gltf;
-use sango_species::model_export::{glb, motion_frames, Clip};
+use gen6_character::store::{Loaded as CharacterModel, Store as Characters};
+use gen6_core::motion::{Motion, MotionPack, Pose};
+use gen6_core::posing::{bone_values, BoneValues};
+use gen6_core::{bundle, lz, Dump, Garc, SdCard};
+use gen6_modelport::animate::{animations, write_motion};
+use gen6_modelport::gltf;
+use gen6_species::model_export::{glb, motion_frames, Clip};
 use std::collections::HashMap;
 
 /// The archive of the special motions.
@@ -145,7 +145,7 @@ pub fn read_file(bytes: &[u8]) -> Result<File, String> {
 }
 
 /// The values of the bones of a model at each frame of a motion of a pack.
-fn frames_of(model: &sango_core::model::Model, pack: &MotionPack, motion: &Motion) -> Vec<Vec<Option<BoneValues>>> {
+fn frames_of(model: &gen6_core::model::Model, pack: &MotionPack, motion: &Motion) -> Vec<Vec<Option<BoneValues>>> {
     motion_frames(model, pack, motion)
 }
 
@@ -341,8 +341,8 @@ impl Store {
         if names.len() < 2 {
             return Err("This file has no skeleton of this character: export the character from this page, change the animations, and import the file.".to_string());
         }
-        let metres = sango_modelport::files::metres_per_unit(source);
-        let all = animations(source, &names, scale * metres * sango_modelport::convert::UNITS_PER_METER);
+        let metres = gen6_modelport::files::metres_per_unit(source);
+        let all = animations(source, &names, scale * metres * gen6_modelport::convert::UNITS_PER_METER);
         let mut found = HashMap::new();
         for animation in &all {
             if let Some(motion) = motion_of_clip(&animation.name).filter(|&k| pack.has(k)) {
@@ -430,7 +430,7 @@ impl Store {
     }
 
     /// Writes every character of every file in a folder of the computer. A character that cannot be exported is left out.
-    pub fn export_all(&self, sd: Option<&SdCard>, folder: &std::path::Path, progress: &sango_ui::task::Progress) -> sango_ui::task::Outcome {
+    pub fn export_all(&self, sd: Option<&SdCard>, folder: &std::path::Path, progress: &gen6_ui::task::Progress) -> gen6_ui::task::Outcome {
         let labels = self.model_names();
         progress.set_total(COUNT);
         let mut written = 0;
@@ -454,7 +454,7 @@ impl Store {
 
     /// Takes the animations of the files of a folder that an export of all the files named. A file that did not change since its export is
     /// left alone.
-    pub fn import_all(&self, sd: &SdCard, folder: &std::path::Path, scale: f64, progress: &sango_ui::task::Progress) -> sango_ui::task::Outcome {
+    pub fn import_all(&self, sd: &SdCard, folder: &std::path::Path, scale: f64, progress: &gen6_ui::task::Progress) -> gen6_ui::task::Outcome {
         let mut files: Vec<(usize, usize, std::path::PathBuf)> = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?.flatten().filter_map(|entry| Store::file_of(&entry.path()).map(|(file, model)| (file, model, entry.path()))).collect();
         files.sort();
         if files.is_empty() {
@@ -490,7 +490,7 @@ pub fn pose_at(pack: &MotionPack, motion: &Motion, frame: f32) -> Pose {
 }
 
 /// The values of the bones of a model at a frame of a motion, for the viewer.
-pub fn values_at(model: &sango_core::model::Model, pack: &MotionPack, motion: &Motion, frame: f32) -> Vec<Option<BoneValues>> {
+pub fn values_at(model: &gen6_core::model::Model, pack: &MotionPack, motion: &Motion, frame: f32) -> Vec<Option<BoneValues>> {
     bone_values(model, pack, &pose_at(pack, motion, frame))
 }
 
@@ -499,7 +499,7 @@ mod test {
     use super::*;
 
     fn store() -> Option<Store> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         Store::open(&Dump::open(&root).unwrap()).ok()
     }
 
@@ -554,7 +554,7 @@ mod test {
     #[test]
     fn an_export_is_imported_without_change() {
         let Some(store) = store() else { return };
-        let folder = std::env::temp_dir().join(format!("sango_special_motion_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_special_motion_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -600,7 +600,7 @@ mod test {
         assert!(before.motion(1).unwrap() != after.motion(1).unwrap());
         assert_eq!(bytes.len() % ALIGNMENT, 0);
         // The file goes on the card, the game reads it, and the reset puts the game back.
-        let folder = std::env::temp_dir().join(format!("sango_special_motion_change_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_special_motion_change_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

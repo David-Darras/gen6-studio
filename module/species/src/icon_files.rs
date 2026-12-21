@@ -117,8 +117,8 @@ pub const FEMALE: [(u16, u16); 4] = [
 
 /// The forms with their own icon in the game that is open.
 pub fn form_icons() -> &'static [(u16, &'static [u16])] {
-    if sango_core::game::Game::current().is_x_y() {
-        &sango_species_base::icons_x_y::FORMS
+    if gen6_core::game::Game::current().is_x_y() {
+        &gen6_species_base::icons_x_y::FORMS
     } else {
         &FORMS
     }
@@ -126,8 +126,8 @@ pub fn form_icons() -> &'static [(u16, &'static [u16])] {
 
 /// The species whose female has an icon of its own in the game that is open.
 pub fn female_icons() -> &'static [(u16, u16)] {
-    if sango_core::game::Game::current().is_x_y() {
-        &sango_species_base::icons_x_y::FEMALE
+    if gen6_core::game::Game::current().is_x_y() {
+        &gen6_species_base::icons_x_y::FEMALE
     } else {
         &FEMALE
     }

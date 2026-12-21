@@ -34,7 +34,7 @@ pub fn is_game_file(path: &Path) -> bool {
 /// The folder of the cache of the studio on the computer.
 pub fn cache_folder() -> PathBuf {
     let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"))).unwrap_or_else(std::env::temp_dir);
-    base.join("SangoStudio").join("game_files")
+    base.join("Gen6Studio").join("game_files")
 }
 
 fn read_at(file: &mut File, at: u64, size: usize) -> Result<Vec<u8>, String> {
@@ -227,7 +227,7 @@ mod test {
 
     #[test]
     fn a_game_file_gives_its_romfs() {
-        let Ok(path) = std::env::var("SANGO_CART") else { return };
+        let Ok(path) = std::env::var("GEN6_CART") else { return };
         let path = PathBuf::from(path);
         let title = title_of(&path).unwrap();
         let romfs = romfs_folder(&path).unwrap();

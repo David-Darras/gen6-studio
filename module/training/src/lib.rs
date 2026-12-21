@@ -29,12 +29,12 @@ mod game;
 mod picture;
 
 use picture::BagPictures;
-use sango_core::SdCard;
-use sango_ui::picture_box::{Choice, PictureBox};
-use sango_ui::text_lines::TextLines;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::picture_box::{Choice, PictureBox};
+use gen6_ui::text_lines::TextLines;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 pub const PATH: &str = "training/bags.csv";
 
@@ -151,9 +151,9 @@ pub struct TrainingPage {
     texts: TextLines,
     pictures: BagPictures,
     picture_box: PictureBox,
-    pixel_editor: Option<(usize, sango_ui::pixel_editor::PixelEditor)>,
+    pixel_editor: Option<(usize, gen6_ui::pixel_editor::PixelEditor)>,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Bags>,
+    history: gen6_ui::history::History<Bags>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -182,7 +182,7 @@ impl TrainingPage {
     }
 
     fn export(&mut self) {
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("training_bags.csv").add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("training_bags.csv").add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, self.bags.export()) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -191,7 +191,7 @@ impl TrainingPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 self.bags = Bags::read(Some(&text));
@@ -210,7 +210,7 @@ impl TrainingPage {
         let entries: Vec<(u16, String)> = (0..26)
             .map(|i| {
                 let star = if self.bags.0[i] != game.0[i] { "  *" } else { "" };
-                (i as u16, sango_ui::picker::numbered(i + 1, 26, &format!("{}{star}", self.name(sd, i))))
+                (i as u16, gen6_ui::picker::numbered(i + 1, 26, &format!("{}{star}", self.name(sd, i))))
             })
             .collect();
         let shown = entries[self.selected as usize].1.clone();
@@ -230,7 +230,7 @@ impl TrainingPage {
             ui.set_width(430.0);
             ui.horizontal(|ui| {
                 ui.label(widget::title("Texts"));
-                sango_ui::language::menu(ui, "training_text_language", &mut self.texts.language, None);
+                gen6_ui::language::menu(ui, "training_text_language", &mut self.texts.language, None);
             });
             ui.label(widget::hint("Name"));
             self.texts.edit(ui, sd, NAME_FILE, number, 1);
@@ -252,7 +252,7 @@ impl TrainingPage {
                 }
                 Some(Choice::Edit) => {
                     if let (Some(p), None) = (&picture, &self.pixel_editor) {
-                        self.pixel_editor = Some((number, sango_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
+                        self.pixel_editor = Some((number, gen6_ui::pixel_editor::PixelEditor::new("Edit the icon", p.0, p.1, &p.2)));
                     }
                 }
                 Some(Choice::Reset) => self.pictures.reset(number),
@@ -348,14 +348,14 @@ impl TrainingPage {
 
 /// A menu of a list of names that gives the place of the chosen one.
 fn list_menu(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[String], width: f32) {
-    let shown = names.get(usize::from(*value)).map_or_else(|| value.to_string(), |name| sango_ui::picker::numbered(*value, names.len(), name));
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
+    let shown = names.get(usize::from(*value)).map_or_else(|| value.to_string(), |name| gen6_ui::picker::numbered(*value, names.len(), name));
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).width(width).selected_text(shown).show_ui(ui, |ui| {
         for (at, name) in names.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, at as u16, &sango_ui::picker::numbered(at, names.len(), name));
+            gen6_ui::widget::menu_value(ui, value, at as u16, &gen6_ui::picker::numbered(at, names.len(), name));
         }
     });
     let values: Vec<u16> = (0..names.len() as u16).collect();
-    sango_ui::focus::combo_arrows(ui, &combo.response, value, &values);
+    gen6_ui::focus::combo_arrows(ui, &combo.response, value, &values);
 }
 
 impl Module for TrainingPage {
@@ -415,7 +415,7 @@ impl Module for TrainingPage {
         self.fields_card(ui, Some(&sd));
         self.texts_card(ui, Some(&sd));
         if let Some((at, mut editor)) = self.pixel_editor.take() {
-            use sango_ui::pixel_editor::Outcome;
+            use gen6_ui::pixel_editor::Outcome;
             match editor.show(ui.ctx()) {
                 Outcome::Open => self.pixel_editor = Some((at, editor)),
                 Outcome::Cancel => {}
@@ -436,7 +436,7 @@ mod test {
 
     fn card() -> (std::path::PathBuf, SdCard) {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let folder = std::env::temp_dir().join(format!("sango_training_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let folder = std::env::temp_dir().join(format!("gen6_training_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -497,7 +497,7 @@ mod test {
         page.bags.0[0].points = 77;
         frame(&mut page, &mut session, egui::RawInput::default());
         assert_eq!(page.bags.0[0].points, 77);
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.bags.0[0].points, Bags::game().0[0].points, "Ctrl+Z gives the points back");
         let _ = std::fs::remove_dir_all(folder);
     }

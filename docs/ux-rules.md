@@ -1,6 +1,6 @@
 # The rules of the interface
 
-The rules that the pages of Sango Studio follow, and what each one means in the code.
+The rules that the pages of Gen6 Studio follow, and what each one means in the code.
 
 | Rule | What the user sees | Where |
 | --- | --- | --- |

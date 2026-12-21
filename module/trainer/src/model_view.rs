@@ -18,11 +18,11 @@
 //! The classes of the main characters (Brendan, May, Steven...) have no 2D picture: the battle shows a 3D model of the archive 133. The
 //! archive has five files for each model: the model with its textures, then four files of motions. The class has the number of the model.
 
-use sango_core::model::{parse_model, parse_textures, Model, Texture};
-use sango_core::render::{render, Camera};
-use sango_ui::retired::Retired;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::model::{parse_model, parse_textures, Model, Texture};
+use gen6_core::render::{render, Camera};
+use gen6_ui::retired::Retired;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::collections::HashMap;
 
 /// The size of the picture, in pixels.
@@ -127,7 +127,7 @@ impl ModelView {
                 if let Some(old) = self.picture.take() {
                     self.retired.keep(old);
                 }
-                self.picture = Some(sango_ui::textures::load(ui.ctx(), "trainer_model_view", image, egui::TextureOptions::LINEAR));
+                self.picture = Some(gen6_ui::textures::load(ui.ctx(), "trainer_model_view", image, egui::TextureOptions::LINEAR));
             }
             self.dirty = false;
         }
@@ -148,7 +148,7 @@ impl ModelView {
             });
             ui.add_enabled_ui(can_write, |ui| {
                 if widget::button(ui, "Import") {
-                    if let Some(file) = sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() {
+                    if let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() {
                         action = Some(Action::Import(file, f64::from(self.scale)));
                     }
                 }
@@ -169,8 +169,8 @@ impl ModelView {
     /// Writes the model as a GLB file, in a place that the user chooses.
     fn export(&mut self, number: u8) {
         let Some(source) = &self.source else { return };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("trainer_model_{number}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
-        let result = sango_species::glb_of_bch(source).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("trainer_model_{number}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
+        let result = gen6_species::glb_of_bch(source).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}.", path.display())),
             Err(message) => (false, message),
@@ -183,10 +183,10 @@ mod test {
     /// With the dump: the model of Brendan is exported as a GLB file.
     #[test]
     fn a_trainer_model_is_exported_as_glb() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let store = crate::store::Store::open(&sango_core::Dump::open(&root).unwrap()).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let store = crate::store::Store::open(&gen6_core::Dump::open(&root).unwrap()).unwrap();
         let bytes = store.model_file(None, 5).expect("the model 5");
-        let glb = sango_species::glb_of_bch(&bytes).unwrap();
+        let glb = gen6_species::glb_of_bch(&bytes).unwrap();
         assert_eq!(&glb[..4], b"glTF");
         assert!(glb.len() > 100_000);
     }
@@ -194,28 +194,28 @@ mod test {
     /// With the dump: the GLB file of a model is imported, the file is read again, and it has the bones and the meshes of the original.
     #[test]
     fn a_trainer_model_is_imported_and_read_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_trainer_model_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_trainer_model_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        let sd = sango_core::SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
-        let store = crate::store::Store::open(&sango_core::Dump::open(&root).unwrap()).unwrap();
+        let sd = gen6_core::SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
+        let store = crate::store::Store::open(&gen6_core::Dump::open(&root).unwrap()).unwrap();
         let original = store.model_file(None, 5).unwrap();
         let glb = folder.join("brendan.glb");
-        std::fs::write(&glb, sango_species::glb_of_bch(&original).unwrap()).unwrap();
+        std::fs::write(&glb, gen6_species::glb_of_bch(&original).unwrap()).unwrap();
         store.import_model(&sd, 5, &glb, 1.0).unwrap();
         assert!(crate::store::Store::model_changed(Some(&sd), 5));
         assert!(sd.read("trainer/model/index.bin").is_some());
         let again = store.model_file(Some(&sd), 5).unwrap();
-        let (a, b) = (sango_core::model::parse_model(&original).unwrap(), sango_core::model::parse_model(&again).unwrap());
+        let (a, b) = (gen6_core::model::parse_model(&original).unwrap(), gen6_core::model::parse_model(&again).unwrap());
         let missing: Vec<&str> = a.bones.iter().map(|x| x.name.as_str()).filter(|n| !b.bones.iter().any(|y| y.name == *n)).collect();
         assert_eq!(a.bones.len(), b.bones.len(), "the skeleton; missing {missing:?}");
         assert_eq!(a.meshes.len(), b.meshes.len(), "the meshes");
-        let textures = sango_core::model::parse_textures(&again).unwrap();
+        let textures = gen6_core::model::parse_textures(&again).unwrap();
         assert!(!textures.is_empty(), "the textures are in the file");
         let by_name: std::collections::HashMap<_, _> = textures.into_iter().map(|t| (t.name.clone(), t)).collect();
-        let image = sango_core::render::render(&b, &by_name, &sango_core::render::Camera::default(), 400, 400);
-        if let Ok(out) = std::env::var("SANGO_TEST_PNG") {
+        let image = gen6_core::render::render(&b, &by_name, &gen6_core::render::Camera::default(), 400, 400);
+        if let Ok(out) = std::env::var("GEN6_TEST_PNG") {
             image::save_buffer(out, &image, 400, 400, image::ColorType::Rgba8).unwrap();
         }
         store.reset_model(&sd, 5).unwrap();

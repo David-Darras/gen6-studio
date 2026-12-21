@@ -23,11 +23,11 @@
 use crate::assets::{attack_motion, Library, Pokemon};
 use crate::debris::{self, Debris};
 use crate::math::{self, V3};
-use sango_choreography::{kind_of, MoveChoreography, Step, Value, FILE_OF_NO_MOVE};
-use sango_core::animation::Look;
-use sango_core::motion::{MotionPack, Pose};
-use sango_core::posing::{bone_of_joints, posed_worlds, rest_worlds, Affine};
-use sango_core::SdCard;
+use gen6_choreography::{kind_of, MoveChoreography, Step, Value, FILE_OF_NO_MOVE};
+use gen6_core::animation::Look;
+use gen6_core::motion::{MotionPack, Pose};
+use gen6_core::posing::{bone_of_joints, posed_worlds, rest_worlds, Affine};
+use gen6_core::SdCard;
 use std::collections::{BTreeMap, HashMap};
 use std::f32::consts::PI;
 use std::rc::Rc;

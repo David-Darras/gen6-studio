@@ -14,9 +14,9 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 //! What the Export and Import buttons of the page work on: a file of an archive, one part of a bundle, or the whole archive.
-//! A changed archive goes to the folder of the mods (see [`sango_core::mods`]): the dump stays as it is.
+//! A changed archive goes to the folder of the mods (see [`gen6_core::mods`]): the dump stays as it is.
 
-use sango_core::{bundle, lz, Garc};
+use gen6_core::{bundle, lz, Garc};
 use std::io::Write;
 use std::path::Path;
 
@@ -73,7 +73,7 @@ fn write_in_place(to: &Path, fill: impl FnOnce(&mut dyn Write) -> Result<(), Str
     if let Some(folder) = to.parent() {
         std::fs::create_dir_all(folder).map_err(error)?;
     }
-    let beside = to.with_extension("sango_new");
+    let beside = to.with_extension("gen6_new");
     let written = std::fs::File::create(&beside).map_err(error).and_then(|file| {
         let mut out = std::io::BufWriter::new(file);
         fill(&mut out)?;

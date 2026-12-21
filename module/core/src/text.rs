@@ -427,7 +427,7 @@ mod test {
     /// the ones of Bulbapedia.
     #[test]
     fn the_texts_of_the_dump_are_written_back_the_same() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let archives: Vec<crate::Garc> = LANGUAGES.iter().map(|l| crate::Garc::open(&dump.archive(l.archive)).unwrap()).collect();
         for (language, garc) in archives.iter().enumerate() {

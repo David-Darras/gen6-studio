@@ -18,7 +18,7 @@
 
 use crate::move_choreography::{kind_of, MoveChoreography, Step, Value};
 use crate::{schema, ARCHIVE};
-use sango_core::{Dump, Garc};
+use gen6_core::{Dump, Garc};
 use std::collections::HashMap;
 
 /// A place of an effect in front of the camera.
@@ -97,7 +97,7 @@ mod test {
     /// larger and turned to it.
     #[test]
     fn the_places_of_the_screen_effects_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let all = screen_placements(&Dump::open(&root).unwrap());
         let place = &all[&464][0];
         assert_eq!((place.choreography, place.distance, place.scale, place.shift, place.turn), (801, 600.0, [10.0; 3], [0.0, 80.0, 0.0], [0.0, 180.0, 0.0]));

@@ -19,9 +19,9 @@
 //! total. A click on a column name sorts the list.
 
 use crate::{form_icon, list_header, paint_named_row, read_list_entries, sort_entries, ListEntry, SortColumn, ARCHIVE, LIST_ROW_HEIGHT, LIST_WIDTH};
-use sango_core::{Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Session};
+use gen6_core::{Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 

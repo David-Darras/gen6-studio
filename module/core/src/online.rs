@@ -288,7 +288,7 @@ mod test {
         assert_eq!(deepl_host("abc"), "https://api.deepl.com");
     }
 
-    /// Needs the network: `cargo test -p sango-core -- --ignored online`.
+    /// Needs the network: `cargo test -p gen6-core -- --ignored online`.
     #[test]
     #[ignore]
     fn pokeapi_knows_pressure_and_not_an_invented_name() {

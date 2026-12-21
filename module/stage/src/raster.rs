@@ -17,10 +17,10 @@
 //! what it holds: the particles then go behind what is nearer.
 
 use crate::math::{self, V3};
-use sango_core::model::{Model, Texture};
-use sango_core::posing::Affine;
-use sango_core::render::{blend, depth_passes, draw_in_picture, has_chip_materials, Picture, Surface};
-use sango_effect::View;
+use gen6_core::model::{Model, Texture};
+use gen6_core::posing::Affine;
+use gen6_core::render::{blend, depth_passes, draw_in_picture, has_chip_materials, Picture, Surface};
+use gen6_effect::View;
 use std::collections::HashMap;
 
 /// A picture that is being drawn: colors from 0 to 255, and the distance of each pixel along the look of the camera.
@@ -153,7 +153,7 @@ fn determinant(matrix: &Affine) -> f32 {
     m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
 
-/// Draws the model of a Pokémon as the game draws it (see `sango_core::render::draw_in_picture`).
+/// Draws the model of a Pokémon as the game draws it (see `gen6_core::render::draw_in_picture`).
 fn draw_pokemon(canvas: &mut Canvas, view: &View, item: &Item) {
     let (tint, strength) = match item.shade {
         Shade::Pokemon { tint, strength } => (tint, strength),
@@ -162,7 +162,7 @@ fn draw_pokemon(canvas: &mut Canvas, view: &View, item: &Item) {
     let seen_of = |p: V3| [math::dot(p, view.right), math::dot(p, view.up), math::dot(p, view.forward)];
     let point = |p: [f32; 3]| seen_of(math::sub(item.matrix.point(p), view.eye));
     let direction = |n: [f32; 3]| seen_of(math::normalized(item.matrix.direction(n)));
-    let seen = sango_core::render::Seen { point: &point, direction: &direction, focal: view.focal * canvas.height as f32, near: view.near, mirrored: determinant(&item.matrix) < 0.0, tint: (tint, strength) };
+    let seen = gen6_core::render::Seen { point: &point, direction: &direction, focal: view.focal * canvas.height as f32, near: view.near, mirrored: determinant(&item.matrix) < 0.0, tint: (tint, strength) };
     draw_in_picture(item.model, item.textures, &seen, Picture { width: canvas.width, height: canvas.height, color: &mut canvas.color, depth: &mut canvas.depth });
 }
 
@@ -193,7 +193,7 @@ fn draw_plain(canvas: &mut Canvas, view: &View, items: &[&Item]) {
         let mirrored = determinant(&item.matrix) < 0.0;
         for (mesh_number, mesh) in item.model.meshes.iter().enumerate().filter(|(_, mesh)| !mesh.hidden) {
             let Some(material) = item.model.materials.get(mesh.material) else { continue };
-            let blended = sango_core::render::is_mixed(material);
+            let blended = gen6_core::render::is_mixed(material);
             let surface = surfaces.len();
             let corners: Vec<Seen> = mesh
                 .vertices
@@ -324,7 +324,7 @@ fn fill(color: &mut [[f32; 3]], depth: &mut [f32], width: usize, first: usize, t
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::model::{Material, Mesh, RenderState, Unit, Vertex};
+    use gen6_core::model::{Material, Mesh, RenderState, Unit, Vertex};
 
     fn square(size: f32, depth: f32, cull: u8) -> Model {
         let corner = |x: f32, y: f32| Vertex { position: [x * size, y * size, depth], normal: [0.0, 0.0, -1.0], uv: [0.0; 2], color: [255; 4], bones: [0; 4], weights: [0.0; 4], rest: [[0.0; 3]; 2], tangent: [0.0; 3], uv1: [0.0; 2], uv2: [0.0; 2] };

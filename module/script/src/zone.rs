@@ -19,7 +19,7 @@
 //! The file of a map is shared with other pages (its settings, its events, its wild Pokémon): a save changes one script and keeps the
 //! rest as it is.
 
-use sango_core::{bundle, lz, Garc, SdCard};
+use gen6_core::{bundle, lz, Garc, SdCard};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -154,8 +154,8 @@ pub fn save(garc: &Garc, sd: &SdCard, map: usize, part: Part, script: &[u8]) -> 
     let folder = folder(sd);
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(format!("{map}.bin"));
-    sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    sango_overworld::write_index(&folder, map, bytes.len())?;
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    gen6_overworld::write_index(&folder, map, bytes.len())?;
     sd.mark_changed(&format!("overworld/zone/{map}.bin"))?;
     Ok(bytes.len())
 }
@@ -172,7 +172,7 @@ pub fn reset(garc: &Garc, sd: &SdCard, map: usize, part: Part) -> Result<(), Str
     let (now, _) = pack(garc, Some(sd), map).ok_or("The file of the map cannot be read.")?;
     if with_script(&now, part, &original)? == game {
         std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        sango_overworld::remove_index(&folder, map)?;
+        gen6_overworld::remove_index(&folder, map)?;
         sd.mark_changed(&format!("overworld/zone/{map}.bin"))
     } else {
         save(garc, sd, map, part, &original).map(|_| ())
@@ -183,13 +183,13 @@ pub fn reset(garc: &Garc, sd: &SdCard, map: usize, part: Part) -> Result<(), Str
 mod test {
     use super::*;
     use crate::{amx::Amx, assembly};
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// With the dump: every script of every map is read, written as text and built again to the same bytes, and a change of one
     /// script goes on the SD card and back.
     #[test]
     fn the_scripts_of_the_maps_are_built_again_and_saved() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         let (mut read, mut wrong) = (0, Vec::new());
@@ -216,7 +216,7 @@ mod test {
         assert!(starters[&12][0].starts_with("square (99, 164) when variable 0x4070 is 5"), "{starters:?}");
         assert!(starters[&16].iter().any(|s| s.starts_with("sign ")) && starters[&14].iter().any(|s| s.starts_with("character ")), "{starters:?}");
 
-        let folder = std::env::temp_dir().join(format!("sango_map_script_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_map_script_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

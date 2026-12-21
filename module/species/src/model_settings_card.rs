@@ -14,12 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 //! The card of the settings of a model: the colors of the shiny Pokémon (the flames and the gas change by them) and the numbers of the
-//! model (height, hitbox, camera, waiting motions). See `sango_core::model_settings` for the file.
+//! model (height, hitbox, camera, waiting motions). See `gen6_core::model_settings` for the file.
 
-use sango_core::model_settings::{ColorChange, ModelNumbers};
-use sango_core::shading::Shadow;
-use sango_pack::library::{BaseColor, ModelEdit};
-use sango_ui::{egui, widget};
+use gen6_core::model_settings::{ColorChange, ModelNumbers};
+use gen6_core::shading::Shadow;
+use gen6_pack::library::{BaseColor, ModelEdit};
+use gen6_ui::{egui, widget};
 
 /// What the user did in the card.
 pub enum Action {
@@ -304,12 +304,12 @@ impl SettingsCard {
         ui.horizontal(|ui| {
             ui.label("Size");
             let mut size = n.size.min(2);
-            let combo = sango_ui::menu::ComboBox::from_id_salt("model_size").width(120.0).selected_text(SIZES[size as usize]).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("model_size").width(120.0).selected_text(SIZES[size as usize]).show_ui(ui, |ui| {
                 for (value, name) in SIZES.iter().enumerate() {
                     widget::menu_value(ui, &mut size, value as u32, *name);
                 }
             });
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut size, &[0, 1, 2]);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut size, &[0, 1, 2]);
             n.size = size;
             back(ui, &mut n.size, game.size);
         });

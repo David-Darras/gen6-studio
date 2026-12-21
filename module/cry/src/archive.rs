@@ -23,10 +23,10 @@
 use crate::adpcm::{self, Coefficients, FRAME_BYTES, FRAME_SAMPLES};
 use crate::Sound;
 
-use sango_core::bytes::{put16, u16_at};
+use gen6_core::bytes::{put16, u16_at};
 
 fn u32_at(bytes: &[u8], at: usize) -> Result<usize, String> {
-    sango_core::bytes::u32_at(bytes, at).map(|value| value as usize)
+    gen6_core::bytes::u32_at(bytes, at).map(|value| value as usize)
 }
 
 /// The place of a block of a file by its number in the header: the start and the size.
@@ -87,7 +87,7 @@ pub fn read_wave(wave: &[u8]) -> Result<Sound, String> {
 }
 
 fn put32(out: &mut [u8], at: usize, value: usize) {
-    sango_core::bytes::put32(out, at, value as u32);
+    gen6_core::bytes::put32(out, at, value as u32);
 }
 
 /// Makes a wave of 4-bit samples from a sound.
@@ -191,12 +191,12 @@ mod test {
         assert!(read_archive(b"not an archive").is_err());
     }
 
-    /// With the dump of the game (`SANGO_DUMP`): the archives of the cries are read, and made again with the same layout (the same size).
+    /// With the dump of the game (`GEN6_DUMP`): the archives of the cries are read, and made again with the same layout (the same size).
     #[test]
     fn the_archives_of_the_game_are_read_and_made_again_with_the_same_layout() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let Ok(dump) = sango_core::Dump::open(&root) else { return };
-        let garc = sango_core::Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let Ok(dump) = gen6_core::Dump::open(&root) else { return };
+        let garc = gen6_core::Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let mut checked = 0;
         for id in [3776usize, 3777, 3779, 3800, 4000, 4593] {
             let Some(file) = garc.first_file(id) else { continue };

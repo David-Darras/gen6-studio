@@ -19,7 +19,7 @@
 //! The studio owns the data. The plugin only reads `species/table.bin` (see [`table`]). The design is in
 //! `docs/species-packs.md`.
 //!
-//! - [`pack`]: the format of a pack (a `.sangopack` ZIP file) and its checks.
+//! - [`pack`]: the format of a pack (a `.gen6pack` ZIP file) and its checks.
 //! - [`library`]: the installed packs, the registry of numbers, and the files written on the SD card.
 //! - [`table`]: the binary file of the plugin.
 //! - [`inc`]: reads the data files that the plugin had before the packs, and makes the first packs from them.
@@ -38,7 +38,7 @@ pub use table::Table;
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::SdCard;
+    use gen6_core::SdCard;
     use crate::table::MegaCondition;
 
     fn species(name: &str) -> PackSpecies {
@@ -69,9 +69,9 @@ mod test {
         let mut g = Pack { id: "game".into(), name: "game".into(), version: "1".into(), ..Pack::default() };
         g.icons = vec![pack::PackIcon { species: Ref::Game(1), form: 0, file: "one".into(), game_file: Some(1), label: String::new() }];
         g.icon_files.insert("one".into(), png);
-        let folder = std::env::temp_dir().join(format!("sango_pack_icons_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_icons_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let (fa, fg) = (folder.join("a.sangopack"), folder.join("g.sangopack"));
+        let (fa, fg) = (folder.join("a.gen6pack"), folder.join("g.gen6pack"));
         a.save(&fa).unwrap();
         g.save(&fg).unwrap();
         // The pictures come back from the file.
@@ -113,10 +113,10 @@ mod test {
         let mut p = Pack { id: "items".into(), name: "items".into(), version: "1".into(), ..Pack::default() };
         p.item_icons = vec![pack::PackItemIcon { game_file: 4, file: "4".into(), label: "Potion".into() }];
         p.item_icon_files.insert("4".into(), png.into_inner());
-        let folder = std::env::temp_dir().join(format!("sango_pack_item_icons_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_item_icons_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sd")).unwrap();
-        let file = folder.join("items.sangopack");
+        let file = folder.join("items.gen6pack");
         p.save(&file).unwrap();
         assert_eq!(Pack::open(&file).unwrap().item_icon_files.len(), 1, "the pictures come back from the file");
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();
@@ -125,7 +125,7 @@ mod test {
         library.install(Pack::open(&file).unwrap()).unwrap();
         library.write_icons(&sd).unwrap();
         let written = sd.read("item/icon/4.bin").unwrap();
-        let clim = sango_core::Clim::parse(&sango_core::lz::decompress(&written).unwrap()).unwrap();
+        let clim = gen6_core::Clim::parse(&gen6_core::lz::decompress(&written).unwrap()).unwrap();
         assert_eq!(&clim.to_rgba().unwrap()[..4], &[0, 132, 255, 255], "the picture is in the file (colors of 5 bits)");
         let index = file_lists_numbers(&sd.read("item/icon/index.bin").unwrap());
         assert_eq!(index, vec![4, 9], "the list of the plugin has both files");
@@ -142,7 +142,7 @@ mod test {
     }
 
     fn file_lists_numbers(index: &[u8]) -> Vec<u32> {
-        sango_core::file_lists::parse_index(index).unwrap().into_iter().map(|(number, _)| number).collect()
+        gen6_core::file_lists::parse_index(index).unwrap().into_iter().map(|(number, _)| number).collect()
     }
 
     /// A pack that is cut in two keeps the numbers: the new pack takes the species over when both are installed together.
@@ -252,7 +252,7 @@ mod test {
 
     #[test]
     fn the_table_is_written_and_read_back_from_the_sd_card() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut library = Library::default();
@@ -276,13 +276,13 @@ mod test {
 
     /// With the data files of the plugin: the table of the three packs made from them is the table that the plugin builds from
     /// the files. Only the model forms differ: Studio gives the places of the models itself, so the test checks that the models
-    /// that were shared are still shared. `SANGO_PLUGIN` is the folder of the plugin repository, `SANGO_OLD_MODELS` the folder of
-    /// the old model files (`pokemodel`) and `SANGO_DUMP` the romfs dump.
+    /// that were shared are still shared. `GEN6_PLUGIN` is the folder of the plugin repository, `GEN6_OLD_MODELS` the folder of
+    /// the old model files (`pokemodel`) and `GEN6_DUMP` the romfs dump.
     #[test]
     fn the_packs_made_from_the_plugin_files_give_the_table_of_the_plugin() {
-        let (Ok(root), Ok(old_models), Ok(dump)) = (std::env::var("SANGO_PLUGIN"), std::env::var("SANGO_OLD_MODELS"), std::env::var("SANGO_DUMP")) else { return };
-        let dump = sango_core::Dump::open(&dump).unwrap();
-        let archive = sango_core::Garc::open(&dump.archive(8)).unwrap();
+        let (Ok(root), Ok(old_models), Ok(dump)) = (std::env::var("GEN6_PLUGIN"), std::env::var("GEN6_OLD_MODELS"), std::env::var("GEN6_DUMP")) else { return };
+        let dump = gen6_core::Dump::open(&dump).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let old = inc::OldModels::open(std::path::Path::new(&old_models), archive.first_file(0).unwrap()).unwrap();
         let read = |name: &str| std::fs::read_to_string(format!("{root}/lib/src/pokemon/data/{name}")).unwrap();
         let gen7 = inc::read_species(&read("gen7_species.inc"), "kGen7Species").unwrap();
@@ -327,15 +327,15 @@ mod test {
     /// A model that the user imports replaces the one of the pack, and the original comes back with the reset.
     #[test]
     fn an_imported_model_replaces_the_model_of_a_species_and_the_original_comes_back() {
-        let outer = std::env::temp_dir().join(format!("sango_pack_import_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_pack_import_{}", std::process::id()));
         let sdmc = outer.join("sdmc");
-        std::fs::create_dir_all(sdmc.join("sango-studio")).unwrap();
+        std::fs::create_dir_all(sdmc.join("gen6-studio")).unwrap();
         let sd = SdCard::open(sdmc.to_str().unwrap()).unwrap();
         let mut pack = pack("modeled", &["Alpha", "Beta"]);
         pack.species[0].model = ModelRef::File { file: "Alpha".into() };
         pack.species[1].model = ModelRef::File { file: "Beta".into() };
         let files_of = |name: &str| -> Vec<Vec<u8>> { (0..8u8).map(|n| vec![name.as_bytes()[0], n, 9, 9]).collect() };
-        let file = sdmc.join("modeled.sangopack");
+        let file = sdmc.join("modeled.gen6pack");
         pack.save_with_models(&file, &mut |name| Ok(files_of(name))).unwrap();
         let mut library = Library::default();
         library.install(Pack::open(&file).unwrap()).unwrap();
@@ -349,7 +349,7 @@ mod test {
         assert_eq!(pack.read_model("Alpha").unwrap(), files_of("Alpha"), "the original is kept");
         assert_eq!(pack.read_model("Beta").unwrap(), files_of("Beta"));
         // The file of the SD card is the one that was written, and it opens again.
-        let on_card = Pack::open(&sd.path("species/packs/modeled.sangopack").unwrap()).unwrap();
+        let on_card = Pack::open(&sd.path("species/packs/modeled.gen6pack").unwrap()).unwrap();
         assert_eq!(on_card.species[0].model, pack.species[0].model);
         // Importing again replaces the imported model.
         library.set_model(&sd, &Ref::key("Alpha"), 0, Some(files_of("Second"))).unwrap();
@@ -368,11 +368,11 @@ mod test {
     /// With the dump of the game: the models of a pack go to `species/model`, in the form that the plugin reads.
     #[test]
     fn the_models_of_a_pack_are_written_where_the_plugin_reads_them() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let outer = std::env::temp_dir().join(format!("sango_pack_models_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let outer = std::env::temp_dir().join(format!("gen6_pack_models_{}", std::process::id()));
         let sdmc = outer.join("sdmc");
-        std::fs::create_dir_all(sdmc.join("sango-studio")).unwrap();
+        std::fs::create_dir_all(sdmc.join("gen6-studio")).unwrap();
         let sd = SdCard::open(sdmc.to_str().unwrap()).unwrap();
         // A pack with two models and three species and forms that use them.
         let mut pack = pack("modeled", &["Alpha", "Beta"]);
@@ -382,7 +382,7 @@ mod test {
         // A form of a species of the game with a model of its own: Venusaur gets one more slot at the end of its list.
         pack.forms.push(PackForm { species: Ref::Game(3), form: 2, name: String::new(), model: Some(ModelRef::File { file: "Gigantamax".into() }), female_model: None, data: pack::to_hex(&[4u8; pack::DATA_SIZE]), mega: None, gender: None });
         let files_of = |name: &str| -> Vec<Vec<u8>> { (0..8u8).map(|n| vec![name.as_bytes()[0], n, 9, 9]).collect() };
-        let file = sdmc.join("modeled.sangopack");
+        let file = sdmc.join("modeled.gen6pack");
         pack.save_with_models(&file, &mut |name| Ok(files_of(name))).unwrap();
         let opened = Pack::open(&file).unwrap();
         assert_eq!(opened.model_names(), ["Alpha", "Beta", "Gigantamax"]);
@@ -412,13 +412,13 @@ mod test {
         assert_eq!(&slot_file(2, 7)[4..], files_of("Beta")[7].as_slice());
         assert_eq!(u32::from_le_bytes(slot_file(2, 7)[..4].try_into().unwrap()) as usize, 4);
         // The own model of the carrier is the file of the game.
-        let archive = sango_core::Garc::open(&dump.archive(library::MODEL_ARCHIVE)).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(library::MODEL_ARCHIVE)).unwrap();
         let victini_first = u16::from_le_bytes([archive.first_file(0).unwrap()[(494 - 1) * 4], archive.first_file(0).unwrap()[(494 - 1) * 4 + 1]]) as usize;
         // The plugin compresses the files of the SD card for the game, so the copies of the files of the game are not compressed.
         let plain = |id: usize| {
             let bytes = archive.first_file(id).unwrap();
-            if sango_core::lz::is_compressed(bytes) {
-                sango_core::lz::decompress(bytes).unwrap()
+            if gen6_core::lz::is_compressed(bytes) {
+                gen6_core::lz::decompress(bytes).unwrap()
             } else {
                 bytes.to_vec()
             }
@@ -447,11 +447,11 @@ mod test {
     /// With the dump of the game: a glow that stays on writes the motion file of the species, with the same size, and an index that lists it.
     #[test]
     fn the_glow_of_a_species_is_written_in_its_motion_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_pack_glow_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_pack_glow_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        let archive = sango_core::Garc::open(&dump.archive(8)).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[642 * 4], list[642 * 4 + 1]]));
         let id = first * 8 + 3 + 5;
@@ -473,23 +473,23 @@ mod test {
     /// With the dump of the game: the colors of the shiny flames of Ponyta are written in the settings file of the model.
     #[test]
     fn a_change_of_the_shiny_colors_is_written_in_the_settings_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_pack_settings_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_pack_settings_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        let archive = sango_core::Garc::open(&dump.archive(8)).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[76 * 4], list[76 * 4 + 1]]));
-        let id = first * 8 + 3 + sango_core::model_settings::FILE_OFFSET;
+        let id = first * 8 + 3 + gen6_core::model_settings::FILE_OFFSET;
         let original = archive.first_file_decompressed(id).unwrap();
-        let (mut numbers, mut colors) = sango_core::model_settings::read(&original).unwrap();
+        let (mut numbers, mut colors) = gen6_core::model_settings::read(&original).unwrap();
         numbers.height += 10;
         colors[0].offset = [0.5, 0.0, 0.0, 0.0];
         let mut library = Library::default();
         library.set_model_edit(77, 0, Some(library::ModelEdit { species: 77, slot: 0, numbers: Some(numbers), colors: Some(colors.clone()), base_colors: None, shadow: None }));
         library.write_models(&folder, &dump).unwrap();
         let written = std::fs::read(folder.join(format!("{id}.pc"))).unwrap();
-        let (back_numbers, back_colors) = sango_core::model_settings::read(&written[4..]).unwrap();
+        let (back_numbers, back_colors) = gen6_core::model_settings::read(&written[4..]).unwrap();
         assert_eq!(back_numbers, numbers);
         assert_eq!(back_colors, colors);
         library.set_model_edit(77, 0, None);
@@ -500,11 +500,11 @@ mod test {
     /// With the dump of the game: the flame colors of the model of Ponyta are written in the file of the model, which keeps its size.
     #[test]
     fn a_change_of_the_colors_of_the_model_is_written_in_its_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_pack_base_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_pack_base_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        let archive = sango_core::Garc::open(&dump.archive(8)).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[76 * 4], list[76 * 4 + 1]]));
         let id = first * 8 + 3;
@@ -515,15 +515,15 @@ mod test {
         library.write_models(&folder, &dump).unwrap();
         let written = std::fs::read(folder.join(format!("{id}.pc"))).unwrap();
         assert_eq!(written.len() - 4, original.len());
-        let (_, parts) = sango_core::bundle::split(&written[4..]).unwrap();
-        let colors = sango_core::model_colors::read(parts[0]).unwrap();
+        let (_, parts) = gen6_core::bundle::split(&written[4..]).unwrap();
+        let colors = gen6_core::model_colors::read(parts[0]).unwrap();
         assert_eq!(&colors.iter().find(|m| m.name == "FireStenA").unwrap().constants[3][..3], &[1, 2, 3]);
         let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn a_species_of_its_own_gets_the_next_free_number() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_new_species_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_new_species_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -549,7 +549,7 @@ mod test {
     /// A species made from nothing shows a model of the game: it can get a model of its own, and give it back.
     #[test]
     fn a_species_of_its_own_gets_a_model_of_its_own_and_gives_it_back() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_species_model_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_species_model_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -596,7 +596,7 @@ mod test {
     /// The icon of the user for a species wins over the icon of a pack, which comes back when the user takes it away.
     #[test]
     fn the_icon_of_the_user_wins_and_goes_with_its_species() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_user_icon_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_user_icon_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -631,14 +631,14 @@ mod test {
     /// A form that names a model of the game gets it back after an import.
     #[test]
     fn a_form_with_a_model_of_the_game_gets_it_back() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_borrowed_form_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_borrowed_form_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let files: Vec<Vec<u8>> = (0..8u8).map(|n| vec![b'F', n, 9, 9]).collect();
         let mut pack = pack("borrowed", &["Alpha"]);
         pack.forms.push(PackForm { species: Ref::key("Alpha"), form: 1, name: String::new(), model: Some(ModelRef::Native { native: 25 }), female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None });
-        let file = folder.join("borrowed.sangopack");
+        let file = folder.join("borrowed.gen6pack");
         pack.save(&file).unwrap();
         let mut library = Library::default();
         library.install(Pack::open(&file).unwrap()).unwrap();
@@ -653,7 +653,7 @@ mod test {
 
     #[test]
     fn a_new_form_is_kept_in_the_pack_of_the_user_and_written_in_the_table() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_new_form_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_new_form_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -686,7 +686,7 @@ mod test {
 
     #[test]
     fn a_form_for_the_females_has_its_own_data_and_is_kept_with_its_gender() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_gender_form_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_gender_form_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -710,7 +710,7 @@ mod test {
 
     #[test]
     fn a_new_form_gets_a_model_of_its_own_and_gives_it_back() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_form_model_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_form_model_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

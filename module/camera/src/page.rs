@@ -20,7 +20,7 @@
 
 use crate::rest::Static;
 use crate::Dynamic;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_ui::{egui, widget, Module, Session};
 
 /// The Camera page.
 #[derive(Default)]
@@ -77,12 +77,12 @@ mod test {
     /// The two parts are saved and discarded together, and each tab draws in a window of 1326 x 785 points.
     #[test]
     fn the_two_parts_fit_one_screen() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_camera_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_camera_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("sdmc/sango-studio")).unwrap();
-        let sd = sango_core::SdCard::open_with(folder.join("sdmc/sango-studio").to_str().unwrap(), None).unwrap();
-        let mut session = Session { dump: sango_core::Dump::open(&root).ok(), sd: Some(sd), save_file: None, focus_page: false };
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio")).unwrap();
+        let sd = gen6_core::SdCard::open_with(folder.join("sdmc/gen6-studio").to_str().unwrap(), None).unwrap();
+        let mut session = Session { dump: gen6_core::Dump::open(&root).ok(), sd: Some(sd), save_file: None, focus_page: false };
         let mut page = CameraPage::default();
         let ctx = egui::Context::default();
         for tab in 0..2 {

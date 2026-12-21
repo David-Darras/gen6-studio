@@ -23,9 +23,9 @@
 //! script number starts it. The plugin reads the file each time that the event starts, so a change is used at once.
 
 use crate::create_model::{self as model, Block, Compare, Condition, Event, COUNT, FIRST_SCRIPT, MAX_STEPS};
-use sango_core::SdCard;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::SdCard;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::path::PathBuf;
 
 fn source_path(number: usize) -> String {
@@ -51,7 +51,7 @@ pub struct Creator {
     chosen: usize,
     status: Option<(bool, String)>,
     /// Undo and redo of the events.
-    history: sango_ui::history::History<Vec<Event>>,
+    history: gen6_ui::history::History<Vec<Event>>,
 }
 
 impl Default for Creator {
@@ -244,7 +244,7 @@ impl Creator {
 /// A picker of the items of the game.
 fn item_field(ui: &mut egui::Ui, value: &mut u32) {
     let mut number = (*value).min(u32::from(u16::MAX)) as u16;
-    if sango_species::menus::item_menu(ui, "item", &mut number, 280.0, true) {
+    if gen6_species::menus::item_menu(ui, "item", &mut number, 280.0, true) {
         *value = u32::from(number);
     }
 }
@@ -252,7 +252,7 @@ fn item_field(ui: &mut egui::Ui, value: &mut u32) {
 /// A picker of the species of the game and of the packs, and of their forms: each form is a Pokémon of its own ("Rotom-Heat").
 fn species_field(ui: &mut egui::Ui, species: &mut u32, form: &mut u32) {
     let mut value = (*species as usize, *form as usize);
-    if sango_species::menus::pokemon_menu(ui, "species", &mut value, 280.0, None, None) {
+    if gen6_species::menus::pokemon_menu(ui, "species", &mut value, 280.0, None, None) {
         *species = value.0 as u32;
         *form = value.1 as u32;
     }
@@ -266,21 +266,21 @@ fn number_field(ui: &mut egui::Ui, label: &str, value: &mut u32, max: u32) {
 fn flag_field(ui: &mut egui::Ui, flag: &mut u32, save: &mut bool) {
     ui.label(widget::hint("Flag"));
     widget::spin(ui, flag, 0.0, 4095.0);
-    ui.selectable_value(save, true, "of Sango");
+    ui.selectable_value(save, true, "of Gen6");
     ui.selectable_value(save, false, "of the game");
 }
 
 fn condition_fields(ui: &mut egui::Ui, condition: &mut Condition) {
     let mut kind = condition.kind();
-    let combo = sango_ui::menu::ComboBox::from_id_salt("condition").selected_text(condition.label()).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt("condition").selected_text(condition.label()).show_ui(ui, |ui| {
         for place in 0..Condition::KINDS {
-            if sango_ui::widget::menu_row(ui, kind == place, Condition::of_kind(place).label()).clicked() {
+            if gen6_ui::widget::menu_row(ui, kind == place, Condition::of_kind(place).label()).clicked() {
                 kind = place;
             }
         }
     });
     let kinds: Vec<_> = (0..Condition::KINDS).collect();
-    sango_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &kinds);
+    gen6_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &kinds);
     if kind != condition.kind() {
         *condition = Condition::of_kind(kind);
     }
@@ -293,12 +293,12 @@ fn condition_fields(ui: &mut egui::Ui, condition: &mut Condition) {
         Condition::Money { amount } => number_field(ui, "money or more:", amount, 999_999),
         Condition::Variable { variable, compare, value } => {
             number_field(ui, "variable", variable, 511);
-            let combo = sango_ui::menu::ComboBox::from_id_salt("compare").selected_text(compare.label()).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("compare").selected_text(compare.label()).show_ui(ui, |ui| {
                 for option in Compare::ALL {
-                    sango_ui::widget::menu_value(ui, compare, option, option.label());
+                    gen6_ui::widget::menu_value(ui, compare, option, option.label());
                 }
             });
-            sango_ui::focus::combo_arrows(ui, &combo.response, compare, &Compare::ALL);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, compare, &Compare::ALL);
             number_field(ui, "", value, 65535);
         }
         Condition::Ask => {
@@ -312,7 +312,7 @@ fn fields(ui: &mut egui::Ui, block: &mut Block) {
     match block {
         Block::Say { text, talk } => {
             ui.vertical(|ui| {
-                sango_ui::game_text::edit(ui, ("script_text", text as *const String as usize), text, 2, 420.0).on_hover_text("The text. It uses the readable form of the text editor of the plugin.");
+                gen6_ui::game_text::edit(ui, ("script_text", text as *const String as usize), text, 2, 420.0).on_hover_text("The text. It uses the readable form of the text editor of the plugin.");
                 ui.horizontal(|ui| {
                     ui.selectable_value(talk, true, "Conversation window");
                     ui.selectable_value(talk, false, "Sign window");
@@ -334,7 +334,7 @@ fn fields(ui: &mut egui::Ui, block: &mut Block) {
             ui.selectable_value(on, false, "Clear");
         }
         Block::SetVariable { variable, value } => {
-            number_field(ui, "Variable of Sango", variable, 511);
+            number_field(ui, "Variable of Gen6", variable, 511);
             number_field(ui, "gets", value, 65535);
         }
         Block::Sound { sound } | Block::Jingle { sound } => number_field(ui, "Sound number", sound, 65535),
@@ -346,10 +346,10 @@ fn fields(ui: &mut egui::Ui, block: &mut Block) {
         }
         Block::TrainerBattle { trainer } => number_field(ui, "Trainer number", trainer, 65535),
         Block::Warp { map, x, z } => {
-            let mut fields = sango_overworld::PlaceFields { map: (*map).min(65535) as u16, x: *x as i32, z: *z as i32, height: 0.0 };
+            let mut fields = gen6_overworld::PlaceFields { map: (*map).min(65535) as u16, x: *x as i32, z: *z as i32, height: 0.0 };
             let id = format!("script_warp_{:p}", map as *const u32);
-            let shows = sango_overworld::PlaceShows { lock_map: false, height: false };
-            if sango_overworld::place_widget_with(ui, &id, "Script", &mut fields, None, true, shows) {
+            let shows = gen6_overworld::PlaceShows { lock_map: false, height: false };
+            if gen6_overworld::place_widget_with(ui, &id, "Script", &mut fields, None, true, shows) {
                 *map = u32::from(fields.map);
                 *x = fields.x.clamp(0, 65535) as u32;
                 *z = fields.z.clamp(0, 65535) as u32;
@@ -428,14 +428,14 @@ fn blocks_ui(ui: &mut egui::Ui, blocks: &mut Vec<Block>) {
                         });
                     }
                     Block::Choice { question, options } => {
-                        sango_ui::game_text::edit(ui, ("script_question", question as *const String as usize), question, 2, 420.0).on_hover_text("The question");
+                        gen6_ui::game_text::edit(ui, ("script_question", question as *const String as usize), question, 2, 420.0).on_hover_text("The question");
                         let mut remove = None;
                         let many = options.len() > 2;
                         for (index, (name, inside)) in options.iter_mut().enumerate() {
                             ui.push_id(("choice", index), |ui| {
                                 ui.horizontal(|ui| {
                                     ui.label(widget::hint(&format!("Choice {}", index + 1)));
-                                    sango_ui::game_text::edit(ui, ("script_choice", index), name, 1, 200.0);
+                                    gen6_ui::game_text::edit(ui, ("script_choice", index), name, 1, 200.0);
                                     if many && widget::button(ui, "Remove the choice") {
                                         remove = Some(index);
                                     }

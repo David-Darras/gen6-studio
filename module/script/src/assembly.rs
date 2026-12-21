@@ -416,11 +416,11 @@ mod test {
     /// With the dump: every script of the game goes to text and comes back as the same file.
     #[test]
     fn the_scripts_of_the_game_come_back_from_their_text() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let (mut checked, mut lines) = (0, 0);
         for archive in [7usize, 29, 89] {
-            let garc = sango_core::Garc::open(&dump.archive(archive)).unwrap();
+            let garc = gen6_core::Garc::open(&dump.archive(archive)).unwrap();
             for id in 0..garc.file_count() {
                 let Some(bytes) = garc.first_file_decompressed(id) else { continue };
                 if bytes.len() < 8 || u16::from_le_bytes([bytes[4], bytes[5]]) != crate::amx::MAGIC {
@@ -441,10 +441,10 @@ mod test {
 
     #[test]
     fn the_named_text_gives_the_same_file_and_the_addresses_of_its_lines() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let names = crate::natives::display_names();
-        let garc = sango_core::Garc::open(&dump.archive(29)).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(29)).unwrap();
         let mut named = 0;
         for id in 0..garc.file_count() {
             let Some(bytes) = garc.first_file_decompressed(id) else { continue };

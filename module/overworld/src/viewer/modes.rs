@@ -2,8 +2,8 @@
 //! things (objects, tall grass, a path, cliffs, stairs, what the ground allows, its height, events) with a brush.
 
 use eframe::egui;
-use sango_ui::theme::color;
-use sango_ui::widget;
+use gen6_ui::theme::color;
+use gen6_ui::widget;
 
 use super::chrome::{self, Tool};
 use super::draw::{Brush, ALL_BRUSHES, BRUSHES, MAX_LEVEL, SOFT_PATH, TALL_GRASS};

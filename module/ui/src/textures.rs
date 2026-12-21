@@ -143,6 +143,6 @@ mod test {
         let mut found = Vec::new();
         scan(&root.join("module"), &mut found);
         scan(&root.join("app/src"), &mut found);
-        assert!(found.is_empty(), "use sango_ui::textures::load in: {found:?}");
+        assert!(found.is_empty(), "use gen6_ui::textures::load in: {found:?}");
     }
 }

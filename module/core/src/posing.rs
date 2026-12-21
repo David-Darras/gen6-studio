@@ -327,7 +327,7 @@ mod test {
     /// bone named by the pose does not move).
     #[test]
     fn the_rest_pose_of_the_motions_is_the_one_of_the_model() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let archive = crate::Garc::open(&dump.archive(8)).unwrap();
         let part = |file: usize| -> Vec<u8> {

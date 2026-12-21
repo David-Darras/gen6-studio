@@ -17,7 +17,7 @@
 //! the name that the plugin reads: the place of the form in the archive (`species/level_up_moves/5.bin`). The other files change place
 //! without the archive (see `SdCard`).
 
-use sango_core::{evolution, file_lists, learnset, Garc, SdCard};
+use gen6_core::{evolution, file_lists, learnset, Garc, SdCard};
 
 /// Moves the old files. Gives the number of files that were moved.
 pub fn migrate(sd: &SdCard, species: &Garc) -> Result<usize, String> {
@@ -56,10 +56,10 @@ mod test {
 
     #[test]
     fn the_files_by_species_and_form_get_the_number_of_their_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let species = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
-        let outer = std::env::temp_dir().join(format!("sango_old_layout_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_old_layout_{}", std::process::id()));
         std::fs::create_dir_all(&outer).unwrap();
         let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
         sd.write("pokemon/learnset/1_0.bin", &[1, 0, 1, 0, 255, 255, 255, 255]).unwrap();

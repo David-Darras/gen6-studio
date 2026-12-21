@@ -30,7 +30,7 @@ pub mod game_files;
 pub mod presets;
 pub mod reasons;
 
-use sango_core::text::LANGUAGES;
+use gen6_core::text::LANGUAGES;
 
 /// The most rules in one ability, the most conditions in one rule and the most actions in one rule.
 pub const MAX_RULES: usize = 8;
@@ -802,14 +802,14 @@ impl<'a> Reader<'a> {
         let raw = self.take(length * 2)?;
         let units: Vec<u16> = raw.chunks(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
         // The characters of the game, in the plain form of the texts: the tags are `[color sky]`, `[tag ...]`...
-        Ok(sango_core::text::chars_to_text(&units))
+        Ok(gen6_core::text::chars_to_text(&units))
     }
 }
 
 /// Writes a text as a 16-bit length and the characters of the game. The text is in the plain form of the texts of the game
 /// (`[color sky]`, `[[`...): a text that has a wrong mark is written as it is.
 pub fn write_text(out: &mut Vec<u8>, text: &str) {
-    let units: Vec<u16> = sango_core::text::text_to_chars(text).unwrap_or_else(|_| text.encode_utf16().collect());
+    let units: Vec<u16> = gen6_core::text::text_to_chars(text).unwrap_or_else(|_| text.encode_utf16().collect());
     out.extend_from_slice(&(units.len() as u16).to_le_bytes());
     for unit in units {
         out.extend_from_slice(&unit.to_le_bytes());
@@ -971,7 +971,7 @@ fn find(list: &[(i16, &'static str)], value: i16) -> &'static str {
 
 /// The name of a type from its number.
 pub fn type_name(value: i16) -> &'static str {
-    usize::try_from(value).ok().and_then(|n| sango_species_base::TYPE_NAMES.get(n).copied()).unwrap_or("?")
+    usize::try_from(value).ok().and_then(|n| gen6_species_base::TYPE_NAMES.get(n).copied()).unwrap_or("?")
 }
 
 /// The name of a target.
@@ -1010,7 +1010,7 @@ pub fn condition_sentence(condition: &Condition) -> String {
         ConditionKind::CausedByOther => "another Pokémon causes it".into(),
         ConditionKind::OwnerHasStatus => format!("this Pokémon has {}", status_or_any_name(condition.arg)),
         ConditionKind::OtherHasStatus => format!("the other Pokémon has {}", status_or_any_name(condition.arg)),
-        ConditionKind::OtherHasAbility => format!("the other Pokémon has the ability {}", sango_species_base::live::ability_name(condition.arg.max(0) as usize)),
+        ConditionKind::OtherHasAbility => format!("the other Pokémon has the ability {}", gen6_species_base::live::ability_name(condition.arg.max(0) as usize)),
         ConditionKind::PowerAtMost => format!("the power of the move is {} or less", condition.arg),
         ConditionKind::MoveIsStab => "the move has a type of its user".into(),
         ConditionKind::CriticalHit => "the move is a critical hit".into(),
@@ -1027,7 +1027,7 @@ pub fn condition_sentence(condition: &Condition) -> String {
         ConditionKind::DefenderIsAlly => "the target is an ally".into(),
         ConditionKind::OtherSharesType => "the Pokémon share a type".into(),
         ConditionKind::OtherHasType => format!("the other Pokémon has the type {}", type_name(condition.arg)),
-        ConditionKind::OwnerIsSpecies => format!("this Pokémon is {}", sango_species_base::species_name(condition.arg.max(0) as usize)),
+        ConditionKind::OwnerIsSpecies => format!("this Pokémon is {}", gen6_species_base::species_name(condition.arg.max(0) as usize)),
         ConditionKind::SameGender => "both Pokémon have the same gender".into(),
         ConditionKind::OppositeGender => "the Pokémon have opposite genders".into(),
         ConditionKind::Not => "the next condition is false".into(),
@@ -1062,7 +1062,7 @@ pub fn action_sentence(action: &Action) -> String {
         ActionKind::BlockEffectChance => "block the secondary effect of the move".into(),
         ActionKind::Heal => format!("heal {who} by {}% of its maximum HP", action.a),
         ActionKind::ChangeType => format!("change the type of {who} to {}", type_name(action.a)),
-        ActionKind::UseMove => format!("this Pokémon uses {}", sango_species_base::live::move_name(action.a.max(0) as usize)),
+        ActionKind::UseMove => format!("this Pokémon uses {}", gen6_species_base::live::move_name(action.a.max(0) as usize)),
         ActionKind::MultiplyValue => format!("multiply the value by {}", action.b as f32 / 100.0),
         ActionKind::DamageHp => format!("{who} loses {}% of its maximum HP", action.a),
         ActionKind::ConsumeItem => "use up the item".into(),

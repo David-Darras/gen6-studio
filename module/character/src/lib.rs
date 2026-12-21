@@ -25,14 +25,14 @@
 pub mod names;
 pub mod store;
 
-use sango_core::model::Texture;
-use sango_core::render::{render, Camera};
-use sango_core::{Dump, SdCard};
-use sango_ui::history::{Step, Steps};
-use sango_ui::picker::{picker, Group};
-use sango_ui::retired::Retired;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::model::Texture;
+use gen6_core::render::{render, Camera};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::{Step, Steps};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::retired::Retired;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use store::{Loaded, Store};
@@ -47,9 +47,9 @@ const FIRST_MODEL: usize = 34;
 fn groups(labels: &[String], changed: &[usize]) -> Vec<Group> {
     let mut result = Vec::new();
     if !changed.is_empty() {
-        result.push(Group { title: "Changed by you".to_string(), entries: changed.iter().filter_map(|&n| labels.get(n).map(|l| (n as u16, sango_ui::picker::numbered(n, labels.len(), l)))).collect() });
+        result.push(Group { title: "Changed by you".to_string(), entries: changed.iter().filter_map(|&n| labels.get(n).map(|l| (n as u16, gen6_ui::picker::numbered(n, labels.len(), l)))).collect() });
     }
-    result.push(Group { title: "Characters of the game".to_string(), entries: labels.iter().enumerate().map(|(n, l)| (n as u16, sango_ui::picker::numbered(n, labels.len(), l))).collect() });
+    result.push(Group { title: "Characters of the game".to_string(), entries: labels.iter().enumerate().map(|(n, l)| (n as u16, gen6_ui::picker::numbered(n, labels.len(), l))).collect() });
     result
 }
 
@@ -77,7 +77,7 @@ pub struct Character {
     /// The SD card of the steps.
     steps_card: Option<PathBuf>,
     /// The export or the import of all the characters, while it runs.
-    all: Option<sango_ui::task::Task>,
+    all: Option<gen6_ui::task::Task>,
 }
 
 impl Default for Character {
@@ -167,7 +167,7 @@ impl Character {
                 if let Some(old) = self.picture.take() {
                     self.retired.keep(old);
                 }
-                self.picture = Some(sango_ui::textures::load(ui.ctx(), "character_view", image, egui::TextureOptions::LINEAR));
+                self.picture = Some(gen6_ui::textures::load(ui.ctx(), "character_view", image, egui::TextureOptions::LINEAR));
             }
             self.dirty = false;
         }
@@ -185,7 +185,7 @@ impl Character {
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
         let name = self.labels.get(self.chosen).cloned().unwrap_or_default().replace(' ', "_").to_lowercase();
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{name}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{name}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = store.export(sd, self.chosen).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}. The file has the animations of the character: one for each motion.", path.display())),
@@ -195,16 +195,16 @@ impl Character {
 
     /// Writes every character in a folder that the user chooses.
     fn export_all(&mut self, dump: &Dump, sd: Option<&SdCard>) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for all the characters").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for all the characters").pick_folder() else { return };
         let (dump, sd) = (dump.clone(), sd.cloned());
-        self.all = Some(sango_ui::task::Task::start("Export all the characters", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
+        self.all = Some(gen6_ui::task::Task::start("Export all the characters", move |progress| Store::open(&dump)?.export_all(sd.as_ref(), &folder, progress)));
     }
 
     /// Takes the models of the files of a folder that the user chooses.
     fn import_all(&mut self, dump: &Dump, sd: &SdCard) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
         let (dump, sd, scale) = (dump.clone(), sd.clone(), f64::from(self.scale));
-        self.all = Some(sango_ui::task::Task::start("Import all the characters", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
+        self.all = Some(gen6_ui::task::Task::start("Import all the characters", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
     }
 
     fn reset(&mut self, sd: &SdCard) {
@@ -245,7 +245,7 @@ impl Character {
 
     fn import(&mut self, sd: &SdCard) {
         let Some(store) = &self.store else { return };
-        let Some(file) = sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
+        let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
         let before = Store::card_file(sd, self.chosen);
         self.status = Some(match store.import(sd, self.chosen, &file, f64::from(self.scale)) {
             Ok(()) => {
@@ -302,7 +302,7 @@ impl Module for Character {
         widget::card(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.label(widget::hint("Character"));
-                let shown = format!("{}{}", sango_ui::picker::numbered(self.chosen, self.labels.len(), self.labels.get(self.chosen).map_or("", String::as_str)), if changed_packs.contains(&self.chosen) { " (changed)" } else { "" });
+                let shown = format!("{}{}", gen6_ui::picker::numbered(self.chosen, self.labels.len(), self.labels.get(self.chosen).map_or("", String::as_str)), if changed_packs.contains(&self.chosen) { " (changed)" } else { "" });
                 let mut value = self.chosen as u16;
                 picker(ui, "character_model", &shown, 320.0, &mut value, None, || groups(&self.labels, &changed_packs));
                 self.chosen = value as usize;
@@ -366,7 +366,7 @@ mod test {
     #[test]
     fn the_page_opens_on_a_noble_of_the_battle_chateau() {
         assert!(names::NAMES.contains(&(FIRST_MODEL as u16, "Battle Chateau Noble A")));
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut page = Character::default();
         page.open(&Dump::open(&root).unwrap());
         page.load(None);
@@ -375,18 +375,18 @@ mod test {
 
     #[test]
     fn all_the_characters_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let outer = std::env::temp_dir().join(format!("sango_character_all_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let outer = std::env::temp_dir().join(format!("gen6_character_all_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outer);
         let models = outer.join("models");
         std::fs::create_dir_all(&models).unwrap();
         let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
-        let store = Store::open(&sango_core::Dump::open(&root).unwrap()).unwrap();
+        let store = Store::open(&gen6_core::Dump::open(&root).unwrap()).unwrap();
         assert_eq!(store.pack_of(std::path::Path::new(&Store::file_name(172, "May (2)"))), Some(172));
         assert_eq!(store.pack_of(std::path::Path::new("may.glb")), None);
         // One character is enough to check the way back: the others take the same code.
         std::fs::write(models.join(Store::file_name(172, "May")), store.export(Some(&sd), 172).unwrap()).unwrap();
-        let progress = sango_ui::task::Progress::default();
+        let progress = gen6_ui::task::Progress::default();
         assert_eq!(store.import_all(&sd, &models, 1.0, &progress).unwrap(), "0 characters changed.");
         assert_eq!((progress.fraction(), Store::card_file(&sd, 172)), (1.0, None));
         let _ = std::fs::remove_dir_all(&outer);
@@ -395,13 +395,13 @@ mod test {
     /// With the dump: the reset of a model is a step, undo puts the file of the card back, redo removes it again.
     #[test]
     fn a_reset_is_undone_and_done_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_character_undo_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_character_undo_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut page = Character::default();
-        page.open(&sango_core::Dump::open(&root).unwrap());
+        page.open(&gen6_core::Dump::open(&root).unwrap());
         Store::put_card_file(&sd, page.chosen, Some(b"a model")).unwrap();
         page.reset(&sd);
         assert_eq!(Store::card_file(&sd, page.chosen), None);

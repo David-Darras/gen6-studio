@@ -14,10 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 use crate::rom::{self, Node, RomSetup, MAX_HIDDEN, NAME_LETTERS, ROM_FILE, TEXT_LETTERS, VERSION_LETTERS};
-use sango_core::SdCard;
-use sango_ui::history::History;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::history::History;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
@@ -124,7 +124,7 @@ impl MenuPage {
         widget::card(ui, |ui| {
             ui.set_width(720.0_f32.min(ui.available_width()));
             ui.label(widget::title("Credits of the ROM"));
-            ui.label(widget::hint("The splash screen shows them when the game starts. The name of the Sango plugin and its author stay on a small line at the bottom."));
+            ui.label(widget::hint("The splash screen shows them when the game starts. The name of the Gen6 plugin and its author stay on a small line at the bottom."));
             ui.add_space(4.0);
             egui::Grid::new("menu_credits").num_columns(2).spacing(egui::vec2(18.0, 8.0)).min_col_width(160.0).show(ui, |ui| {
                 ui.label("Name of the ROM");
@@ -273,17 +273,17 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> (SdCard, PathBuf) {
-        let folder = std::env::temp_dir().join(format!("sango_menu_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_menu_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         (SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap(), folder)
     }
 
-    /// With `SANGO_PLUGIN` set to the folder of the plugin: every entry that a page of the plugin adds with a fixed name is in the list of
+    /// With `GEN6_PLUGIN` set to the folder of the plugin: every entry that a page of the plugin adds with a fixed name is in the list of
     /// the studio. When the plugin gets a new entry, this test fails: run `python tools/gen_menu_tree.py` in the folder of the plugin.
     #[test]
     fn the_list_has_every_entry_of_the_plugin() {
-        let Ok(plugin) = std::env::var("SANGO_PLUGIN") else { return };
+        let Ok(plugin) = std::env::var("GEN6_PLUGIN") else { return };
         let known: HashSet<String> = rom::parse_tree(SNAPSHOT).iter().map(|node| node.name().to_string()).collect();
         // The pages that no entry opens by name: the tool lists their entries apart.
         let mut known = known;
@@ -330,7 +330,7 @@ mod test {
                 });
             }
         };
-        let count = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).map_or(0, |list| list.len());
+        let count = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).map_or(0, |list| list.len());
         frame(&mut page);
         let closed = count(&ctx);
         assert!(page.children.get("Battle").is_some_and(|places| places.iter().any(|&place| page.nodes[place].is_page)), "Battle has pages inside");
@@ -369,7 +369,7 @@ mod test {
         assert!(page.nodes.len() > 100, "the list of the studio is read");
         assert!(!page.unsaved(), "the page changes nothing by itself");
         // The boxes of the list are in the same order as the lines: the page Cheats is one of them.
-        let list = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap_or_default();
+        let list = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
         let mut hidden_by_key = false;
         let mut seen = 0;
         for place in 0..80 {
@@ -379,7 +379,7 @@ mod test {
             let widgets: Vec<_> = list(&ctx).into_iter().filter(|one| one.rect.top() > 200.0).collect();
             seen = widgets.len();
             let Some(one) = widgets.get(place) else { break };
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), one.id));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), one.id));
             frame(&mut page, Default::default());
             let key = egui::RawInput { events: vec![egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }], ..Default::default() };
             frame(&mut page, key);
@@ -389,7 +389,7 @@ mod test {
             }
         }
         assert!(hidden_by_key, "no box hides the page Cheats ({seen} widgets): {:?}", page.setup);
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(page.setup.hidden.is_empty(), "undone: {:?}", page.setup);
         page.setup.set_hidden("Overworld > Teleport", true);
         page.setup.name = "My ROM".into();

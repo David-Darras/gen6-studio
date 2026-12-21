@@ -29,12 +29,12 @@ mod texts;
 mod tools;
 
 use data::{count, Def, Group, Kind, MoveData, DEFS, UNUSED};
-use sango_core::{Bundle, Dump, Garc};
-use sango_species_base::battle_icons;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Bundle, Dump, Garc};
+use gen6_species_base::battle_icons;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
-use sango_species::SpeciesTable;
+use gen6_species::SpeciesTable;
 
 /// The narrowest and the widest column of cards, in points.
 const COLUMN_MIN: f32 = 300.0;
@@ -85,7 +85,7 @@ pub struct Move {
     /// The names of the moves in the list, as the user has them.
     list_names: Option<Vec<String>>,
     /// The entries that are not the same as in the game, found again from time to time.
-    modified: sango_core::modified::Cache,
+    modified: gen6_core::modified::Cache,
     /// The rows of the romfs for the list: the data without the names.
     rows: Vec<picker::Row>,
     index: Option<Index>,
@@ -95,26 +95,26 @@ pub struct Move {
     /// The language of the texts of a new move.
     custom_language: usize,
     /// Who learns each move, and the dump, the SD card and the number of changes of the files that it was read with.
-    learners: Result<std::collections::BTreeMap<u16, sango_species::Learners>, String>,
+    learners: Result<std::collections::BTreeMap<u16, gen6_species::Learners>, String>,
     learners_of: Option<(Option<PathBuf>, Option<PathBuf>, u64)>,
     /// The icons of the Pokémon that learn the move.
     species_table: SpeciesTable,
     /// The width of a column of cards, from the room of the window.
     column: f32,
     /// What the choreography of the animation card starts from.
-    animation_start: sango_choreography::Start,
+    animation_start: gen6_choreography::Start,
     /// What happened at the last click of the animation card: true for a success.
     animation_status: Option<(bool, String)>,
     /// How much higher than its room the page was at the last draw, in points: 0 when all of it shows.
     #[cfg(test)]
     overflow: f32,
     /// The rules that replace the code of the moves of the game.
-    game_rules: sango_rules::game_files::Store,
+    game_rules: gen6_rules::game_files::Store,
     /// The reaction of the game as rules, for the open move of the game that has no file yet. It goes in `game_rules` at the
     /// first change.
-    draft: Option<(u16, Vec<sango_rules::Rule>)>,
+    draft: Option<(u16, Vec<gen6_rules::Rule>)>,
     /// Undo and redo of the data of the open move.
-    history: sango_ui::history::History<MoveData>,
+    history: gen6_ui::history::History<MoveData>,
     /// The last value that the user changed, and what the move was before.
     rule_edit: Option<RuleEdit>,
 }
@@ -147,7 +147,7 @@ impl Default for Move {
             texts: texts::MoveTexts::default(),
             tools: tools::Tools::default(),
             store: custom::Store::default(),
-            custom_language: sango_ui::language::preferred(),
+            custom_language: gen6_ui::language::preferred(),
             learners: Ok(Default::default()),
             learners_of: None,
             species_table: Default::default(),
@@ -156,7 +156,7 @@ impl Default for Move {
             animation_status: None,
             #[cfg(test)]
             overflow: 0.0,
-            game_rules: sango_rules::game_files::Store::new(&sango_rules::game_files::MOVES),
+            game_rules: gen6_rules::game_files::Store::new(&gen6_rules::game_files::MOVES),
             draft: None,
             history: Default::default(),
             rule_edit: None,
@@ -168,7 +168,7 @@ impl Move {
     /// Opens the archives of a dump.
     fn open(&mut self, dump: &Dump) {
         self.root = Some(dump.root().to_path_buf());
-        self.bundle = Garc::open(&dump.archive(data::ARCHIVE)).ok().and_then(|garc| sango_core::moves::bundle_bytes(&garc)).and_then(|bytes| Bundle::parse(bytes).ok());
+        self.bundle = Garc::open(&dump.archive(data::ARCHIVE)).ok().and_then(|garc| gen6_core::moves::bundle_bytes(&garc)).and_then(|bytes| Bundle::parse(bytes).ok());
         self.texts.open(dump);
         battle_icons::load(dump);
         self.list_names = None;
@@ -209,8 +209,8 @@ impl Move {
     }
 
     /// The data of a move as the user has it: the SD card first, then the romfs.
-    fn current(&self, sd: Option<&sango_core::SdCard>, id: usize) -> Option<MoveData> {
-        if id >= sango_core::custom_item::FIRST_ID {
+    fn current(&self, sd: Option<&gen6_core::SdCard>, id: usize) -> Option<MoveData> {
+        if id >= gen6_core::custom_item::FIRST_ID {
             return self.store.find(id).map(|c| c.data.clone());
         }
         let on_card = sd.and_then(|sd| sd.read(&data::sd_path(id))).and_then(|b| MoveData::from_bytes(&b).ok());
@@ -224,9 +224,9 @@ impl Move {
         self.modified
             .get(|| {
                 let romfs = |name: &str| name.parse::<usize>().ok().and_then(|id| bundle.as_ref()?.resource(id)).map(|bytes| bytes.to_vec());
-                let mut set: std::collections::HashSet<usize> = sango_core::modified::changed_files(sd, data::SD_FOLDER, &romfs).iter().filter_map(|name| name.parse().ok()).collect();
+                let mut set: std::collections::HashSet<usize> = gen6_core::modified::changed_files(sd, data::SD_FOLDER, &romfs).iter().filter_map(|name| name.parse().ok()).collect();
                 let files: Vec<usize> = texts::FIELDS.iter().map(|field| field.file).collect();
-                set.extend(sango_core::modified::changed_text_lines(sd, &files, &|language, file| texts.romfs(language, file)));
+                set.extend(gen6_core::modified::changed_text_lines(sd, &files, &|language, file| texts.romfs(language, file)));
                 set
             })
             .clone()
@@ -260,7 +260,7 @@ impl Move {
 
     /// True when the open move is a new move of the user (not a move of the game).
     fn is_custom(&self) -> bool {
-        self.id >= sango_core::custom_item::FIRST_ID
+        self.id >= gen6_core::custom_item::FIRST_ID
     }
 
     /// The highest number that the list shows: the last move of the game, or the last new move.
@@ -338,12 +338,12 @@ impl Move {
     }
 
     /// The reactions of a move of the game: the code of the game as rules, or why there are none (see
-    /// `sango_rules::game_files`).
+    /// `gen6_rules::game_files`).
     fn game_reactions_tab(&mut self, ui: &mut egui::Ui, session: &Session) {
         let id = self.id as u16;
-        let preset = sango_rules::presets::game_move_rules(id);
-        let reason = sango_rules::reasons::move_reason(id);
-        if let Some(status) = sango_rules::game_files::reactions_tab(ui, &mut self.game_rules, &mut self.draft, id, preset, &reason, session.sd.as_ref()) {
+        let preset = gen6_rules::presets::game_move_rules(id);
+        let reason = gen6_rules::reasons::move_reason(id);
+        if let Some(status) = gen6_rules::game_files::reactions_tab(ui, &mut self.game_rules, &mut self.draft, id, preset, &reason, session.sd.as_ref()) {
             self.status = Some(status);
         }
     }
@@ -539,11 +539,11 @@ impl Move {
     fn named_line(&self, ui: &mut egui::Ui, data: &mut MoveData, key: &str) {
         self.line(ui, data, key, |ui, value, def| {
             let Kind::Named(list) = def.kind else { return };
-            let text = list.iter().find(|(v, _)| v == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
+            let text = list.iter().find(|(v, _)| v == value).map_or_else(|| gen6_ui::picker::numbered(*value, gen6_ui::picker::max_of(list.iter().map(|(v, _)| *v)), "Unknown"), |(v, name)| gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
             let place = list.iter().position(|(v, _)| v == value);
-            let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(self.column - NAMES_WIDTH - 12.0).height(360.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(self.column - NAMES_WIDTH - 12.0).height(360.0).show_ui(ui, |ui| {
                 for (number, name) in list.iter() {
-                    let row = widget::menu_row(ui, *value == *number, sango_ui::picker::numbered(number, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
+                    let row = widget::menu_row(ui, *value == *number, gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
                     if row.clicked() {
                         *value = *number;
                     }
@@ -563,10 +563,10 @@ impl Move {
     fn choice_line(&self, ui: &mut egui::Ui, data: &mut MoveData, key: &str) {
         self.line(ui, data, key, |ui, value, def| {
             let Kind::Choice(list) = def.kind else { return };
-            let text = list.get(*value as usize).map_or_else(|| sango_ui::picker::numbered(*value, list.len(), "Unknown"), |s| sango_ui::picker::numbered(*value, list.len(), s));
-            let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(self.column - NAMES_WIDTH - 12.0).show_ui(ui, |ui| {
+            let text = list.get(*value as usize).map_or_else(|| gen6_ui::picker::numbered(*value, list.len(), "Unknown"), |s| gen6_ui::picker::numbered(*value, list.len(), s));
+            let combo = gen6_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(self.column - NAMES_WIDTH - 12.0).show_ui(ui, |ui| {
                 for (place, name) in list.iter().enumerate() {
-                    let row = widget::menu_row(ui, *value == place as i32, sango_ui::picker::numbered(place, list.len(), name));
+                    let row = widget::menu_row(ui, *value == place as i32, gen6_ui::picker::numbered(place, list.len(), name));
                     if row.clicked() {
                         *value = place as i32;
                     }
@@ -615,14 +615,14 @@ impl Move {
             egui::Grid::new("move_basics").num_columns(2).spacing([8.0, 3.0]).show(ui, |ui| {
                 self.line(ui, data, "type", |ui, value, _| {
                     let mut kind = (*value).clamp(0, 31) as u8;
-                    sango_species_base::type_menu(ui, "move_type", &mut kind, None);
+                    gen6_species_base::type_menu(ui, "move_type", &mut kind, None);
                     *value = kind as i32;
                     widget::link(ui, "Type", kind as usize);
                 });
                 self.choice_line(ui, data, "category");
                 self.line(ui, data, "damage_kind", |ui, value, _| {
                     ui.horizontal(|ui| {
-                        let kinds = [("Status", sango_core::moves::Category::Status), ("Physical", sango_core::moves::Category::Physical), ("Special", sango_core::moves::Category::Special)];
+                        let kinds = [("Status", gen6_core::moves::Category::Status), ("Physical", gen6_core::moves::Category::Physical), ("Special", gen6_core::moves::Category::Special)];
                         for (place, (name, category)) in kinds.iter().enumerate() {
                             let mut on = *value == place as i32;
                             let before = on;
@@ -707,10 +707,10 @@ impl Move {
                 for (stat, stages, chance) in [("stat_1", "stat_1_stages", "stat_1_chance"), ("stat_2", "stat_2_stages", "stat_2_chance"), ("stat_3", "stat_3_stages", "stat_3_chance")] {
                     self.cell(ui, data, stat, |ui, value, def| {
                         let Kind::Choice(list) = def.kind else { return };
-                        let text = list.get(*value as usize).map_or_else(|| sango_ui::picker::numbered(*value, list.len(), "Unknown"), |s| sango_ui::picker::numbered(*value, list.len(), s));
-                        let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(list_width).show_ui(ui, |ui| {
+                        let text = list.get(*value as usize).map_or_else(|| gen6_ui::picker::numbered(*value, list.len(), "Unknown"), |s| gen6_ui::picker::numbered(*value, list.len(), s));
+                        let combo = gen6_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(list_width).show_ui(ui, |ui| {
                             for (place, name) in list.iter().enumerate() {
-                                let row = widget::menu_row(ui, *value == place as i32, sango_ui::picker::numbered(place, list.len(), name));
+                                let row = widget::menu_row(ui, *value == place as i32, gen6_ui::picker::numbered(place, list.len(), name));
                                 if row.clicked() {
                                     *value = place as i32;
                                 }
@@ -786,9 +786,9 @@ impl Move {
             ui.horizontal(|ui| {
                 ui.label("Language").on_hover_text("The language of the texts that the page shows and changes.");
                 if self.store.find(id).is_some() {
-                    sango_ui::language::menu(ui, "move_new_language", &mut self.custom_language, None);
+                    gen6_ui::language::menu(ui, "move_new_language", &mut self.custom_language, None);
                 } else {
-                    sango_ui::language::menu(ui, "move_text_language", &mut self.texts.language, None);
+                    gen6_ui::language::menu(ui, "move_text_language", &mut self.texts.language, None);
                 }
             });
             if let Some(entry) = self.store.find_mut(id) {
@@ -800,7 +800,7 @@ impl Move {
                 // A new move has a card for its choreography instead (see `animation_card`).
                 ui.horizontal(|ui| {
                     ui.label("Choreography").on_hover_text("The animation of the move in battle.");
-                    widget::link(ui, "Choreography", sango_choreography::file_of_move(id));
+                    widget::link(ui, "Choreography", gen6_choreography::file_of_move(id));
                 });
             }
         });
@@ -817,13 +817,13 @@ impl Move {
                 ui.label(widget::hint("The SD card is not chosen."));
                 return;
             };
-            if !sango_choreography::has_move_file(sd, id) {
+            if !gen6_choreography::has_move_file(sd, id) {
                 ui.label(widget::hint("This move has no choreography yet: in battle it plays the animation of Tackle."));
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Start from");
                     self.animation_start.ui(ui, "move_animation");
                     if widget::button(ui, "Make the choreography") {
-                        self.animation_status = Some(match sango_choreography::create_for_move(sd, session.dump.as_ref(), id, self.animation_start.source()) {
+                        self.animation_status = Some(match gen6_choreography::create_for_move(sd, session.dump.as_ref(), id, self.animation_start.source()) {
                             Ok(()) => (true, "The choreography is made. Open it to add its steps.".to_string()),
                             Err(message) => (false, message),
                         });
@@ -831,29 +831,29 @@ impl Move {
                 });
             } else {
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(format!("Choreography: the file {}", sango_choreography::file_of_move(id)));
+                    ui.label(format!("Choreography: the file {}", gen6_choreography::file_of_move(id)));
                     if widget::button(ui, "Edit the choreography") {
-                        sango_choreography::request_file(ui.ctx(), sango_choreography::file_of_move(id));
+                        gen6_choreography::request_file(ui.ctx(), gen6_choreography::file_of_move(id));
                         widget::open_page(ui.ctx(), "Choreography");
                     }
                     if widget::confirm_button(ui, "Remove", "Click again to remove") {
-                        self.animation_status = Some(match sango_choreography::remove_for_move(sd, id) {
+                        self.animation_status = Some(match gen6_choreography::remove_for_move(sd, id) {
                             Ok(()) => (true, "The choreography is removed.".to_string()),
                             Err(message) => (false, message),
                         });
                     }
                 });
                 // The animation that the Pokémon plays: the first step of the choreography that gives it.
-                if let Some(mut choreography) = sango_choreography::read_move_choreography(sd, id) {
-                    let poses = sango_choreography::animations();
+                if let Some(mut choreography) = gen6_choreography::read_move_choreography(sd, id) {
+                    let poses = gen6_choreography::animations();
                     let now = choreography.attacker_animation();
                     let shown = now.and_then(|pose| poses.iter().find(|(number, _)| *number == pose).map(|(_, name)| name.to_string())).unwrap_or_else(|| if now.is_some() { "Another animation".to_string() } else { "Not chosen".to_string() });
                     ui.horizontal(|ui| {
                         ui.label("The Pokémon plays").on_hover_text("The animation of the Pokémon that uses the move: Idle, Idle B, an attack... The choreography has a step for it at its first frame.");
                         let mut chosen = None;
-                        let combo = sango_ui::menu::ComboBox::from_id_salt("move_animation_pose").selected_text(shown).width(200.0).height(360.0).show_ui(ui, |ui| {
+                        let combo = gen6_ui::menu::ComboBox::from_id_salt("move_animation_pose").selected_text(shown).width(200.0).height(360.0).show_ui(ui, |ui| {
                             for (number, name) in &poses {
-                                if sango_ui::widget::menu_row(ui, now == Some(*number), sango_ui::picker::numbered(number, sango_ui::picker::max_of(poses.iter().map(|(n, _)| *n)), name)).clicked() {
+                                if gen6_ui::widget::menu_row(ui, now == Some(*number), gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(poses.iter().map(|(n, _)| *n)), name)).clicked() {
                                     chosen = Some(*number);
                                 }
                             }
@@ -861,12 +861,12 @@ impl Move {
                         let numbers: Vec<i32> = poses.iter().map(|(number, _)| *number).collect();
                         // A pose that is not in the list stays until the first arrow, which starts from the first row.
                         let mut arrow = now.unwrap_or_else(|| numbers.first().copied().unwrap_or(0));
-                        if sango_ui::focus::combo_arrows(ui, &combo.response, &mut arrow, &numbers) {
+                        if gen6_ui::focus::combo_arrows(ui, &combo.response, &mut arrow, &numbers) {
                             chosen = Some(arrow);
                         }
                         if let Some(pose) = chosen {
                             choreography.set_attacker_animation(pose);
-                            self.animation_status = Some(match sango_choreography::write_move_choreography(sd, id, &mut choreography) {
+                            self.animation_status = Some(match gen6_choreography::write_move_choreography(sd, id, &mut choreography) {
                                 Ok(()) => (true, "The Pokémon plays this animation.".to_string()),
                                 Err(message) => (false, message),
                             });
@@ -990,10 +990,10 @@ impl Move {
     /// The card of the Pokémon that learn the open move, for each way to learn it, in `height` points.
     fn learners_card(&mut self, ui: &mut egui::Ui, session: &Session, height: f32) {
         // The files are read again after a change: a learnset of the Species page counts at once.
-        let key = (session.dump.as_ref().map(|dump| dump.root().to_path_buf()), session.sd.as_ref().map(|sd| sd.root().to_path_buf()), sango_core::change_count());
+        let key = (session.dump.as_ref().map(|dump| dump.root().to_path_buf()), session.sd.as_ref().map(|sd| sd.root().to_path_buf()), gen6_core::change_count());
         if self.learners_of.as_ref() != Some(&key) {
             self.learners_of = Some(key);
-            self.learners = sango_species::move_learners(session);
+            self.learners = gen6_species::move_learners(session);
             self.species_table.load(session);
         }
         widget::card(ui, |ui| {
@@ -1021,7 +1021,7 @@ impl Move {
             let ways = needed.iter().filter(|&&rows| rows > 0).count();
             let room = height - 70.0 - ways as f32 * 24.0;
             let rows = shared_rows(&needed, (room / SpeciesTable::ICON_ROW_HEIGHT).max(0.0) as usize);
-            for (way, title) in sango_species::LEARNING_WAYS.iter().enumerate() {
+            for (way, title) in gen6_species::LEARNING_WAYS.iter().enumerate() {
                 let list = &found[way];
                 if list.is_empty() {
                     continue;
@@ -1029,7 +1029,7 @@ impl Move {
                 ui.label(egui::RichText::new(format!("{title} ({})", list.len())).strong());
                 let clicked = ui.push_id(way, |ui| self.species_table.icons(ui, "move_learners", list, rows[way] as f32 * SpeciesTable::ICON_ROW_HEIGHT)).inner;
                 if let Some((species, form)) = clicked {
-                    sango_species_base::open_species_form(ui.ctx(), species, form);
+                    gen6_species_base::open_species_form(ui.ctx(), species, form);
                 }
             }
         });
@@ -1139,7 +1139,7 @@ impl Module for Move {
             self.load(session);
         }
         let session: &Session = session;
-        sango_species_base::battle_icons::refresh_custom_types(session.sd.as_ref());
+        gen6_species_base::battle_icons::refresh_custom_types(session.sd.as_ref());
         self.top_bar(ui, session);
         if let Some(target) = self.pending_open {
             let what = format!("the move {}", self.id);
@@ -1178,10 +1178,10 @@ mod test {
     /// With the dump of the game: the page draws for some moves, with the texts, the reactions and the data, and the notes find their examples.
     #[test]
     fn the_page_draws_for_some_moves() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_move_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_move_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Move::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Move, session: &mut Session| {
@@ -1211,10 +1211,10 @@ mod add_test {
     /// page; it is deleted.
     #[test]
     fn a_new_move_is_made_and_edited_like_the_others() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_move_add_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_move_add_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Move::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Move, session: &mut Session| {
@@ -1247,16 +1247,16 @@ mod add_test {
         // The animation card: a choreography copied from a move of the game, then the animation that the Pokémon plays.
         let sd = session.sd.clone().unwrap();
         frame(&mut other, &mut session);
-        assert!(!sango_choreography::has_move_file(&sd, 900));
+        assert!(!gen6_choreography::has_move_file(&sd, 900));
         assert_eq!(other.overflow, 0.0, "the card that offers the templates fits the window too");
-        sango_choreography::create_for_move(&sd, session.dump.as_ref(), 900, Some(1)).unwrap();
+        gen6_choreography::create_for_move(&sd, session.dump.as_ref(), 900, Some(1)).unwrap();
         frame(&mut other, &mut session);
         frame(&mut other, &mut session);
         assert_eq!(other.overflow, 0.0, "the page with the animation card still fits the window");
-        let mut choreography = sango_choreography::read_move_choreography(&sd, 900).unwrap();
+        let mut choreography = gen6_choreography::read_move_choreography(&sd, 900).unwrap();
         choreography.set_attacker_animation(21);
-        sango_choreography::write_move_choreography(&sd, 900, &mut choreography).unwrap();
-        assert_eq!(sango_choreography::read_move_choreography(&sd, 900).unwrap().attacker_animation(), Some(21));
+        gen6_choreography::write_move_choreography(&sd, 900, &mut choreography).unwrap();
+        assert_eq!(gen6_choreography::read_move_choreography(&sd, 900).unwrap().attacker_animation(), Some(21));
         other.delete_move(&session);
         assert!(other.store.find(900).is_none() && session.sd.as_ref().unwrap().read("move/custom/900.bin").is_none());
         let _ = std::fs::remove_dir_all(&folder);
@@ -1281,11 +1281,11 @@ mod game_rules_test {
     /// shows at once, also for a move that many Pokémon learn or that has rules.
     #[test]
     fn the_page_fits_in_the_window() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let session = Session { dump: Some(sango_core::Dump::open(&root).unwrap()), sd: None, save_file: None, focus_page: true };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), sd: None, save_file: None, focus_page: true };
         let mut page = Move::default();
         let ctx = egui::Context::default();
-        sango_ui::theme::apply(&ctx);
+        gen6_ui::theme::apply(&ctx);
         // Pound, Toxic (nearly all the Pokémon learn it), Protect, Swords Dance.
         for id in [1, 92, 182, 14] {
             page.id = id;
@@ -1311,7 +1311,7 @@ mod game_rules_test {
         let mut page = Move { id: 506, ..Move::default() };
         draw(&mut page, &session);
         assert!(!page.game_rules.changed(), "drawing the reaction of the game changes nothing");
-        assert_eq!(page.draft.as_ref().map(|d| d.1.clone()), sango_rules::presets::game_move_rules(506));
+        assert_eq!(page.draft.as_ref().map(|d| d.1.clone()), gen6_rules::presets::game_move_rules(506));
         page.draft.as_mut().unwrap().1[0].actions[0].b = 300;
         draw(&mut page, &session);
         assert!(page.game_rules.changed() && page.draft.is_none());

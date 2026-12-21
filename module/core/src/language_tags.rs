@@ -84,7 +84,7 @@ mod test {
     /// With the dump of the game: the seven tags are found, with their size.
     #[test]
     fn the_tags_of_the_languages_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let tags = super::load(&dump);
         assert!(tags.iter().all(|tag| matches!(tag, Some((40, 20, pixels)) if pixels.len() == 40 * 20 * 4)));

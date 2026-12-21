@@ -497,7 +497,7 @@ mod test {
     /// leaves the other files as they were.
     #[test]
     fn a_file_of_an_archive_of_the_game_is_written_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let mut done = 0;
         for number in dump.archive_numbers() {
@@ -655,12 +655,12 @@ mod test {
         assert!(Garc::parse(bytes).unwrap_err().contains("0x0400"));
     }
 
-    /// With the dump of the game: set `SANGO_DUMP` to the folder that has the folder `a`.
+    /// With the dump of the game: set `GEN6_DUMP` to the folder that has the folder `a`.
     ///
     /// The test checks what the format says on every archive of the dump.
     #[test]
     fn every_archive_of_the_dump_has_the_known_layout() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let mut checked = 0;
         for number in dump.archive_numbers() {

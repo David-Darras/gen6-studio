@@ -82,7 +82,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> SdCard {
-        let path = std::env::temp_dir().join(format!("sango_backup_{name}_{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("gen6_backup_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();
         SdCard::open(path.to_str().unwrap()).unwrap()

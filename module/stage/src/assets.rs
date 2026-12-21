@@ -17,11 +17,11 @@
 //! the place of the battle. The files that the user changed on the SD card come first.
 
 use crate::clip::CameraClip;
-use sango_core::animation::Look;
-use sango_core::model::{first_bone_name, parse_model, parse_textures, Material, Model, Stage, Texture};
-use sango_core::motion::MotionPack;
-use sango_core::{lz, Bundle, Garc, SdCard, Session};
-use sango_effect::Effect;
+use gen6_core::animation::Look;
+use gen6_core::model::{first_bone_name, parse_model, parse_textures, Material, Model, Stage, Texture};
+use gen6_core::motion::MotionPack;
+use gen6_core::{lz, Bundle, Garc, SdCard, Session};
+use gen6_effect::Effect;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -132,7 +132,7 @@ pub struct ModelFile {
 /// A particle effect with its pictures.
 pub struct EffectFile {
     pub effect: Effect,
-    pub looks: Vec<sango_effect::Look>,
+    pub looks: Vec<gen6_effect::Look>,
 }
 
 /// A place of a battle: a model, its pictures and the animation of its materials.
@@ -276,7 +276,7 @@ impl Library {
         if let Some(garc) = self.archives.get(&number) {
             return Some(garc.clone());
         }
-        let garc = Rc::new(Garc::open(&sango_core::archive_path(self.root.as_ref()?, number)).ok()?);
+        let garc = Rc::new(Garc::open(&gen6_core::archive_path(self.root.as_ref()?, number)).ok()?);
         self.archives.insert(number, garc.clone());
         Some(garc)
     }
@@ -364,7 +364,7 @@ impl Library {
             0..=11 => 1,
             _ => (number(8) as usize).min(2),
         };
-        let no_jump = self.archive(sango_species_base::ARCHIVE).and_then(|garc| sango_species_base::game_data(&garc, choice.species, choice.form)).is_some_and(|data| data.ev_yield & 0x1000 != 0);
+        let no_jump = self.archive(gen6_species_base::ARCHIVE).and_then(|garc| gen6_species_base::game_data(&garc, choice.species, choice.form)).is_some_and(|data| data.ev_yield & 0x1000 != 0);
         let top = model.meshes.iter().flat_map(|m| &m.vertices).map(|v| v.position[1]).fold(0.0, f32::max);
         Ok(Pokemon { choice, model, textures, motions, looks, endless, keys, height, shown_height, size, no_jump, top })
     }
@@ -400,7 +400,7 @@ impl Library {
                 None => self.archive(EFFECTS)?.first_file_decompressed(id)?,
             };
             let effect = Effect::parse(&bytes).ok()?;
-            let looks = sango_effect::looks(&effect);
+            let looks = gen6_effect::looks(&effect);
             Some(Rc::new(EffectFile { effect, looks }))
         })();
         self.effects.insert(number, loaded.clone());

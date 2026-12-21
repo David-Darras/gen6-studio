@@ -20,10 +20,10 @@
 //! the nine places. They go on the SD card as `battle/rest_camera.csv`; the plugin writes them in the table of the game. The file
 //! does not exist while the page has the numbers of the game.
 
-use sango_core::SdCard;
-use sango_stage::{default_camera, CameraPreview, Shot};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::SdCard;
+use gen6_stage::{default_camera, CameraPreview, Shot};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 
 const FILE: &str = "battle/rest_camera.csv";
 const SIZES: [&str; 3] = ["Small", "Medium", "Large"];
@@ -267,10 +267,10 @@ mod test {
 
     #[test]
     fn a_changed_place_goes_on_the_sd_card_and_the_game_numbers_remove_it() {
-        let folder = std::env::temp_dir().join(format!("sango_rest_camera_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_rest_camera_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("sdmc/sango-studio")).unwrap();
-        let sd = SdCard::open_with(folder.join("sdmc/sango-studio").to_str().unwrap(), None).unwrap();
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio")).unwrap();
+        let sd = SdCard::open_with(folder.join("sdmc/gen6-studio").to_str().unwrap(), None).unwrap();
         let mut page = Static::default();
         page.load(&sd);
         page.places.0[0][0][0][2] += 40.0;
@@ -291,10 +291,10 @@ mod test {
     /// The page fits a window of 1326 x 785 points.
     #[test]
     fn the_page_fits_one_screen() {
-        let folder = std::env::temp_dir().join(format!("sango_rest_camera_fit_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_rest_camera_fit_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("sdmc/sango-studio")).unwrap();
-        let sd = SdCard::open_with(folder.join("sdmc/sango-studio").to_str().unwrap(), None).unwrap();
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio")).unwrap();
+        let sd = SdCard::open_with(folder.join("sdmc/gen6-studio").to_str().unwrap(), None).unwrap();
         let mut session = Session { dump: None, sd: Some(sd), save_file: None, focus_page: false };
         let mut page = Static::default();
         let ctx = egui::Context::default();
@@ -314,12 +314,12 @@ mod test {
     /// With the dump of the game: the preview draws the two Pokémon, the page fits the window, and a farther camera changes the picture.
     #[test]
     fn the_preview_follows_the_camera() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_rest_camera_view_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_rest_camera_view_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("sdmc/sango-studio")).unwrap();
-        let sd = SdCard::open_with(folder.join("sdmc/sango-studio").to_str().unwrap(), None).unwrap();
-        let mut session = Session { dump: sango_core::Dump::open(&root).ok(), sd: Some(sd), save_file: None, focus_page: false };
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio")).unwrap();
+        let sd = SdCard::open_with(folder.join("sdmc/gen6-studio").to_str().unwrap(), None).unwrap();
+        let mut session = Session { dump: gen6_core::Dump::open(&root).ok(), sd: Some(sd), save_file: None, focus_page: false };
         let mut page = Static::default();
         let ctx = egui::Context::default();
         let frames = |page: &mut Static, session: &mut Session| -> f32 {

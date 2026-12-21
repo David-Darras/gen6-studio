@@ -620,7 +620,7 @@ mod test {
     /// With the dump: every trainer, team and class of the game is read and written again byte for byte.
     #[test]
     fn the_trainers_of_the_game_come_back_byte_for_byte() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let data = crate::Garc::open(&dump.archive(DATA_ARCHIVE)).unwrap();
         let teams = crate::Garc::open(&dump.archive(TEAM_ARCHIVE)).unwrap();
@@ -669,7 +669,7 @@ mod test {
     /// With the dump: the messages and the pictures of the game are found like the game finds them.
     #[test]
     fn the_messages_and_the_pictures_of_the_game_are_found() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let messages = crate::Garc::open(&dump.archive(MESSAGE_ARCHIVE)).unwrap();
         let (offsets, table) = (messages.first_file(0).unwrap(), messages.first_file(1).unwrap());

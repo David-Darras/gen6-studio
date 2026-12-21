@@ -13,16 +13,16 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The start page: the user gives the folders that Sango Studio needs, and runs the game.
+//! The start page: the user gives the folders that Gen6 Studio needs, and runs the game.
 //!
 //! The two folders of the studio and the save file are in one card, and the card "Run" under it has the two folders of the build. A
 //! path is used when the user presses Enter in its field, or picks it with Browse. The button "Start from zero" is at the top, under the name of the game.
 
 mod run;
 
-use sango_core::SD_FOLDER_NAME;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SD_FOLDER_NAME;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 /// What one of the folders says about itself.
 enum State<'a> {
@@ -84,7 +84,7 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
                 apply = true;
             }
             if widget::button(ui, "Browse...") {
-                let dialog = sango_ui::dialog::FileDialog::new().set_title(picker);
+                let dialog = gen6_ui::dialog::FileDialog::new().set_title(picker);
                 let chosen = if pick == Pick::File { dialog.pick_file() } else { dialog.pick_folder() };
                 if let Some(chosen) = chosen {
                     field.text = chosen.to_string_lossy().to_string();
@@ -92,7 +92,7 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
                 }
             }
             if pick == Pick::FolderOrGame && widget::button(ui, "Game file...") {
-                let dialog = sango_ui::dialog::FileDialog::new().set_title(picker).add_filter("Game file", &["cci", "3ds", "cia"]);
+                let dialog = gen6_ui::dialog::FileDialog::new().set_title(picker).add_filter("Game file", &["cci", "3ds", "cia"]);
                 if let Some(chosen) = dialog.pick_file() {
                     field.text = chosen.to_string_lossy().to_string();
                     apply = true;
@@ -156,7 +156,7 @@ impl Home {
                 self.save.text = save.to_string_lossy().to_string();
             }
         }
-        ui.heading(sango_core::NAME);
+        ui.heading(gen6_core::NAME);
         ui.add_space(8.0);
         if let Some(sd) = session.sd.clone() {
             self.zero(ui, &sd);
@@ -202,7 +202,7 @@ impl Home {
             if path_row(ui, "Romfs dump or game file of the update, version 1.4 or 1.5 (read only)", "C:\\...\\0004000E0011C500 or C:\\...\\update.cia", "Folder of the romfs dump of the update, or decrypted update file", Pick::FolderOrGame, &mut self.update, state_of(&update_error, &update_path)) {
                 self.update.error = session.set_update(&self.update.text).err();
             }
-            ui.label(widget::hint("The update has newer archives (texts among them): Sango Studio reads them over the dump of the game. It finds this folder alone when it is next to the dump of the game, or the file 0004000E....cia when it is next to the game file. A decrypted .cci, .3ds or .cia is unpacked once into a cache folder of Sango Studio."));
+            ui.label(widget::hint("The update has newer archives (texts among them): Gen6 Studio reads them over the dump of the game. It finds this folder alone when it is next to the dump of the game, or the file 0004000E....cia when it is next to the game file. A decrypted .cci, .3ds or .cia is unpacked once into a cache folder of Gen6 Studio."));
             ui.add_space(10.0);
 
             let sd_path = session.sd.as_ref().map(|s| s.root().to_string_lossy().to_string());
@@ -229,7 +229,7 @@ const STEPS: [(&str, &[&str]); 5] = [
     (
         "Get the game",
         &[
-            "You need your own copy of Pokemon X, Y, Omega Ruby or Alpha Sapphire, with its update (version 1.5 for X and Y, 1.4 for Omega Ruby and Alpha Sapphire). Sango Studio does not give the game.",
+            "You need your own copy of Pokemon X, Y, Omega Ruby or Alpha Sapphire, with its update (version 1.5 for X and Y, 1.4 for Omega Ruby and Alpha Sapphire). Gen6 Studio does not give the game.",
             "On a real 3DS, the console must run custom firmware (Luma3DS). On a computer, use the emulator Azahar 2126.0.",
         ],
     ),
@@ -237,7 +237,7 @@ const STEPS: [(&str, &[&str]); 5] = [
         "Dump the romfs of the game",
         &[
             "Dump the romfs of the base game, version 1.0: the base game holds all the archives. Do this BEFORE you install the update.",
-            "The romfs is the folder with all the data of the game. Sango Studio reads it and never changes it.",
+            "The romfs is the folder with all the data of the game. Gen6 Studio reads it and never changes it.",
             "In Azahar: right click the game in the list, then \"Dump RomFS\".",
             "On a 3DS: open GodMode9 (hold START when you switch on the console), mount the base game (not the update), and copy its RomFS folder to the SD card, then to the computer.",
             "Then give this folder in the card below, \"Romfs dump\".",
@@ -248,9 +248,9 @@ const STEPS: [(&str, &[&str]); 5] = [
     (
         "Choose the SD card folder",
         &[
-            "This is the folder where Sango Studio writes your changes. The game reads them from the same place.",
-            "In Azahar: menu File, then \"Open Azahar Folder\", then sdmc, then make a folder with the name sango-studio.",
-            "On a 3DS: the folder sango-studio at the root of the SD card.",
+            "This is the folder where Gen6 Studio writes your changes. The game reads them from the same place.",
+            "In Azahar: menu File, then \"Open Azahar Folder\", then sdmc, then make a folder with the name gen6-studio.",
+            "On a 3DS: the folder gen6-studio at the root of the SD card.",
         ],
     ),
     (
@@ -303,7 +303,7 @@ impl Home {
 
 impl Home {
     /// The button that removes all the files of the studio, to start again from zero. A click asks first, in a card.
-    fn zero(&mut self, ui: &mut egui::Ui, sd: &sango_core::SdCard) {
+    fn zero(&mut self, ui: &mut egui::Ui, sd: &gen6_core::SdCard) {
         if !self.asking {
             let (response, clicked) = widget::button_response(ui, egui::RichText::new("Start from zero").color(color::WHITE), Some(color::ACCENT));
             response.on_hover_text("Removes all the files of the studio: the changes that you made, the maps, the installed packs, the 3D models, the cries, the texts, the music files and the sound effects. The game goes back to its own data. The dump of the game, the settings of the program and the files of the plugin outside the folder of the studio (the names, the scripts) stay.");

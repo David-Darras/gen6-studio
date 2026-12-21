@@ -14,13 +14,13 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 //! The new abilities: the Ability page lists them with the abilities of the game and edits their texts with the same menus. Only the
-//! reactions have their own tab (see the crate `sango-rules`). The page writes one file for each ability on the SD card (see
+//! reactions have their own tab (see the crate `gen6-rules`). The page writes one file for each ability on the SD card (see
 //! [`crate::rules`]).
 
 use crate::rules::{self, Context, CustomAbility};
-use sango_core::SdCard;
-use sango_ui::theme::color;
-use sango_ui::egui;
+use gen6_core::SdCard;
+use gen6_ui::theme::color;
+use gen6_ui::egui;
 
 /// The folder of the files on the SD card.
 const FOLDER: &str = "ability";
@@ -168,14 +168,14 @@ impl Store {
 pub fn texts_ui(ui: &mut egui::Ui, ability: &mut CustomAbility, language: &mut usize, online: &mut crate::online::OnlineUi) {
     egui::Grid::new("custom_ability_texts").num_columns(2).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label("Language").on_hover_text("The language of the texts that the page shows and changes.");
-        sango_ui::language::menu(ui, "ability_new_language", language, None);
+        gen6_ui::language::menu(ui, "ability_new_language", language, None);
         ui.end_row();
         let place = (*language).min(7);
         ui.label("Name");
-        sango_ui::game_text::edit(ui, ("custom_ability_name", ability.id, place), &mut ability.names[place], 1, 300.0).on_hover_text("A new ability starts with the same text in every language: write the text of each language.");
+        gen6_ui::game_text::edit(ui, ("custom_ability_name", ability.id, place), &mut ability.names[place], 1, 300.0).on_hover_text("A new ability starts with the same text in every language: write the text of each language.");
         ui.end_row();
         ui.label("Description");
-        sango_ui::game_text::edit(ui, ("custom_ability_description", ability.id, place), &mut ability.descriptions[place], 3, 520.0);
+        gen6_ui::game_text::edit(ui, ("custom_ability_description", ability.id, place), &mut ability.descriptions[place], 3, 520.0);
         ui.end_row();
     });
     online.ui(ui, ability, *language);
@@ -183,7 +183,7 @@ pub fn texts_ui(ui: &mut egui::Ui, ability: &mut CustomAbility, language: &mut u
 
 /// What a new ability does: its reactions.
 pub fn reactions_ui(ui: &mut egui::Ui, ability: &mut CustomAbility) {
-    sango_rules::editor::rules_editor(ui, &format!("ability_{}", ability.id), &mut ability.rules, Context::Ability);
+    gen6_rules::editor::rules_editor(ui, &format!("ability_{}", ability.id), &mut ability.rules, Context::Ability);
     for problem in ability.problems() {
         ui.label(egui::RichText::new(problem).color(color::ROSE).size(13.5));
     }
@@ -195,7 +195,7 @@ mod test {
     use crate::rules::{Action, ActionKind, Condition, ConditionKind, Rule};
 
     fn folder(name: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("sango_custom_{name}_{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("gen6_custom_{name}_{}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
         path
     }

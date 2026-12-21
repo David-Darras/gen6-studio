@@ -31,7 +31,7 @@ pub struct Param {
 #[derive(Clone, Copy, Debug)]
 pub struct ValueList {
     pub name: &'static str,
-    /// The enum classes of the Sango plugin that hold these values (`overworld::Facing`).
+    /// The enum classes of the Gen6 plugin that hold these values (`overworld::Facing`).
     pub enums: &'static str,
     /// The value, the name of its enumerator in the plugin (empty when the plugin has none), and what it means.
     pub items: &'static [(i64, &'static str, &'static str)],
@@ -42,7 +42,7 @@ pub struct ValueList {
 #[derive(Clone, Copy, Debug)]
 pub struct Native {
     pub name: &'static str,
-    /// The name in the words of the Sango plugin (a verb first, `get_player_gender`). The assembler accepts both names.
+    /// The name in the words of the Gen6 plugin (a verb first, `get_player_gender`). The assembler accepts both names.
     pub alias: &'static str,
     pub group: &'static str,
     pub params: &'static [Param],

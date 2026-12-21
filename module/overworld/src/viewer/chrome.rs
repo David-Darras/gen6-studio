@@ -120,9 +120,9 @@ const NORTH_UP: f32 = std::f32::consts::FRAC_PI_2;
 const ISO_YAW: f32 = 0.8;
 const ISO_PITCH: f32 = 0.7;
 
-/// The colors of the window are the ones of Sango Studio.
-use sango_ui::theme::color;
-use sango_ui::{history, widget};
+/// The colors of the window are the ones of Gen6 Studio.
+use gen6_ui::theme::color;
+use gen6_ui::{history, widget};
 const ACCENT: egui::Color32 = color::ACCENT;
 
 /// The frame of the bars and of the panels: a light surface with a thin border, like the cards of the other pages.
@@ -132,7 +132,7 @@ pub fn panel_frame() -> egui::Frame {
 
 /// A title of a section of the panels.
 pub fn section_title(text: &str) -> egui::RichText {
-    sango_ui::widget::title(text).size(15.0)
+    gen6_ui::widget::title(text).size(15.0)
 }
 
 impl Viewer {
@@ -297,7 +297,7 @@ impl Viewer {
                     self.confirm = Some(if whole { Confirm::ResetWorld } else { Confirm::ResetMap });
                 }
                 let unsaved = self.unsaved();
-                if ui.add_enabled(unsaved, egui::Button::new(egui::RichText::new("Save").color(egui::Color32::WHITE)).fill(sango_ui::theme::color::ACCENT)).on_hover_text("Write the maps that changed (Ctrl+S)").on_disabled_hover_text("Everything is saved").clicked() {
+                if ui.add_enabled(unsaved, egui::Button::new(egui::RichText::new("Save").color(egui::Color32::WHITE)).fill(gen6_ui::theme::color::ACCENT)).on_hover_text("Write the maps that changed (Ctrl+S)").on_disabled_hover_text("Everything is saved").clicked() {
                     cmd.action = Some(Action::Save);
                 }
                 match history::buttons(ui, self.can_undo(), self.can_redo()) {

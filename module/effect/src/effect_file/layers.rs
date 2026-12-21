@@ -124,7 +124,7 @@ impl Effect {
         self.data[at..at + 4].copy_from_slice(b"DICT");
         self.put_u32(at + 4, (12 + 16 * (entries.len() + 1)) as u32);
         self.put_u32(at + 8, entries.len() as u32);
-        for (index, node) in sango_core::patricia::build(&refs).into_iter().enumerate() {
+        for (index, node) in gen6_core::patricia::build(&refs).into_iter().enumerate() {
             let place = at + 12 + 16 * index;
             self.put_u32(place, node.ref_bit);
             self.put_u32(place + 4, node.left as u32 | (node.right as u32) << 16);
@@ -477,7 +477,7 @@ impl Effect {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// What the page shows of a layer: all of it must go with a copy.
     fn look(effect: &Effect, layer: usize) -> String {
@@ -525,7 +525,7 @@ mod test {
     /// (the copy stays as it was, and the pictures that it uses stay).
     #[test]
     fn a_layer_is_added_and_deleted_in_the_effects_of_the_game() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let (mut done, mut refused) = (0, Vec::new());
@@ -564,7 +564,7 @@ mod test {
     /// With the dump: the dictionaries of the effects are built again node for node from their names.
     #[test]
     fn the_dictionaries_of_the_effects_are_built_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let mut checked = 0;
@@ -585,7 +585,7 @@ mod test {
     /// With the dump: a picture that only the deleted layer used goes out of the effect.
     #[test]
     fn the_pictures_of_a_deleted_layer_go_with_it() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let mut seen = 0;

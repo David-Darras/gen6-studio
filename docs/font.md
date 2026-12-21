@@ -38,7 +38,7 @@ Tested on the dump: the sheet of each font gives, read again, the same file byte
 
 ## Limits
 
-- The system fonts (0 and 1) are loaded when the game starts. The plugin may start after that, so a replaced system font may need a way to load it again. The battle font (2) and the number font (3) are loaded when a battle starts, so test with them first. Check `sdmc:/sango-studio/overworld/model/trace.log`: a line `1 2 <size>` means that the game asked for the size of the replaced font 2.
+- The system fonts (0 and 1) are loaded when the game starts. The plugin may start after that, so a replaced system font may need a way to load it again. The battle font (2) and the number font (3) are loaded when a battle starts, so test with them first. Check `sdmc:/gen6-studio/overworld/model/trace.log`: a line `1 2 <size>` means that the game asked for the size of the replaced font 2.
 
 - Only the battle font (2) is tested in the game. The others are not.
 - It is not known which screen uses which font. Try the system font first and look.

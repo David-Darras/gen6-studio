@@ -127,7 +127,7 @@ mod test {
     use super::*;
 
     fn motion_file(species: usize) -> Option<Vec<u8>> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         let archive = crate::Garc::open(&crate::archive_path(std::path::Path::new(&root), 8)).unwrap();
         let list = archive.first_file_decompressed(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[(species - 1) * 4], list[(species - 1) * 4 + 1]]));
@@ -169,7 +169,7 @@ mod test {
     /// With the dump, `GLOW_OUT` set: lists the species that have a glow, and how many numbers of the waiting motions change.
     #[test]
     fn list_the_glows_of_the_game() {
-        let (Ok(root), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("GLOW_OUT")) else { return };
+        let (Ok(root), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("GLOW_OUT")) else { return };
         let archive = crate::Garc::open(&crate::archive_path(std::path::Path::new(&root), 8)).unwrap();
         let list = archive.first_file_decompressed(0).unwrap();
         let mut text = String::new();

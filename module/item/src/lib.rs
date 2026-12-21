@@ -29,9 +29,9 @@ mod texts;
 mod tools;
 
 use data::{count, Def, Group, ItemData, DEFS, UNUSED};
-use sango_core::{Dump, Garc};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, Garc};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
 
@@ -77,7 +77,7 @@ pub struct Item {
     /// The battle pockets of all the items as the romfs has them.
     pockets_game: Vec<u8>,
     /// Undo and redo of the open item: its data and its battle pockets.
-    history: sango_ui::history::History<(ItemData, Vec<u8>)>,
+    history: gen6_ui::history::History<(ItemData, Vec<u8>)>,
     /// True when the data came from the SD card.
     from_sd: bool,
     /// The item that `data` is for.
@@ -87,11 +87,11 @@ pub struct Item {
     /// What happened at the last click: true for a success.
     status: Option<(bool, String)>,
     /// The pixel editor of the icon of the item, when it is open.
-    pixel_editor: Option<sango_ui::pixel_editor::PixelEditor>,
+    pixel_editor: Option<gen6_ui::pixel_editor::PixelEditor>,
     /// The names of the items in the list, as the user has them.
     list_names: Option<Vec<String>>,
     /// The entries that are not the same as in the game, found again from time to time.
-    modified: sango_core::modified::Cache,
+    modified: gen6_core::modified::Cache,
     index: Option<Index>,
     /// False until the pictures of the SD card are read.
     icons_ready: bool,
@@ -104,10 +104,10 @@ pub struct Item {
     /// The language of the texts of a new item.
     custom_language: usize,
     /// The rules that replace the code of the held items of the game.
-    game_rules: sango_rules::game_files::Store,
+    game_rules: gen6_rules::game_files::Store,
     /// The reaction of the game as rules, for the open item of the game that has no file yet. It goes in `game_rules` at the
     /// first change.
-    draft: Option<(u16, Vec<sango_rules::Rule>)>,
+    draft: Option<(u16, Vec<gen6_rules::Rule>)>,
 }
 
 impl Default for Item {
@@ -137,8 +137,8 @@ impl Default for Item {
             tools: tools::Tools::default(),
             store: custom::Store::default(),
             column: COLUMN_MAX,
-            custom_language: sango_ui::language::preferred(),
-            game_rules: sango_rules::game_files::Store::new(&sango_rules::game_files::ITEMS),
+            custom_language: gen6_ui::language::preferred(),
+            game_rules: gen6_rules::game_files::Store::new(&gen6_rules::game_files::ITEMS),
             draft: None,
         }
     }
@@ -154,7 +154,7 @@ impl Item {
         self.texts.open(dump);
         self.icons.open(dump);
         self.icons_ready = false;
-        sango_species_base::battle_icons::load(dump);
+        gen6_species_base::battle_icons::load(dump);
         self.list_names = None;
         self.loaded = None;
         let items = (0..=count()).map(|n| self.garc.as_ref().and_then(|g| g.first_file(n)).and_then(|b| ItemData::from_bytes(b).ok())).collect();
@@ -193,8 +193,8 @@ impl Item {
     }
 
     /// The data of an item as the user has it: the SD card first, then the romfs.
-    fn current(&self, sd: Option<&sango_core::SdCard>, item: usize) -> Option<ItemData> {
-        if item >= sango_core::custom_item::FIRST_ID {
+    fn current(&self, sd: Option<&gen6_core::SdCard>, item: usize) -> Option<ItemData> {
+        if item >= gen6_core::custom_item::FIRST_ID {
             return self.store.find(item).map(|c| c.data.clone());
         }
         let on_card = sd.and_then(|sd| sd.read(&data::sd_path(item))).and_then(|b| ItemData::from_bytes(&b).ok());
@@ -203,7 +203,7 @@ impl Item {
 
     /// True when the open item is a new item of the user (not an item of the game).
     fn is_custom(&self) -> bool {
-        self.item >= sango_core::custom_item::FIRST_ID
+        self.item >= gen6_core::custom_item::FIRST_ID
     }
 
     /// The highest number that the list shows: the last item of the game, or the last new item.
@@ -257,12 +257,12 @@ impl Item {
     }
 
     /// The reactions of a held item of the game: the code of the game as rules, or why there are none (see
-    /// `sango_rules::game_files`).
+    /// `gen6_rules::game_files`).
     fn game_reactions_tab(&mut self, ui: &mut egui::Ui, session: &Session) {
         let id = self.item as u16;
-        let preset = sango_rules::presets::game_item_rules(id);
-        let reason = sango_rules::reasons::item_reason(id);
-        if let Some(status) = sango_rules::game_files::reactions_tab(ui, &mut self.game_rules, &mut self.draft, id, preset, &reason, session.sd.as_ref()) {
+        let preset = gen6_rules::presets::game_item_rules(id);
+        let reason = gen6_rules::reasons::item_reason(id);
+        if let Some(status) = gen6_rules::game_files::reactions_tab(ui, &mut self.game_rules, &mut self.draft, id, preset, &reason, session.sd.as_ref()) {
             self.status = Some(status);
         }
     }
@@ -313,12 +313,12 @@ impl Item {
     }
 
     /// The rows of the item list: the names as the user has them, with the price and the pocket of the romfs.
-    fn menu_rows(&mut self, session: &Session) -> Vec<sango_ui::item_menu::Row> {
+    fn menu_rows(&mut self, session: &Session) -> Vec<gen6_ui::item_menu::Row> {
         let names = self.names(session);
-        let mut rows: Vec<sango_ui::item_menu::Row> = (0..=count())
+        let mut rows: Vec<gen6_ui::item_menu::Row> = (0..=count())
             .map(|n| {
                 let item = self.index.as_ref().and_then(|i| i.items.get(n)).and_then(|i| i.as_ref());
-                sango_ui::item_menu::Row { name: if n == 0 { "None".to_string() } else { names.get(n).cloned().unwrap_or_default() }, pocket: item.and_then(|i| i.get("pocket")).unwrap_or(0) as u8, price: item.and_then(|i| i.get("price")).unwrap_or(0) as u32 * 10, modified: false }
+                gen6_ui::item_menu::Row { name: if n == 0 { "None".to_string() } else { names.get(n).cloned().unwrap_or_default() }, pocket: item.and_then(|i| i.get("pocket")).unwrap_or(0) as u8, price: item.and_then(|i| i.get("price")).unwrap_or(0) as u32 * 10, modified: false }
             })
             .collect();
         let changed = self.modified_items(session);
@@ -328,10 +328,10 @@ impl Item {
         }
         // The new items come after the items of the game, at their numbers: a number between is a row without a name that the list skips.
         if let Some(last) = self.store.ids().into_iter().max() {
-            rows.resize(last + 1, sango_ui::item_menu::Row::default());
+            rows.resize(last + 1, gen6_ui::item_menu::Row::default());
             for id in self.store.ids() {
                 if let Some(entry) = self.store.find(id) {
-                    rows[id] = sango_ui::item_menu::Row { name: entry.names[custom::ENGLISH].clone(), pocket: entry.data.get("pocket").unwrap_or(0) as u8, price: entry.data.get("price").unwrap_or(0) as u32 * 10, modified: false };
+                    rows[id] = gen6_ui::item_menu::Row { name: entry.names[custom::ENGLISH].clone(), pocket: entry.data.get("pocket").unwrap_or(0) as u8, price: entry.data.get("price").unwrap_or(0) as u32 * 10, modified: false };
                 }
             }
         }
@@ -345,9 +345,9 @@ impl Item {
         self.modified
             .get(|| {
                 let romfs = |name: &str| name.parse::<usize>().ok().and_then(|item| garc.as_ref()?.first_file(item)).map(|bytes| bytes.to_vec());
-                let mut set: std::collections::HashSet<usize> = sango_core::modified::changed_files(sd, data::SD_FOLDER, &romfs).iter().filter_map(|name| name.parse().ok()).collect();
+                let mut set: std::collections::HashSet<usize> = gen6_core::modified::changed_files(sd, data::SD_FOLDER, &romfs).iter().filter_map(|name| name.parse().ok()).collect();
                 let files: Vec<usize> = texts::FIELDS.iter().map(|field| field.file).collect();
-                set.extend(sango_core::modified::changed_text_lines(sd, &files, &|language, file| texts.romfs(language, file)));
+                set.extend(gen6_core::modified::changed_text_lines(sd, &files, &|language, file| texts.romfs(language, file)));
                 set
             })
             .clone()
@@ -366,7 +366,7 @@ impl Item {
                 let rows = self.menu_rows(session);
                 let icons = &mut self.icons;
                 let mut chosen = self.item;
-                sango_ui::item_menu::item_menu(ui, "item_menu", &mut chosen, 260.0, &rows, &mut |ctx, n| icons.texture(ctx, n), false);
+                gen6_ui::item_menu::item_menu(ui, "item_menu", &mut chosen, 260.0, &rows, &mut |ctx, n| icons.texture(ctx, n), false);
                 self.item = chosen.clamp(1, self.last_item());
                 if self.is_custom() {
                     ui.label(widget::hint("new item"));
@@ -556,10 +556,10 @@ impl Item {
     /// A choice in a list of names.
     fn choice_line(&self, ui: &mut egui::Ui, item: &mut ItemData, key: &str, list: &[&str]) {
         self.line(ui, item, key, |ui, value, def| {
-            let text = list.get(*value as usize).map_or_else(|| sango_ui::picker::numbered(*value, list.len(), "Unknown"), |s| sango_ui::picker::numbered(*value, list.len(), s));
-            let combo = sango_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(140.0).show_ui(ui, |ui| {
+            let text = list.get(*value as usize).map_or_else(|| gen6_ui::picker::numbered(*value, list.len(), "Unknown"), |s| gen6_ui::picker::numbered(*value, list.len(), s));
+            let combo = gen6_ui::menu::ComboBox::from_id_salt(def.key).selected_text(text).width(140.0).show_ui(ui, |ui| {
                 for (place, name) in list.iter().enumerate() {
-                    let row = widget::menu_row(ui, *value == place as i32, sango_ui::picker::numbered(place, list.len(), name));
+                    let row = widget::menu_row(ui, *value == place as i32, gen6_ui::picker::numbered(place, list.len(), name));
                     if row.clicked() {
                         *value = place as i32;
                     }
@@ -669,7 +669,7 @@ impl Item {
             ui.add_space(6.0);
             self.chips(ui, item, &["use_on_pokemon", "keep_when_used"]);
             ui.add_space(8.0);
-            if item_number >= sango_core::custom_item::FIRST_ID {
+            if item_number >= gen6_core::custom_item::FIRST_ID {
                 // The pockets of the battle Bag are in an archive with one byte for each item of the game.
                 return;
             }
@@ -769,7 +769,7 @@ impl Item {
         ui.horizontal(|ui| {
             let mode = if Self::def("restore_all_pp").get(&item.bytes) != 0 { 2 } else { Self::def("restore_pp").get(&item.bytes) as usize };
             let mut chosen = mode;
-            let combo = sango_ui::menu::ComboBox::from_id_salt("pp_mode").selected_text(MODES[mode]).width(80.0).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("pp_mode").selected_text(MODES[mode]).width(80.0).show_ui(ui, |ui| {
                 for (place, name) in MODES.iter().enumerate() {
                     let row = widget::menu_row(ui, chosen == place, *name);
                     if row.clicked() {
@@ -840,9 +840,9 @@ impl Item {
         ui.horizontal(|ui| {
             ui.label("Language").on_hover_text("The language of the texts that the page shows and changes.");
             if self.store.find(id).is_some() {
-                sango_ui::language::menu(ui, "item_new_language", &mut self.custom_language, None);
+                gen6_ui::language::menu(ui, "item_new_language", &mut self.custom_language, None);
             } else {
-                sango_ui::language::menu(ui, "item_text_language", &mut self.texts.language, None);
+                gen6_ui::language::menu(ui, "item_text_language", &mut self.texts.language, None);
             }
         });
         if let Some(entry) = self.store.find_mut(id) {
@@ -953,24 +953,24 @@ fn focus_combo(ui: &egui::Ui, response: &egui::Response, value: &mut i32, last: 
 
 /// A picker of the type of Natural Gift: the icons of the 18 types, and "None" for the other values.
 fn type_picker(ui: &mut egui::Ui, id: &str, value: &mut u8) {
-    use sango_species_base::battle_icons;
-    let names = sango_species_base::TYPE_NAMES;
+    use gen6_species_base::battle_icons;
+    let names = gen6_species_base::TYPE_NAMES;
     let has_icons = battle_icons::type_texture(ui.ctx(), 0).is_some();
     let text = match (*value < 18, has_icons) {
         (true, true) => String::new(),
         (true, false) => names[*value as usize].to_string(),
         _ => "None".to_string(),
     };
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(text).width(battle_icons::ICON_SIZE.x + 12.0).show_ui(ui, |ui| {
-        if sango_ui::widget::menu_row(ui, *value >= 18, "None").clicked() {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(text).width(battle_icons::ICON_SIZE.x + 12.0).show_ui(ui, |ui| {
+        if gen6_ui::widget::menu_row(ui, *value >= 18, "None").clicked() {
             *value = 31;
         }
-        let shown: Vec<usize> = (0..names.len()).filter(|&place| sango_ui::menu::matches(ui, names[place])).collect();
+        let shown: Vec<usize> = (0..names.len()).filter(|&place| gen6_ui::menu::matches(ui, names[place])).collect();
         for row in shown.chunks(3) {
             ui.horizontal(|ui| {
                 for &place in row {
                     let size = battle_icons::ICON_SIZE + egui::vec2(6.0, 4.0);
-                    let response = sango_ui::menu::entry(ui, names[place], *value == place as u8, |ui| {
+                    let response = gen6_ui::menu::entry(ui, names[place], *value == place as u8, |ui| {
                         let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
                         if *value == place as u8 {
                             widget::glow(ui, rect, 5.0);
@@ -1101,10 +1101,10 @@ mod test {
     /// With the dump of the game: the page draws for some items, with the texts, the reactions and the data, and the notes find their examples.
     #[test]
     fn the_page_draws_for_some_items() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_item_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_item_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Item::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Item, session: &mut Session| {
@@ -1134,10 +1134,10 @@ mod add_test {
     /// page; it is deleted.
     #[test]
     fn a_new_item_is_made_and_edited_like_the_others() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_item_add_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_item_add_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Item::default();
         let ctx = egui::Context::default();
         let frame = |page: &mut Item, session: &mut Session| {
@@ -1196,7 +1196,7 @@ mod game_rules_test {
         let mut page = Item { item: 234, ..Item::default() };
         draw(&mut page, &session);
         assert!(!page.game_rules.changed(), "drawing the reaction of the game changes nothing");
-        assert_eq!(page.draft.as_ref().map(|d| d.1.clone()), sango_rules::presets::game_item_rules(234));
+        assert_eq!(page.draft.as_ref().map(|d| d.1.clone()), gen6_rules::presets::game_item_rules(234));
         page.draft.as_mut().unwrap().1[0].actions[0].a = 12;
         draw(&mut page, &session);
         assert!(page.game_rules.changed() && page.draft.is_none());

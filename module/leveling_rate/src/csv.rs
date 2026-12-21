@@ -32,7 +32,7 @@
 //! A file can hold only some of the rate columns: the other rates do not change. The two unused rates of the
 //! game (6 and 7) are not in the file.
 
-use sango_core::experience::{Curve, ExperienceTable, MAX_LEVEL};
+use gen6_core::experience::{Curve, ExperienceTable, MAX_LEVEL};
 use std::fmt::Write as _;
 
 /// The most experience that a table can have at one level.
@@ -83,8 +83,8 @@ pub fn parse(text: &str) -> Result<Vec<(usize, Curve)>, String> {
         let rate = COLUMNS.iter().position(|column| column == name)
             .or_else(|| name.strip_prefix("rate_").and_then(|s| s.parse::<usize>().ok()))
             .ok_or_else(|| format!("Line 1: unknown column `{name}`."))?;
-        if rate >= sango_core::experience::MAX_RATES {
-            return Err(format!("Line 1: column `{name}` exceeds maximum of {} leveling rates.", sango_core::experience::MAX_RATES));
+        if rate >= gen6_core::experience::MAX_RATES {
+            return Err(format!("Line 1: column `{name}` exceeds maximum of {} leveling rates.", gen6_core::experience::MAX_RATES));
         }
         if rates.contains(&rate) {
             return Err(format!("Line 1: the column `{name}` appears twice."));
@@ -225,9 +225,9 @@ mod test {
     /// With the dump of the game: the six tables of the game go out and come back the same.
     #[test]
     fn the_tables_of_the_dump_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(sango_core::experience::ARCHIVE)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(gen6_core::experience::ARCHIVE)).unwrap();
         let table = ExperienceTable::from_garc(&garc).unwrap();
         let text = export(&table, &[]);
         // Bulbapedia: at the level 100, Medium Slow has 1,059,860 and Erratic 600,000.

@@ -24,10 +24,10 @@ use crate::custom;
 use crate::bcsar::{Archive, Kind, Place};
 use crate::bcstm::{self, Music};
 use crate::{ids, names, wav};
-use sango_core::SdCard;
-use sango_ui::history::{Step, Steps};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::history::{Step, Steps};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
@@ -92,7 +92,7 @@ fn read_if_there(path: &Path) -> Result<Option<Vec<u8>>, String> {
 /// Writes a file with these bytes, or removes it.
 pub(crate) fn put_file(path: &Path, bytes: Option<&[u8]>) -> Result<(), String> {
     let result = match bytes {
-        Some(bytes) => path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| sango_core::write_whole(path, bytes)),
+        Some(bytes) => path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|_| gen6_core::write_whole(path, bytes)),
         None => match std::fs::remove_file(path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
             other => other,
@@ -140,7 +140,7 @@ pub struct MusicPage {
 
 /// Reads the list of the musics and the jingles of the dump.
 fn read_entries(folder: &Path) -> Result<Vec<Entry>, String> {
-    let archive = Archive::parse(&std::fs::read(folder.join("sango_sound.bcsar")).map_err(|e| format!("sango_sound.bcsar: {e}"))?)?;
+    let archive = Archive::parse(&std::fs::read(folder.join("gen6_sound.bcsar")).map_err(|e| format!("gen6_sound.bcsar: {e}"))?)?;
     let mut entries = Vec::new();
     for sound in archive.sounds.iter().filter(|s| s.kind == Kind::Stream) {
         let Place::External(file) = &sound.place else { continue };
@@ -284,7 +284,7 @@ impl MusicPage {
     }
 
     fn choose_new(&mut self, sd: &SdCard) {
-        if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
             self.start_add(path, sd);
         }
     }
@@ -329,7 +329,7 @@ impl MusicPage {
                 if let Some(parent) = target.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
                 }
-                sango_core::write_whole(&target, &encoded).map_err(|e| format!("{}: {e}", target.display()))?;
+                gen6_core::write_whole(&target, &encoded).map_err(|e| format!("{}: {e}", target.display()))?;
                 Ok(format!("{file} was replaced ({:.1} s, {} channel(s)). The game plays it the next time this music starts.", music.seconds(), music.channels.len()))
             })();
             let _ = sender.send(outcome);
@@ -342,7 +342,7 @@ impl MusicPage {
         let Some((_, Ok(music), _)) = &self.shown else { return };
         let name = self.entries[index].file_name();
         let (extension, label) = if mp3 { ("mp3", "MP3 sound") } else { ("wav", "WAV sound") };
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter(label, &[extension]).set_file_name(format!("{name}.{extension}")).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter(label, &[extension]).set_file_name(format!("{name}.{extension}")).save_file() else { return };
         let bytes = if mp3 { crate::mp3::write_mp3(music) } else { Ok(wav::write_wav(music)) };
         self.status = Some(match bytes.and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
@@ -531,11 +531,11 @@ impl MusicPage {
                 if clicks.export {
                     self.export(index, !self.wav);
                 }
-                let formats = sango_ui::menu::ComboBox::from_id_salt("music_format").width(52.0).selected_text(if self.wav { "WAV" } else { "MP3" }).show_ui(ui, |ui| {
-                    sango_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
-                    sango_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
+                let formats = gen6_ui::menu::ComboBox::from_id_salt("music_format").width(52.0).selected_text(if self.wav { "WAV" } else { "MP3" }).show_ui(ui, |ui| {
+                    gen6_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
+                    gen6_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
                 });
-                sango_ui::focus::combo_arrows(ui, &formats.response, &mut self.wav, &[false, true]);
+                gen6_ui::focus::combo_arrows(ui, &formats.response, &mut self.wav, &[false, true]);
                 formats.response.on_hover_text("The format of the file that Export writes.");
                 self.import_open |= clicks.import;
                 self.reset_open |= clicks.reset;
@@ -567,7 +567,7 @@ impl MusicPage {
                     });
                 });
                 if choose {
-                    if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
+                    if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
                         self.start_import(path, sd);
                     }
                 }
@@ -692,12 +692,12 @@ impl Module for MusicPage {
 mod test {
     use super::*;
 
-    /// With the dump of the game (`SANGO_DUMP`): the page lists the musics with their numbers, draws, imports a WAV file in a stream, and
+    /// With the dump of the game (`GEN6_DUMP`): the page lists the musics with their numbers, draws, imports a WAV file in a stream, and
     /// puts the music of the game back.
     #[test]
     fn the_page_lists_the_musics_and_imports_a_wav_file() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_music_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_music_page_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("sdmc")).unwrap();
         let sd = SdCard::open(folder.join("sdmc").to_str().unwrap()).unwrap();
 

@@ -24,15 +24,15 @@
 //!
 //! A file of the archive is a pack of parts: the 3D models and the animations (BCH files), the particles and the data of the places.
 //! A model of the page is one part of a pack. The animations of a model are the parts of the same pack that move bones of the model
-//! (the animations of the bones are read by `sango_core::skeletal`). An import replaces the model part and writes the whole pack on
+//! (the animations of the bones are read by `gen6_core::skeletal`). An import replaces the model part and writes the whole pack on
 //! the SD card, compressed like the file of the game. Replacing a model again, or putting the model of the game back, works on the
 //! file of the card, so the other models of the same pack stay as they are.
 
-use sango_core::model::{parse_model, parse_textures, Model, Texture};
-use sango_core::skeletal::{self, Animation};
-use sango_core::{bundle, lz, Dump, Garc, SdCard};
-use sango_modelport::skeleton::Joint;
-use sango_species::model_export::{glb, Clip};
+use gen6_core::model::{parse_model, parse_textures, Model, Texture};
+use gen6_core::skeletal::{self, Animation};
+use gen6_core::{bundle, lz, Dump, Garc, SdCard};
+use gen6_modelport::skeleton::Joint;
+use gen6_species::model_export::{glb, Clip};
 use std::collections::HashMap;
 
 /// The alignment of the parts in a pack of the archives.
@@ -205,17 +205,17 @@ impl Store {
         if bones.is_empty() {
             return Err("This model has no bone: the import needs the bones of the old model.".to_string());
         }
-        let source = sango_modelport::gltf::read(file)?;
+        let source = gen6_modelport::gltf::read(file)?;
         let joints: Vec<Joint> = bones
             .iter()
             .map(|b| Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation })
             .collect();
-        let made = sango_modelport::trainer::trainer_model_within(&source, original, &joints, scale, original.len() / 2, true)?;
+        let made = gen6_modelport::trainer::trainer_model_within(&source, original, &joints, scale, original.len() / 2, true)?;
         if made.len() > original.len() * 2 {
             return Err(format!("The new model is too big for the game ({} KB, the old one has {} KB). Use a model with fewer polygons or smaller pictures.", made.len() / 1024, original.len() / 1024));
         }
         // The fields that the engine reads, as the models of the game have them.
-        let made = sango_core::model::normalize_for_engine(&made)?.unwrap_or(made);
+        let made = gen6_core::model::normalize_for_engine(&made)?.unwrap_or(made);
         // The pictures must be readable before the file goes on the card.
         parse_textures(&made)?;
         let pack = bundle::replace_part_with(&current, piece.part, &made, ALIGNMENT)?;
@@ -275,7 +275,7 @@ impl Store {
     }
 
     /// Writes the model of every piece in a folder of the computer.
-    pub fn export_all(&self, sd: Option<&SdCard>, folder: &std::path::Path, progress: &sango_ui::task::Progress) -> sango_ui::task::Outcome {
+    pub fn export_all(&self, sd: Option<&SdCard>, folder: &std::path::Path, progress: &gen6_ui::task::Progress) -> gen6_ui::task::Outcome {
         progress.set_total(COUNT);
         let mut written = 0;
         for (number, piece) in PIECES.iter().take(COUNT).enumerate() {
@@ -293,7 +293,7 @@ impl Store {
 
     /// Takes the models of the files of a folder that an export of all the models named. A file that did not change since its export is left
     /// alone: the model stays.
-    pub fn import_all(&self, sd: &SdCard, folder: &std::path::Path, scale: f64, progress: &sango_ui::task::Progress) -> sango_ui::task::Outcome {
+    pub fn import_all(&self, sd: &SdCard, folder: &std::path::Path, scale: f64, progress: &gen6_ui::task::Progress) -> gen6_ui::task::Outcome {
         let mut files: Vec<(usize, std::path::PathBuf)> = std::fs::read_dir(folder).map_err(|e| format!("{}: {e}", folder.display()))?.flatten().filter_map(|entry| Store::piece_of(&entry.path()).map(|number| (number, entry.path()))).collect();
         files.sort();
         if files.is_empty() {
@@ -331,8 +331,8 @@ mod test {
     use super::*;
 
     fn setup(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
-        let folder = std::env::temp_dir().join(format!("sango_soaring_{name}_{}", std::process::id()));
+        let root = std::env::var("GEN6_DUMP").ok()?;
+        let folder = std::env::temp_dir().join(format!("gen6_soaring_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

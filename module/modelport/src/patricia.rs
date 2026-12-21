@@ -16,23 +16,23 @@
 //! The Patricia dictionaries of the H3D files (BCH): the tree that finds a resource by its name. The construction is in the core (the editor
 //! of the maps builds the same trees).
 
-pub use sango_core::patricia::{build, Node};
+pub use gen6_core::patricia::{build, Node};
 
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::{Dump, Garc};
+    use gen6_core::{Dump, Garc};
 
     /// With the dump: the dictionaries of the models of the game are built again, node for node, from their names.
     #[test]
     fn the_dictionaries_of_the_models_of_the_game_are_built_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let (mut models, mut dictionaries) = (0, 0);
         for slot in (0..1008).step_by(7) {
             let Some(bytes) = archive.first_file(slot * 8 + 3) else { continue };
-            let bytes = if sango_core::lz::is_compressed(bytes) { sango_core::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
+            let bytes = if gen6_core::lz::is_compressed(bytes) { gen6_core::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
             let Ok(entries) = crate::pc::entries(&bytes) else { continue };
             let Some(bch) = entries.first().filter(|e| e.starts_with(b"BCH")) else { continue };
             let u32_at = |at: usize| u32::from_le_bytes([bch[at], bch[at + 1], bch[at + 2], bch[at + 3]]) as usize;

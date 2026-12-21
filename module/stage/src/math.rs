@@ -15,7 +15,7 @@
 
 //! The small vector calculations of the viewer.
 
-use sango_core::posing::{rotation_zyx, Affine};
+use gen6_core::posing::{rotation_zyx, Affine};
 
 pub type V3 = [f32; 3];
 

@@ -193,7 +193,7 @@ fn words_of(template: &Template, offset: usize, count: usize) -> Vec<u32> {
 
 /// The registers that a list of commands writes, with their values (a run of registers writes the next ones).
 fn registers(words: &[u32]) -> HashMap<u32, u32> {
-    sango_core::pica::registers(words).into_iter().map(|(register, (value, _))| (u32::from(register), value)).collect()
+    gen6_core::pica::registers(words).into_iter().map(|(register, (value, _))| (u32::from(register), value)).collect()
 }
 
 /// (alpha test, alpha blend) of a template material, from its commands.
@@ -248,16 +248,16 @@ fn pictures_read(tp: &Template, content: usize) -> [bool; 3] {
 /// How far the color that the steps of a template material give is from the picture that they receive (0 to 1), in full
 /// light, for a red picture and a blue one. A material that darkens or tints its picture is far from it.
 fn tint(tp: &Template, content: usize) -> f32 {
-    let (stages, buffer_color) = sango_core::model::combiner_of(&words_of(tp, tp.c32(content + 0xC8), tp.c32(content + 0xCC)));
-    let unit = sango_core::model::Unit { texture: String::new(), scale: [1.0; 2], translation: [0.0; 2], wrap: [2, 2] };
-    let material = sango_core::model::Material { stages, buffer_color, units: std::array::from_fn(|_| unit.clone()), ..Default::default() };
-    let picture = |color: [u8; 3]| sango_core::model::Texture { name: String::new(), width: 1, height: 1, rgba: vec![color[0], color[1], color[2], 255] };
+    let (stages, buffer_color) = gen6_core::model::combiner_of(&words_of(tp, tp.c32(content + 0xC8), tp.c32(content + 0xCC)));
+    let unit = gen6_core::model::Unit { texture: String::new(), scale: [1.0; 2], translation: [0.0; 2], wrap: [2, 2] };
+    let material = gen6_core::model::Material { stages, buffer_color, units: std::array::from_fn(|_| unit.clone()), ..Default::default() };
+    let picture = |color: [u8; 3]| gen6_core::model::Texture { name: String::new(), width: 1, height: 1, rgba: vec![color[0], color[1], color[2], 255] };
     let white = picture([255; 3]);
     [[200u8, 70, 40], [50, 150, 220]]
         .into_iter()
         .flat_map(|color| {
             let own = picture(color);
-            let shown = sango_core::render::combine(&material, &[Some(&own), Some(&white), Some(&white)], [0.5; 2], 1.0, [1.0; 4]);
+            let shown = gen6_core::render::combine(&material, &[Some(&own), Some(&white), Some(&white)], [0.5; 2], 1.0, [1.0; 4]);
             (0..3).map(move |k| (shown[k] - f32::from(color[k]) / 255.0).abs())
         })
         .fold(0.0, f32::max)
@@ -265,7 +265,7 @@ fn tint(tp: &Template, content: usize) -> f32 {
 
 /// Changes the value that a list of commands gives to a register. A list that does not write the register stays as it is.
 fn set_register(words: &mut [u32], register: u32, value: impl Fn(u32) -> u32) {
-    if let Some(&(old, place)) = sango_core::pica::registers(words).get(&(register as u16)) {
+    if let Some(&(old, place)) = gen6_core::pica::registers(words).get(&(register as u16)) {
         words[place] = value(old);
     }
 }

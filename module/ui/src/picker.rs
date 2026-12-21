@@ -38,7 +38,7 @@ pub fn max_of<T: TryInto<i64>>(numbers: impl IntoIterator<Item = T>) -> usize {
 
 /// The line of a list of the game for a thing with a number: `#12 Name`. `max` is the biggest number of the list: all the numbers of a
 /// list have the same width, with zeros before the small ones (`#07` in a list that goes to 68, `#7` in a list that goes to 9). Every list of
-/// Sango Studio shows its things like this (the lists of the species, the moves and the items add their own pictures to it).
+/// Gen6 Studio shows its things like this (the lists of the species, the moves and the items add their own pictures to it).
 pub fn numbered(number: impl std::fmt::Display, max: usize, name: &str) -> String {
     let width = digits(max);
     if name.is_empty() { format!("#{number:0width$}") } else { format!("#{number:0width$} {name}") }

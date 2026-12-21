@@ -26,11 +26,11 @@
 
 mod csv;
 
-use sango_core::experience::{self, Curve, ExperienceTable, MAX_LEVEL, MAX_RATES};
-use sango_core::{Garc, SdCard};
-use sango_species::{is_unused_rate, SpeciesTable, LEVELING_RATE};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::experience::{self, Curve, ExperienceTable, MAX_LEVEL, MAX_RATES};
+use gen6_core::{Garc, SdCard};
+use gen6_species::{is_unused_rate, SpeciesTable, LEVELING_RATE};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
@@ -160,7 +160,7 @@ pub struct LevelingRate {
     /// The tables of the romfs: what Reset gives back.
     romfs: Option<ExperienceTable>,
     /// Undo and redo of the tables.
-    history: sango_ui::history::History<Option<ExperienceTable>>,
+    history: gen6_ui::history::History<Option<ExperienceTable>>,
     /// The rates that were read from the SD card.
     from_card: Vec<usize>,
     /// The rates that the user added since the tables were read.
@@ -301,7 +301,7 @@ impl LevelingRate {
         let Some(dump) = &session.dump else { return };
         self.error = None;
         self.status = None;
-        self.names = session.sd.as_ref().map(sango_species::rate_names).unwrap_or_default();
+        self.names = session.sd.as_ref().map(gen6_species::rate_names).unwrap_or_default();
         match Garc::open(&dump.archive(experience::ARCHIVE)).and_then(|garc| ExperienceTable::from_garc(&garc)) {
             Ok(romfs) => {
                 let mut table = romfs.clone();
@@ -322,14 +322,14 @@ impl LevelingRate {
 
     /// Reads the Leveling rate of each species and the data of the list again.
     fn load_species(&mut self, session: &Session) {
-        match sango_species::leveling_rates(session) {
+        match gen6_species::leveling_rates(session) {
             Ok(rates) => self.rates = rates,
             Err(message) => {
                 self.rates.clear();
                 self.error = Some(message);
             }
         }
-        self.form_rates = sango_species::form_leveling_rates(session).unwrap_or_default();
+        self.form_rates = gen6_species::form_leveling_rates(session).unwrap_or_default();
         self.species_table.load(session);
     }
 
@@ -392,21 +392,21 @@ impl LevelingRate {
             self.rate = 0;
         }
         let rates = self.rate_list();
-        let names: Vec<String> = rates.iter().map(|&rate| sango_ui::picker::numbered(rate, sango_ui::picker::max_of(rates.iter().copied()), &self.rate_name(rate))).collect();
+        let names: Vec<String> = rates.iter().map(|&rate| gen6_ui::picker::numbered(rate, gen6_ui::picker::max_of(rates.iter().copied()), &self.rate_name(rate))).collect();
         ui.horizontal(|ui| {
             ui.label("Leveling rate");
-            let menu = sango_ui::menu::ComboBox::from_id_salt("leveling_rate_menu").width(240.0).height(420.0).selected_text(sango_ui::picker::numbered(self.rate, sango_ui::picker::max_of(rates.iter().copied()), &self.rate_name(self.rate))).show_ui(ui, |ui| {
+            let menu = gen6_ui::menu::ComboBox::from_id_salt("leveling_rate_menu").width(240.0).height(420.0).selected_text(gen6_ui::picker::numbered(self.rate, gen6_ui::picker::max_of(rates.iter().copied()), &self.rate_name(self.rate))).show_ui(ui, |ui| {
                 for (&rate, name) in rates.iter().zip(&names) {
                     widget::menu_value(ui, &mut self.rate, rate, name);
                 }
             });
-            sango_ui::focus::combo_arrows(ui, &menu.response, &mut self.rate, &rates);
+            gen6_ui::focus::combo_arrows(ui, &menu.response, &mut self.rate, &rates);
             let Some(sd) = session.sd.as_ref().filter(|_| self.rate >= LEVELING_RATE.len()) else { return };
             ui.add_space(12.0);
-            ui.label("Name of this rate").on_hover_text("The name in the menus of Sango Studio. The game does not show it. It is kept at once.");
+            ui.label("Name of this rate").on_hover_text("The name in the menus of Gen6 Studio. The game does not show it. It is kept at once.");
             let mut name = self.names.get(&self.rate).cloned().unwrap_or_default();
             if ui.add(egui::TextEdit::singleline(&mut name).hint_text(format!("Rate {}", self.rate)).char_limit(24).desired_width(240.0)).changed() {
-                match sango_species::set_rate_name(sd, self.rate, &name) {
+                match gen6_species::set_rate_name(sd, self.rate, &name) {
                     Ok(()) => {
                         // The text of the box stays as typed, also with a space at its end.
                         if name.trim().is_empty() {
@@ -730,7 +730,7 @@ impl LevelingRate {
             if list.is_empty() {
                 ui.label(widget::hint("No Pokémon uses this rate."));
             } else if let Some((species, form)) = self.species_table.show(ui, "leveling_rate_species", &list, 560.0) {
-                sango_species::open_species_form(ui.ctx(), species, form);
+                gen6_species::open_species_form(ui.ctx(), species, form);
             }
         });
     }
@@ -776,7 +776,7 @@ impl LevelingRate {
             self.status = Some((false, format!("{name} is used by {users} Pokémon (the list on this page). Give them another leveling rate first.")));
             return;
         }
-        if let Err(message) = sd.remove(&experience::sd_path(rate)).and_then(|_| sango_species::set_rate_name(sd, rate, "")) {
+        if let Err(message) = sd.remove(&experience::sd_path(rate)).and_then(|_| gen6_species::set_rate_name(sd, rate, "")) {
             self.status = Some((false, message));
             return;
         }
@@ -801,7 +801,7 @@ impl LevelingRate {
     /// Writes the six real tables to a CSV file that the user chooses.
     fn export_csv(&mut self) {
         let Some(table) = &self.table else { return };
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("leveling_rates.csv").save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("leveling_rates.csv").save_file() else { return };
         self.status = Some(match std::fs::write(&path, csv::export(table, &self.added_rates())) {
             Ok(()) => (true, format!("Exported 100 levels to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -816,7 +816,7 @@ impl LevelingRate {
     /// Reads a CSV file that the user chooses, checks it, and writes the changed tables on the SD card.
     fn import_csv(&mut self, session: &Session) {
         let Some(sd) = &session.sd else { return };
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let result = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display())).and_then(|text| self.import_text(&text, sd));
         self.status = Some(match result {
             Ok(0) => (true, "The file matches the current tables: nothing to write.".to_string()),
@@ -1116,12 +1116,12 @@ mod test {
     /// editable views, the change is saved on the SD card and read again.
     #[test]
     fn the_page_reads_the_dump_and_points_are_dragged() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_leveling_rate_test_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_leveling_rate_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session {
-            dump: Some(sango_core::Dump::open(&root).unwrap()),
-            sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()),
+            dump: Some(gen6_core::Dump::open(&root).unwrap()),
+            sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()),
             ..Session::default()
         };
         session.focus_page = true;
@@ -1255,10 +1255,10 @@ mod test {
         assert!(page.unsaved());
         assert!(page.changed(8));
 
-        let folder = std::env::temp_dir().join(format!("sango_test_new_rate_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_test_new_rate_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let session = Session {
-            sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()),
+            sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()),
             ..Session::default()
         };
         page.save(&session);
@@ -1274,9 +1274,9 @@ mod test {
         let table = ExperienceTable::from_curves(vec![Curve::from_bytes(&bytes).unwrap(); 8]).unwrap();
         let mut page = LevelingRate::default();
         (page.table, page.saved, page.romfs) = (Some(table.clone()), Some(table.clone()), Some(table));
-        let folder = std::env::temp_dir().join(format!("sango_test_delete_rate_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_test_delete_rate_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let sd = sango_core::SdCard::open(folder.to_str().unwrap()).unwrap();
+        let sd = gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { sd: Some(sd.clone()), ..Session::default() };
         let file = |rate: usize| sd.root().join("leveling_rate").join(format!("{rate}.bin")).exists();
 
@@ -1284,7 +1284,7 @@ mod test {
         page.add_rate();
         page.save(&session);
         assert!(file(8) && file(9));
-        sango_species::set_rate_name(&sd, 8, "Mine").unwrap();
+        gen6_species::set_rate_name(&sd, 8, "Mine").unwrap();
 
         // A rate of the game is not deleted.
         page.rate = 0;
@@ -1298,7 +1298,7 @@ mod test {
         // A rate before another one: its file and its name go, its number is free again.
         page.form_rates.clear();
         page.delete_rate(&sd);
-        assert!(!file(8) && file(9) && sango_species::rate_names(&sd).is_empty());
+        assert!(!file(8) && file(9) && gen6_species::rate_names(&sd).is_empty());
         assert_eq!(page.rate_list(), [0, 1, 2, 3, 4, 5, 9]);
         assert!(!page.unsaved());
         page.add_rate();

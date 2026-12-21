@@ -27,11 +27,11 @@ use crate::icon_files::{female_icons, form_icons};
 use crate::icons::ICON_FILES;
 use crate::icons::{files, ICON_ARCHIVE};
 use crate::model_tab::ModelTab;
-use sango_core::{lz, Clim, Dump, Garc, SdCard};
-use sango_ui::pixel_editor::{Outcome as EditOutcome, PixelEditor};
-use sango_ui::task::{Outcome, Progress};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{lz, Clim, Dump, Garc, SdCard};
+use gen6_ui::pixel_editor::{Outcome as EditOutcome, PixelEditor};
+use gen6_ui::task::{Outcome, Progress};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::{HashMap, HashSet};
 
 /// The size of an icon, in pixels.
@@ -140,7 +140,7 @@ enum Owner {
     /// A species of a pack, by its name.
     Species(String),
     /// A form that a pack adds.
-    Form(sango_pack::Ref, u16),
+    Form(gen6_pack::Ref, u16),
 }
 
 /// True when the species has an icon of its own for the females.
@@ -159,7 +159,7 @@ fn new_species(species: usize) -> Option<(String, usize)> {
         return None;
     }
     let record = crate::extras::pack_species(species)?;
-    Some((record.name, usize::from(sango_pack::library::FIRST_PACK_ICON) + species - usize::from(sango_pack::table::FIRST_SPECIES)))
+    Some((record.name, usize::from(gen6_pack::library::FIRST_PACK_ICON) + species - usize::from(gen6_pack::table::FIRST_SPECIES)))
 }
 
 /// The icon of a species, a form and a gender: the file that a change goes to, the file that the game shows when this one has no icon
@@ -171,7 +171,7 @@ fn target(species: usize, form: usize, female: bool) -> Option<(usize, usize, Op
     let file = if added { ADDED + species * 1000 + form } else { species_file };
     let owner = match (added, own) {
         (true, own) => {
-            let reference = own.map_or_else(|| sango_pack::Ref::Game(species as u16), |(name, _)| sango_pack::Ref::key(&name));
+            let reference = own.map_or_else(|| gen6_pack::Ref::Game(species as u16), |(name, _)| gen6_pack::Ref::key(&name));
             Some(Owner::Form(reference, form as u16))
         }
         (false, own) => own.map(|(name, _)| Owner::Species(name)),
@@ -183,7 +183,7 @@ fn target(species: usize, form: usize, female: bool) -> Option<(usize, usize, Op
 fn all_icons() -> Vec<(usize, usize, bool)> {
     let mut seen = HashSet::new();
     let mut list = Vec::new();
-    for species in sango_species_base::extras::species_ids() {
+    for species in gen6_species_base::extras::species_ids() {
         let forms = form_icons().iter().find(|(number, _)| *number as usize == species).map_or(1, |(_, files)| files.len());
         let added = crate::extras::pack_forms(species).into_iter().map(|f| usize::from(f.form)).filter(|&form| added_form(species, form));
         for form in (0..forms).chain(added) {
@@ -234,7 +234,7 @@ pub struct IconTab {
     shown: Option<(usize, Vec<u8>)>,
     texture: Option<egui::TextureHandle>,
     /// The textures that were forgotten: they live on a few frames, because a frame that is being drawn may still use them.
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
     /// What happened at the last click: true for a success.
     status: Option<(bool, String)>,
     /// The pixel editor, with the file and the owner of the icon that it edits.
@@ -295,7 +295,7 @@ impl IconTab {
             let path = sd_path(file);
             let mut path = path;
             if let Some((owner, png)) = self.pending_species.get(&file) {
-                let mut library = sango_pack::Library::open(sd)?;
+                let mut library = gen6_pack::Library::open(sd)?;
                 match owner {
                     Owner::Species(name) => {
                         library.set_species_icon(sd, name, Some(png.clone()))?;
@@ -377,7 +377,7 @@ impl IconTab {
             let Some((file, _, _)) = target(species, form, female) else { continue };
             // A form that a pack adds and that has no icon of its own shows the one of its species: it has no file.
             let bytes = if added_form(species, form) {
-                sango_species_base::mapped_icon(species, form).and_then(|shown| sd.and_then(|sd| sd.read(&sd_path(shown))))
+                gen6_species_base::mapped_icon(species, form).and_then(|shown| sd.and_then(|sd| sd.read(&sd_path(shown))))
             } else {
                 icons.current(sd, file)
             };
@@ -406,9 +406,9 @@ impl IconTab {
             let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             let done = (|| -> Result<bool, String> {
                 let (species, form, female) = named(path).ok_or("a wrong name")?;
-                let (file, species_file, owner) = target(species, form, female).filter(|_| sango_species_base::extras::is_species(species)).ok_or("there is no such species")?;
+                let (file, species_file, owner) = target(species, form, female).filter(|_| gen6_species_base::extras::is_species(species)).ok_or("there is no such species")?;
                 let now = if added_form(species, form) {
-                    let shown = sango_species_base::mapped_icon(species, form).unwrap_or(species_file);
+                    let shown = gen6_species_base::mapped_icon(species, form).unwrap_or(species_file);
                     sd.read(&sd_path(shown)).or_else(|| icons.romfs(shown))
                 } else {
                     icons.current(Some(sd), file)
@@ -467,7 +467,7 @@ impl IconTab {
         };
         let bytes = if added {
             // The icon of the form, else the one of the species, which the form shows until it has its own.
-            let mapped = sango_species_base::mapped_icon(species, form);
+            let mapped = gen6_species_base::mapped_icon(species, form);
             if mapped.is_some() {
                 self.from_card.insert(file);
             }
@@ -487,7 +487,7 @@ impl IconTab {
             if let Some(old) = self.texture.take() {
                 self.retired.keep(old);
             }
-            self.texture = bytes.as_deref().and_then(|bytes| decode(bytes).ok()).map(|rgba| sango_ui::textures::load(ui.ctx(), "species_icon_editor", egui::ColorImage::from_rgba_unmultiplied([WIDTH, HEIGHT], &rgba), sango_species_base::icon_filter(&rgba)));
+            self.texture = bytes.as_deref().and_then(|bytes| decode(bytes).ok()).map(|rgba| gen6_ui::textures::load(ui.ctx(), "species_icon_editor", egui::ColorImage::from_rgba_unmultiplied([WIDTH, HEIGHT], &rgba), gen6_species_base::icon_filter(&rgba)));
             self.shown = bytes.clone().map(|bytes| (file, bytes));
         }
         widget::card(ui, |ui| {
@@ -520,7 +520,7 @@ impl IconTab {
                         if widget::button(ui, "Import") {
                             let path = match self.pick {
                                 Some(pick) => pick(),
-                                None => sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
+                                None => gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file(),
                             };
                             if let Some(path) = path {
                                 self.status = self.import(&path, file, owner.as_ref()).err().map(|message| (false, message));
@@ -600,7 +600,7 @@ impl IconTab {
         self.from_card.remove(&file);
         self.shown = None;
         let Some(sd) = sd else { return (true, "The change is dropped.".to_string()) };
-        let result = sango_pack::Library::open(sd).and_then(|mut library| match owner {
+        let result = gen6_pack::Library::open(sd).and_then(|mut library| match owner {
             Owner::Species(name) => {
                 library.set_species_icon(sd, name, None)?;
                 library.save(sd)?;
@@ -624,7 +624,7 @@ impl IconTab {
     /// Writes the icon as a PNG file that the user chooses.
     fn export(&self, file: usize, bytes: Option<&[u8]>) -> (bool, String) {
         let Some(rgba) = bytes.and_then(|bytes| decode(bytes).ok()) else { return (false, "The icon cannot be read.".into()) };
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("icon_{file}.png")).save_file() else { return (true, String::new()) };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("icon_{file}.png")).save_file() else { return (true, String::new()) };
         match image::save_buffer(&path, &rgba, WIDTH as u32, HEIGHT as u32, image::ColorType::Rgba8) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -634,7 +634,7 @@ impl IconTab {
 
 /// The RGBA pixels of a compressed icon file.
 fn decode(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    sango_core::clim::decode_sized(bytes, WIDTH, HEIGHT)
+    gen6_core::clim::decode_sized(bytes, WIDTH, HEIGHT)
 }
 
 #[cfg(test)]
@@ -692,7 +692,7 @@ mod test {
     }
 
     fn test_folder() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("sango_new_icon_{}", std::process::id()))
+        std::env::temp_dir().join(format!("gen6_new_icon_{}", std::process::id()))
     }
 
     /// The file that the keys-only test imports, in place of the file window.
@@ -701,7 +701,7 @@ mod test {
     }
 
     fn form_test_folder() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("sango_form_icon_{}", std::process::id()))
+        std::env::temp_dir().join(format!("gen6_form_icon_{}", std::process::id()))
     }
 
     fn pick_form_picture() -> Option<std::path::PathBuf> {
@@ -714,8 +714,8 @@ mod test {
         std::fs::create_dir_all(form_test_folder().join("sd")).unwrap();
         let sd = SdCard::open(form_test_folder().join("sd").to_str().unwrap()).unwrap();
         let session = Session { sd: Some(SdCard::open(form_test_folder().join("sd").to_str().unwrap()).unwrap()), ..Session::default() };
-        let mut library = sango_pack::Library::default();
-        library.add_form(&sd, sango_pack::Ref::Game(25), 8, "Test", &[1u8; sango_pack::pack::DATA_SIZE], sango_pack::table::MegaCondition::Never).unwrap();
+        let mut library = gen6_pack::Library::default();
+        library.add_form(&sd, gen6_pack::Ref::Game(25), 8, "Test", &[1u8; gen6_pack::pack::DATA_SIZE], gen6_pack::table::MegaCondition::Never).unwrap();
         library.save(&sd).unwrap();
         let _table = crate::extras::set_for_test(library.table().unwrap());
         assert!(added_form(25, 8) && !added_form(25, 0) && !added_form(3, 1), "Venusaur keeps the file of the game for its Mega Evolution");
@@ -729,12 +729,12 @@ mod test {
         let mut tab = IconTab { pick: Some(pick_form_picture), ..IconTab::default() };
         press(&[ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 25, 8));
         assert!(tab.changed(), "{:?}", tab.status);
-        let own = sd_path(usize::from(sango_pack::library::FIRST_FORM_ICON));
+        let own = sd_path(usize::from(gen6_pack::library::FIRST_FORM_ICON));
         assert_eq!(tab.save(&sd).unwrap(), [own.clone()]);
         assert_eq!(decode(&sd.read(&own).unwrap()).unwrap()[..4], [0, 255, 0, 255]);
         assert!(sd.read(&sd_path(icon_file(25, 0, false).unwrap())).is_none(), "the icon of the first form is not written");
         // The table of the icons gives the form its file.
-        let map = sd.read(sango_pack::library::ICON_MAP_PATH).unwrap();
+        let map = sd.read(gen6_pack::library::ICON_MAP_PATH).unwrap();
         assert_eq!(map, [b"SICM".as_slice(), &1u32.to_le_bytes(), &25u16.to_le_bytes(), &8u16.to_le_bytes(), &7000u16.to_le_bytes()].concat());
         // Reset: the button under Edit.
         press(&[ArrowDown, ArrowDown, ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 25, 8));
@@ -748,8 +748,8 @@ mod test {
         std::fs::create_dir_all(test_folder().join("sd")).unwrap();
         let sd = SdCard::open(test_folder().join("sd").to_str().unwrap()).unwrap();
         let session = Session { sd: Some(SdCard::open(test_folder().join("sd").to_str().unwrap()).unwrap()), ..Session::default() };
-        let mut library = sango_pack::Library::default();
-        library.add_species(&sd, "Gecqua", &[1u8; sango_pack::pack::DATA_SIZE], 52).unwrap();
+        let mut library = gen6_pack::Library::default();
+        library.add_species(&sd, "Gecqua", &[1u8; gen6_pack::pack::DATA_SIZE], 52).unwrap();
         library.save(&sd).unwrap();
         let _table = crate::extras::set_for_test(library.table().unwrap());
         let mut picture = image::RgbaImage::new(WIDTH as u32, HEIGHT as u32);
@@ -768,30 +768,30 @@ mod test {
         assert!(lz::is_compressed(&written), "compressed, as the files of the game");
         assert_eq!(decode(&written).unwrap()[..4], [255, 0, 0, 255]);
         // The table of the icons gives the species 724 its file, and the list of the files has it.
-        let map = sd.read(sango_pack::library::ICON_MAP_PATH).unwrap();
+        let map = sd.read(gen6_pack::library::ICON_MAP_PATH).unwrap();
         assert_eq!(map, [b"SICM".as_slice(), &1u32.to_le_bytes(), &724u16.to_le_bytes(), &0u16.to_le_bytes(), &5000u16.to_le_bytes()].concat());
         let list = sd.read("species/icon/index.bin").unwrap();
         assert_eq!(u32::from_le_bytes(list[4..8].try_into().unwrap()), 5000);
         // The icon is in the pack of the user: writing the icons of the packs keeps it.
-        sango_pack::Library::open(&sd).unwrap().write_icons(&sd).unwrap();
+        gen6_pack::Library::open(&sd).unwrap().write_icons(&sd).unwrap();
         assert_eq!(sd.read(&sd_path(5000)), Some(written));
 
         // Reset: the button under Edit.
         press(&[ArrowDown, ArrowDown, ArrowDown, Enter], |ui| tab.ui(ui, &session, &ModelTab::default(), 724, 0));
         assert!(sd.read(&sd_path(5000)).is_none(), "{:?}", tab.status);
-        assert_eq!(sd.read(sango_pack::library::ICON_MAP_PATH).unwrap().len(), 8, "no icon in the table");
+        assert_eq!(sd.read(gen6_pack::library::ICON_MAP_PATH).unwrap().len(), 8, "no icon in the table");
         let _ = std::fs::remove_dir_all(test_folder());
     }
 
     /// The button Edit opens the pixel editor, and the keys alone draw a pixel and keep the picture.
     #[test]
     fn the_pixel_editor_changes_an_icon_with_the_keys() {
-        let folder = std::env::temp_dir().join(format!("sango_edit_icon_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_edit_icon_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("sd")).unwrap();
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();
         let session = Session { sd: Some(SdCard::open(folder.join("sd").to_str().unwrap()).unwrap()), ..Session::default() };
-        let mut library = sango_pack::Library::default();
-        library.add_species(&sd, "Gecqua", &[1u8; sango_pack::pack::DATA_SIZE], 52).unwrap();
+        let mut library = gen6_pack::Library::default();
+        library.add_species(&sd, "Gecqua", &[1u8; gen6_pack::pack::DATA_SIZE], 52).unwrap();
         library.save(&sd).unwrap();
         let _table = crate::extras::set_for_test(library.table().unwrap());
         use egui::Key::{ArrowDown, ArrowRight, Enter, Space};
@@ -810,7 +810,7 @@ mod test {
     /// archive that decode to 40 × 30 pixels, an icon is imported from a PNG, saved on the SD card and read again.
     #[test]
     fn the_icons_of_the_forms_are_in_the_dump_and_an_icon_is_changed() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let mut tab = IconTab::default();
         tab.open(&dump);
@@ -824,7 +824,7 @@ mod test {
             decode(&tab.romfs(file as usize).unwrap()).unwrap_or_else(|e| panic!("species {species}: {e}"));
         }
 
-        let folder = std::env::temp_dir().join(format!("sango_icon_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_icon_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };

@@ -20,9 +20,9 @@
 //! it knows when the build ends: it gives `EMULATOR=true` to make, which then starts nothing.
 
 use crate::{folder_row, Field, State};
-use sango_core::setting;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::setting;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
@@ -208,7 +208,7 @@ pub struct Run {
 /// Why a folder cannot be the one of the plugin.
 fn check_plugin(folder: &Path) -> Result<(), String> {
     if !folder.join("Makefile").is_file() || !folder.join("overlay").is_dir() {
-        return Err("This folder is not the Sango plugin (the folder with the Makefile and the folder overlay).".into());
+        return Err("This folder is not the Gen6 plugin (the folder with the Makefile and the folder overlay).".into());
     }
     read_config(folder).map(|_| ())
 }
@@ -256,7 +256,7 @@ impl Run {
             ui.set_width(680.0_f32.min(ui.available_width()));
             ui.label(widget::title("Run"));
             ui.add_space(6.0);
-            let plugin = checked_row(ui, "Plugin folder", "C:\\...\\sango_plugin", "Folder of the Sango plugin", &mut self.plugin, check_plugin, |s, folder| s.plugin = Some(folder));
+            let plugin = checked_row(ui, "Plugin folder", "C:\\...\\gen6_studio_plugin", "Folder of the Gen6 plugin", &mut self.plugin, check_plugin, |s, folder| s.plugin = Some(folder));
             ui.add_space(6.0);
             let devkitpro = checked_row(ui, "devkitPro folder", USUAL_DEVKITPRO, "Folder of devkitPro", &mut self.devkitpro, check_devkitpro, |s, folder| s.devkitpro = Some(folder));
             ui.add_space(10.0);
@@ -330,9 +330,9 @@ mod test {
 
     #[test]
     fn the_paths_of_the_config_file_are_read() {
-        let text = "# EMULATOR := no\n\n# GAME := XY\nSDMC     := C:/Azahar/sdmc\nEMULATOR := \"C:/Program Files/Azahar/azahar.exe\"\nORAS_GAME_PATH := \"C:/cia/sango.3ds\"\nXY_GAME_PATH := \"C:/cia/kujira.cci\"\n";
+        let text = "# EMULATOR := no\n\n# GAME := XY\nSDMC     := C:/Azahar/sdmc\nEMULATOR := \"C:/Program Files/Azahar/azahar.exe\"\nORAS_GAME_PATH := \"C:/cia/gen6.3ds\"\nXY_GAME_PATH := \"C:/cia/kujira.cci\"\n";
         let config = parse_config(text).unwrap();
-        assert_eq!(config, Config { emulator: "C:/Program Files/Azahar/azahar.exe".into(), game: "C:/cia/sango.3ds".into() });
+        assert_eq!(config, Config { emulator: "C:/Program Files/Azahar/azahar.exe".into(), game: "C:/cia/gen6.3ds".into() });
         assert!(parse_config("SDMC := a\nEMULATOR := b\n").unwrap_err().contains("ORAS_GAME_PATH"));
         assert!(parse_config("EMULATOR := b\nORAS_GAME_PATH := c\n").unwrap_err().contains("SDMC"));
     }
@@ -342,12 +342,12 @@ mod test {
         assert_eq!(plain_line(b"\x1b[1;31merror:\x1b[0m no\r\n"), "error: no");
     }
 
-    /// With `SANGO_PLUGIN` (the folder of the plugin): the build of the plugin runs for real. The plugin file goes to a temporary
+    /// With `GEN6_PLUGIN` (the folder of the plugin): the build of the plugin runs for real. The plugin file goes to a temporary
     /// folder, and the shell takes the place of the emulator.
     #[test]
     fn the_plugin_is_built() {
-        let Ok(plugin) = std::env::var("SANGO_PLUGIN") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_run_{}", std::process::id()));
+        let Ok(plugin) = std::env::var("GEN6_PLUGIN") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_run_{}", std::process::id()));
         let shell = Path::new(USUAL_DEVKITPRO).join(SHELL);
         let more = format!(" DEST='{}'", folder.to_string_lossy().replace('\\', "/"));
         let job = Job { shell: shell.clone(), plugin: plugin.into(), more, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
@@ -355,7 +355,7 @@ mod test {
         start(&shared, job, || {}).unwrap().join().unwrap();
         let progress = lock(&shared);
         assert_eq!(progress.phase, Phase::Started, "{}", progress.lines.join("\n"));
-        assert!(folder.join("sango_plugin.3gx").is_file(), "{}", progress.lines.join("\n"));
+        assert!(folder.join("gen6_studio_plugin.3gx").is_file(), "{}", progress.lines.join("\n"));
         drop(progress);
         let _ = std::fs::remove_dir_all(&folder);
     }

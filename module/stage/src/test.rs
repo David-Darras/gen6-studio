@@ -13,16 +13,16 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Tests with the dump of the game. With `SANGO_STAGE_OUT` (a folder), the pictures are written there.
+//! Tests with the dump of the game. With `GEN6_STAGE_OUT` (a folder), the pictures are written there.
 
 use crate::assets::{Choice, Library};
 use crate::scene::{picture, Surroundings};
 use crate::sim::{Run, Setup, ATTACKER, TARGET};
-use sango_choreography::MoveChoreography;
-use sango_core::{Dump, Garc, Session};
+use gen6_choreography::MoveChoreography;
+use gen6_core::{Dump, Garc, Session};
 
 fn session() -> Option<Session> {
-    let root = std::env::var("SANGO_DUMP").ok()?;
+    let root = std::env::var("GEN6_DUMP").ok()?;
     Some(Session { dump: Some(Dump::open(&root).unwrap()), ..Session::default() })
 }
 
@@ -38,7 +38,7 @@ fn run(library: &mut Library, session: &Session, file: usize, species: [usize; 2
 }
 
 fn save(canvas: &crate::raster::Canvas, name: &str) {
-    let Ok(folder) = std::env::var("SANGO_STAGE_OUT") else { return };
+    let Ok(folder) = std::env::var("GEN6_STAGE_OUT") else { return };
     std::fs::create_dir_all(&folder).unwrap();
     image::save_buffer(format!("{folder}/{name}.png"), &canvas.rgba(), canvas.width as u32, canvas.height as u32, image::ColorType::Rgba8).unwrap();
 }
@@ -62,10 +62,10 @@ fn the_pokemon_have_their_sizes_and_their_points() {
 fn some_moves_play_on_the_stage() {
     let Some(session) = session() else { return };
     let mut library = Library::default();
-    let moves: Vec<usize> = std::env::var("SANGO_STAGE_MOVES").map_or_else(|_| vec![1, 53, 85], |list| list.split(',').filter_map(|n| n.parse().ok()).collect());
+    let moves: Vec<usize> = std::env::var("GEN6_STAGE_MOVES").map_or_else(|_| vec![1, 53, 85], |list| list.split(',').filter_map(|n| n.parse().ok()).collect());
     for move_id in moves {
         let file = 119 + move_id;
-        let setup = Setup { attacker_is_opponent: std::env::var("SANGO_STAGE_OPPONENT").is_ok(), ..Setup::default() };
+        let setup = Setup { attacker_is_opponent: std::env::var("GEN6_STAGE_OPPONENT").is_ok(), ..Setup::default() };
         let mut run = run(&mut library, &session, file, [257, 254], setup);
         let (first, last) = (run.first, run.last);
         let shots = 8;
@@ -137,9 +137,9 @@ fn the_camera_animations_of_the_game_are_read() {
     let (mut named, mut read) = (std::collections::BTreeSet::new(), 0);
     for file in 1..library.choreography_count() {
         for step in &choreography(&session, file).steps {
-            let kind = sango_choreography::kind_of(step.kind).unwrap();
+            let kind = gen6_choreography::kind_of(step.kind).unwrap();
             if let Some(param) = kind.params.iter().find(|p| p.name == "clip") {
-                if let sango_choreography::Value::Int(number) = step.value(param) {
+                if let gen6_choreography::Value::Int(number) = step.value(param) {
                     named.insert(number);
                 }
             }

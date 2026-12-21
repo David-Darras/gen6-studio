@@ -32,9 +32,9 @@
 use crate::pokedex_data::PokedexData;
 use crate::text_tab::{Line, FIELDS};
 use crate::{csv, SPECIES_COUNT};
-use sango_core::csv_text::{quote, records};
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{Garc, SdCard};
+use gen6_core::csv_text::{quote, records};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{Garc, SdCard};
 use std::collections::{BTreeMap, HashMap};
 
 /// The header line of the file.
@@ -172,17 +172,17 @@ pub fn apply(rows: &[Row], library: &Library, sd: &SdCard) -> Result<usize, Stri
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// With the dump of the game: the texts go out, one is changed in the file, and the import writes it.
     #[test]
     fn the_texts_of_the_dump_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let species = Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
         let archives: Vec<Option<Garc>> = LANGUAGES.iter().map(|l| Garc::open(&dump.archive(l.archive)).ok()).collect();
-        let romfs = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(sango_core::text::native(file)).and_then(|b| TextFile::from_bytes(b).ok());
-        let folder = std::env::temp_dir().join(format!("sango_text_csv_{}", std::process::id()));
+        let romfs = |language: usize, file: usize| archives.get(language)?.as_ref()?.first_file(gen6_core::text::native(file)).and_then(|b| TextFile::from_bytes(b).ok());
+        let folder = std::env::temp_dir().join(format!("gen6_text_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let library = Library { species: &species, pokedex: None, sd: Some(&sd), romfs: &romfs };

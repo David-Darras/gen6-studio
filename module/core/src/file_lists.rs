@@ -181,7 +181,7 @@ mod test {
 
     #[test]
     fn a_change_of_a_file_writes_the_list_of_its_folder() {
-        let outer = std::env::temp_dir().join(format!("sango_file_lists_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_file_lists_{}", std::process::id()));
         std::fs::create_dir_all(&outer).unwrap();
         let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
         sd.write("game_text/en/98.bin", &[1, 2, 3]).unwrap();

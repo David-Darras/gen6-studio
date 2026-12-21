@@ -18,7 +18,7 @@
 
 use super::{Action, Open};
 use crate::bclyt::Kind;
-use sango_ui::{egui, focus, widget};
+use gen6_ui::{egui, focus, widget};
 
 const WIDE: std::ops::RangeInclusive<f32> = -100000.0..=100000.0;
 
@@ -60,14 +60,14 @@ fn color_button(ui: &mut egui::Ui, label: &str, c: &mut [u8; 4]) {
 
 /// A menu of names that the keys reach.
 fn menu(ui: &mut egui::Ui, id: &str, label: &str, value: &mut usize, names: &[String]) -> bool {
-    let current = names.get(*value).map_or_else(|| sango_ui::picker::numbered(*value, names.len(), "Unknown"), |name| sango_ui::picker::numbered(*value, names.len(), name));
+    let current = names.get(*value).map_or_else(|| gen6_ui::picker::numbered(*value, names.len(), "Unknown"), |name| gen6_ui::picker::numbered(*value, names.len(), name));
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.label(label);
-        let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(current).width(200.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(current).width(200.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(280.0).show(ui, |ui| {
                 for (i, name) in names.iter().enumerate() {
-                    if sango_ui::widget::menu_row(ui, *value == i, sango_ui::picker::numbered(i, names.len(), name)).clicked() {
+                    if gen6_ui::widget::menu_row(ui, *value == i, gen6_ui::picker::numbered(i, names.len(), name)).clicked() {
                         *value = i;
                         changed = true;
                     }
@@ -261,7 +261,7 @@ pub(super) fn text(ui: &mut egui::Ui, open: &mut Open, b: usize) {
     let room = open.layout.text_capacity(b);
     ui.horizontal(|ui| {
         ui.label("Text");
-        if sango_ui::game_text::edit_plain(ui, ("layout_text", b), &mut text, 200.0, Some(room)) {
+        if gen6_ui::game_text::edit_plain(ui, ("layout_text", b), &mut text, 200.0, Some(room)) {
             open.layout.set_text(b, &text);
         }
     });

@@ -12,12 +12,12 @@ Status:
 
 ## Goal
 
-Sango Studio owns all the data of the species that the game does not have (new species, new forms,
-Mega Evolutions, regional forms). The Sango plugin only loads this data from the SD card. The plugin
+Gen6 Studio owns all the data of the species that the game does not have (new species, new forms,
+Mega Evolutions, regional forms). The Gen6 plugin only loads this data from the SD card. The plugin
 contains no data about these species.
 
 A **pack** is one file that holds the species, the forms and the models of a set of Pokémon. A user
-installs a pack with Sango Studio. Users share packs with each other.
+installs a pack with Gen6 Studio. Users share packs with each other.
 
 ## What is in the plugin today (to remove)
 
@@ -35,7 +35,7 @@ with the table of the model slots in `0.raw`.
 
 ## Pack format
 
-A pack is a ZIP file with the extension `.sangopack`. It has `manifest.json` and the 3D models of its species and
+A pack is a ZIP file with the extension `.gen6pack`. It has `manifest.json` and the 3D models of its species and
 forms: for each model, the 8 files of a model of the game, `models/<name>/0.pc` to `models/<name>/7.pc` (stored, not
 compressed).
 
@@ -70,7 +70,7 @@ Rules:
 
 ## Registry on the SD card
 
-Studio keeps `sdmc:/sango-studio/species/registry.json`. It lists, in the order of installation:
+Studio keeps `sdmc:/gen6-studio/species/registry.json`. It lists, in the order of installation:
 
 - the installed packs (id, name, version, active or removed),
 - the species: the name and the pack. The **number is 724 plus the position in the list**,
@@ -89,7 +89,7 @@ Studio writes these files at each installation. The plugin reads binary files on
 |---|---|
 | `species/table.bin` | the species (256 bytes each) and the forms (88 bytes each); the layout is in `module/pack/src/table.rs` |
 | `../sango/pokemodel/0.raw`, `index.bin`, `<file>.pc` | the 3D models (see "Models") |
-| `species/packs/<id>.sangopack` | a copy of each installed pack (for Studio only) |
+| `species/packs/<id>.gen6pack` | a copy of each installed pack (for Studio only) |
 | `species/registry.json` | the numbers (for Studio only) |
 
 `reload.bin` tells the plugin that the table changed. A new species needs a restart of the game, because the

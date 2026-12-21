@@ -228,7 +228,7 @@ mod test {
     /// Bulbapedia gives for Bulbasaur and Eevee (Generation VI) are there.
     #[test]
     fn the_evolutions_of_the_dump_are_the_ones_of_bulbapedia() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(ARCHIVE)).unwrap();
         assert_eq!(garc.file_count(), 826);

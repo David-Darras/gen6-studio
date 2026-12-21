@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 //! The new items: the Item page lists them with the items of the game and edits their data and their texts with the same menus. Only
-//! the reactions have their own tab: what the item does when a Pokémon holds it in a battle (rules, see the crate `sango-rules`) and
+//! the reactions have their own tab: what the item does when a Pokémon holds it in a battle (rules, see the crate `gen6-rules`) and
 //! what it does when the player uses it in the Bag (actions). The page writes one file for each item on the SD card.
 //!
 //! # The file `item/custom/<id>.bin`
@@ -38,10 +38,10 @@
 //! The picture is the file `item/custom/<id>.bclim` (30 × 30 pixels).
 
 use crate::data::{ItemData, SIZE};
-use sango_core::SdCard;
-use sango_rules::{read_rules, write_rules, write_text, Context, Reader, Rule};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::SdCard;
+use gen6_rules::{read_rules, write_rules, write_text, Context, Reader, Rule};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// The first id and the last id of a new item.
 pub const FIRST_ID: u16 = 900;
@@ -203,7 +203,7 @@ impl CustomItem {
         if self.can_use_in_bag && self.bag_actions.is_empty() {
             problems.push("The item can be used in the Bag but has no action there: add one, or switch the use off.".into());
         }
-        problems.extend(sango_rules::problems(&self.rules, Context::Item));
+        problems.extend(gen6_rules::problems(&self.rules, Context::Item));
         problems
     }
 
@@ -379,13 +379,13 @@ pub fn texts_ui(ui: &mut egui::Ui, item: &mut CustomItem, language: &mut usize) 
     let place = (*language).min(7);
     egui::Grid::new("custom_item_texts").num_columns(2).spacing(egui::vec2(8.0, 6.0)).show(ui, |ui| {
         ui.label("Name");
-        sango_ui::game_text::edit(ui, ("custom_item_name", item.id, place), &mut item.names[place], 1, 300.0).on_hover_text("A new item starts with the same text in every language: write the text of each language.");
+        gen6_ui::game_text::edit(ui, ("custom_item_name", item.id, place), &mut item.names[place], 1, 300.0).on_hover_text("A new item starts with the same text in every language: write the text of each language.");
         ui.end_row();
         ui.label("Description");
-        sango_ui::game_text::edit(ui, ("custom_item_description", item.id, place), &mut item.descriptions[place], 3, 520.0);
+        gen6_ui::game_text::edit(ui, ("custom_item_description", item.id, place), &mut item.descriptions[place], 3, 520.0);
         ui.end_row();
         ui.label("Message of the Bag").on_hover_text("What the Bag says when the player uses the item. {pokemon} is the name of the Pokémon. Empty: the message of the plugin.");
-        sango_ui::game_text::edit(ui, ("custom_item_message", item.id, place), &mut item.messages[place], 1, 520.0);
+        gen6_ui::game_text::edit(ui, ("custom_item_message", item.id, place), &mut item.messages[place], 1, 520.0);
         ui.end_row();
     });
 }
@@ -401,12 +401,12 @@ pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomItem) {
             for (i, action) in item.bag_actions.iter_mut().enumerate() {
                 ui.horizontal_wrapped(|ui| {
                     let mut kind = action.kind;
-                    let combo = sango_ui::menu::ComboBox::from_id_salt((&salt, "bag_kind", i)).width(220.0).selected_text(kind.label()).show_ui(ui, |ui| {
+                    let combo = gen6_ui::menu::ComboBox::from_id_salt((&salt, "bag_kind", i)).width(220.0).selected_text(kind.label()).show_ui(ui, |ui| {
                         for option in BagKind::ALL {
-                            sango_ui::widget::menu_value(ui, &mut kind, option, option.label());
+                            gen6_ui::widget::menu_value(ui, &mut kind, option, option.label());
                         }
                     });
-                    sango_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &BagKind::ALL);
+                    gen6_ui::focus::combo_arrows(ui, &combo.response, &mut kind, &BagKind::ALL);
                     if kind != action.kind {
                         *action = BagAction::new(kind);
                     }
@@ -426,12 +426,12 @@ pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomItem) {
                             }
                         }
                         BagKind::SetShiny => {
-                            let combo = sango_ui::menu::ComboBox::from_id_salt((&salt, "bag_shiny", i)).selected_text(["Switch", "Make shiny", "Make normal"][action.a.clamp(0, 2) as usize]).show_ui(ui, |ui| {
+                            let combo = gen6_ui::menu::ComboBox::from_id_salt((&salt, "bag_shiny", i)).selected_text(["Switch", "Make shiny", "Make normal"][action.a.clamp(0, 2) as usize]).show_ui(ui, |ui| {
                                 for (value, name) in [(0i16, "Switch"), (1, "Make shiny"), (2, "Make normal")] {
-                                    sango_ui::widget::menu_value(ui, &mut action.a, value, name);
+                                    gen6_ui::widget::menu_value(ui, &mut action.a, value, name);
                                 }
                             });
-                            sango_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &[0, 1, 2]);
+                            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &[0, 1, 2]);
                         }
                         BagKind::NextAbility => {}
                         BagKind::SetLevel => {
@@ -445,35 +445,35 @@ pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomItem) {
                             action.a = value as i16;
                         }
                         BagKind::SetNature => {
-                            let combo = sango_ui::menu::ComboBox::from_id_salt((&salt, "bag_nature", i)).selected_text(NATURES[action.a.clamp(0, 24) as usize]).show_ui(ui, |ui| {
+                            let combo = gen6_ui::menu::ComboBox::from_id_salt((&salt, "bag_nature", i)).selected_text(NATURES[action.a.clamp(0, 24) as usize]).show_ui(ui, |ui| {
                                 for (value, name) in NATURES.iter().enumerate() {
-                                    sango_ui::widget::menu_value(ui, &mut action.a, value as i16, *name);
+                                    gen6_ui::widget::menu_value(ui, &mut action.a, value as i16, *name);
                                 }
                             });
                             let values: Vec<i16> = (0..25).collect();
-                            sango_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &values);
+                            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &values);
                         }
                         BagKind::SetIv => {
-                            let combo = sango_ui::menu::ComboBox::from_id_salt((&salt, "bag_iv", i)).selected_text(EV_STATS.iter().find(|(v, _)| *v == action.a).map(|(_, n)| *n).unwrap_or("?")).show_ui(ui, |ui| {
+                            let combo = gen6_ui::menu::ComboBox::from_id_salt((&salt, "bag_iv", i)).selected_text(EV_STATS.iter().find(|(v, _)| *v == action.a).map(|(_, n)| *n).unwrap_or("?")).show_ui(ui, |ui| {
                                 for (value, name) in EV_STATS {
-                                    sango_ui::widget::menu_value(ui, &mut action.a, value, name);
+                                    gen6_ui::widget::menu_value(ui, &mut action.a, value, name);
                                 }
                             });
                             let values: Vec<i16> = EV_STATS.iter().map(|(v, _)| *v).collect();
-                            sango_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &values);
+                            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &values);
                             let mut value = action.b as i32;
                             ui.add(egui::DragValue::new(&mut value).range(0..=31).prefix("IV "));
                             action.b = value as i16;
                         }
                         BagKind::RestorePp => {}
                         BagKind::AddEv => {
-                            let combo = sango_ui::menu::ComboBox::from_id_salt((&salt, "bag_ev", i)).selected_text(EV_STATS.iter().find(|(v, _)| *v == action.a).map(|(_, n)| *n).unwrap_or("?")).show_ui(ui, |ui| {
+                            let combo = gen6_ui::menu::ComboBox::from_id_salt((&salt, "bag_ev", i)).selected_text(EV_STATS.iter().find(|(v, _)| *v == action.a).map(|(_, n)| *n).unwrap_or("?")).show_ui(ui, |ui| {
                                 for (value, name) in EV_STATS {
-                                    sango_ui::widget::menu_value(ui, &mut action.a, value, name);
+                                    gen6_ui::widget::menu_value(ui, &mut action.a, value, name);
                                 }
                             });
                             let values: Vec<i16> = EV_STATS.iter().map(|(v, _)| *v).collect();
-                            sango_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &values);
+                            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut action.a, &values);
                             let mut value = action.b as i32;
                             ui.add(egui::DragValue::new(&mut value).range(1..=252).suffix(" EVs"));
                             action.b = value as i16;
@@ -496,7 +496,7 @@ pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomItem) {
     });
     ui.add_space(8.0);
     ui.label(egui::RichText::new("When a Pokémon holds the item in a battle").strong());
-    sango_rules::editor::rules_editor(ui, &salt, &mut item.rules, Context::Item);
+    gen6_rules::editor::rules_editor(ui, &salt, &mut item.rules, Context::Item);
     for problem in item.problems() {
         ui.label(egui::RichText::new(problem).color(color::ROSE).size(13.5));
     }
@@ -505,10 +505,10 @@ pub fn reactions_ui(ui: &mut egui::Ui, item: &mut CustomItem) {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_rules::{Action, ActionKind, Condition, ConditionKind};
+    use gen6_rules::{Action, ActionKind, Condition, ConditionKind};
 
     fn folder(name: &str) -> std::path::PathBuf {
-        let path = std::env::temp_dir().join(format!("sango_item_custom_{name}_{}", std::process::id()));
+        let path = std::env::temp_dir().join(format!("gen6_item_custom_{name}_{}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
         path
     }

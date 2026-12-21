@@ -1,4 +1,4 @@
-"""Gives each list of values of the script API an enum class in the Sango plugin.
+"""Gives each list of values of the script API an enum class in the Gen6 plugin.
 
   python tools/sync_script_enums.py <folder of the plugin repository>
 

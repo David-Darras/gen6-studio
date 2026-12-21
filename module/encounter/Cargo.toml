@@ -1,15 +1,15 @@
 [package]
-name = "sango-encounter"
+name = "gen6-encounter"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Encounter page of Sango Studio: the wild Pokémon of each map and the screen of the DexNav."
+description = "The Encounter page of Gen6 Studio: the wild Pokémon of each map and the screen of the DexNav."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-species.workspace = true
-sango-overworld.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-species.workspace = true
+gen6-overworld.workspace = true
+gen6-ui.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 rfd.workspace = true

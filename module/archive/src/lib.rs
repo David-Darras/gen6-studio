@@ -15,16 +15,16 @@
 
 //! The archive page: choose an archive of the game, see its tree, click a file to see its bytes, as they are in the archive or
 //! decompressed. Export saves an archive, a file or a part of a file; Import replaces it. A changed archive goes to the folder
-//! of the mods, over the dump (see [`sango_core::mods`]).
+//! of the mods, over the dump (see [`gen6_core::mods`]).
 
 mod archives;
 mod fields;
 mod hex;
 mod replace;
 
-use sango_core::{lz, mods, Dump, Garc};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{lz, mods, Dump, Garc};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
@@ -172,7 +172,7 @@ fn archive_label(number: usize) -> String {
 
 /// A text as the search compares it: no capitals, accents or signs, one space between the words (a word never goes into the next).
 fn folded(text: &str) -> String {
-    text.split_whitespace().map(|word| sango_ui::picker::simple(word).replace('é', "e")).collect::<Vec<_>>().join(" ")
+    text.split_whitespace().map(|word| gen6_ui::picker::simple(word).replace('é', "e")).collect::<Vec<_>>().join(" ")
 }
 
 /// The archives that a search finds: all the words are in the line of the archive or in what it holds. The archive whose number
@@ -287,7 +287,7 @@ impl Archive {
                     self.cursor = None;
                 }
                 let cursor = self.cursor;
-                let list = sango_ui::picker::menu_button(ui, list_id, &label, 430.0, open);
+                let list = gen6_ui::picker::menu_button(ui, list_id, &label, 430.0, open);
                 if list.clicked() {
                     ui.memory_mut(|m| m.toggle_popup(popup_id));
                 }
@@ -376,7 +376,7 @@ impl Archive {
                 } else if self.loaded.is_some() {
                     widget::badge(ui, "From the romfs", color::GREEN);
                 }
-                widget::help(ui, "An imported or changed archive goes to the folder of the mods (LayeredFS): the game reads it in place of its own, without the plugin. On a console, turn on \"game patching\" in Luma3DS. Restart the game after a change, and Sango Studio so that the other pages read it.");
+                widget::help(ui, "An imported or changed archive goes to the folder of the mods (LayeredFS): the game reads it in place of its own, without the plugin. On a console, turn on \"game patching\" in Luma3DS. Restart the game after a change, and Gen6 Studio so that the other pages read it.");
             });
         });
         if let Some(n) = go {
@@ -415,7 +415,7 @@ impl Archive {
         let new = std::fs::read(from).map_err(|e| format!("{}: {e}", from.display()))?;
         let bytes = replace::new_file(old, part, new)?;
         let number = loaded.number;
-        let to = sango_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
+        let to = gen6_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
         let Loaded { garc, expanded, .. } = self.loaded.take().ok_or("Choose a file.")?;
         let written = replace::write_archive(garc, id, language, &bytes, &to);
         self.open(dump, number);
@@ -435,7 +435,7 @@ impl Archive {
     /// Puts an archive of the user over the one of the dump.
     fn import_archive(&mut self, dump: &Dump, card: &Path, from: &Path) -> Result<String, String> {
         let number = self.loaded.as_ref().ok_or("Choose an archive.")?.number;
-        let to = sango_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
+        let to = gen6_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
         let game = Garc::open(&dump.original(number))?.file_count();
         // The open archive can be the file that the new one takes the place of.
         self.loaded = None;
@@ -449,7 +449,7 @@ impl Archive {
     /// Takes away the archive that is over the one of the dump. It stays next to its place, with the end `.removed`.
     fn reset_archive(&mut self, dump: &Dump, card: &Path) -> Result<String, String> {
         let number = self.loaded.as_ref().ok_or("Choose an archive.")?.number;
-        let over = sango_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
+        let over = gen6_core::archive_path(&mods::romfs_folder(card, dump.game()), dump.game().archive(number).unwrap_or(number));
         self.loaded = None;
         let kept = over.with_extension("removed");
         let removed = std::fs::rename(&over, &kept).map_err(|e| format!("{}: {e}. Close the game, then try again.", over.display()));
@@ -466,8 +466,8 @@ impl Archive {
             Some(part) => format!("{number}_{id}_{language}_{part}.bin"),
             None => format!("{number}_{id}_{language}.bin"),
         });
-        let save = |title: &str, name: String| sango_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).save_file();
-        let pick = |title: &str| sango_ui::dialog::FileDialog::new().set_title(title).pick_file();
+        let save = |title: &str, name: String| gen6_ui::dialog::FileDialog::new().set_title(title).set_file_name(name).save_file();
+        let pick = |title: &str| gen6_ui::dialog::FileDialog::new().set_title(title).pick_file();
         let done = match (ask, card) {
             (Ask::ExportArchive, _) => save("Export the archive", format!("{number}.garc")).map(|to| {
                 std::fs::copy(&loaded.path, &to).map(|_| format!("Exported the archive to {}.", to.display())).map_err(|e| format!("{}: {e}", to.display()))
@@ -697,7 +697,7 @@ impl Archive {
         }
 
         if ctrl_up && loaded.selected == leaves.first().copied() {
-            let widgets = ui.ctx().data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap_or_default();
+            let widgets = ui.ctx().data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
             let list_id = egui::Id::new("archive_file_list");
             if let Some(cur) = widgets.iter().find(|w| w.id == list_id) {
                 if let Some(neighbor) = widget::find_spatial_neighbor(&widgets, cur, widget::Direction::Up) {
@@ -793,14 +793,14 @@ impl Archive {
             let before = loaded.part;
             ui.horizontal(|ui| {
                 ui.label("Part").on_hover_text("This file holds several files. Choose one to see it, export it or replace it.");
-                let combo = sango_ui::menu::ComboBox::from_id_salt("archive_part").width(300.0).selected_text(label(loaded.part)).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("archive_part").width(300.0).selected_text(label(loaded.part)).show_ui(ui, |ui| {
                     widget::menu_value(ui, &mut loaded.part, None, &label(None));
                     for part in 0..ranges.len() {
                         widget::menu_value(ui, &mut loaded.part, Some(part), &label(Some(part)));
                     }
                 });
                 let choices: Vec<Option<usize>> = std::iter::once(None).chain((0..ranges.len()).map(Some)).collect();
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut loaded.part, &choices);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut loaded.part, &choices);
             });
             if before != loaded.part {
                 loaded.plain = None;
@@ -814,7 +814,7 @@ impl Archive {
         if loaded.picture.as_ref().map(|(of, _)| *of) != Some((id, language)) {
             loaded.picture = Some(((id, language), picture_of(bytes).map(|(width, height, pixels)| {
                 let image = egui::ColorImage::from_rgba_unmultiplied([width, height], &pixels);
-                (sango_ui::textures::load(ui.ctx(), "archive_picture", image, egui::TextureOptions::NEAREST), width, height)
+                (gen6_ui::textures::load(ui.ctx(), "archive_picture", image, egui::TextureOptions::NEAREST), width, height)
             })));
         }
         if let Some((_, Some((texture, width, height)))) = &loaded.picture {
@@ -895,7 +895,7 @@ fn picture_of(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
         return None;
     }
     let plain = if lz::is_compressed(bytes) { std::borrow::Cow::Owned(lz::decompress(bytes).ok().filter(|plain| plain.len() <= LARGEST_PICTURE)?) } else { std::borrow::Cow::Borrowed(bytes) };
-    let picture = Some(&plain).filter(|plain| sango_core::Clim::is_whole_file(plain)).and_then(|plain| sango_core::Clim::parse(plain).ok())?;
+    let picture = Some(&plain).filter(|plain| gen6_core::Clim::is_whole_file(plain)).and_then(|plain| gen6_core::Clim::parse(plain).ok())?;
     Some((picture.width(), picture.height(), picture.to_rgba().ok()?))
 }
 
@@ -904,7 +904,7 @@ fn picture_of(bytes: &[u8]) -> Option<(usize, usize, Vec<u8>)> {
 fn plain_text(compressed: &[u8], plain: &[u8]) -> String {
     let kind = if compressed.first() == Some(&0x10) { "LZ10" } else { "LZ11" };
     let mut text = format!("Decompressed from {kind}: {} bytes ({}). Starts with: {}", plain.len(), size_text(plain.len()), first_bytes(plain));
-    if sango_core::Clim::is_whole_file(plain) {
+    if gen6_core::Clim::is_whole_file(plain) {
         let at = plain.len() - 40;
         let number = |from: usize| u16::from_le_bytes([plain[at + from], plain[at + from + 1]]);
         text.push_str(&format!(". A BCLIM picture: footer at {at:#x}, {} × {} pixels, format {}", number(0x1C), number(0x1E), number(0x20)));
@@ -951,11 +951,11 @@ impl Module for Archive {
             self.error = None;
             self.names = fields::Names::read(&dump);
         }
-        // SANGO_ARCHIVE=277 (and SANGO_FILE=0) open an archive and a file at once, to test without clicking.
+        // GEN6_ARCHIVE=277 (and GEN6_FILE=0) open an archive and a file at once, to test without clicking.
         if self.loaded.is_none() && self.error.is_none() {
-            if let Some(n) = std::env::var("SANGO_ARCHIVE").ok().and_then(|v| v.parse::<usize>().ok()) {
+            if let Some(n) = std::env::var("GEN6_ARCHIVE").ok().and_then(|v| v.parse::<usize>().ok()) {
                 self.open(&dump, n);
-                let file = std::env::var("SANGO_FILE").ok().and_then(|v| v.parse::<usize>().ok());
+                let file = std::env::var("GEN6_FILE").ok().and_then(|v| v.parse::<usize>().ok());
                 if let (Some(loaded), Some(id)) = (self.loaded.as_mut(), file) {
                     loaded.selected = loaded.garc.languages(id).first().map(|&language| (id, language));
                 }
@@ -1078,7 +1078,7 @@ mod test {
 
     #[test]
     fn a_picture_is_seen_compressed_or_not() {
-        let file = sango_core::Clim::from_rgba(8, 8, &[255, 0, 0, 255].repeat(64)).unwrap().to_bytes();
+        let file = gen6_core::Clim::from_rgba(8, 8, &[255, 0, 0, 255].repeat(64)).unwrap().to_bytes();
         for bytes in [file.clone(), lz::compress_lz11(&file)] {
             let (width, height, pixels) = picture_of(&bytes).expect("a picture");
             assert_eq!((width, height, &pixels[..4]), (8, 8, [255, 0, 0, 255].as_slice()));
@@ -1096,10 +1096,10 @@ mod test {
     /// With the dump of the game: a number typed in the box and Enter open that archive.
     #[test]
     fn enter_in_the_number_box_opens_the_archive() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_archive_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_archive_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Archive::default();
         let ctx = egui::Context::default();
         let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0)));
@@ -1129,10 +1129,10 @@ mod test {
     /// With the dump of the game: while the list of the archives is open, the arrows move a cursor and Enter opens the archive.
     #[test]
     fn the_open_list_has_a_keyboard_cursor() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_archive_cursor_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_archive_cursor_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
         let mut page = Archive::default();
         let ctx = egui::Context::default();
         let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0)));
@@ -1150,7 +1150,7 @@ mod test {
         let start = page.loaded.as_ref().map(|l| l.number).expect("an archive is open");
         let place = page.numbers.iter().position(|&n| n == start).unwrap();
         // The list is open: the page that draws it has the id of its button.
-        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap_or_default();
+        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
         let list = stops.iter().find(|w| (w.rect.width() - 430.0).abs() < 30.0).map(|w| w.id).expect("the list is a stop of the page");
         ctx.memory_mut(|m| m.open_popup(list.with("popup")));
         let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
@@ -1182,10 +1182,10 @@ mod test {
     /// or after.
     #[test]
     fn the_arrows_work_on_the_list_of_the_archives() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_archive_list_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_archive_list_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open(folder.to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
         let mut page = Archive::default();
         let ctx = egui::Context::default();
         let screen = Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 900.0)));
@@ -1201,9 +1201,9 @@ mod test {
             frame(&mut page, &mut session, Vec::new());
         }
         // The page chooses the list of the archives (the stop whose width is the one of the list).
-        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap_or_default();
+        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
         let list = stops.iter().find(|w| (w.rect.width() - 430.0).abs() < 30.0).map(|w| w.id).expect("the list is a stop of the page");
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), list));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), list));
         let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
         frame(&mut page, &mut session, Vec::new());
         let open_now = |page: &Archive| page.loaded.as_ref().map(|l| l.number);
@@ -1233,8 +1233,8 @@ mod test {
     /// back, and Reset brings the archive of the dump again.
     #[test]
     fn a_file_and_an_archive_are_imported_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_archive_import_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_archive_import_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut dump = Dump::open(&root).unwrap();
         let game = dump.game();
@@ -1272,10 +1272,10 @@ mod test {
     /// arrows change the part of a bundle.
     #[test]
     fn the_keys_reach_the_buttons_and_the_parts() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_archive_keys_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_archive_keys_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sango_core::SdCard::open_with(folder.to_str().unwrap(), None).unwrap()), focus_page: true, ..Session::default() };
+        let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open_with(folder.to_str().unwrap(), None).unwrap()), focus_page: true, ..Session::default() };
         // The archive 189 holds bundles (the data of the moves).
         let mut page = Archive::default();
         page.open(session.dump.as_ref().unwrap(), 189);
@@ -1302,7 +1302,7 @@ mod test {
                 _ => None,
             }).collect()
         };
-        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap_or_default();
+        let stops = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
         // The two Export and the two Import (of the archive and of the file) are stops of the keyboard.
         for word in ["Export", "Import"] {
             let places = texts(&output, word);
@@ -1311,7 +1311,7 @@ mod test {
         }
         let part = texts(&output, "The whole file")[0];
         let combo = stops.iter().find(|stop| stop.rect.contains(part)).expect("the list of the parts is a stop").id;
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), combo));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), combo));
         let down = egui::Event::Key { key: egui::Key::ArrowDown, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE };
         frame(&mut page, vec![down]);
         frame(&mut page, Vec::new());

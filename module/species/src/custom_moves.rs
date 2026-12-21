@@ -19,14 +19,14 @@
 //! The Move page writes the files. This module reads them again at most one time each second, so a new move shows in the menus
 //! soon after it is saved.
 
-use sango_core::moves::{Category, Move};
-use sango_core::SdCard;
+use gen6_core::moves::{Category, Move};
+use gen6_core::SdCard;
 use std::collections::HashMap;
 use std::sync::RwLock;
 use std::time::{Duration, Instant};
 
 struct Registry {
-    list: Vec<sango_core::custom_item::Custom>,
+    list: Vec<gen6_core::custom_item::Custom>,
     read_at: Option<Instant>,
     /// The names as texts that live for the whole program: the lists of the pages keep `&'static str`.
     names: HashMap<(u16, String), &'static str>,
@@ -38,7 +38,7 @@ struct Registry {
 const NAME_FILE: usize = 15;
 
 /// The moves of the game whose name in a file of texts is not the one of the game.
-fn renamed_moves(file: &sango_core::text::TextFile) -> HashMap<u16, String> {
+fn renamed_moves(file: &gen6_core::text::TextFile) -> HashMap<u16, String> {
     (1..=crate::move_names::MOVE.len())
         .filter_map(|id| {
             let name = file.text(id).filter(|name| !name.is_empty() && name != crate::move_names::MOVE[id - 1])?;
@@ -56,8 +56,8 @@ pub fn refresh(sd: Option<&SdCard>) {
     if !due {
         return;
     }
-    let list = sd.map(sango_core::custom_item::moves).unwrap_or_default();
-    let renamed = sd.and_then(|sd| sango_core::text::on_card(sd, NAME_FILE)).map(|file| renamed_moves(&file)).unwrap_or_default();
+    let list = sd.map(gen6_core::custom_item::moves).unwrap_or_default();
+    let renamed = sd.and_then(|sd| gen6_core::text::on_card(sd, NAME_FILE)).map(|file| renamed_moves(&file)).unwrap_or_default();
     if let Ok(mut guard) = REGISTRY.write() {
         let registry = guard.get_or_insert_with(|| Registry { list: Vec::new(), read_at: None, names: HashMap::new(), renamed: HashMap::new() });
         registry.read_at = Some(Instant::now());
@@ -91,7 +91,7 @@ pub fn name_of(id: u16) -> Option<&'static str> {
     let name = {
         let guard = REGISTRY.read().ok()?;
         let registry = guard.as_ref()?;
-        if (id as usize) < sango_core::custom_item::FIRST_ID {
+        if (id as usize) < gen6_core::custom_item::FIRST_ID {
             registry.renamed.get(&id)?.clone()
         } else {
             registry.list.iter().find(|c| c.id == id as usize)?.name.clone()
@@ -117,10 +117,10 @@ mod test {
     /// (an apostrophe, a space): these also show as the game writes them.
     #[test]
     fn only_a_changed_name_is_a_new_name() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let archive = sango_core::Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).unwrap();
-        let mut file = sango_core::text::TextFile::from_bytes(archive.first_file(sango_core::text::native(NAME_FILE)).unwrap()).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(gen6_core::text::LANGUAGES[2].archive)).unwrap();
+        let mut file = gen6_core::text::TextFile::from_bytes(archive.first_file(gen6_core::text::native(NAME_FILE)).unwrap()).unwrap();
         let mut expected = renamed_moves(&file);
         assert!(expected.len() < 10 && !expected.contains_key(&1), "{expected:?}");
         file.set_text(1, "Boop").unwrap();
@@ -131,7 +131,7 @@ mod test {
     #[test]
     fn a_new_move_has_a_name_and_data_in_the_lists() {
         // The registry is shared: this test is the only one that fills it.
-        let folder = std::env::temp_dir().join(format!("sango_species_custom_moves_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_species_custom_moves_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut bytes = b"SMVR".to_vec();

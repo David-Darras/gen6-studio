@@ -21,11 +21,11 @@ use crate::assets::{Library, ModelFile, Place};
 use crate::math::{self, V3};
 use crate::raster::{draw, Canvas, Item, Shade};
 use crate::sim::{DebrisState, Layer, ModelState, Run, CAMERA_NEAR};
-use sango_core::animation::Look;
-use sango_core::model::Model;
-use sango_core::posing::{posed, Affine};
-use sango_core::SdCard;
-use sango_effect::{Placed, View};
+use gen6_core::animation::Look;
+use gen6_core::model::Model;
+use gen6_core::posing::{posed, Affine};
+use gen6_core::SdCard;
+use gen6_effect::{Placed, View};
 use std::rc::Rc;
 
 /// A place of a battle that the viewer can show: its name, the numbers of the files of its ground, of the plate under each
@@ -179,14 +179,14 @@ fn draw_effects(canvas: &mut Canvas, view: &View, library: &mut Library, sd: Opt
         .iter()
         .map(|(effect, file)| {
             let (origin, turn, scale) = effect.object.drawn();
-            Placed { effect: &file.effect, looks: &file.looks, frame: (frame - effect.born) as f32, stop: effect.stopped.map(|stop| (stop - effect.born) as f32), origin, axes: sango_effect::turned_axes(turn), scale }
+            Placed { effect: &file.effect, looks: &file.looks, frame: (frame - effect.born) as f32, stop: effect.stopped.map(|stop| (stop - effect.born) as f32), origin, axes: gen6_effect::turned_axes(turn), scale }
         })
         .collect();
     if items.is_empty() {
         return;
     }
-    let (seen, _) = sango_effect::seen(&items, view, canvas.width as f32 / canvas.height as f32);
-    sango_effect::mix(&seen, view, &mut canvas.color, Some(&canvas.depth), canvas.width, canvas.height);
+    let (seen, _) = gen6_effect::seen(&items, view, canvas.width as f32 / canvas.height as f32);
+    gen6_effect::mix(&seen, view, &mut canvas.color, Some(&canvas.depth), canvas.width, canvas.height);
 }
 
 /// A piece of the place at a frame, with the animation of its materials.
@@ -232,7 +232,7 @@ pub fn piece_start(kind: PieceKind) -> (f32, f32, f32) {
 fn piece_view(place: &Place, kind: PieceKind, yaw: f32, pitch: f32, zoom: f32) -> View {
     let (target, distance, base_yaw, base_pitch, angle) = match kind {
         PieceKind::Plate => {
-            let (centre, radius) = sango_core::render::bounds(&place.model);
+            let (centre, radius) = gen6_core::render::bounds(&place.model);
             (centre, radius.max(1.0) * 2.6, 0.0, 0.0, 30.0)
         }
         _ => {

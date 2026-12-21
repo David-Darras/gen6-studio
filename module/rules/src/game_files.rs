@@ -38,9 +38,9 @@
 //! items), the version 1, three bytes 0, then 128 bytes with one bit for each id (the bit `id % 8` of the byte `id / 8`).
 
 use crate::{read_rules, write_rules, Context, Reader, Rule};
-use sango_core::SdCard;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::SdCard;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::collections::BTreeMap;
 
 const VERSION: u8 = 1;
@@ -320,7 +320,7 @@ mod test {
 
     #[test]
     fn saving_and_deleting_write_the_list() {
-        let folder = std::env::temp_dir().join(format!("sango_game_rules_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_game_rules_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         for kind in [&MOVES, &ITEMS] {

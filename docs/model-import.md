@@ -53,4 +53,4 @@ rules are in `pick` of the Python file.
 
 1. Write the Python function call that makes the reference file in `module/modelport/tests/golden` (a small file).
 2. Make the Rust function give the same bytes. The test compares the bytes.
-3. For a step that reads a file of the game, the test reads the dump (`SANGO_DUMP`) and checks that the Rust code gives back what the game has.
+3. For a step that reads a file of the game, the test reads the dump (`GEN6_DUMP`) and checks that the Rust code gives back what the game has.

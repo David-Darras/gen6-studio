@@ -1,18 +1,18 @@
 [package]
-name = "sango-music"
+name = "gen6-music"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Music page of Sango Studio: the musics, the jingles and the sounds of the game."
+description = "The Music page of Gen6 Studio: the musics, the jingles and the sounds of the game."
 
 [dependencies]
-sango-core.workspace = true
-sango-cry.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-cry.workspace = true
+gen6-ui.workspace = true
 puremp3 = "0.1"
 mp3lame-encoder = "0.3"
 rfd.workspace = true
 rodio = { version = "0.20", default-features = false }
 symphonia = { version = "0.5", default-features = false, features = ["aac"] }
-sango-pack.workspace = true
-sango-species-base.workspace = true
+gen6-pack.workspace = true
+gen6-species-base.workspace = true

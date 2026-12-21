@@ -27,10 +27,10 @@
 
 use crate::icons::{self, TypeIcons};
 use crate::{chart, texts, types, Type, GAME_TYPES};
-use sango_core::text::LANGUAGES;
-use sango_core::{Backup, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::text::LANGUAGES;
+use gen6_core::{Backup, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::path::Path;
 
 /// How many undo steps are kept.
@@ -71,7 +71,7 @@ impl Part {
         match self {
             Part::Chart => (Vec::new(), vec![CHART_PATH.to_string()]),
             Part::Types => (vec![icons::SD_FOLDER], vec![types::SD_PATH.to_string()]),
-            Part::Names => (Vec::new(), (0..sango_core::text::LANGUAGES.len()).map(|l| sango_core::text::sd_path(l, texts::FILE)).collect()),
+            Part::Names => (Vec::new(), (0..gen6_core::text::LANGUAGES.len()).map(|l| gen6_core::text::sd_path(l, texts::FILE)).collect()),
         }
     }
 }
@@ -298,7 +298,7 @@ impl Type {
             });
             if run {
                 let title = if import { "Folder of the files to import" } else { "Folder for the export" };
-                if let Some(folder) = sango_ui::dialog::FileDialog::new().set_title(title).pick_folder() {
+                if let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title(title).pick_folder() {
                     if import {
                         self.import_all(session, &folder);
                     } else {
@@ -465,14 +465,14 @@ impl Type {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// With the dump of the game: a reset reaches the parts that are asked, and an undo gives the files back.
     #[test]
     fn the_resets_reach_the_parts_and_can_be_undone() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_type_tools_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_type_tools_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
@@ -500,9 +500,9 @@ mod test {
     /// With the dump: the icons go out and come back without a change; another picture changes one icon, and an undo takes it back.
     #[test]
     fn the_icons_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let outer = std::env::temp_dir().join(format!("sango_type_all_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_type_all_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outer);
         std::fs::create_dir_all(outer.join("sd")).unwrap();
         std::fs::create_dir_all(outer.join("out")).unwrap();

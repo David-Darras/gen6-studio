@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The World page of Sango Studio: the editor of the blocks, the tiles, the events and the models of the maps.
+//! The World page of Gen6 Studio: the editor of the blocks, the tiles, the events and the models of the maps.
 #![allow(dead_code)]
 
 mod bch;
@@ -41,12 +41,12 @@ mod thumb;
 mod versions;
 mod viewer;
 
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::{Path, PathBuf};
 
 /// The key where the application keeps the graphics of the window, for the pages that draw in 3D.
-pub const RENDER_STATE_KEY: &str = "sango_wgpu_render_state";
+pub const RENDER_STATE_KEY: &str = "gen6_wgpu_render_state";
 
 /// The World page: the maps of the game, their ground, their objects, their events and their models.
 #[derive(Default)]
@@ -63,7 +63,7 @@ pub struct Overworld {
 }
 
 /// Opens the editor on the block that was open the last time.
-fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, sango: &Path, maps: &Path, own: &Path) -> Result<viewer::Viewer, String> {
+fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, gen6: &Path, maps: &Path, own: &Path) -> Result<viewer::Viewer, String> {
     // The files of the maps are in the folder of the studio of the SD card, the files of the editor in the workspace.
     plugin_dir::set_maps(maps);
     config::set_folder(own);
@@ -75,20 +75,20 @@ fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, sango: &Path, maps:
     };
     let mut editor = editor::Editor::new(&arc, block)?;
     editor.set_tileset(scene.tileset);
-    let viewer = viewer::Viewer::new(state, sango, scene.textures, editor, format!("Block {block}"), arc)?;
+    let viewer = viewer::Viewer::new(state, gen6, scene.textures, editor, format!("Block {block}"), arc)?;
     // The plugin reads the text files of the events (map_events.txt) in its own folder of the SD card, `plugin` in the folder of the studio:
-    // the lines of the characters go there, not in the old folder `sango`.
+    // the lines of the characters go there, not in the old folder `gen6`.
     if let Some(studio) = maps.parent() {
         let plugin = studio.join("plugin");
-        move_old_events(sango, &plugin);
+        move_old_events(gen6, &plugin);
         plugin_dir::set(&plugin);
     }
     Ok(viewer)
 }
 
-/// The file of the events that the older versions wrote in `sango` goes to the folder of the plugin, when the plugin has no file yet.
-fn move_old_events(sango: &Path, plugin: &Path) {
-    let (old, new) = (sango.join("map_events.txt"), plugin.join("map_events.txt"));
+/// The file of the events that the older versions wrote in `gen6` goes to the folder of the plugin, when the plugin has no file yet.
+fn move_old_events(gen6: &Path, plugin: &Path) {
+    let (old, new) = (gen6.join("map_events.txt"), plugin.join("map_events.txt"));
     if old.is_file() && !new.exists() {
         let _ = std::fs::create_dir_all(plugin);
         if std::fs::rename(&old, &new).is_err() {
@@ -135,8 +135,8 @@ impl Module for Overworld {
         };
         let root = dump.root().to_path_buf();
         scripts::refresh_created(sd);
-        // The text files of the maps (the scripts, the events) stay in the folder `sango` of the SD card, next to the folder of the studio.
-        let sango = sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"));
+        // The text files of the maps (the scripts, the events) stay in the folder `gen6` of the SD card, next to the folder of the studio.
+        let gen6 = sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"));
         let (maps, own) = (sd.overworld_folder(), sd.local().join("overworld"));
         if self.root.as_deref() != Some(root.as_path()) {
             *self = Overworld { root: Some(root.clone()), ..Overworld::default() };
@@ -152,7 +152,7 @@ impl Module for Overworld {
             }
             let state = ui.ctx().data(|d| d.get_temp::<eframe::egui_wgpu::RenderState>(egui::Id::new(RENDER_STATE_KEY)));
             match state {
-                Some(state) => match open(&state, &root, &sango, &maps, &own) {
+                Some(state) => match open(&state, &root, &gen6, &maps, &own) {
                     Ok(viewer) => self.viewer = Some(viewer),
                     Err(message) => self.error = Some(message),
                 },
@@ -216,9 +216,9 @@ impl Module for Overworld {
 mod test {
     use super::*;
 
-    /// The dump of the game, when `SANGO_DUMP` gives it.
+    /// The dump of the game, when `GEN6_DUMP` gives it.
     fn dump() -> Option<String> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         config::archives(Some(&root)).ok()
     }
 
@@ -230,9 +230,9 @@ mod test {
         let files = garc::read(&garc::locate(&arc, garc::Archive::Blocks)).unwrap();
         for block in [4usize, 5, 42] {
             let original = files[block][0].clone();
-            let expected = if original[0] == 0x11 { sango_core::lz::decompress(&original).unwrap() } else { original };
+            let expected = if original[0] == 0x11 { gen6_core::lz::decompress(&original).unwrap() } else { original };
             let written = edit::EditableBlock::load(&arc, block).unwrap().to_bytes().unwrap();
-            let again = if written[0] == 0x11 { sango_core::lz::decompress(&written).unwrap() } else { written };
+            let again = if written[0] == 0x11 { gen6_core::lz::decompress(&written).unwrap() } else { written };
             assert!(again == expected, "block {block} changed");
         }
     }
@@ -256,8 +256,8 @@ mod test {
         let (mut same, mut read) = (0, 0);
         for file in &maps {
             let Some(raw) = file.first() else { continue };
-            let data = if raw[0] == 0x11 { sango_core::lz::decompress(raw).unwrap() } else { raw.clone() };
-            let Ok((_, parts)) = sango_core::bundle::split(&data) else { continue };
+            let data = if raw[0] == 0x11 { gen6_core::lz::decompress(raw).unwrap() } else { raw.clone() };
+            let Ok((_, parts)) = gen6_core::bundle::split(&data) else { continue };
             let Some(part) = parts.get(1) else { continue };
             let Ok(events) = events::MapEvents::parse(part) else { continue };
             read += 1;
@@ -275,26 +275,26 @@ mod test {
     fn the_events_of_the_game_come_back_without_the_rest_of_the_file() {
         let Some(arc) = dump() else { return };
         let maps = garc::read(&garc::locate(&arc, garc::Archive::Maps)).unwrap();
-        let game = sango_core::lz::decompress(&maps[6][0]).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_overworld_reset_{}", std::process::id()));
+        let game = gen6_core::lz::decompress(&maps[6][0]).unwrap();
+        let folder = std::env::temp_dir().join(format!("gen6_overworld_reset_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("zone")).unwrap();
         let (sd, file) = (folder.to_string_lossy().to_string(), folder.join("zone/6.bin"));
         // The file of the card has other events and other settings.
-        let parts = sango_core::bundle::split(&game).unwrap().1;
+        let parts = gen6_core::bundle::split(&game).unwrap().1;
         let mut changed_events = events::MapEvents::parse(parts[1]).unwrap();
         changed_events.warps.clear();
         let mut settings = parts[0].to_vec();
         settings[8] ^= 1;
-        let with_events = sango_core::bundle::replace_part_with(&game, 1, &changed_events.to_bytes(), 4).unwrap();
-        let both = sango_core::bundle::replace_part_with(&with_events, 0, &settings, 4).unwrap();
-        std::fs::write(&file, sango_core::lz::compress_lz11(&both)).unwrap();
+        let with_events = gen6_core::bundle::replace_part_with(&game, 1, &changed_events.to_bytes(), 4).unwrap();
+        let both = gen6_core::bundle::replace_part_with(&with_events, 0, &settings, 4).unwrap();
+        std::fs::write(&file, gen6_core::lz::compress_lz11(&both)).unwrap();
         events::remove_map_events(&arc, &sd, 6).unwrap();
-        let after = sango_core::lz::decompress(&std::fs::read(&file).unwrap()).unwrap();
-        let after = sango_core::bundle::split(&after).unwrap().1;
+        let after = gen6_core::lz::decompress(&std::fs::read(&file).unwrap()).unwrap();
+        let after = gen6_core::bundle::split(&after).unwrap().1;
         assert!(after[1] == parts[1] && after[0] == settings.as_slice());
         // Only the events are changed: the file leaves the card.
-        std::fs::write(&file, sango_core::lz::compress_lz11(&with_events)).unwrap();
+        std::fs::write(&file, gen6_core::lz::compress_lz11(&with_events)).unwrap();
         events::reset_map(&arc, &sd, 6).unwrap();
         assert!(!file.exists());
         let _ = std::fs::remove_dir_all(&folder);
@@ -303,12 +303,12 @@ mod test {
     /// The list of a folder: a file is added, and taken away again.
     #[test]
     fn the_list_of_a_folder_follows_its_files() {
-        let folder = std::env::temp_dir().join(format!("sango_overworld_index_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_overworld_index_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         edit::write_index(&folder, 7, 100).unwrap();
         edit::write_index(&folder, 3, 50).unwrap();
-        assert_eq!(sango_core::file_lists::parse_index(&std::fs::read(folder.join("index.bin")).unwrap()).unwrap(), vec![(3, 50), (7, 100)]);
+        assert_eq!(gen6_core::file_lists::parse_index(&std::fs::read(folder.join("index.bin")).unwrap()).unwrap(), vec![(3, 50), (7, 100)]);
         edit::remove_index(&folder, 3).unwrap();
         edit::remove_index(&folder, 7).unwrap();
         assert!(!folder.join("index.bin").exists(), "a folder without a file has no list");

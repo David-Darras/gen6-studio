@@ -13,14 +13,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Makes the pack of the musics of Pokémon X and Y (see `sango_music::xy`).
+//! Makes the pack of the musics of Pokémon X and Y (see `gen6_music::xy`).
 //!
 //! `make_xy_music_pack <files of Omega Ruby or Alpha Sapphire> <files of X or Y> <pack file>`
 //!
 //! The two folders are the files of the games (the folders that have `sound`). The musics are converted in parallel: some minutes.
 
-use sango_pack::pack::{FileKind, PackFile};
-use sango_pack::Pack;
+use gen6_pack::pack::{FileKind, PackFile};
+use gen6_pack::Pack;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -45,7 +45,7 @@ fn main() {
         std::process::exit(2);
     }
     let (oras, xy, out) = (Path::new(&args[1]), Path::new(&args[2]), Path::new(&args[3]));
-    let pairings = sango_music::xy::pairings(oras, xy).unwrap_or_else(|e| panic!("{e}"));
+    let pairings = gen6_music::xy::pairings(oras, xy).unwrap_or_else(|e| panic!("{e}"));
     println!("{} musics of X and Y have a place in the game", pairings.len());
     let results: Mutex<Vec<(usize, Result<Vec<u8>, String>)>> = Mutex::new(Vec::new());
     let next = Mutex::new(0usize);
@@ -60,7 +60,7 @@ fn main() {
                     index
                 };
                 let Some(pairing) = pairings.get(index) else { break };
-                let result = sango_music::xy::convert(oras, xy, pairing);
+                let result = gen6_music::xy::convert(oras, xy, pairing);
                 println!("{} -> {}: {}", pairing.source, pairing.target, if result.is_ok() { "ok" } else { "failed" });
                 results.lock().unwrap().push((index, result));
             });

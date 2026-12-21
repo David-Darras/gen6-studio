@@ -1,15 +1,15 @@
 [package]
-name = "sango-effect"
+name = "gen6-effect"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The effect editor of Sango Studio: the layers of a particle effect, their emission, their shape, their color, their size and their life."
+description = "The effect editor of Gen6 Studio: the layers of a particle effect, their emission, their shape, their color, their size and their life."
 
 [dependencies]
-sango-core.workspace = true
-sango-choreography.workspace = true
-sango-species-base.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-choreography.workspace = true
+gen6-species-base.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 

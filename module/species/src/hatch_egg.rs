@@ -19,10 +19,10 @@
 //! it. This module writes a file of the same kind where the Egg is the model of a species: it keeps the skeleton and the layer (collapsed
 //! to a point, so that it never shows), and its materials, so that the animations of the sequence still find what they move.
 
-use sango_core::model::{parse_model, parse_textures};
-use sango_core::Garc;
-use sango_modelport::gltf::{self, Source};
-use sango_modelport::skeleton::Joint;
+use gen6_core::model::{parse_model, parse_textures};
+use gen6_core::Garc;
+use gen6_modelport::gltf::{self, Source};
+use gen6_modelport::skeleton::Joint;
 use std::collections::HashMap;
 
 /// The file of the Egg in the archive 152.
@@ -45,13 +45,13 @@ pub fn path(design_species: u16, design_form: u8) -> String {
 /// The file of the Egg of the sequence in the archive 152, not compressed.
 pub fn original(archive_152: &Garc) -> Result<Vec<u8>, String> {
     let raw = archive_152.file(EGG_FILE, 0).ok_or("The archive 152 has no Egg of the hatching sequence.")?;
-    sango_core::lz::decompress(raw)
+    gen6_core::lz::decompress(raw)
 }
 
 /// The file of the hatching Egg (compressed like the file of the game) that has the model of a .glb file in place of the Egg.
 pub fn build(design_glb: &[u8], original: &[u8]) -> Result<Vec<u8>, String> {
     let made = build_raw(design_glb, original)?;
-    Ok(sango_core::lz::compress_lz11(&made))
+    Ok(gen6_core::lz::compress_lz11(&made))
 }
 
 /// The same, not compressed.
@@ -66,8 +66,8 @@ fn build_raw(design_glb: &[u8], original: &[u8]) -> Result<Vec<u8>, String> {
         .iter()
         .map(|b| Joint { name: b.name.clone(), parent: b.parent.and_then(|p| model.bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation })
         .collect();
-    let made = sango_modelport::trainer::trainer_model_within(&source, original, &joints, 1.0, original.len(), true)?;
-    Ok(sango_core::model::normalize_for_engine(&made)?.unwrap_or(made))
+    let made = gen6_modelport::trainer::trainer_model_within(&source, original, &joints, 1.0, original.len(), true)?;
+    Ok(gen6_core::model::normalize_for_engine(&made)?.unwrap_or(made))
 }
 
 /// The source of the new model: the skeleton and the layer of the sequence, and the meshes of the design in place of the Egg.
@@ -153,15 +153,15 @@ mod test {
 
     #[test]
     fn the_egg_of_a_species_replaces_the_egg_of_the_sequence() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let archive_152 = Garc::open(&dump.archive(152)).unwrap();
         let archive_8 = Garc::open(&dump.archive(8)).unwrap();
         let original = original(&archive_152).unwrap();
         // Bulbasaur.
         let glb = crate::model_tab::glb_of_game_model(&archive_8, 1).unwrap();
         let file = build(&glb, &original).unwrap();
-        let made = sango_core::lz::decompress(&file).unwrap();
+        let made = gen6_core::lz::decompress(&file).unwrap();
         let old = parse_model(&original).unwrap();
         let new = parse_model(&made).unwrap();
         assert_eq!(old.bones.iter().map(|b| b.name.clone()).collect::<Vec<_>>(), new.bones.iter().map(|b| b.name.clone()).collect::<Vec<_>>());

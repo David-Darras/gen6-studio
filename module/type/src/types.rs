@@ -24,8 +24,8 @@
 //! A name has 1 to 16 characters, without comma, quote or line break. The color type is a number from 0 to 17.
 
 use crate::chart::{FIRST_CUSTOM, GAME_TYPES, MAX_CUSTOM, MAX_TYPES};
-use sango_core::csv_text::{quote, records};
-use sango_core::text::LANGUAGES;
+use gen6_core::csv_text::{quote, records};
+use gen6_core::text::LANGUAGES;
 
 /// Where the list is on the SD card.
 pub const SD_PATH: &str = "type/types.csv";

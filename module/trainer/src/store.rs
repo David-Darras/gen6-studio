@@ -15,9 +15,9 @@
 
 //! The files of the trainers: the archives of the game, the files that the user changed on the SD card, and the texts.
 
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::trainer::{self as data, BattleExtras, Team, TrainerClass, TrainerData};
-use sango_core::{Clim, Dump, Garc, SdCard};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::trainer::{self as data, BattleExtras, Team, TrainerClass, TrainerData};
+use gen6_core::{Clim, Dump, Garc, SdCard};
 use std::collections::{HashMap, HashSet};
 
 const DATA_FOLDER: &str = "trainer/data";
@@ -96,7 +96,7 @@ impl Store {
     pub fn model_file(&self, sd: Option<&SdCard>, number: u8) -> Option<Vec<u8>> {
         let id = number as usize * crate::model_view::FILES_PER_MODEL;
         if let Some(bytes) = sd.and_then(|sd| sd.read(&path(MODEL_FOLDER, id))) {
-            return Some(if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes).ok()? } else { bytes });
+            return Some(if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes).ok()? } else { bytes });
         }
         self.models.first_file_decompressed(id)
     }
@@ -114,16 +114,16 @@ impl Store {
     /// Replaces a model by the one in a glTF or GLB file. The materials come from the model of the game; the motions stay as they are.
     pub fn import_model(&self, sd: &SdCard, number: u8, file: &std::path::Path, scale: f64) -> Result<(), String> {
         let original = self.game_model_file(number).ok_or("The model of the game is not in the archive.")?;
-        let source = sango_modelport::gltf::read(file)?;
+        let source = gen6_modelport::gltf::read(file)?;
         // The skeleton of the original model stays: the motions of the game move its joints by name.
-        let bones = sango_core::model::parse_model(&original)?.bones;
-        let joints: Vec<sango_modelport::skeleton::Joint> = bones
+        let bones = gen6_core::model::parse_model(&original)?.bones;
+        let joints: Vec<gen6_modelport::skeleton::Joint> = bones
             .iter()
-            .map(|b| sango_modelport::skeleton::Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation })
+            .map(|b| gen6_modelport::skeleton::Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation })
             .collect();
-        let made = sango_modelport::trainer::trainer_model(&source, &original, &joints, scale)?;
+        let made = gen6_modelport::trainer::trainer_model(&source, &original, &joints, scale)?;
         // The file has the compression of the files of the archive: the plugin gives it to the game as it is.
-        sd.write(&path(MODEL_FOLDER, number as usize * crate::model_view::FILES_PER_MODEL), &sango_core::lz::compress_lz11(&made))?;
+        sd.write(&path(MODEL_FOLDER, number as usize * crate::model_view::FILES_PER_MODEL), &gen6_core::lz::compress_lz11(&made))?;
         Ok(())
     }
 
@@ -136,7 +136,7 @@ impl Store {
     /// A picture of the trainers: the SD card first, then the game. Gives the size and the RGBA pixels.
     pub fn picture(&self, sd: Option<&SdCard>, file: usize) -> Result<(usize, usize, Vec<u8>), String> {
         let bytes = sd.and_then(|sd| sd.read(&path(PICTURE_FOLDER, file))).or_else(|| self.pictures.first_file(file).map(|b| b.to_vec())).ok_or_else(|| format!("The picture {file} is not there."))?;
-        let plain = if sango_core::lz::is_compressed(&bytes) { sango_core::lz::decompress(&bytes)? } else { bytes };
+        let plain = if gen6_core::lz::is_compressed(&bytes) { gen6_core::lz::decompress(&bytes)? } else { bytes };
         let image = Clim::parse(&plain)?;
         Ok((image.width(), image.height(), image.to_rgba()?))
     }
@@ -144,7 +144,7 @@ impl Store {
     /// The size of a picture in the game: an imported picture has the same size.
     pub fn game_picture_size(&self, file: usize) -> Option<(usize, usize)> {
         let bytes = self.pictures.first_file(file)?;
-        let plain = if sango_core::lz::is_compressed(bytes) { sango_core::lz::decompress(bytes).ok()? } else { bytes.to_vec() };
+        let plain = if gen6_core::lz::is_compressed(bytes) { gen6_core::lz::decompress(bytes).ok()? } else { bytes.to_vec() };
         let image = Clim::parse(&plain).ok()?;
         Some((image.width(), image.height()))
     }
@@ -152,7 +152,7 @@ impl Store {
     /// Writes a picture on the SD card, in the format of the game (RGBA8, compressed).
     pub fn save_picture(&self, sd: &SdCard, file: usize, width: usize, height: usize, rgba: &[u8]) -> Result<(), String> {
         let image = Clim::from_rgba8(width, height, rgba)?;
-        sd.write(&path(PICTURE_FOLDER, file), &sango_core::lz::compress_lz11(&image.to_bytes()))?;
+        sd.write(&path(PICTURE_FOLDER, file), &gen6_core::lz::compress_lz11(&image.to_bytes()))?;
         Ok(())
     }
 

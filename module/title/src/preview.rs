@@ -18,10 +18,10 @@
 
 use crate::sequence::Sequence;
 use crate::store::Store;
-use sango_core::{SdCard, Session};
-use sango_stage::{Cutscene, Library, BOTTOM, TOP};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::{SdCard, Session};
+use gen6_stage::{Cutscene, Library, BOTTOM, TOP};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 const FRAMES_PER_SECOND: f32 = 30.0;
 
@@ -52,7 +52,7 @@ impl Preview {
             self.drawn = None;
         }
         // The files that the other pages or this one changed are read again.
-        let stamp = sango_core::change_count();
+        let stamp = gen6_core::change_count();
         let bytes = [sequences[0].to_bytes(), sequences[1].to_bytes()];
         for screen in 0..2 {
             if self.read_from[screen] != bytes[screen] || self.drawn.as_ref().is_some_and(|(_, _, known)| *known != stamp) {
@@ -99,7 +99,7 @@ impl Preview {
                 for screen in 0..2 {
                     let canvas = self.cutscenes[screen].picture(&mut self.library, session, self.frame, screen as i32 + 1);
                     let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &canvas.rgba());
-                    self.textures[screen] = Some(sango_ui::textures::load(ui.ctx(), format!("title_preview_{screen}"), image, egui::TextureOptions::LINEAR));
+                    self.textures[screen] = Some(gen6_ui::textures::load(ui.ctx(), format!("title_preview_{screen}"), image, egui::TextureOptions::LINEAR));
                 }
                 self.drawn = Some(key);
             }

@@ -19,9 +19,9 @@
 //! of pictures and one name for each picture; the icons of the types are the pictures `type_icon_NN_` of the archive 212,
 //! the icons of the categories are the pictures `damage_type_icon_NN_` of the archive 93.
 
-use sango_core::moves::Category;
-use sango_core::{Clim, Dump, Garc};
-use sango_ui::egui;
+use gen6_core::moves::Category;
+use gen6_core::{Clim, Dump, Garc};
+use gen6_ui::egui;
 use std::sync::RwLock;
 
 /// The archive of the layout that holds the icons of the types.
@@ -80,7 +80,7 @@ fn pictures_in(dump: &Dump, archive: usize, language: usize) -> Vec<(String, Ima
     let Ok(garc) = Garc::open(&dump.archive(archive)) else { return Vec::new() };
     // The files of a layout archive exist for each language of the game: the pictures have the text in English.
     let Some(bytes) = garc.file_or_first(0, language) else { return Vec::new() };
-    let data = if sango_core::lz::is_compressed(bytes) { sango_core::lz::decompress(bytes).unwrap_or_default() } else { bytes.to_vec() };
+    let data = if gen6_core::lz::is_compressed(bytes) { gen6_core::lz::decompress(bytes).unwrap_or_default() } else { bytes.to_vec() };
     let count = data.get(..4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
     let Some(names) = data.get(4..4 + count * 64) else { return Vec::new() };
     let names = names.chunks(64).map(|n| String::from_utf8_lossy(&n[..n.iter().position(|&c| c == 0).unwrap_or(64)]).into_owned());
@@ -111,14 +111,14 @@ fn shape_pictures(dump: &Dump) -> Vec<Option<Image>> {
     let none = || vec![None; SHAPES];
     let Ok(garc) = Garc::open(&dump.archive(POKEDEX_ARCHIVE)) else { return none() };
     let Some(pack) = garc.first_file_decompressed(0) else { return none() };
-    let Ok((_, parts)) = sango_core::bundle::split(&pack) else { return none() };
+    let Ok((_, parts)) = gen6_core::bundle::split(&pack) else { return none() };
     let Some(part) = parts.get(SHAPE_PART) else { return none() };
-    let Ok(bundle) = sango_layout::bundle::Bundle::parse(part) else { return none() };
+    let Ok(bundle) = gen6_layout::bundle::Bundle::parse(part) else { return none() };
     PICTURE_OF_SHAPE
         .iter()
         .map(|&place| {
             let file = bundle.darc.find(&format!("search_icon{:02}.bclim", place + 1))?;
-            let picture = sango_layout::tex::decode(&file.data).ok()?;
+            let picture = gen6_layout::tex::decode(&file.data).ok()?;
             Some(Image { width: picture.width, height: picture.height, rgba: picture.rgba })
         })
         .collect()
@@ -158,14 +158,14 @@ fn texture(ctx: &egui::Context, kind: &str, number: usize, pick: impl Fn(&Icons)
         return Some(handle);
     }
     let image = pick(icons)?;
-    let handle = sango_ui::textures::load(ctx, format!("battle_icon_{kind}_{number}"), egui::ColorImage::from_rgba_unmultiplied([image.width, image.height], &image.rgba), egui::TextureOptions::NEAREST);
+    let handle = gen6_ui::textures::load(ctx, format!("battle_icon_{kind}_{number}"), egui::ColorImage::from_rgba_unmultiplied([image.width, image.height], &image.rgba), egui::TextureOptions::NEAREST);
     ctx.data_mut(|d| d.insert_temp(id, handle.clone()));
     Some(handle)
 }
 
 /// The new types of the user, with their icons, and a number that changes when the list changes.
 struct CustomTypes {
-    list: Vec<sango_core::custom_type::CustomType>,
+    list: Vec<gen6_core::custom_type::CustomType>,
     generation: u32,
     /// When the SD card was read for the last time.
     read_at: Option<std::time::Instant>,
@@ -176,12 +176,12 @@ static CUSTOM: RwLock<CustomTypes> = RwLock::new(CustomTypes { list: Vec::new(),
 /// Reads the new types of the SD card again (the list `type/types.csv` and the icons), at most one time each second. The
 /// menus of the types then show the new types after the 18 types of the game. Call it at the start of a page that has a menu
 /// of types.
-pub fn refresh_custom_types(sd: Option<&sango_core::SdCard>) {
+pub fn refresh_custom_types(sd: Option<&gen6_core::SdCard>) {
     let due = CUSTOM.read().map_or(false, |c| c.read_at.map_or(true, |at| at.elapsed() >= std::time::Duration::from_secs(1)));
     if !due {
         return;
     }
-    let list = sd.map(sango_core::custom_type::load).unwrap_or_default();
+    let list = sd.map(gen6_core::custom_type::load).unwrap_or_default();
     if let Ok(mut custom) = CUSTOM.write() {
         custom.read_at = Some(std::time::Instant::now());
         if custom.list != list {
@@ -209,7 +209,7 @@ fn custom_type_texture(ctx: &egui::Context, kind: u8) -> Option<egui::TextureHan
         return Some(handle);
     }
     let rgba = custom.list.iter().find(|t| t.id == kind as usize)?.icon.as_ref()?;
-    let handle = sango_ui::textures::load(ctx, format!("custom_type_{kind}"), egui::ColorImage::from_rgba_unmultiplied([sango_core::custom_type::ICON_WIDTH, sango_core::custom_type::ICON_HEIGHT], rgba), egui::TextureOptions::NEAREST);
+    let handle = gen6_ui::textures::load(ctx, format!("custom_type_{kind}"), egui::ColorImage::from_rgba_unmultiplied([gen6_core::custom_type::ICON_WIDTH, gen6_core::custom_type::ICON_HEIGHT], rgba), egui::TextureOptions::NEAREST);
     ctx.data_mut(|d| d.insert_temp(id, handle.clone()));
     Some(handle)
 }
@@ -221,7 +221,7 @@ pub fn shape_texture(ctx: &egui::Context, shape: u8) -> Option<egui::TextureHand
 
 /// The icon of a type (0 Normal to 17 Fairy, or the number of a new type), when it exists.
 pub fn type_texture(ctx: &egui::Context, kind: u8) -> Option<egui::TextureHandle> {
-    if kind as usize >= sango_core::custom_type::FIRST_ID {
+    if kind as usize >= gen6_core::custom_type::FIRST_ID {
         return custom_type_texture(ctx, kind);
     }
     texture(ctx, "type", kind as usize, |icons| icons.types.get(kind as usize).cloned().flatten())
@@ -287,7 +287,7 @@ mod test {
     /// With the dump of the game: each language has its own icons of the types, with the name of the type in that language.
     #[test]
     fn the_icons_of_the_types_exist_in_each_language() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         load(&Dump::open(&root).unwrap());
         for language in 0..8 {
             assert!(type_rgba_in(0, language).is_some(), "language {language}");
@@ -300,7 +300,7 @@ mod test {
     /// With the dump of the game: the 18 icons of the types and the 3 icons of the categories are found.
     #[test]
     fn the_icons_of_the_dump_are_found() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         load(&dump);
         let icons = ICONS.read().unwrap();
@@ -308,7 +308,7 @@ mod test {
         assert_eq!(icons.types.len(), 18);
         assert!(icons.types.iter().all(|i| i.is_some()));
         assert!(icons.categories.len() >= 3 && icons.categories.iter().take(3).all(|i| i.is_some()));
-        if let Ok(out) = std::env::var("SANGO_ICON_OUT") {
+        if let Ok(out) = std::env::var("GEN6_ICON_OUT") {
             for (k, icon) in icons.types.iter().enumerate() {
                 let icon = icon.as_ref().unwrap();
                 std::fs::write(format!("{out}/type_{k}.rgba"), &icon.rgba).unwrap();

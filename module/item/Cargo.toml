@@ -1,14 +1,14 @@
 [package]
-name = "sango-item"
+name = "gen6-item"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The item editor of Sango Studio."
+description = "The item editor of Gen6 Studio."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
 rfd.workspace = true
-sango-ui.workspace = true
+gen6-ui.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
-sango-rules.workspace = true
+gen6-rules.workspace = true

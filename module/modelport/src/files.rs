@@ -192,7 +192,7 @@ mod test {
     use crate::convert::Templates;
     use std::path::Path;
 
-    const TOOLS: &str = r"C:\Users\David\CLionProjects\ctrpluginframework\sango_plugin\private\tools";
+    const TOOLS: &str = r"C:\Users\David\CLionProjects\ctrpluginframework\gen6-studio-plugin\private\tools";
 
     #[test]
     fn the_packs_are_the_ones_of_the_python_tool() {

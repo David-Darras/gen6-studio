@@ -17,10 +17,10 @@
 
 use crate::learnset::{machine_is_set, Slot};
 use crate::machines::{load_moves, refresh as refresh_machines, tutor_slot, ALL, MACHINES};
-use sango_core::learnset::{self, EggMoves, LevelUp};
-use sango_core::Garc;
-use sango_species_base::{data::SpeciesData, extras, file_index, game_data, sd_path, SPECIES_COUNT};
-use sango_ui::Session;
+use gen6_core::learnset::{self, EggMoves, LevelUp};
+use gen6_core::Garc;
+use gen6_species_base::{data::SpeciesData, extras, file_index, game_data, sd_path, SPECIES_COUNT};
+use gen6_ui::Session;
 use std::collections::BTreeMap;
 
 /// The ways to learn a move, in the order of the groups of [`Learners`].
@@ -32,7 +32,7 @@ pub type Learners = [Vec<(usize, usize)>; 4];
 /// Who learns each move: the files of the SD card first, then the ones of the game. A move that nobody learns is not in the list.
 pub fn move_learners(session: &Session) -> Result<BTreeMap<u16, Learners>, String> {
     let dump = session.dump.as_ref().ok_or("The dump is not open.")?;
-    let species_garc = Garc::open(&dump.archive(sango_species_base::ARCHIVE))?;
+    let species_garc = Garc::open(&dump.archive(gen6_species_base::ARCHIVE))?;
     let level_garc = Garc::open(&dump.archive(learnset::LEVEL_UP_ARCHIVE))?;
     let egg_garc = Garc::open(&dump.archive(learnset::EGG_ARCHIVE))?;
     let sd = session.sd.as_ref();
@@ -85,7 +85,7 @@ pub fn move_learners(session: &Session) -> Result<BTreeMap<u16, Learners>, Strin
 
 pub fn machine_learners(session: &Session) -> Result<Vec<Vec<(usize, usize)>>, String> {
     let dump = session.dump.as_ref().ok_or("The dump is not open.")?;
-    let species_garc = Garc::open(&dump.archive(sango_species_base::ARCHIVE))?;
+    let species_garc = Garc::open(&dump.archive(gen6_species_base::ARCHIVE))?;
     let sd = session.sd.as_ref();
     extras::refresh(sd);
     let mut found = vec![Vec::new(); ALL];
@@ -119,8 +119,8 @@ mod test {
     /// With the dump: Bulbasaur learns Tackle by level, and Toxic from its TM.
     #[test]
     fn the_moves_of_bulbasaur_are_found() {
-        let Ok(path) = std::env::var("SANGO_DUMP") else { return };
-        let session = Session { dump: Some(sango_core::Dump::open(&path).unwrap()), sd: None, save_file: None, focus_page: false };
+        let Ok(path) = std::env::var("GEN6_DUMP") else { return };
+        let session = Session { dump: Some(gen6_core::Dump::open(&path).unwrap()), sd: None, save_file: None, focus_page: false };
         let learners = move_learners(&session).unwrap();
         assert!(learners[&33][0].contains(&(1, 0)), "Tackle by level");
         assert!(learners[&92][2].contains(&(1, 0)), "Toxic from a TM");

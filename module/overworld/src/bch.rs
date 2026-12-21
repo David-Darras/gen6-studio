@@ -20,7 +20,7 @@
 
 use std::collections::HashMap;
 
-use sango_core::bytes::u32_at;
+use gen6_core::bytes::u32_at;
 
 /// How a mesh mixes its color with the one behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,7 +35,7 @@ pub enum Mix {
 /// What the material of a mesh asks the graphics chip, for the drawing of the page.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
-    /// What the picture does outside of itself, for each axis (see `sango_core::model::Material::texture_wrap`).
+    /// What the picture does outside of itself, for each axis (see `gen6_core::model::Material::texture_wrap`).
     pub wrap: [u8; 2],
     pub mix: Mix,
     /// The test of the opacity: how to compare and the value (0 to 255). None draws every pixel.
@@ -45,7 +45,7 @@ pub struct Look {
     /// Which of the three texture positions of the vertices each picture reads.
     pub positions: [u8; 3],
     /// The steps that mix the pictures and the color of the vertices, for a material with several pictures.
-    pub layers: Option<([sango_core::model::Stage; 6], usize, [u8; 4])>,
+    pub layers: Option<([gen6_core::model::Stage; 6], usize, [u8; 4])>,
 }
 
 impl Default for Look {
@@ -55,7 +55,7 @@ impl Default for Look {
 }
 
 impl Look {
-    fn of(material: &sango_core::model::Material) -> Look {
+    fn of(material: &gen6_core::model::Material) -> Look {
         let mut look = Look::default();
         for (place, unit) in look.place.iter_mut().zip(&material.units) {
             if !unit.texture.is_empty() {
@@ -65,7 +65,7 @@ impl Look {
         if let Some(gpu) = &material.gpu {
             // A picture that follows the eye (a reflection) reads the first position here.
             look.positions = gpu.mappings.map(|mapping| match mapping {
-                sango_core::gpu::Mapping::Position(number) => number.min(2),
+                gen6_core::gpu::Mapping::Position(number) => number.min(2),
                 _ => 0,
             });
         }
@@ -186,13 +186,13 @@ pub struct Bch<'a> {
 
 /// The registers of a list of commands of the graphics chip.
 fn registers(words: &[u32]) -> HashMap<u16, u32> {
-    sango_core::pica::registers(words).into_iter().map(|(register, (value, _))| (register, value)).collect()
+    gen6_core::pica::registers(words).into_iter().map(|(register, (value, _))| (register, value)).collect()
 }
 
 /// The place of the value of each register in a list of commands: the index
 /// of the word. A tool needs it to change a value in the file.
 pub(crate) fn register_places(words: &[u32]) -> HashMap<u16, usize> {
-    sango_core::pica::registers(words).into_iter().map(|(register, (_, place))| (register, place)).collect()
+    gen6_core::pica::registers(words).into_iter().map(|(register, (_, place))| (register, place)).collect()
 }
 
 /// What an attribute of a vertex means. The file does not say it, so the
@@ -350,7 +350,7 @@ impl<'a> Bch<'a> {
             mesh.group = (0..4).find(|&g| bounds[2 * g] <= place && place < bounds[2 * g + 1]).unwrap_or(0);
         }
         // The materials say how each mesh is drawn; a file that cannot be read that way keeps the plain drawing.
-        if let Ok(model) = sango_core::model::parse_model(self.data) {
+        if let Ok(model) = gen6_core::model::parse_model(self.data) {
             for mesh in &mut meshes {
                 if let Some(material) = model.materials.iter().find(|m| m.name == mesh.material) {
                     mesh.look = Look::of(material);
@@ -394,12 +394,12 @@ impl<'a> Bch<'a> {
             let second = register_places(&commands)
                 .get(&0x85)
                 .and_then(|&word| self.command_word_kind(list + 4 * word))
-                .is_some_and(sango_core::model::is_second_block);
+                .is_some_and(gen6_core::model::is_second_block);
             let block = if second { self.u32(24)? as usize } else { self.raw_data };
             let start = block + address as usize;
-            let size = sango_core::model::texture_size(format, width, height);
+            let size = gen6_core::model::texture_size(format, width, height);
             let Some(bytes) = self.data.get(start..start + size) else { continue };
-            if let Some(rgba) = sango_core::model::decode_texture(format, width, height, bytes) {
+            if let Some(rgba) = gen6_core::model::decode_texture(format, width, height, bytes) {
                 out.push(Texture { name, width, height, rgba });
             }
         }
@@ -691,9 +691,9 @@ mod test {
     /// second block of raw data.
     #[test]
     fn the_pictures_of_the_areas_are_the_ones_of_the_shared_reader() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(14)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(14)).unwrap();
         let mut compared = 0;
         for id in [0usize, 1, 2, 3, 6, 7, 39, 40] {
             let file = garc.first_file_decompressed(id).unwrap();
@@ -701,13 +701,13 @@ mod test {
             while let Some(data) = pending.pop() {
                 if data.get(..4) == Some(b"BCH ") {
                     let ours = Bch::parse(&data).unwrap().textures().unwrap();
-                    let shared = sango_core::model::parse_textures(&data).unwrap();
+                    let shared = gen6_core::model::parse_textures(&data).unwrap();
                     assert_eq!(ours.len(), shared.len(), "file {id}");
                     for (a, b) in ours.iter().zip(&shared) {
                         assert!(a.name == b.name && a.rgba == b.rgba, "file {id}, picture {}", a.name);
                         compared += 1;
                     }
-                } else if let Ok((_, parts)) = sango_core::bundle::split(&data) {
+                } else if let Ok((_, parts)) = gen6_core::bundle::split(&data) {
                     pending.extend(parts.into_iter().filter(|part| part.len() < data.len()).map(|part| part.to_vec()));
                 }
             }

@@ -21,7 +21,7 @@
 
 use std::path::PathBuf;
 
-use sango_core::SdCard;
+use gen6_core::SdCard;
 
 /// The value of the first music of the user in the settings of a map: the group `0x53`, which the game does not have. The
 /// plugin has the same number.
@@ -117,7 +117,7 @@ mod test {
 
     #[test]
     fn a_music_is_added_renamed_and_removed() {
-        let folder = std::env::temp_dir().join(format!("sango_music_custom_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_music_custom_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         assert!(list(&sd).is_empty());

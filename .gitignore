@@ -41,7 +41,7 @@ desktop.ini
 /export
 # Species packs made by tools (content to share, not source)
 /packs/
-*.sangopack
+*.gen6pack
 
 # The work files of the 3D maps (Studio writes them in the folder where it starts).
 *.msproj

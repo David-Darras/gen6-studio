@@ -887,12 +887,12 @@ mod test {
     /// With the dump: every script of the game is turned into text, and the text is not empty.
     #[test]
     fn the_scripts_of_the_game_are_turned_into_text() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let names = crate::natives::display_names();
         let (mut scripts, mut lines, mut calls) = (0, 0, 0);
         for archive in [7usize, 29, 89] {
-            let garc = sango_core::Garc::open(&dump.archive(archive)).unwrap();
+            let garc = gen6_core::Garc::open(&dump.archive(archive)).unwrap();
             for id in 0..garc.file_count() {
                 let Some(bytes) = garc.first_file_decompressed(id) else { continue };
                 if bytes.len() < 8 || u16::from_le_bytes([bytes[4], bytes[5]]) != crate::amx::MAGIC {
@@ -907,8 +907,8 @@ mod test {
         }
         assert!(scripts >= 90 && lines > 10_000, "{scripts} scripts, {lines} lines");
         assert!(calls > 100, "the natives are named in the calls: {calls}");
-        if let Ok(file) = std::env::var("SANGO_PAWN_SAMPLE") {
-            let garc = sango_core::Garc::open(&dump.archive(29)).unwrap();
+        if let Ok(file) = std::env::var("GEN6_PAWN_SAMPLE") {
+            let garc = gen6_core::Garc::open(&dump.archive(29)).unwrap();
             let amx = Amx::parse(&garc.first_file_decompressed(1).unwrap()).unwrap();
             std::fs::write(file, to_pawn(&amx, &|h| names.get(&h).cloned()).unwrap()).unwrap();
         }

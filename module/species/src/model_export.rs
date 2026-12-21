@@ -20,11 +20,11 @@
 //! first picture), so any viewer shows the pictures where the game does.
 
 use image::ImageEncoder;
-use sango_core::model::{Material, Model, Texture};
-use sango_core::motion::{Motion, MotionPack};
-use sango_core::posing::{bone_values, rest_worlds, Affine, BoneValues};
-use sango_core::render::{is_cut, is_mixed, Surface};
-use sango_modelport::gltf::{GAME_UNITS_NODE, GENERATOR, SCALE_NODE_SUFFIX};
+use gen6_core::model::{Material, Model, Texture};
+use gen6_core::motion::{Motion, MotionPack};
+use gen6_core::posing::{bone_values, rest_worlds, Affine, BoneValues};
+use gen6_core::render::{is_cut, is_mixed, Surface};
+use gen6_modelport::gltf::{GAME_UNITS_NODE, GENERATOR, SCALE_NODE_SUFFIX};
 use std::collections::HashMap;
 
 /// The bytes of a picture as a PNG file.
@@ -167,7 +167,7 @@ fn animations(model: &Model, clips: &[Clip], above: &[Option<usize>], buffer: &m
             if clip.frames.iter().all(|f| f.get(bone).copied().flatten().is_none()) {
                 continue;
             }
-            let at = |frame: &Vec<Option<BoneValues>>| frame.get(bone).copied().flatten().unwrap_or(BoneValues { translation: model.bones[bone].translation, rotation: sango_core::posing::rotation_zyx(model.bones[bone].rotation), scale: model.bones[bone].scale });
+            let at = |frame: &Vec<Option<BoneValues>>| frame.get(bone).copied().flatten().unwrap_or(BoneValues { translation: model.bones[bone].translation, rotation: gen6_core::posing::rotation_zyx(model.bones[bone].rotation), scale: model.bones[bone].scale });
             let translations = bytes_of_f32(clip.frames.iter().flat_map(|f| at(f).translation));
             let scales = bytes_of_f32(clip.frames.iter().flat_map(|f| at(f).scale));
             // The quaternions keep the same sign from one frame to the next (else the viewers turn the long way).
@@ -293,17 +293,17 @@ fn relief_of(model: &Model, textures: &HashMap<String, Texture>, material: &Mate
     let unit = gpu.lighting.as_ref()?.normal_map?;
     let (placed, texture) = (&material.units[unit], textures.get(&material.units[unit].texture)?);
     // A normal map that is read with the position of the surface in space (not a texture position) cannot go to a file.
-    if gpu.mappings[unit] != sango_core::gpu::Mapping::Position(0) {
+    if gpu.mappings[unit] != gen6_core::gpu::Mapping::Position(0) {
         return None;
     }
     // The color picture decides the size and the positions of the normal map that comes out; the normal map of the game is read
     // with its own transform, which is often another one (the color of a body repeats mirrored, the normal map does not).
     let (_, color) = look.picture.as_ref()?;
-    let prims: Vec<sango_modelport::geometry::Prim> = places
+    let prims: Vec<gen6_modelport::geometry::Prim> = places
         .iter()
         .map(|&place| {
             let mesh = &model.meshes[place];
-            sango_modelport::geometry::Prim {
+            gen6_modelport::geometry::Prim {
                 p: mesh.vertices.iter().map(|v| v.position.map(f64::from)).collect(),
                 n: mesh.vertices.iter().map(|v| v.normal.map(f64::from)).collect(),
                 uv: mesh.vertices.iter().map(|v| [f64::from(look.scale[0] * (v.uv[0] - look.translation[0])), f64::from(look.scale[1] * (v.uv[1] - look.translation[1]))]).collect(),
@@ -312,7 +312,7 @@ fn relief_of(model: &Model, textures: &HashMap<String, Texture>, material: &Mate
             }
         })
         .collect();
-    let refs: Vec<&sango_modelport::geometry::Prim> = prims.iter().collect();
+    let refs: Vec<&gen6_modelport::geometry::Prim> = prims.iter().collect();
     let other: Vec<Vec<[f64; 2]>> = places
         .iter()
         .map(|&place| model.meshes[place].vertices.iter().map(|v| [f64::from(placed.scale[0] * (v.uv[0] - placed.translation[0])), f64::from(placed.scale[1] * (v.uv[1] - placed.translation[1]))]).collect())
@@ -321,7 +321,7 @@ fn relief_of(model: &Model, textures: &HashMap<String, Texture>, material: &Mate
     let mut picture = texture.clone();
     picture.width = color.width;
     picture.height = color.height;
-    picture.rgba = sango_modelport::relief::to_surface_space(&refs, &other_refs, look.wrap, &texture.rgba, texture.width, texture.height, placed.wrap, color.width, color.height);
+    picture.rgba = gen6_modelport::relief::to_surface_space(&refs, &other_refs, look.wrap, &texture.rgba, texture.width, texture.height, placed.wrap, color.width, color.height);
     // The picture is opaque.
     Some((format!("{} relief", texture.name), picture))
 }
@@ -440,7 +440,7 @@ pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -
     }
     let mut nodes = Vec::new();
     for (i, bone) in model.bones.iter().enumerate() {
-        let local = Affine::new(bone.translation, sango_core::posing::rotation_zyx(bone.rotation), [1.0; 3]);
+        let local = Affine::new(bone.translation, gen6_core::posing::rotation_zyx(bone.rotation), [1.0; 3]);
         let q = quaternion(&local.0);
         let child_list = if children[i].is_empty() { String::new() } else { format!(",\"children\":[{}]", children[i].iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",")) };
         let translation = if above[i].is_some() { [0.0; 3] } else { bone.translation };
@@ -611,12 +611,12 @@ pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::model::{Mesh, Unit, Vertex};
+    use gen6_core::model::{Mesh, Unit, Vertex};
 
     fn small_model() -> (Model, HashMap<String, Texture>) {
         let vertex = |x: f32, y: f32| Vertex { position: [x, y, 0.0], normal: [0.0, 0.0, 1.0], uv: [x, y], weights: [1.0, 0.0, 0.0, 0.0], ..Vertex::default() };
         let mesh = Mesh { material: 0, vertices: vec![vertex(0.0, 0.0), vertex(1.0, 0.0), vertex(0.0, 1.0)], triangles: vec![[0, 1, 2]], ..Mesh::default() };
-        let bone = sango_core::model::Bone { name: "root".into(), parent: None, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3] };
+        let bone = gen6_core::model::Bone { name: "root".into(), parent: None, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3] };
         let material = Material { name: "m".into(), texture: "t".into(), texture_scale: [1.0, 1.0], texture_wrap: [2, 2], units: [Unit { texture: "t".into(), scale: [1.0, 1.0], translation: [0.0, 0.0], wrap: [2, 2] }, Unit::default(), Unit::default()], ..Material::default() };
         let texture = Texture { name: "t".into(), width: 2, height: 2, rgba: vec![255; 16] };
         (Model { bones: vec![bone], materials: vec![material], meshes: vec![mesh] }, HashMap::from([("t".to_string(), texture)]))
@@ -625,14 +625,14 @@ mod test {
     #[test]
     fn a_model_is_written_as_a_glb_file() {
         let (model, textures) = small_model();
-        let clip = Clip { name: "move".into(), frames: vec![vec![Some(BoneValues { translation: [0.0; 3], rotation: sango_core::posing::rotation_zyx([0.0; 3]), scale: [1.0; 3] })]; 3] };
+        let clip = Clip { name: "move".into(), frames: vec![vec![Some(BoneValues { translation: [0.0; 3], rotation: gen6_core::posing::rotation_zyx([0.0; 3]), scale: [1.0; 3] })]; 3] };
         let file = glb(&model, &textures, &[clip]).unwrap();
         assert_eq!(&file[..4], b"glTF");
         assert_eq!(u32::from_le_bytes(file[8..12].try_into().unwrap()) as usize, file.len(), "the length in the header");
         let json_length = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
         let json = std::str::from_utf8(&file[20..20 + json_length]).unwrap();
         assert!(json.contains("\"JOINTS_0\"") && json.contains("\"image/png\"") && json.contains("\"skins\"") && json.contains("\"animations\""), "{json}");
-        assert!(sango_modelport::gltf::read_bytes(&file, None).unwrap().game_units, "the file says its units");
+        assert!(gen6_modelport::gltf::read_bytes(&file, None).unwrap().game_units, "the file says its units");
         // The text is valid JSON: the quotes and the brackets are balanced.
         assert_eq!(json.matches('{').count(), json.matches('}').count());
         assert_eq!(json.matches('[').count(), json.matches(']').count());
@@ -648,7 +648,7 @@ mod test {
             vertex.bones = [1; 4];
         }
         let file = glb(&model, &textures, &[]).unwrap();
-        let source = sango_modelport::gltf::read_bytes(&file, None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&file, None).unwrap();
         assert_eq!(source.primitives[0].joints[0], [1, 0, 0, 0]);
     }
 
@@ -658,14 +658,14 @@ mod test {
         let mut second = model.bones[0].clone();
         (second.name, second.parent, second.translation) = ("second".into(), Some(0), [1.0, 0.0, 0.0]);
         model.bones.push(second);
-        let values = |translation: [f32; 3], scale: [f32; 3]| Some(BoneValues { translation, rotation: sango_core::posing::rotation_zyx([0.0; 3]), scale });
+        let values = |translation: [f32; 3], scale: [f32; 3]| Some(BoneValues { translation, rotation: gen6_core::posing::rotation_zyx([0.0; 3]), scale });
         let clip = Clip { name: "grow".into(), frames: vec![vec![values([0.0; 3], [2.0, 1.0, 1.0]), values([1.0, 0.0, 0.0], [1.0; 3])]; 2] };
         let file = glb(&model, &textures, &[clip]).unwrap();
         let length = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
         let json = std::str::from_utf8(&file[20..20 + length]).unwrap();
         assert!(json.contains("\"name\":\"second~scale\",\"translation\":[1,0,0],\"scale\":[1,1,1],\"children\":[1]"), "{json}");
         // The reader of Studio gives the skeleton of the bones again, with the translation on the bone.
-        let source = sango_modelport::gltf::read_bytes(&file, None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&file, None).unwrap();
         assert_eq!((source.nodes[1].parent, source.nodes[1].translation), (Some(0), [1.0, 0.0, 0.0]));
         assert!(source.animations[0].channels.iter().all(|c| c.node < 2));
     }
@@ -673,9 +673,9 @@ mod test {
     /// With the dump: the GLB file of a model, played as glTF says, moves like the viewer of Studio.
     #[test]
     fn the_motions_of_the_file_move_like_the_viewer() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let archive = sango_core::Garc::open(&dump.archive(8)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         // Bulbasaur, Pikachu, Muk and Chandelure: their motions scale bones that have children.
         for species in [1usize, 25, 89, 609] {
             let list = archive.first_file(0).unwrap();
@@ -686,8 +686,8 @@ mod test {
             let file = crate::model_tab::glb_of_game_model(&archive, species).unwrap();
             let player = Player::read(&file);
             for frame in [0, motion.frames / 3, motion.frames / 2] {
-                let expected = sango_core::posing::posed(&model, &pack, &motion.pose(pack.joints.len(), f32::from(frame)));
-                let played = player.play(&sango_modelport::animate::motion_name(true, 0), usize::from(frame));
+                let expected = gen6_core::posing::posed(&model, &pack, &motion.pose(pack.joints.len(), f32::from(frame)));
+                let played = player.play(&gen6_modelport::animate::motion_name(true, 0), usize::from(frame));
                 let mut worst = 0.0f32;
                 let drawn = expected.meshes.iter().filter(|m| !m.triangles.is_empty() && !m.vertices.is_empty());
                 for (mesh, positions) in drawn.zip(&played) {
@@ -760,7 +760,7 @@ mod test {
             }
             let local = |i: usize| {
                 let [t, r, s] = values[i];
-                Affine::new([t[0], t[1], t[2]], sango_core::posing::rotation_quaternion(r), [s[0], s[1], s[2]])
+                Affine::new([t[0], t[1], t[2]], gen6_core::posing::rotation_quaternion(r), [s[0], s[1], s[2]])
             };
             let world = |i: usize| {
                 let (mut matrix, mut at) = (local(i), i);
@@ -812,20 +812,20 @@ mod test {
         let (model, mut textures) = small_model();
         // Black with no opacity is cut by the viewer. A color with no opacity is drawn.
         textures.get_mut("t").unwrap().rgba = vec![0, 0, 0, 0, 200, 10, 10, 0, 9, 9, 9, 255, 255, 255, 255, 255];
-        let source = sango_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
         assert_eq!(source.images[0].name, "t");
         let opacity: Vec<u8> = source.images[0].rgba.chunks(4).map(|p| p[3]).collect();
         assert_eq!(opacity, [0, 255, 255, 255]);
         assert!(source.materials[0].blend, "the material cuts pixels");
         // Without a pixel to cut, the material is opaque.
         textures.get_mut("t").unwrap().rgba[..4].copy_from_slice(&[50, 0, 0, 0]);
-        let source = sango_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
         assert!(!source.materials[0].blend && source.images[0].rgba.chunks(4).all(|p| p[3] == 255));
     }
 
     #[test]
     fn a_material_that_mixes_gets_the_picture_of_the_result() {
-        use sango_core::model::{RenderState, Stage};
+        use gen6_core::model::{RenderState, Stage};
         let (mut model, textures) = small_model();
         // The white picture times a red of the step, blended, on a material that the light does not touch.
         let step = Stage { color_source: [3, 14, 15], color_mode: 1, alpha_source: [3, 14, 15], alpha_mode: 1, constant: [200, 0, 0, 128], ..Stage::default() };
@@ -838,7 +838,7 @@ mod test {
             vertex.uv = [1.0 + 2.0 * vertex.uv[0], 1.0 + 2.0 * vertex.uv[1]];
         }
         let file = glb(&model, &textures, &[]).unwrap();
-        let source = sango_modelport::gltf::read_bytes(&file, None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&file, None).unwrap();
         let picture = &source.images[0];
         assert_eq!((picture.name.as_str(), &picture.rgba[..4]), ("m", [200, 0, 0, 128].as_slice()));
         assert!(picture.width.is_power_of_two() && picture.width >= 4);
@@ -850,28 +850,28 @@ mod test {
 
     #[test]
     fn a_material_that_multiplies_darkens_with_a_black_picture() {
-        use sango_core::model::{RenderState, Stage};
+        use gen6_core::model::{RenderState, Stage};
         let (mut model, textures) = small_model();
         // A grey of a quarter, multiplied with what is behind.
         let step = Stage { color_source: [14, 15, 15], alpha_source: [3, 15, 15], constant: [64, 64, 64, 255], ..Stage::default() };
         let material = &mut model.materials[0];
         material.stages = vec![step];
         material.state = RenderState { known: true, blend: true, color_source: 4, color_destination: 0, ..RenderState::default() };
-        let source = sango_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
         assert_eq!(&source.images[0].rgba[..4], [0, 0, 0, 191].as_slice());
         // The new color takes the place of the old one: every drawn pixel is opaque.
         model.materials[0].state.color_source = 1;
         model.materials[0].unlit = true;
         model.materials[0].stages[0].alpha_source = [14, 15, 15];
         model.materials[0].stages[0].constant = [64, 64, 64, 40];
-        let source = sango_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb(&model, &textures, &[]).unwrap(), None).unwrap();
         assert_eq!(&source.images[0].rgba[..4], [64, 64, 64, 255].as_slice());
         assert!(!source.materials[0].blend);
     }
 
     #[test]
     fn a_rotation_matrix_gives_its_quaternion() {
-        let m = Affine::new([0.0; 3], sango_core::posing::rotation_zyx([0.0, 0.0, std::f32::consts::FRAC_PI_2]), [1.0; 3]).0;
+        let m = Affine::new([0.0; 3], gen6_core::posing::rotation_zyx([0.0, 0.0, std::f32::consts::FRAC_PI_2]), [1.0; 3]).0;
         let q = quaternion(&m);
         let half = std::f32::consts::FRAC_1_SQRT_2;
         assert!((q[2] - half).abs() < 1e-4 && (q[3] - half).abs() < 1e-4, "{q:?}");

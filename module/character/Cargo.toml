@@ -1,13 +1,13 @@
 [package]
-name = "sango-character"
+name = "gen6-character"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Character page of Sango Studio: export, import and swap the models of the characters of the overworld."
+description = "The Character page of Gen6 Studio: export, import and swap the models of the characters of the overworld."
 
 [dependencies]
-sango-core.workspace = true
-sango-species.workspace = true
-sango-ui.workspace = true
-sango-modelport.workspace = true
+gen6-core.workspace = true
+gen6-species.workspace = true
+gen6-ui.workspace = true
+gen6-modelport.workspace = true
 rfd.workspace = true

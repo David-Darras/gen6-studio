@@ -291,9 +291,9 @@ mod test {
     /// With the dump: every choreography of the game is read and written again with the same bytes.
     #[test]
     fn the_choreographies_of_the_game_keep_their_bytes() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(34)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(34)).unwrap();
         let mut checked = 0;
         for id in 0..garc.file_count() {
             let Some(bytes) = garc.first_file_decompressed(id) else { continue };

@@ -154,7 +154,7 @@ mod tests {
     /// With the dump: borders that were saved in a block go away when the path is erased after the block is opened again.
     #[test]
     fn a_saved_border_can_be_erased() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let strip = border_piece(&dir).unwrap();
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();
         let (width, height) = editor.grid;
@@ -163,7 +163,7 @@ mod tests {
         let path: Vec<bool> = (0..width * height).map(|i| cells.contains(&(i % width, i / width))).collect();
         assert_eq!(editor.redraw_borders(&strip, &path, &around, |_, _| 5.0).unwrap(), 8);
 
-        let out = std::env::temp_dir().join(format!("sango-border-{}", std::process::id()));
+        let out = std::env::temp_dir().join(format!("gen6-border-{}", std::process::id()));
         let file = editor.export_as(out.to_str().unwrap(), 4).unwrap();
         let saved = EditableBlock::from_file(&file, 4).unwrap();
         let mut again = Editor::from_block(saved, &dir, false).unwrap();
@@ -189,7 +189,7 @@ mod tests {
     /// With the dump: the strip is in the block of Oldale Town, one tile long and about half a tile wide.
     #[test]
     fn the_strip_is_taken_from_the_game() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let piece = border_piece(&dir).unwrap();
         let (length, width) = (piece.high[0] - piece.low[0], piece.high[2] - piece.low[2]);
         assert!((length - 18.0).abs() < 0.5 && width > 6.0 && width < 13.0, "{length} {width}");

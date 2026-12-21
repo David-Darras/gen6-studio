@@ -5,7 +5,7 @@ compiled scripts, finds the calls of the natives that load and play a special mo
 module/script/src/natives.rs) and keeps the numbers that the call has: the file of the special motions, the character and the motion.
 A call whose number comes from the caller (a shared script) is followed to the calls of the functions above it.
 
-  SANGO_DUMP=<romfs of the game> python tools/gen_special_motion_uses.py
+  GEN6_DUMP=<romfs of the game> python tools/gen_special_motion_uses.py
 
 The tool never reads more than one file at a time.
 """
@@ -247,7 +247,7 @@ def analyse(b, ops, wanted):
 
 
 def main():
-    root = os.environ.get("SANGO_DUMP")
+    root = os.environ.get("GEN6_DUMP")
     if not root:
         sys.exit(__doc__)
     ops, wanted = opcodes(), wanted_natives()

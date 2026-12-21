@@ -1,12 +1,12 @@
 [package]
-name = "sango-camera"
+name = "gen6-camera"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Camera page of Sango Studio: the camera animations of the battles."
+description = "The Camera page of Gen6 Studio: the camera animations of the battles."
 
 [dependencies]
 rfd.workspace = true
-sango-core.workspace = true
-sango-stage.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-stage.workspace = true
+gen6-ui.workspace = true

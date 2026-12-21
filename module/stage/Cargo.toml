@@ -1,17 +1,17 @@
 [package]
-name = "sango-stage"
+name = "gen6-stage"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The viewer of the choreographies of Sango Studio: a battle with its two Pokémon, its camera and its effects."
+description = "The viewer of the choreographies of Gen6 Studio: a battle with its two Pokémon, its camera and its effects."
 
 [dependencies]
-sango-core.workspace = true
-sango-choreography.workspace = true
-sango-effect.workspace = true
-sango-layout.workspace = true
-sango-species-base.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-choreography.workspace = true
+gen6-effect.workspace = true
+gen6-layout.workspace = true
+gen6-species-base.workspace = true
+gen6-ui.workspace = true
 
 [dev-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }

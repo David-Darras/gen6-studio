@@ -1,12 +1,12 @@
 [package]
-name = "sango-layout"
+name = "gen6-layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Layout page of Sango Studio: the menus of the game, their panes and their images."
+description = "The Layout page of Gen6 Studio: the menus of the game, their panes and their images."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

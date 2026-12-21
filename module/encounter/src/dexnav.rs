@@ -33,7 +33,7 @@
 //! 4 bytes of flags, 24 bytes of name, then the place (`x`, `y`, `z`), the rotation, the scale and the size. The sections `pas1` and `pae1`
 //! open and close the children of the pane before them. The name is the number of the part in base 36 (see `navi_parts.rs`).
 
-use sango_core::{lz, Clim, Dump, Garc};
+use gen6_core::{lz, Clim, Dump, Garc};
 use std::path::{Path, PathBuf};
 
 /// The archive of the DexNav.
@@ -285,9 +285,9 @@ impl Navi {
         if let Some(folder) = self.file.parent() {
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
-        sango_core::write_whole(&self.file, &bytes).map_err(|e| format!("{}: {e}", self.file.display()))?;
+        gen6_core::write_whole(&self.file, &bytes).map_err(|e| format!("{}: {e}", self.file.display()))?;
         let index = self.file.with_file_name("index.bin");
-        sango_core::write_whole(&index, sango_core::file_lists::index_bytes(&[(0, bytes.len() as u32)])).map_err(|e| format!("{}: {e}", index.display()))?;
+        gen6_core::write_whole(&index, gen6_core::file_lists::index_bytes(&[(0, bytes.len() as u32)])).map_err(|e| format!("{}: {e}", index.display()))?;
         self.from_sd = true;
         self.saved = self.bytes.clone();
         Ok(bytes.len())
@@ -404,13 +404,13 @@ mod test {
     use super::*;
 
     fn dump() -> Option<Dump> {
-        std::env::var("SANGO_DUMP").ok().map(|path| Dump::open(&path).unwrap())
+        std::env::var("GEN6_DUMP").ok().map(|path| Dump::open(&path).unwrap())
     }
 
     #[test]
     fn the_pack_has_all_its_resources() {
         let Some(dump) = dump() else { return };
-        let navi = Navi::open(&dump, &std::env::temp_dir().join("sango_navi_none")).unwrap();
+        let navi = Navi::open(&dump, &std::env::temp_dir().join("gen6_navi_none")).unwrap();
         assert_eq!(navi.entries.len(), 65);
         assert_eq!(navi.entries.iter().filter(|e| e.kind == Kind::Picture).count(), 33);
         let last = navi.entries.last().unwrap();
@@ -427,7 +427,7 @@ mod test {
     #[test]
     fn a_picture_keeps_its_size_when_it_is_replaced() {
         let Some(dump) = dump() else { return };
-        let mut navi = Navi::open(&dump, &std::env::temp_dir().join("sango_navi_none")).unwrap();
+        let mut navi = Navi::open(&dump, &std::env::temp_dir().join("gen6_navi_none")).unwrap();
         for entry in navi.entries.clone().iter().filter(|e| e.kind == Kind::Picture && e.name != "kirakira.bclim") {
             let before = navi.picture(entry).unwrap();
             let rgba = before.to_rgba().unwrap();
@@ -443,7 +443,7 @@ mod test {
     #[test]
     fn the_places_of_a_type_of_screen_are_read_and_moved() {
         let Some(dump) = dump() else { return };
-        let mut navi = Navi::open(&dump, &std::env::temp_dir().join("sango_navi_none")).unwrap();
+        let mut navi = Navi::open(&dump, &std::env::temp_dir().join("gen6_navi_none")).unwrap();
         assert_eq!(navi.type_background(3).unwrap(), "screen_03.bclim");
         let places = navi.type_places(3).unwrap();
         let first = places.iter().find(|p| p.number == 112).unwrap();
@@ -462,7 +462,7 @@ mod test {
     #[test]
     fn the_places_of_the_parts_are_found_and_moved() {
         let Some(dump) = dump() else { return };
-        let mut navi = Navi::open(&dump, &std::env::temp_dir().join("sango_navi_none")).unwrap();
+        let mut navi = Navi::open(&dump, &std::env::temp_dir().join("gen6_navi_none")).unwrap();
         let panes = navi.panes().unwrap();
         for (number, _, _) in crate::navi_parts::PARTS {
             assert!(panes.iter().any(|p| p.number == number), "part {number}");

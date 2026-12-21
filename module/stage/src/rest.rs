@@ -20,10 +20,10 @@ use crate::clip::Shot;
 use crate::scene::{picture, PLACES};
 use crate::sim::{Run, Setup};
 use crate::viewer::StageViewer;
-use sango_choreography::{MoveChoreography, FILE_OF_NO_MOVE};
-use sango_core::Session;
-use sango_ui::theme::color;
-use sango_ui::{egui, retired::Retired};
+use gen6_choreography::{MoveChoreography, FILE_OF_NO_MOVE};
+use gen6_core::Session;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, retired::Retired};
 
 /// The size of the top screen, in pixels.
 const SCREEN: (usize, usize) = (400, 240);
@@ -76,8 +76,8 @@ impl CameraPreview {
             self.made = None;
         }
         if self.names.is_empty() {
-            sango_species_base::extras::refresh(session.sd.as_ref());
-            self.names = (1..=sango_species_base::max_species()).map(sango_species_base::species_name).map(|name| if name == "-" { String::new() } else { name }).collect();
+            gen6_species_base::extras::refresh(session.sd.as_ref());
+            self.names = (1..=gen6_species_base::max_species()).map(gen6_species_base::species_name).map(|name| if name == "-" { String::new() } else { name }).collect();
         }
         egui::Grid::new("rest_camera_pokemon").num_columns(5).spacing([10.0, 6.0]).show(ui, |ui| {
             let names: Vec<&str> = self.names.iter().map(String::as_str).collect();
@@ -120,7 +120,7 @@ impl CameraPreview {
             let rgba = canvas.rgba();
             self.hash = rgba.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &v| (h ^ u64::from(v)).wrapping_mul(0x0100_0000_01b3));
             let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &rgba);
-            let texture = sango_ui::textures::load(ui.ctx(), "rest_camera/stage", image, egui::TextureOptions::LINEAR);
+            let texture = gen6_ui::textures::load(ui.ctx(), "rest_camera/stage", image, egui::TextureOptions::LINEAR);
             if let Some(old) = self.texture.replace(texture) {
                 self.retired.keep(old);
             }

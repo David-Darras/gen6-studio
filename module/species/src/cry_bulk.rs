@@ -17,16 +17,16 @@
 //! they name. The name of a file is `cry_<species>_<form>.wav` (or `.mp3`), as in `cry_0025_0.wav`.
 
 use crate::cry_tab::{cry_path, CryTab, RATE};
-use sango_core::{Dump, Garc, SdCard};
-use sango_cry::{archive, sound, Sound, ARCHIVE};
-use sango_ui::task::{Outcome, Progress};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_cry::{archive, sound, Sound, ARCHIVE};
+use gen6_ui::task::{Outcome, Progress};
 use std::collections::BTreeMap;
 use std::path::Path;
 
 /// The cries that the game has, each one once: the file of the archive, and the first species and form that use it.
 fn cries() -> BTreeMap<u32, (usize, usize)> {
     let mut found = BTreeMap::new();
-    for species in sango_species_base::extras::species_ids() {
+    for species in gen6_species_base::extras::species_ids() {
         for form in 0..32 {
             if let Some((_, voice)) = CryTab::kinds(species, form).first() {
                 found.entry(voice.wave).or_insert((species, form));
@@ -47,7 +47,7 @@ fn encode(sound: &Sound, wav: bool) -> Result<Vec<u8>, String> {
     if wav {
         return Ok(sound::write_wav(sound));
     }
-    sango_music::mp3::write_mp3(&sango_music::bcstm::Music { rate: sound.rate, channels: vec![sound.samples.clone()], loop_start: None })
+    gen6_music::mp3::write_mp3(&gen6_music::bcstm::Music { rate: sound.rate, channels: vec![sound.samples.clone()], loop_start: None })
 }
 
 /// Writes every cry in a folder of the computer.
@@ -106,8 +106,8 @@ pub fn import_all(dump: &Dump, sd: &SdCard, folder: &Path, progress: &Progress) 
                 return Err("this sound is too short".into());
             }
             let built = archive::build_archive(&made);
-            if built.len() > sango_cry::MAX_ARCHIVE_BYTES {
-                return Err(format!("{:.1} seconds: a cry lasts {} seconds at most", made.seconds(), sango_cry::MAX_SECONDS));
+            if built.len() > gen6_cry::MAX_ARCHIVE_BYTES {
+                return Err(format!("{:.1} seconds: a cry lasts {} seconds at most", made.seconds(), gen6_cry::MAX_SECONDS));
             }
             sd.write(&cry_path(voice.wave), &built)?;
             Ok(true)
@@ -142,9 +142,9 @@ mod test {
     /// With the dump: every cry goes out and comes back without a change, and another sound for one species changes one cry.
     #[test]
     fn all_the_cries_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let outer = std::env::temp_dir().join(format!("sango_cry_bulk_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_cry_bulk_{}", std::process::id()));
         let sounds = outer.join("sounds");
         std::fs::create_dir_all(&sounds).unwrap();
         let sd = SdCard::open(outer.to_str().unwrap()).unwrap();

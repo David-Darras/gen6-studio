@@ -17,19 +17,19 @@
 //!
 //! The model files are in the archive 8 (the file 0 lists them, see `variants`). The tab draws the model in the pose of its file, with
 //! a point of view that the user turns with the mouse and zooms with the wheel, and lists the pictures that paint it.
-//! The drawing is made on the processor (see `sango_core::render`): the window shows its result as one picture.
+//! The drawing is made on the processor (see `gen6_core::render`): the window shows its result as one picture.
 
 use crate::egg_design::{self, Entry as EggEntry, List as EggList};
 use crate::idle_effect::{self, Entry as IdleEntry, List as IdleList, Played};
-use sango_core::animation::Look;
-use sango_core::model::{first_bone_name, parse_model, parse_textures, Model, Texture};
-use sango_core::motion::{Motion, MotionPack};
-use sango_core::posing::{posed, posed_worlds, rest_worlds};
-use sango_core::render::{frame_of, render, render_framed_at, Camera};
-use sango_core::{lz, Bundle, Dump, Garc, SdCard};
-use sango_ui::task::{Outcome, Progress};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::animation::Look;
+use gen6_core::model::{first_bone_name, parse_model, parse_textures, Model, Texture};
+use gen6_core::motion::{Motion, MotionPack};
+use gen6_core::posing::{posed, posed_worlds, rest_worlds};
+use gen6_core::render::{frame_of, render, render_framed_at, Camera};
+use gen6_core::{lz, Bundle, Dump, Garc, SdCard};
+use gen6_ui::task::{Outcome, Progress};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -97,7 +97,7 @@ const FACE_OFFSET: usize = 1;
 const BATTLE_MOTION_OFFSET: usize = 5;
 const AMIE_MOTION_OFFSET: usize = 6;
 
-use sango_modelport::animate::{motion_name, AMIE_MOTIONS, BATTLE_MOTIONS};
+use gen6_modelport::animate::{motion_name, AMIE_MOTIONS, BATTLE_MOTIONS};
 
 /// The name of a motion without category prefix: the section in the dropdown gives the file.
 fn short_motion(battle: bool, index: usize) -> String {
@@ -179,7 +179,7 @@ pub(crate) fn read_model_for_test(files: &dyn Files, first: usize, shiny: bool) 
 /// What an import replaces.
 enum Target {
     /// The model of a species or a form of a pack.
-    Pack(sango_pack::Ref, u16),
+    Pack(gen6_pack::Ref, u16),
     /// A model of a species of the game: the species and the slot.
     Game(u16, u8),
 }
@@ -217,11 +217,11 @@ struct Loaded {
     /// The animation that goes round and round over every motion.
     endless: Look,
     /// The steps of the materials before the colors of the shiny Pokémon, to change these colors again.
-    base_steps: Vec<Vec<sango_core::model::Stage>>,
+    base_steps: Vec<Vec<gen6_core::model::Stage>>,
     /// The names of the pictures that the user painted.
     painted: Vec<String>,
     /// The drawing of each material as the game has it, to change the shadow again.
-    base_gpu: Vec<Option<std::sync::Arc<sango_core::gpu::Gpu>>>,
+    base_gpu: Vec<Option<std::sync::Arc<gen6_core::gpu::Gpu>>>,
 }
 
 /// The motion that plays: which file, which one, and the motion itself.
@@ -263,7 +263,7 @@ pub struct ModelTab {
     /// The small pictures of the list, by name.
     thumbnails: HashMap<String, egui::TextureHandle>,
     /// The textures that were forgotten: they live on a few frames, because a frame that is being drawn may still use them.
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
     /// What happened at the last click: true for a success.
     status: Option<(bool, String)>,
     /// The motion that the model plays, and its frame (the game plays 30 each second).
@@ -316,7 +316,7 @@ pub struct ModelTab {
     /// The glow card: the species and the model, the attack that lights a part (none: no card), and whether the glow stays on.
     glow: Option<(usize, u8, Option<usize>, bool)>,
     /// The glow of the model that is shown, to draw it on the waiting motions when it stays on.
-    glow_plan: Option<sango_core::glow::Plan>,
+    glow_plan: Option<gen6_core::glow::Plan>,
     /// The card of the settings of the model that is shown.
     settings: Option<crate::model_settings_card::SettingsCard>,
     /// The species that the tab shows.
@@ -327,11 +327,11 @@ pub struct ModelTab {
 /// file).
 fn read_loaded(archive: &dyn Files, file: usize, shiny: bool, species: usize, form: u8) -> Result<(Loaded, Option<Playing>), String> {
     let (mut model, textures) = read_model(archive, file, shiny)?;
-    let base_steps = sango_core::model_settings::steps_of(&model);
+    let base_steps = gen6_core::model_settings::steps_of(&model);
     if shiny {
         // The color changes of the file of settings: the shiny flames of Ponyta are blue by them.
-        let changes = parts(archive, file + sango_core::model_settings::FILE_OFFSET).ok().and_then(|p| p.get(1).map(|bytes| sango_core::model_settings::parse_changes(bytes))).and_then(Result::ok).unwrap_or_default();
-        sango_core::model_settings::shade(&mut model, &base_steps, &changes);
+        let changes = parts(archive, file + gen6_core::model_settings::FILE_OFFSET).ok().and_then(|p| p.get(1).map(|bytes| gen6_core::model_settings::parse_changes(bytes))).and_then(Result::ok).unwrap_or_default();
+        gen6_core::model_settings::shade(&mut model, &base_steps, &changes);
     }
     let by_name = textures.iter().map(|texture| (texture.name.clone(), texture.clone())).collect();
     let (battle, amie) = (read_motion_file(archive, file + BATTLE_MOTION_OFFSET), read_motion_file(archive, file + AMIE_MOTION_OFFSET));
@@ -399,15 +399,15 @@ fn wanted_slot(form: usize, has_female: bool, female: bool) -> usize {
 
 /// The file window of the system for a model to import.
 fn pick_model_file() -> Option<PathBuf> {
-    sango_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file()
+    gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file()
 }
 
 fn pick_picture_file() -> Option<PathBuf> {
-    sango_ui::dialog::FileDialog::new().set_title("Picture of the model (PNG)").add_filter("PNG picture", &["png"]).pick_file()
+    gen6_ui::dialog::FileDialog::new().set_title("Picture of the model (PNG)").add_filter("PNG picture", &["png"]).pick_file()
 }
 
 fn save_picture_file(name: &str) -> Option<PathBuf> {
-    sango_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(format!("{name}.png")).add_filter("PNG picture", &["png"]).save_file()
+    gen6_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(format!("{name}.png")).add_filter("PNG picture", &["png"]).save_file()
 }
 
 impl Default for ModelTab {
@@ -471,7 +471,7 @@ impl Loaded {
     }
 }
 
-/// The files of a model of a pack, as the page Packs reads them (the 8 files of a model, see `sango_pack::Pack::read_model`).
+/// The files of a model of a pack, as the page Packs reads them (the 8 files of a model, see `gen6_pack::Pack::read_model`).
 struct PackFiles<'a>(&'a [Vec<u8>]);
 
 impl Files for PackFiles<'_> {
@@ -975,7 +975,7 @@ impl ModelTab {
                 let mut pixels = pixels;
                 if let (true, Some(card)) = (self.show_box, &self.settings) {
                     let numbers = card.numbers();
-                    sango_core::render::draw_box(&mut pixels, size, &self.camera, frame, numbers.box_min, numbers.box_max, [230, 30, 30]);
+                    gen6_core::render::draw_box(&mut pixels, size, &self.camera, frame, numbers.box_min, numbers.box_max, [230, 30, 30]);
                 }
                 if self.show_skeleton {
                     let bones = &loaded.model.bones;
@@ -985,13 +985,13 @@ impl ModelTab {
                     };
                     let places: Vec<[f32; 3]> = worlds.iter().map(|world| world.point([0.0; 3])).collect();
                     let parents: Vec<Option<usize>> = bones.iter().map(|bone| bone.parent).collect();
-                    sango_core::render::draw_skeleton(&mut pixels, size, &self.camera, frame, &places, &parents);
+                    gen6_core::render::draw_skeleton(&mut pixels, size, &self.camera, frame, &places, &parents);
                 }
                 let image = egui::ColorImage::from_rgba_unmultiplied([size, size], &pixels);
                 if let Some(old) = self.picture.take() {
                     self.retired.keep(old);
                 }
-                self.picture = Some(sango_ui::textures::load(ui.ctx(), "species_model_view", image, egui::TextureOptions::LINEAR));
+                self.picture = Some(gen6_ui::textures::load(ui.ctx(), "species_model_view", image, egui::TextureOptions::LINEAR));
             }
             self.dirty = false;
         }
@@ -1054,16 +1054,16 @@ impl ModelTab {
     }
 
     /// The attack of a model of the game that lights a part (a tail, a flame) which the waiting motions leave dark.
-    fn glow_plan_of(&self, species: usize, slot: u8) -> Option<sango_core::glow::Plan> {
+    fn glow_plan_of(&self, species: usize, slot: u8) -> Option<gen6_core::glow::Plan> {
         let archive = self.archive.as_ref()?;
         let variant = variants(archive, species).into_iter().find(|v| v.slot == slot)?;
-        sango_core::glow::plan(&parts(archive, variant.file + BATTLE_MOTION_OFFSET).ok()?)
+        gen6_core::glow::plan(&parts(archive, variant.file + BATTLE_MOTION_OFFSET).ok()?)
     }
 
     /// True when the registry of the packs keeps the glow of a model on.
     fn glow_is_on(&self, species: u16, slot: u8) -> bool {
         let Some(sd) = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()) else { return false };
-        sango_pack::Library::open(&sd).map_or(false, |library| library.glow_on(species, slot))
+        gen6_pack::Library::open(&sd).map_or(false, |library| library.glow_on(species, slot))
     }
 
     /// The card of the glow: some Pokémon light a part of their body only when they attack (the tail of Reshiram, the sparks of
@@ -1116,12 +1116,12 @@ impl ModelTab {
         if self.settings.as_ref().map(|c| c.key) != Some((number, slot)) {
             self.settings = None;
             let original = self.archive.as_ref().and_then(|archive| {
-                let file = variants(archive, species).into_iter().find(|v| v.slot == slot)?.file + sango_core::model_settings::FILE_OFFSET;
+                let file = variants(archive, species).into_iter().find(|v| v.slot == slot)?.file + gen6_core::model_settings::FILE_OFFSET;
                 let parts = parts(archive, file).ok()?;
-                Some((sango_core::model_settings::ModelNumbers::parse(parts.first()?).ok()?, sango_core::model_settings::parse_changes(parts.get(1)?).ok()?))
+                Some((gen6_core::model_settings::ModelNumbers::parse(parts.first()?).ok()?, gen6_core::model_settings::parse_changes(parts.get(1)?).ok()?))
             });
             let Some(original) = original else { return };
-            let edit = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| sango_pack::Library::open(&sd).ok()).and_then(|library| library.model_edit(number, slot).cloned());
+            let edit = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| gen6_pack::Library::open(&sd).ok()).and_then(|library| library.model_edit(number, slot).cloned());
             let shadow = self.loaded.as_ref().and_then(|loaded| loaded.base_gpu.iter().flatten().find_map(|gpu| gpu.shadow()));
             let card = SettingsCard::new((number, slot), original, shadow, edit.as_ref());
             self.settings = Some(card);
@@ -1169,8 +1169,8 @@ impl ModelTab {
         if (loaded.species, loaded.form) != (usize::from(card.key.0), card.key.1) {
             return;
         }
-        let steps = sango_core::model_settings::recolor(&loaded.model, &loaded.base_steps, &card.base_colors());
-        sango_core::model_settings::shade(&mut loaded.model, &steps, if loaded.shiny { card.changes() } else { &[] });
+        let steps = gen6_core::model_settings::recolor(&loaded.model, &loaded.base_steps, &card.base_colors());
+        gen6_core::model_settings::shade(&mut loaded.model, &steps, if loaded.shiny { card.changes() } else { &[] });
         for (material, base) in loaded.model.materials.iter_mut().zip(&loaded.base_gpu) {
             let changed = card.shadow().zip(base.as_ref()).and_then(|(shadow, gpu)| gpu.with_shadow(shadow));
             material.gpu = changed.map(std::sync::Arc::new).or_else(|| base.clone());
@@ -1184,14 +1184,14 @@ impl ModelTab {
             return;
         }
         let Some(root) = self.sd_root.clone() else { return };
-        let text = sango_core::SdCard::open(&root).ok().and_then(|sd| sd.read(egg_design::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
+        let text = gen6_core::SdCard::open(&root).ok().and_then(|sd| sd.read(egg_design::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
         self.egg_list = Some(text.map_or_else(EggList::default, |text| EggList::parse(&text)));
     }
 
     /// Writes the list of the egg designs on the SD card.
     fn save_egg_list(&mut self) {
         let (Some(root), Some(list)) = (self.sd_root.clone(), self.egg_list.as_ref()) else { return };
-        let result = sango_core::SdCard::open(&root).and_then(|sd| sd.write(egg_design::PATH, list.text().as_bytes()));
+        let result = gen6_core::SdCard::open(&root).and_then(|sd| sd.write(egg_design::PATH, list.text().as_bytes()));
         self.egg_status = Some(match result {
             Ok(_) => (true, "Saved. The game reads the list when it starts.".to_string()),
             Err(message) => (false, message),
@@ -1210,7 +1210,7 @@ impl ModelTab {
             .or_else(|| self.glb(usize::from(design_species), 0))
             .ok_or("This species has no model.")??;
         let file = crate::hatch_egg::build(&glb, &original)?;
-        sango_core::SdCard::open(&root)?.write(&crate::hatch_egg::path(design_species, design_form), &file).map(|_| ())
+        gen6_core::SdCard::open(&root)?.write(&crate::hatch_egg::path(design_species, design_form), &file).map(|_| ())
     }
 
     /// The card of the egg design: the model and the icon that the Egg of this species shows.
@@ -1277,7 +1277,7 @@ impl ModelTab {
             return;
         }
         let Some(root) = self.sd_root.clone() else { return };
-        let text = sango_core::SdCard::open(&root).ok().and_then(|sd| sd.read(idle_effect::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
+        let text = gen6_core::SdCard::open(&root).ok().and_then(|sd| sd.read(idle_effect::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
         self.idle_list = Some(text.map_or_else(IdleList::default, |text| IdleList::parse(&text)));
     }
 
@@ -1309,7 +1309,7 @@ impl ModelTab {
     /// Writes the list of the idle effects on the SD card.
     fn save_idle_list(&mut self) {
         let (Some(root), Some(list)) = (self.sd_root.clone(), self.idle_list.as_ref()) else { return };
-        let result = sango_core::SdCard::open(&root).and_then(|sd| sd.write(idle_effect::PATH, list.text().as_bytes()));
+        let result = gen6_core::SdCard::open(&root).and_then(|sd| sd.write(idle_effect::PATH, list.text().as_bytes()));
         self.idle_status = Some(match result {
             Ok(_) => (true, "Saved. The game reads the list when a battle starts.".to_string()),
             Err(message) => (false, message),
@@ -1321,7 +1321,7 @@ impl ModelTab {
         let Ok(species_number) = u16::try_from(species) else { return };
         let form = i16::try_from(self.top_form).unwrap_or(0);
         let current = self.idle_list.as_ref().and_then(|list| list.find(species, self.top_form));
-        let labels: Vec<String> = sango_choreography::EFFECT_NAMES.iter().map(|(number, name)| format!("{number} {name}")).collect();
+        let labels: Vec<String> = gen6_choreography::EFFECT_NAMES.iter().map(|(number, name)| format!("{number} {name}")).collect();
         let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         let had = current.is_some();
         let mut entry = current.unwrap_or(IdleEntry::new(species_number, form, 0, 0));
@@ -1345,11 +1345,11 @@ impl ModelTab {
             } else {
                 ui.horizontal(|ui| {
                     ui.label("Effect");
-                    let mut place = sango_choreography::EFFECT_NAMES.iter().position(|(number, _)| *number == i32::from(entry.effect)).map_or(0, |at| at + 1);
+                    let mut place = gen6_choreography::EFFECT_NAMES.iter().position(|(number, _)| *number == i32::from(entry.effect)).map_or(0, |at| at + 1);
                     let before = place;
-                    sango_species_base::searchable_picker(ui, "idle_effect_pick", &mut place, &label_refs, 250.0);
+                    gen6_species_base::searchable_picker(ui, "idle_effect_pick", &mut place, &label_refs, 250.0);
                     if place != before {
-                        if let Some((number, _)) = place.checked_sub(1).and_then(|at| sango_choreography::EFFECT_NAMES.get(at)) {
+                        if let Some((number, _)) = place.checked_sub(1).and_then(|at| gen6_choreography::EFFECT_NAMES.get(at)) {
                             entry.effect = u16::try_from(*number).unwrap_or(0);
                             if let Some(length) = length {
                                 entry.frames = length.round() as u16;
@@ -1428,7 +1428,7 @@ impl ModelTab {
         if species <= crate::SPECIES.len() {
             // A form that a pack adds to a species of the game (a new form): the import gives it a model of its own, the other models stay.
             if crate::extras::pack_forms(species).iter().any(|f| f.form as usize == self.top_form) {
-                return Some((Target::Pack(sango_pack::Ref::Game(species as u16), self.top_form as u16), format!("pm{species:04}_{:02}", self.top_form)));
+                return Some((Target::Pack(gen6_pack::Ref::Game(species as u16), self.top_form as u16), format!("pm{species:04}_{:02}", self.top_form)));
             }
             if !self.shows_own_model {
                 return None;
@@ -1439,7 +1439,7 @@ impl ModelTab {
         }
         // A species of a pack: the form of the menu at the top, also when it has no model of its own and the first model is shown.
         let name = crate::extras::pack_species(species)?.name;
-        Some((Target::Pack(sango_pack::Ref::key(&name), self.top_form as u16), format!("pm{species:04}_{:02}", self.top_form)))
+        Some((Target::Pack(gen6_pack::Ref::key(&name), self.top_form as u16), format!("pm{species:04}_{:02}", self.top_form)))
     }
 
     /// The species, the form and the gender of the model that was imported since the last call: the page makes the picture of the Pokédex from
@@ -1577,7 +1577,7 @@ impl ModelTab {
     fn export_model(&mut self) {
         let Some(loaded) = &self.loaded else { return };
         let base = format!("pm{:04}_{}", loaded.species, loaded.form);
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{base}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{base}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
         let result = glb_of(loaded).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}.", path.display())),
@@ -1603,8 +1603,8 @@ impl ModelTab {
                 return;
             }
             let selected = self.playing.as_ref().map_or("Rest pose".to_string(), |p| short_motion(p.battle, p.index));
-            let combo = sango_ui::menu::ComboBox::from_id_salt("model_motion").selected_text(selected).width(340.0).height(360.0).show_ui(ui, |ui| {
-                if sango_ui::widget::menu_row(ui, self.playing.is_none(), "Rest pose").clicked() {
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("model_motion").selected_text(selected).width(340.0).height(360.0).show_ui(ui, |ui| {
+                if gen6_ui::widget::menu_row(ui, self.playing.is_none(), "Rest pose").clicked() {
                     chosen = Some(None);
                 }
                 let mut section = None;
@@ -1616,7 +1616,7 @@ impl ModelTab {
                         ui.label(egui::RichText::new(if battle { "Battle" } else { "Pokémon-Amie" }).strong().size(12.0).color(color::muted()));
                     }
                     let is_selected = self.playing.as_ref().is_some_and(|p| p.battle == battle && p.index == index);
-                    if sango_ui::widget::menu_row(ui, is_selected, short_motion(battle, index)).clicked() {
+                    if gen6_ui::widget::menu_row(ui, is_selected, short_motion(battle, index)).clicked() {
                         chosen = Some(Some((battle, index)));
                     }
                 }
@@ -1625,7 +1625,7 @@ impl ModelTab {
             let mut values: Vec<Option<(bool, usize)>> = vec![None];
             values.extend(entries.iter().map(|&e| Some(e)));
             let mut now = self.playing.as_ref().map(|p| (p.battle, p.index));
-            if sango_ui::focus::combo_arrows(ui, &combo.response, &mut now, &values) {
+            if gen6_ui::focus::combo_arrows(ui, &combo.response, &mut now, &values) {
                 chosen = Some(now);
             }
             if let Some(playing) = &self.playing {
@@ -1680,7 +1680,7 @@ impl ModelTab {
     fn paint_pictures(&mut self) {
         let (Some(loaded), Some(root)) = (&mut self.loaded, &self.sd_root) else { return };
         let Ok(species) = u16::try_from(loaded.species) else { return };
-        let Some(library) = SdCard::open(root).ok().and_then(|sd| sango_pack::Library::open(&sd).ok()) else { return };
+        let Some(library) = SdCard::open(root).ok().and_then(|sd| gen6_pack::Library::open(&sd).ok()) else { return };
         for texture in &mut loaded.textures {
             let Some(rgba) = library.model_picture(species, loaded.form, loaded.shiny, &texture.name) else { continue };
             if rgba.len() == texture.rgba.len() {
@@ -1711,7 +1711,7 @@ impl ModelTab {
                     for texture in &loaded.textures {
                         let handle = self.thumbnails.entry(texture.name.clone()).or_insert_with(|| {
                             let image = egui::ColorImage::from_rgba_unmultiplied([texture.width, texture.height], &texture.rgba);
-                            sango_ui::textures::load(ui.ctx(), format!("model_picture_{}", texture.name), image, egui::TextureOptions::LINEAR)
+                            gen6_ui::textures::load(ui.ctx(), format!("model_picture_{}", texture.name), image, egui::TextureOptions::LINEAR)
                         });
                         let (rect, response) = ui.allocate_exact_size(egui::Vec2::splat(56.0), egui::Sense::click());
                         ui.painter().rect_filled(rect, egui::Rounding::same(6.0), color::surface_strong());
@@ -1760,7 +1760,7 @@ impl ModelTab {
             }
         }
         let (Some(rgba), Ok(number), Some(sd_root), Some(dump_root)) = (change, u16::try_from(species), self.sd_root.clone(), self.dump_root.clone()) else { return };
-        let picture = sango_pack::library::ModelPicture { species: number, slot, shiny, name };
+        let picture = gen6_pack::library::ModelPicture { species: number, slot, shiny, name };
         let request = crate::model_import::Request::Picture { picture, rgba };
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
@@ -1797,7 +1797,7 @@ mod test {
     #[test]
     fn the_uv_grid_replaces_the_color_pictures_only() {
         let picture = |name: &str| Texture { name: name.into(), width: 2, height: 2, rgba: vec![9; 16] };
-        let mut material = sango_core::model::Material::default();
+        let mut material = gen6_core::model::Material::default();
         material.units[0].texture = "color".into();
         material.units[2].texture = "relief".into();
         let model = Model { materials: vec![material], ..Model::default() };
@@ -1813,7 +1813,7 @@ mod test {
     /// With the dump of the game: the frame of the view is the one of the model that is shown, not of the model before.
     #[test]
     fn the_view_is_framed_on_the_model_that_is_shown() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut tab = ModelTab::default();
         tab.open(&Dump::open(&root).unwrap());
         // Wailord is huge and Joltik is tiny: from one to the other and back, with a zoom in between.
@@ -1832,7 +1832,7 @@ mod test {
     /// With the dump of the game: a motion hides meshes, and the gas moves with the frames since the motion started.
     #[test]
     fn a_motion_changes_the_meshes_and_the_materials() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut tab = ModelTab::default();
         tab.open(&Dump::open(&root).unwrap());
         let mut shown = |species: usize, clock: f32| {
@@ -1855,7 +1855,7 @@ mod test {
     /// species after the 649th have other numbers).
     #[test]
     fn the_models_of_the_dump_are_the_ones_of_the_list() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let labels = |species: usize| variants(&archive, species).iter().map(|v| v.label.clone()).collect::<Vec<_>>();
@@ -1895,8 +1895,8 @@ mod test {
             assert!(tab.loaded.is_some(), "species {species}: {:?}", tab.error);
             assert!(tab.picture.is_some());
         }
-        // With the variable SANGO_RENDER_OUT, some models are written as PNG files, to look at them.
-        if let Ok(out) = std::env::var("SANGO_RENDER_OUT") {
+        // With the variable GEN6_RENDER_OUT, some models are written as PNG files, to look at them.
+        if let Ok(out) = std::env::var("GEN6_RENDER_OUT") {
             for (name, species, form) in [("pikachu", 25usize, 0u8), ("mewtwo", 150, 0), ("charizard", 6, 0), ("mega_charizard_x", 6, 1), ("gyarados", 130, 0), ("lugia", 249, 0), ("bulbasaur", 1, 0), ("charmander", 4, 0), ("squirtle", 7, 0), ("eevee", 133, 0), ("jigglypuff", 39, 0), ("gengar", 94, 0), ("snorlax", 143, 0), ("lucario", 448, 0), ("sylveon", 700, 0), ("greninja", 658, 0), ("gardevoir", 282, 0), ("nidorina", 30, 0), ("machop", 66, 0), ("tangela", 114, 0), ("turtwig", 387, 0), ("glameow", 431, 0), ("charmander2", 4, 0), ("hawlucha", 701, 0), ("sandshrew", 27, 0), ("sandslash", 28, 0), ("solosis", 577, 0), ("cofagrigus", 563, 0), ("munna", 517, 0), ("vivillon", 666, 0), ("jumpluff", 189, 0), ("ampharos", 181, 0), ("spiritomb", 442, 0), ("torkoal", 324, 0), ("moltres", 146, 0), ("muk", 89, 0), ("ponyta", 77, 0), ("snivy", 495, 0), ("malamar", 687, 0), ("inkay", 686, 0), ("spewpa", 665, 0), ("yveltal", 717, 0), ("furfrou", 676, 0), ("fennekin", 653, 0), ("ponyta", 77, 0), ("gastly", 92, 0), ("grimer", 88, 0), ("koffing", 109, 0), ("charmeleon", 5, 0), ("caterpie", 10, 0), ("weedle", 13, 0), ("kakuna", 14, 0), ("beedrill", 15, 0), ("raichu", 26, 0), ("wigglytuff", 40, 0), ("diglett", 50, 0), ("primeape", 57, 0), ("onix", 95, 0), ("pinsir", 127, 0), ("weedle2", 13, 0), ("pikachu2", 25, 0), ("eevee2", 133, 0), ("haunter", 93, 0), ("weezing", 110, 0)] {
                 let Some(file) = variants(&archive, species).iter().find(|v| v.slot == form).map(|v| v.file) else {
                     eprintln!("{name}: no model for the form {form}");
@@ -1908,7 +1908,7 @@ mod test {
                 if let Some(pack) = read_motions(&archive, file + BATTLE_MOTION_OFFSET) {
                     if let Some(index) = (0..pack.len()).find(|&i| pack.has(i)) {
                         let motion = pack.motion(index).unwrap();
-                        let frames = (0..motion.frames.max(1)).map(|f| sango_core::posing::bone_values(&model, &pack, &motion.pose(pack.joints.len(), f as f32))).collect();
+                        let frames = (0..motion.frames.max(1)).map(|f| gen6_core::posing::bone_values(&model, &pack, &motion.pose(pack.joints.len(), f as f32))).collect();
                         let clip = crate::model_export::Clip { name: "idle".into(), frames };
                         std::fs::write(format!("{out}/{name}_anim.glb"), crate::model_export::glb(&model, &by_name, &[clip]).unwrap()).unwrap();
                     }
@@ -1940,30 +1940,30 @@ mod test {
     /// With the dump: a species of a pack has its model in the files of the SD card, and the tab reads it like a model of the game.
     #[test]
     fn the_model_of_a_species_of_a_pack_is_read_from_the_sd_card() {
-        use sango_pack::pack::{to_hex, ModelRef, Move, PackSpecies, DATA_SIZE};
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        use gen6_pack::pack::{to_hex, ModelRef, Move, PackSpecies, DATA_SIZE};
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         // A pack whose model is the model of Pikachu.
         let first = variants(&archive, 25)[0].file;
         let files: Vec<Vec<u8>> = (0..8).map(|n| archive.first_file(first + n).unwrap().to_vec()).collect();
-        let outer = std::env::temp_dir().join(format!("sango_pack_model_tab_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_pack_model_tab_{}", std::process::id()));
         let sdmc = outer.join("sdmc");
-        std::fs::create_dir_all(sdmc.join("sango-studio")).unwrap();
-        let sd = sango_core::SdCard::open(sdmc.to_str().unwrap()).unwrap();
-        let pack = sango_pack::Pack {
+        std::fs::create_dir_all(sdmc.join("gen6-studio")).unwrap();
+        let sd = gen6_core::SdCard::open(sdmc.to_str().unwrap()).unwrap();
+        let pack = gen6_pack::Pack {
             id: "test".into(),
             name: "test".into(),
             version: "1".into(),
             species: vec![PackSpecies { name: "Zap".into(), model: ModelRef::File { file: "Zap".into() }, data: to_hex(&[1u8; DATA_SIZE]), moves: vec![Move { id: 1, level: 1 }], evolutions: Vec::new() }],
-            ..sango_pack::Pack::default()
+            ..gen6_pack::Pack::default()
         };
-        let file = outer.join("test.sangopack");
+        let file = outer.join("test.gen6pack");
         pack.save_with_models(&file, &mut |_| Ok(files.clone())).unwrap();
-        let mut library = sango_pack::Library::default();
-        library.install(sango_pack::Pack::open(&file).unwrap()).unwrap();
+        let mut library = gen6_pack::Library::default();
+        library.install(gen6_pack::Pack::open(&file).unwrap()).unwrap();
         library.apply(&sd, &dump).unwrap();
-        let table = sango_pack::Table::from_bytes(&sd.read("species/table.bin").unwrap()).unwrap();
+        let table = gen6_pack::Table::from_bytes(&sd.read("species/table.bin").unwrap()).unwrap();
         let _table = crate::extras::set_for_test(table);
 
         let mut tab = ModelTab::default();
@@ -1984,16 +1984,16 @@ mod test {
     /// A form of a new species that has no model shows the first model: an import goes to the form, not to the species.
     #[test]
     fn an_import_on_a_form_of_a_new_species_goes_to_that_form() {
-        use sango_pack::table::{FormRecord, MegaCondition, SpeciesRecord};
+        use gen6_pack::table::{FormRecord, MegaCondition, SpeciesRecord};
         let species = SpeciesRecord { id: 724, model_form: 0x8000 | 52, name: "Gecqua".into(), data: vec![1; 0x50], moves: Vec::new(), evolutions: Vec::new() };
         let form = FormRecord { species: 724, form: 1, model_form: 0, data: vec![2; 0x50], mega: MegaCondition::Never, gender: None };
-        let _table = crate::extras::set_for_test(sango_pack::Table { species: vec![species], forms: vec![form] });
+        let _table = crate::extras::set_for_test(gen6_pack::Table { species: vec![species], forms: vec![form] });
         let mut tab = ModelTab { variants: vec![Variant { slot: 0, file: 3, label: "Normal".into(), sd: false }], ..ModelTab::default() };
         for top_form in [0, 1] {
             tab.top_form = top_form;
             tab.shows_own_model = top_form == 0;
             let Some((Target::Pack(reference, form), name)) = tab.import_target(724) else { panic!("a new species takes a model") };
-            assert_eq!((reference, usize::from(form), name), (sango_pack::Ref::key("Gecqua"), top_form, format!("pm0724_{top_form:02}")));
+            assert_eq!((reference, usize::from(form), name), (gen6_pack::Ref::key("Gecqua"), top_form, format!("pm0724_{top_form:02}")));
         }
     }
 
@@ -2006,18 +2006,18 @@ mod test {
     /// that the plugin reads.
     #[test]
     fn a_new_species_gets_a_model_with_the_keys() {
-        use sango_pack::pack::{ModelRef, DATA_SIZE};
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        use gen6_pack::pack::{ModelRef, DATA_SIZE};
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let outer = std::env::temp_dir().join(format!("sango_new_species_model_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_new_species_model_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&outer);
-        std::fs::create_dir_all(outer.join("sdmc").join("sango-studio")).unwrap();
-        let sd = sango_core::SdCard::open(outer.join("sdmc").to_str().unwrap()).unwrap();
+        std::fs::create_dir_all(outer.join("sdmc").join("gen6-studio")).unwrap();
+        let sd = gen6_core::SdCard::open(outer.join("sdmc").to_str().unwrap()).unwrap();
         // As the button "+ New species" does: the species shows the model of Meowth.
-        let mut library = sango_pack::Library::default();
+        let mut library = gen6_pack::Library::default();
         library.add_species(&sd, "Gecqua", &[1u8; DATA_SIZE], 52).unwrap();
         library.save(&sd).unwrap();
-        let table = || sango_pack::Table::from_bytes(&sd.read(sango_pack::library::TABLE_PATH).unwrap()).unwrap();
+        let table = || gen6_pack::Table::from_bytes(&sd.read(gen6_pack::library::TABLE_PATH).unwrap()).unwrap();
         let guard = crate::extras::set_for_test(table());
 
         let mut tab = ModelTab { pick_model_file: pick_test_model, ..ModelTab::default() };
@@ -2074,8 +2074,8 @@ mod test {
         let folder = sd.models_folder();
         tab.set_sd_folder(Some(folder.clone()), true);
 
-        let library = sango_pack::Library::open(&sd).unwrap();
-        assert_eq!(library.packs[0].species[0].model, ModelRef::File { file: format!("pm0724_00{}", sango_pack::library::USER_SUFFIX) });
+        let library = gen6_pack::Library::open(&sd).unwrap();
+        assert_eq!(library.packs[0].species[0].model, ModelRef::File { file: format!("pm0724_00{}", gen6_pack::library::USER_SUFFIX) });
         // What the plugin reads: the table gives the first model of the carrier 494...
         assert_eq!(table().species[0].model_form, 1);
         // ...the list gives the carrier two slots...
@@ -2100,7 +2100,7 @@ mod test {
             assert!(!lz::is_compressed(data), "file {part} is compressed");
             let game = archive.first_file_decompressed(template + part).unwrap();
             assert_eq!(data.get(..2), Some(&b"PC"[..]), "the signature of the file {part}");
-            let count = |bytes: &[u8]| sango_modelport::pc::entries(bytes).map(|files| files.len());
+            let count = |bytes: &[u8]| gen6_modelport::pc::entries(bytes).map(|files| files.len());
             assert_eq!(count(data), count(&game), "the number of files in the pack {part}");
         }
         // The tab reads the new model from the SD card.
@@ -2125,13 +2125,13 @@ mod test {
     /// writes the pictures (before and after) in that folder.
     #[test]
     fn the_glow_that_stays_on_changes_the_picture() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let garc = Garc::open(&sango_core::archive_path(Path::new(&root), 8)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let garc = Garc::open(&gen6_core::archive_path(Path::new(&root), 8)).unwrap();
         for species in [643usize, 644] {
             let (model, textures) = read_game_model(&garc, species, 0).unwrap();
             let by_name: HashMap<String, Texture> = textures.iter().map(|t| (t.name.clone(), t.clone())).collect();
             let variant = variants(&garc, species).into_iter().next().unwrap();
-            let plan = sango_core::glow::plan(&parts(&garc, variant.file + BATTLE_MOTION_OFFSET).unwrap()).unwrap();
+            let plan = gen6_core::glow::plan(&parts(&garc, variant.file + BATTLE_MOTION_OFFSET).unwrap()).unwrap();
             let mut lit = model.clone();
             plan.show(&mut lit);
             let mut different = 0;
@@ -2154,8 +2154,8 @@ mod test {
     /// or colors that only some motions change. Writes one line for each motion that shows more than the idle motions.
     #[test]
     fn scan_the_parts_that_only_some_motions_show() {
-        let (Ok(root), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("SCAN_OUT")) else { return };
-        let garc = Garc::open(&sango_core::archive_path(Path::new(&root), 8)).unwrap();
+        let (Ok(root), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("SCAN_OUT")) else { return };
+        let garc = Garc::open(&gen6_core::archive_path(Path::new(&root), 8)).unwrap();
         let mut text = String::new();
         for species in 1..=900usize {
             for variant in variants(&garc, species) {
@@ -2227,9 +2227,9 @@ mod test {
     /// With the dump of the game, `SCAN_OUT` set, `SCAN_SPECIES` set: describes the looks of the motions of one species.
     #[test]
     fn describe_the_looks_of_a_species() {
-        let (Ok(root), Ok(out), Ok(species)) = (std::env::var("SANGO_DUMP"), std::env::var("SCAN_OUT"), std::env::var("SCAN_SPECIES")) else { return };
+        let (Ok(root), Ok(out), Ok(species)) = (std::env::var("GEN6_DUMP"), std::env::var("SCAN_OUT"), std::env::var("SCAN_SPECIES")) else { return };
         let species: usize = species.parse().unwrap();
-        let garc = Garc::open(&sango_core::archive_path(Path::new(&root), 8)).unwrap();
+        let garc = Garc::open(&gen6_core::archive_path(Path::new(&root), 8)).unwrap();
         let mut text = String::new();
         for variant in variants(&garc, species) {
             let (model, _) = read_model(&garc, variant.file, false).unwrap();
@@ -2254,7 +2254,7 @@ mod test {
 
     #[test]
     fn the_shiny_flames_of_ponyta_are_blue_and_the_normal_ones_are_not() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let file = variants(&archive, 77).into_iter().next().unwrap().file;

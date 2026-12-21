@@ -1518,12 +1518,12 @@ mod test {
         assert!(encode_texture(7, 7, 8, &[0; 256]).is_none());
     }
 
-    /// With the dump (`SANGO_DUMP`): the models of the game are already as the engine wants them, and a model with the
-    /// booleans of the vertex shader that do not follow its texture units (`SANGO_CONVERTED_MODEL`: a pack of model files made by a
+    /// With the dump (`GEN6_DUMP`): the models of the game are already as the engine wants them, and a model with the
+    /// booleans of the vertex shader that do not follow its texture units (`GEN6_CONVERTED_MODEL`: a pack of model files made by a
     /// converter) is changed once, keeps its geometry, and is then stable.
     #[test]
     fn the_fields_of_the_engine_are_the_ones_of_the_game() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let archive = crate::Garc::open(&dump.archive(8)).unwrap();
         // The model of every slot of the game.
@@ -1537,7 +1537,7 @@ mod test {
             checked += 1;
         }
         assert!(checked > 700, "{checked} models");
-        let Ok(path) = std::env::var("SANGO_CONVERTED_MODEL") else { return };
+        let Ok(path) = std::env::var("GEN6_CONVERTED_MODEL") else { return };
         let bytes = std::fs::read(path).unwrap();
         let pack = &bytes[4..];
         let fixed = normalize_pack_for_engine(pack).unwrap().expect("the converted model changes");
@@ -1603,7 +1603,7 @@ mod test {
     /// With the dump of the game: the flames of Charizard are shapes (black and white), not a plain white picture.
     #[test]
     fn the_flames_of_the_dump_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(8)).unwrap();
         let list = garc.first_file(0).unwrap();
@@ -1620,7 +1620,7 @@ mod test {
     /// fixed normals).
     #[test]
     fn the_fixed_attributes_of_the_dump_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(8)).unwrap();
         let list = garc.first_file(0).unwrap();

@@ -80,7 +80,7 @@ mod test {
     /// With a save of X or Y that finished the game: the story flags are set.
     #[test]
     fn the_events_of_a_real_save_of_x_and_y_say_the_story_is_finished() {
-        let Ok(path) = std::env::var("SANGO_SAVE_X_Y") else { return };
+        let Ok(path) = std::env::var("GEN6_SAVE_X_Y") else { return };
         let save = Save::read(std::path::Path::new(&path)).unwrap();
         assert!(is_set(&save, 2640) && is_set(&save, 2642));
     }

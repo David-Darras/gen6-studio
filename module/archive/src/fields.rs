@@ -21,8 +21,8 @@ mod interface;
 mod records;
 pub use records::part_name;
 
-use sango_core::bch_map::{self, Content};
-use sango_core::{bundle, lz, text, Dump, Garc};
+use gen6_core::bch_map::{self, Content};
+use gen6_core::{bundle, lz, text, Dump, Garc};
 
 /// A field of a file.
 #[derive(Clone, Debug, PartialEq)]
@@ -81,12 +81,12 @@ impl Names {
     pub fn read(dump: &Dump) -> Names {
         let archive = Garc::open(&dump.archive(text::LANGUAGES[2].archive)).ok();
         let lines = |file: usize| -> Vec<String> {
-            let found = archive.as_ref().and_then(|g| g.first_file(sango_core::text::native(file))).and_then(|b| text::TextFile::from_bytes(b).ok());
+            let found = archive.as_ref().and_then(|g| g.first_file(gen6_core::text::native(file))).and_then(|b| text::TextFile::from_bytes(b).ok());
             found.map_or_else(Vec::new, |f| (0..f.len()).map(|i| f.text(i).unwrap_or_default()).collect())
         };
-        let trainers = Garc::open(&dump.archive(sango_core::trainer::DATA_ARCHIVE)).ok();
+        let trainers = Garc::open(&dump.archive(gen6_core::trainer::DATA_ARCHIVE)).ok();
         let teams = trainers.map_or_else(Vec::new, |g| (0..g.file_count()).map(|i| g.first_file(i).filter(|b| b.len() >= 8).map_or((0, 0), |b| (b[0], b[7]))).collect());
-        Names { species: lines(98), moves: lines(15), items: lines(116), abilities: lines(37), places: lines(90), classes: lines(21), trainers: lines(22), messages: lines(sango_core::trainer::MESSAGE_TEXT), teams }
+        Names { species: lines(98), moves: lines(15), items: lines(116), abilities: lines(37), places: lines(90), classes: lines(21), trainers: lines(22), messages: lines(gen6_core::trainer::MESSAGE_TEXT), teams }
     }
 
     /// The name of a number, or the number when it has none.
@@ -118,7 +118,7 @@ enum Value {
 }
 
 fn type_name(number: u32) -> String {
-    sango_species_base::TYPE_NAMES.get(number as usize).map_or_else(|| number.to_string(), |name| format!("{number} ({name})"))
+    gen6_species_base::TYPE_NAMES.get(number as usize).map_or_else(|| number.to_string(), |name| format!("{number} ({name})"))
 }
 
 /// Builds the fields of a file, which starts at `base` in the shown bytes.
@@ -198,8 +198,8 @@ impl Reader<'_> {
 }
 
 /// What a value of the data of an item means.
-fn item_value(def: &sango_item::data::Def, value: i64, _: &Names) -> String {
-    use sango_item::data::Kind;
+fn item_value(def: &gen6_item::data::Def, value: i64, _: &Names) -> String {
+    use gen6_item::data::Kind;
     match def.kind {
         Kind::Flag if def.bits == 1 || value <= 1 => format!("{value} ({})", if value != 0 { "yes" } else { "no" }),
         Kind::Choice(list) => list.get(value as usize).map_or_else(|| value.to_string(), |name| format!("{value} ({name})")),
@@ -211,8 +211,8 @@ fn item_value(def: &sango_item::data::Def, value: i64, _: &Names) -> String {
 }
 
 /// What a value of the data of a move means.
-fn move_value(def: &sango_move::data::Def, value: i64, _: &Names) -> String {
-    use sango_move::data::Kind;
+fn move_value(def: &gen6_move::data::Def, value: i64, _: &Names) -> String {
+    use gen6_move::data::Kind;
     match def.kind {
         Kind::Flag => format!("{value} ({})", if value != 0 { "yes" } else { "no" }),
         Kind::Choice(list) => list.get(value as usize).map_or_else(|| value.to_string(), |name| format!("{value} ({name})")),
@@ -338,7 +338,7 @@ fn cgfx(r: &mut Reader) {
         dictionaries(r);
     }
     // The emitters, the particles, the materials and the textures: the module of the effects reads them.
-    if let Ok(effect) = sango_effect::Effect::parse(r.data) {
+    if let Ok(effect) = gen6_effect::Effect::parse(r.data) {
         for part in effect.describe() {
             if part.at + part.len <= r.data.len() {
                 r.out.push(Field { start: r.base + part.at, end: r.base + part.at + part.len, name: part.name, kind: part.kind, value: part.value, swatch: part.swatch });
@@ -392,7 +392,7 @@ fn dictionaries(r: &mut Reader) {
 /// A picture of the 2D layouts (BCLIM): the description is at the end. True when the bytes are one.
 fn picture(r: &mut Reader) -> bool {
     let Some(footer) = r.data.len().checked_sub(40) else { return false };
-    if !sango_core::Clim::is_whole_file(r.data) {
+    if !gen6_core::Clim::is_whole_file(r.data) {
         return false;
     }
     r.block(0, footer, "Pixels", "The pixels of the picture, in tiles");
@@ -468,7 +468,7 @@ fn describe_into(r: &mut Reader, origin: Option<Origin>, depth: usize) -> String
     if let Some(origin) = origin {
         let whole = origin.part.is_none();
         match origin.archive {
-            195 if whole && size == sango_species_base::data::file_size() => {
+            195 if whole && size == gen6_species_base::data::file_size() => {
                 records::species(r);
                 return format!("Species data (file {})", origin.file);
             }
@@ -481,11 +481,11 @@ fn describe_into(r: &mut Reader, origin: Option<Origin>, depth: usize) -> String
                 return format!("Egg moves (file {})", origin.file);
             }
             197 if whole && size == 36 => {
-                definitions!(r, 0, sango_item::data::DEFS, item_value);
+                definitions!(r, 0, gen6_item::data::DEFS, item_value);
                 return format!("Item data of {}", Names::named(&r.names.items, origin.file));
             }
             189 if origin.part.is_some() && size == 36 => {
-                definitions!(r, 0, sango_move::data::DEFS, move_value);
+                definitions!(r, 0, gen6_move::data::DEFS, move_value);
                 return format!("Move data of {}", Names::named(&r.names.moves, origin.part.unwrap_or(0)));
             }
             _ => {}
@@ -595,7 +595,7 @@ mod test {
     /// With the dump of the game: the records that only their archive can tell are described with the meaning of their values.
     #[test]
     fn the_records_of_the_game_say_what_their_values_mean() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let names = Names::read(&dump);
         let cases: [(usize, usize, Option<usize>); 25] = [(101, 0, None), (31, 1, None), (31, 300, None), (3, 0, None), (8, 0, None), (13, 25, Some(0)), (13, 25, Some(1)), (13, 25, Some(2)), (13, 25, Some(3)), (13, 536, None), (34, 120, None), (162, 1, None), (36, 1, None), (37, 1, None), (38, 1, None), (40, 1, Some(0)), (132, 1, Some(1)), (135, 1, None), (192, 133, None), (193, 6, None), (194, 0, None), (195, 25, None), (196, 25, None), (198, 0, None), (262, 0, None)];
@@ -621,7 +621,7 @@ mod test {
     /// With the dump of the game: the files of the archives that the page knows are described.
     #[test]
     fn the_files_of_the_game_are_described() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let names = Names::read(&dump);
         let layout = |archive: usize, file: usize, part: Option<usize>| {

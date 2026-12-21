@@ -17,13 +17,13 @@
 
 use crate::icons;
 use crate::store::{entries, Entry, Kind, Store, ENTRY_COUNT, ICON_SIDE, PLAYERS};
-use sango_core::model::{parse_model, parse_textures, Model, Texture};
-use sango_core::render::{render, Camera};
-use sango_core::{Dump, SdCard};
-use sango_ui::history::{Step, Steps};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_core::model::{parse_model, parse_textures, Model, Texture};
+use gen6_core::render::{render, Camera};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::{Step, Steps};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::collections::HashMap;
 use std::path::PathBuf;
 
@@ -79,7 +79,7 @@ pub struct PlayerPage {
     scale: f32,
     steps: Steps<Replaced>,
     /// The pixel editor of a PSS icon, with the picture that it edits.
-    editor: Option<(sango_ui::pixel_editor::PixelEditor, Kind, usize, usize)>,
+    editor: Option<(gen6_ui::pixel_editor::PixelEditor, Kind, usize, usize)>,
 }
 
 impl Default for PlayerPage {
@@ -124,7 +124,7 @@ impl PlayerPage {
         if !self.pictures.contains_key(&key) {
             let made = self.store.as_ref().and_then(|store| store.picture(sd, kind).ok()).map(|(width, height, rgba)| {
                 let image = egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba);
-                sango_ui::textures::load(ctx, format!("player/{key}"), image, egui::TextureOptions::NEAREST)
+                gen6_ui::textures::load(ctx, format!("player/{key}"), image, egui::TextureOptions::NEAREST)
             });
             self.pictures.insert(key.clone(), made);
         }
@@ -173,7 +173,7 @@ impl PlayerPage {
         let Some(store) = &self.store else { return };
         let name = format!("{}_{}", PLAYERS[self.player], entry.name).to_lowercase().replace([' ', ','], "_");
         let (extension, label) = if entry.kind.is_model() { ("glb", "3D model") } else { ("png", "PNG picture") };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export").set_file_name(format!("{name}.{extension}")).add_filter(label, &[extension]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export").set_file_name(format!("{name}.{extension}")).add_filter(label, &[extension]).save_file() else { return };
         let result = if entry.kind.is_model() {
             store.export_model(sd, entry.kind).and_then(|file| std::fs::write(&path, file).map_err(|e| e.to_string()))
         } else {
@@ -186,7 +186,7 @@ impl PlayerPage {
     }
 
     fn import(&mut self, sd: &SdCard, entry: Entry) {
-        let dialog = sango_ui::dialog::FileDialog::new().set_title("Import");
+        let dialog = gen6_ui::dialog::FileDialog::new().set_title("Import");
         if entry.kind.is_model() {
             let Some(file) = dialog.add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
             let scale = f64::from(self.scale);
@@ -256,7 +256,7 @@ impl PlayerPage {
     /// A menu of the PSS icons, with their pictures, one on each line.
     fn icon_menu(&mut self, ui: &mut egui::Ui, id: &str, value: &mut usize, sd: Option<&SdCard>) {
         let count = self.store.as_ref().map_or(0, Store::icon_count);
-        let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(icons::label(*value, count)).width(300.0).height(420.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(icons::label(*value, count)).width(300.0).height(420.0).show_ui(ui, |ui| {
             let height = 34.0;
             let mut list = egui::ScrollArea::vertical().id_salt((id, "rows")).max_height(400.0);
             // The menu opens on the chosen icon, with some icons above it.
@@ -266,12 +266,12 @@ impl PlayerPage {
             if last.map_or(true, |last| last + 1 < now) {
                 list = list.vertical_scroll_offset(value.saturating_sub(4) as f32 * (height + ui.spacing().item_spacing.y));
             }
-            if let Some(at) = sango_ui::menu::moved_to(ui) {
+            if let Some(at) = gen6_ui::menu::moved_to(ui) {
                 list = list.vertical_scroll_offset(at.saturating_sub(4) as f32 * (height + ui.spacing().item_spacing.y));
             }
-            let files: Vec<usize> = (1..=count).filter(|&file| sango_ui::menu::matches(ui, &icons::label(file, count))).collect();
+            let files: Vec<usize> = (1..=count).filter(|&file| gen6_ui::menu::matches(ui, &icons::label(file, count))).collect();
             list.show_rows(ui, height, files.len(), |ui, range| {
-                sango_ui::menu::skip(ui, range.start);
+                gen6_ui::menu::skip(ui, range.start);
                 let after = files.len() - range.end;
                 for &file in &files[range] {
                     let texture = self.texture(ui.ctx(), sd, Kind::Icon(file));
@@ -281,12 +281,12 @@ impl PlayerPage {
                         if let Some(texture) = &texture {
                             paint_picture(ui, rect, texture);
                         }
-                        if sango_ui::widget::menu_row(ui, *value == file, icons::label(file, count)).clicked() {
+                        if gen6_ui::widget::menu_row(ui, *value == file, icons::label(file, count)).clicked() {
                             *value = file;
                         }
                     });
                 }
-                sango_ui::menu::skip(ui, after);
+                gen6_ui::menu::skip(ui, after);
             });
         });
         let values: Vec<usize> = (1..=count).collect();
@@ -314,7 +314,7 @@ impl PlayerPage {
         let (_, edit) = widget::button_response(ui, "Edit", None);
         if let (true, None, Some(store)) = (edit, &self.editor, &self.store) {
             if let Ok((width, height, rgba)) = store.picture(sd, entry.kind) {
-                self.editor = Some((sango_ui::pixel_editor::PixelEditor::new("Edit the icon", width, height, &rgba), entry.kind, width, height));
+                self.editor = Some((gen6_ui::pixel_editor::PixelEditor::new("Edit the icon", width, height, &rgba), entry.kind, width, height));
             }
         }
         ui.add_space(6.0);
@@ -332,7 +332,7 @@ impl PlayerPage {
 
     /// The window of the pixel editor, when it is open: the icon that it gives goes on the SD card.
     fn editor_window(&mut self, ctx: &egui::Context, sd: Option<&SdCard>) {
-        use sango_ui::pixel_editor::Outcome;
+        use gen6_ui::pixel_editor::Outcome;
         let Some((mut editor, kind, width, height)) = self.editor.take() else { return };
         match editor.show(ctx) {
             Outcome::Open => self.editor = Some((editor, kind, width, height)),
@@ -379,7 +379,7 @@ impl PlayerPage {
             if let Ok((model, textures)) = &shown.model {
                 let pixels = render(model, textures, &shown.camera, VIEW, VIEW);
                 let image = egui::ColorImage::from_rgba_unmultiplied([VIEW, VIEW], &pixels);
-                shown.picture = Some(sango_ui::textures::load(ui.ctx(), "player_model_view", image, egui::TextureOptions::LINEAR));
+                shown.picture = Some(gen6_ui::textures::load(ui.ctx(), "player_model_view", image, egui::TextureOptions::LINEAR));
             }
         }
         ui.painter().rect_filled(rect, egui::Rounding::same(10.0), color::surface());
@@ -592,8 +592,8 @@ mod test {
     /// With the dump: every line of both characters draws, and an icon that is copied is undone and done again with the keys.
     #[test]
     fn the_page_draws_every_line_and_undoes_a_change() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_player_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_player_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
@@ -620,9 +620,9 @@ mod test {
         let kind = page.entry().kind;
         page.change(&sd, kind, "Changed.", |store| store.copy_icon(&sd, 39, 38));
         assert!(sd.read(&kind.path()).is_some());
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(sd.read(&kind.path()).is_none(), "{:?}", page.status);
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Y));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Y));
         assert!(sd.read(&kind.path()).is_some());
         let _ = std::fs::remove_dir_all(&folder);
     }

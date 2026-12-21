@@ -18,7 +18,7 @@
 //!
 //! A file is a `CGFX` with one camera and one animation. The camera has a start place, a point that it looks at and an angle. The
 //! animation moves each of these numbers with a curve of key frames (the frame, the value and the two slopes of each key), or holds
-//! it with one fixed value. See `sango_stage` for the way that the viewer plays the file.
+//! it with one fixed value. See `gen6_stage` for the way that the viewer plays the file.
 
 const CAMERAS: usize = 5;
 const CAMERA_ANIMATIONS: usize = 12;
@@ -188,7 +188,7 @@ mod test {
     /// With the dump of the game: the 136 camera files of the archive 3 are read, and a changed number comes back.
     #[test]
     fn the_cameras_of_the_dump_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let archive = crate::Garc::open(&crate::archive_path(std::path::Path::new(&root), 3)).unwrap();
         let mut read = 0;
         let mut with_keys = 0;

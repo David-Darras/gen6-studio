@@ -22,9 +22,9 @@
 //! the files back.
 
 use crate::{texts, Ability};
-use sango_core::{Backup, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{Backup, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 
 /// How many undo steps are kept.
 const HISTORY: usize = 20;
@@ -238,7 +238,7 @@ impl Ability {
 
     /// Writes the CSV file in a folder that the user chooses.
     fn export_csv(&mut self, session: &Session) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV file").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for the CSV file").pick_folder() else { return };
         let text = &self.texts;
         let romfs = |language: usize, file: usize| text.romfs(language, file);
         let csv = texts::export(&texts::Library { sd: session.sd.as_ref(), romfs: &romfs });
@@ -252,7 +252,7 @@ impl Ability {
     /// Reads the CSV file from a folder that the user chooses, checks it, and writes the changes.
     fn import_csv(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV file").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder of the CSV file").pick_folder() else { return };
         let path = folder.join("ability_texts.csv");
         if !path.is_file() {
             self.status = Some((false, format!("There is no ability_texts.csv in {}.", folder.display())));
@@ -275,14 +275,14 @@ impl Ability {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// With the dump of the game: a reset of one ability keeps the others, and an undo gives the files back.
     #[test]
     fn the_resets_reach_the_scope_and_can_be_undone() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_ability_tools_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_ability_tools_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
@@ -292,11 +292,11 @@ mod test {
         let mut file = page.texts.romfs(texts::ENGLISH, texts::FIELDS[0].file).unwrap();
         file.set_text(1, "Smell").unwrap();
         file.set_text(2, "Rain").unwrap();
-        sd.write(&sango_core::text::sd_path(texts::ENGLISH, texts::FIELDS[0].file), &file.to_bytes()).unwrap();
+        sd.write(&gen6_core::text::sd_path(texts::ENGLISH, texts::FIELDS[0].file), &file.to_bytes()).unwrap();
 
         page.id = 1;
         page.run_reset(&session, Scope::Ability);
-        let after = sango_core::text::TextFile::from_bytes(&sd.read(&sango_core::text::sd_path(texts::ENGLISH, texts::FIELDS[0].file)).unwrap()).unwrap();
+        let after = gen6_core::text::TextFile::from_bytes(&sd.read(&gen6_core::text::sd_path(texts::ENGLISH, texts::FIELDS[0].file)).unwrap()).unwrap();
         assert_eq!(after.text(1).as_deref(), Some("Stench"));
         assert_eq!(after.text(2).as_deref(), Some("Rain"), "the other ability keeps its text");
         page.run_reset(&session, Scope::All);
@@ -304,7 +304,7 @@ mod test {
         page.undo(&session);
         assert!(!sd.files_in("game_text").is_empty(), "the second reset is undone");
         page.undo(&session);
-        let first = sango_core::text::TextFile::from_bytes(&sd.read(&sango_core::text::sd_path(texts::ENGLISH, texts::FIELDS[0].file)).unwrap()).unwrap();
+        let first = gen6_core::text::TextFile::from_bytes(&sd.read(&gen6_core::text::sd_path(texts::ENGLISH, texts::FIELDS[0].file)).unwrap()).unwrap();
         assert_eq!(first.text(1).as_deref(), Some("Smell"), "the first reset is undone");
         assert!(page.tools.history.is_empty());
         let _ = std::fs::remove_dir_all(&folder);

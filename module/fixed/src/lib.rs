@@ -29,10 +29,10 @@ mod lists;
 mod vanilla;
 mod vanilla_x_y;
 
-use sango_core::SdCard;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 /// The number of static encounters and of gift Pokémon of Omega Ruby and Alpha Sapphire.
 pub const ENCOUNTER_COUNT: usize = 59;
@@ -42,7 +42,7 @@ pub const ENCOUNTER_COUNT_X_Y: usize = 13;
 pub const GIFT_COUNT_X_Y: usize = 19;
 
 fn is_x_y() -> bool {
-    sango_core::game::Game::current().is_x_y()
+    gen6_core::game::Game::current().is_x_y()
 }
 
 /// The number of static encounters of the game that is open.
@@ -282,7 +282,7 @@ fn gift_key(at: usize) -> u16 {
 }
 
 fn species_name(species: u16) -> String {
-    sango_species::species_name(species as usize)
+    gen6_species::species_name(species as usize)
 }
 
 fn label(key: usize, tables: &Tables) -> String {
@@ -300,8 +300,8 @@ fn label(key: usize, tables: &Tables) -> String {
 
 /// A menu of named choices: a number that is not in the list shows as "Unknown".
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[&str], width: f32) -> bool {
-    let shown = sango_ui::picker::numbered(*value, names.len(), names.get(*value as usize).copied().unwrap_or("Unknown"));
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, names.len(), name))).collect() }])
+    let shown = gen6_ui::picker::numbered(*value, names.len(), names.get(*value as usize).copied().unwrap_or("Unknown"));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, gen6_ui::picker::numbered(at, names.len(), name))).collect() }])
 }
 
 /// The Static Pokémon page.
@@ -313,7 +313,7 @@ pub struct FixedPage {
     loaded_for: Option<std::path::PathBuf>,
     /// True when the tables are the ones of X and Y.
     x_y: bool,
-    history: sango_ui::history::History<Tables>,
+    history: gen6_ui::history::History<Tables>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -353,7 +353,7 @@ impl FixedPage {
     fn export(&mut self) {
         let key = self.selected as usize;
         let (name, text) = if key < encounter_count() { ("static_encounters.csv", encounter_text(&self.tables.encounters)) } else { ("static_gifts.csv", gift_text(&self.tables.gifts)) };
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -362,7 +362,7 @@ impl FixedPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 // The lines that have 12 numbers are encounters, the ones that have 23 are gifts.
@@ -446,7 +446,7 @@ impl FixedPage {
             egui::Grid::new("fixed_encounter").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label("Pokémon");
                 let mut value = (entry.species as usize, entry.form as usize);
-                if sango_species::menus::pokemon_menu(ui, "fixed_species", &mut value, 260.0, None, None) {
+                if gen6_species::menus::pokemon_menu(ui, "fixed_species", &mut value, 260.0, None, None) {
                     entry.species = value.0.min(65535) as u16;
                     entry.form = value.1.min(255) as u8;
                 }
@@ -456,7 +456,7 @@ impl FixedPage {
                 ui.end_row();
                 ui.label("Held item");
                 let mut item = if entry.item == 65535 { 0 } else { entry.item };
-                if sango_species::menus::item_menu(ui, "fixed_item", &mut item, 260.0, true) {
+                if gen6_species::menus::item_menu(ui, "fixed_item", &mut item, 260.0, true) {
                     entry.item = if item == 0 { 65535 } else { item };
                 }
                 ui.end_row();
@@ -513,14 +513,14 @@ impl FixedPage {
         let game = game_gifts()[at];
         let x_y = is_x_y();
         let mut natures: Vec<&str> = vec!["Random"];
-        natures.extend(sango_core::natures::GAME_NATURE_NAMES[0].iter().copied());
+        natures.extend(gen6_core::natures::GAME_NATURE_NAMES[0].iter().copied());
         let entry = &mut self.tables.gifts[at];
         widget::card(ui, |ui| {
             ui.label(widget::title(&if at < STARTERS { format!("Starter {}", at + 1) } else { format!("Gift {}", at + 1 - STARTERS) }));
             egui::Grid::new("fixed_gift").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                 ui.label("Pokémon");
                 let mut value = (entry.species as usize, entry.form as usize);
-                if sango_species::menus::pokemon_menu(ui, "fixed_species", &mut value, 260.0, None, None) {
+                if gen6_species::menus::pokemon_menu(ui, "fixed_species", &mut value, 260.0, None, None) {
                     entry.species = value.0.min(65535) as u16;
                     entry.form = value.1.min(255) as u8;
                 }
@@ -540,13 +540,13 @@ impl FixedPage {
                 }
                 ui.label("Held item");
                 let mut item = if entry.item < 0 { 0 } else { entry.item.min(65535) as u16 };
-                if sango_species::menus::item_menu(ui, "fixed_item", &mut item, 260.0, true) {
+                if gen6_species::menus::item_menu(ui, "fixed_item", &mut item, 260.0, true) {
                     entry.item = if item == 0 { -1 } else { item as i32 };
                 }
                 ui.end_row();
                 if !x_y {
                     ui.label("Move");
-                    sango_species::menus::move_menu(ui, "fixed_move", &mut entry.move_id, 260.0);
+                    gen6_species::menus::move_menu(ui, "fixed_move", &mut entry.move_id, 260.0);
                     ui.end_row();
                 }
                 ui.label("Shiny");
@@ -640,7 +640,7 @@ impl Module for FixedPage {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the static Pokémon.");
             return;
         };
-        sango_species_base::live::refresh(session);
+        gen6_species_base::live::refresh(session);
         if self.x_y != is_x_y() {
             self.x_y = is_x_y();
             self.loaded_for = None;
@@ -677,7 +677,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> SdCard {
-        let folder = std::env::temp_dir().join(format!("sango_fixed_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_fixed_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         SdCard::open(folder.to_str().unwrap()).unwrap()
@@ -743,7 +743,7 @@ mod test {
         frame(&mut page, &mut session, egui::RawInput::default());
         page.tables.gifts[1].level = 9;
         frame(&mut page, &mut session, egui::RawInput::default());
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.tables.gifts[1].level, game_gifts()[1].level, "Ctrl+Z gives the level back");
     }
 }

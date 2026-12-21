@@ -21,11 +21,11 @@
 //! numbers. A changed file goes on the SD card as `battle/camera/<number>.bin`; the plugin reads it in place of the file of the game.
 //! The files of the game do not tell what each shot is for, so the list shows where each one starts.
 
-use sango_core::camera_file::{CameraFile, Track, ANGLE_TRACK, TRACK_NAMES, TWIST_TRACK};
-use sango_core::{Garc, SdCard};
-use sango_stage::{CameraClip, CameraPreview};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::camera_file::{CameraFile, Track, ANGLE_TRACK, TRACK_NAMES, TWIST_TRACK};
+use gen6_core::{Garc, SdCard};
+use gen6_stage::{CameraClip, CameraPreview};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::path::PathBuf;
 
 mod page;
@@ -56,7 +56,7 @@ pub(crate) struct Dynamic {
     file: Option<CameraFile>,
     saved: Option<CameraFile>,
     from_card: bool,
-    history: sango_ui::history::History<Option<CameraFile>>,
+    history: gen6_ui::history::History<Option<CameraFile>>,
     frame: i32,
     tab: usize,
     preview: CameraPreview,
@@ -73,7 +73,7 @@ impl Default for Dynamic {
 fn describe(id: usize, max: usize, bytes: &[u8]) -> Option<String> {
     let clip = CameraClip::parse(bytes)?;
     let start = clip.at(0.0).position;
-    Some(sango_ui::picker::numbered(id, max, &format!("{} frames  ·  starts at {:.0}, {:.0}, {:.0}", clip.frames.round() as i32, start[0], start[1], start[2])))
+    Some(gen6_ui::picker::numbered(id, max, &format!("{} frames  ·  starts at {:.0}, {:.0}, {:.0}", clip.frames.round() as i32, start[0], start[1], start[2])))
 }
 
 impl Dynamic {
@@ -121,7 +121,7 @@ impl Dynamic {
 
     fn export(&mut self) {
         let Some(file) = &self.file else { return };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(format!("{}.bin", self.chosen)).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(format!("{}.bin", self.chosen)).save_file() else { return };
         self.status = Some(match std::fs::write(&path, file.bytes()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -129,7 +129,7 @@ impl Dynamic {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().pick_file() else { return };
         self.status = Some(match std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| CameraFile::parse(bytes).ok_or_else(|| "This is not a camera file of the game.".to_string())) {
             Ok(file) => {
                 self.file = Some(file);
@@ -168,7 +168,7 @@ impl Dynamic {
                 ui.label("Camera");
                 let shown = self.entries.iter().find(|e| e.0 == self.chosen).map_or(String::new(), |e| e.1.clone());
                 let entries = self.entries.clone();
-                sango_ui::picker::picker(ui, "camera_file", &shown, 380.0, &mut self.chosen, None, || vec![sango_ui::picker::Group { title: String::new(), entries: entries.clone() }]);
+                gen6_ui::picker::picker(ui, "camera_file", &shown, 380.0, &mut self.chosen, None, || vec![gen6_ui::picker::Group { title: String::new(), entries: entries.clone() }]);
                 if let Some((ok, message)) = &self.status {
                     ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
                 }
@@ -304,13 +304,13 @@ fn edit(ui: &mut egui::Ui, file: &mut CameraFile, at: usize, scale: f32, step: f
 }
 
 /// One picture of the path: the position and the target of every frame, on two axes.
-pub(crate) fn plot(ui: &mut egui::Ui, title: &str, shots: &[sango_stage::Shot], now: sango_stage::Shot, across: usize, up: usize, flip: bool, size: f32) {
+pub(crate) fn plot(ui: &mut egui::Ui, title: &str, shots: &[gen6_stage::Shot], now: gen6_stage::Shot, across: usize, up: usize, flip: bool, size: f32) {
     ui.vertical(|ui| {
         ui.label(widget::hint(title));
         let (rect, _) = ui.allocate_exact_size(egui::vec2(size, size * 0.75), egui::Sense::hover());
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 6.0, color::surface());
-        let points = |pick: &dyn Fn(&sango_stage::Shot) -> [f32; 3]| -> Vec<[f32; 2]> { shots.iter().map(|s| [pick(s)[across], pick(s)[up]]).collect() };
+        let points = |pick: &dyn Fn(&gen6_stage::Shot) -> [f32; 3]| -> Vec<[f32; 2]> { shots.iter().map(|s| [pick(s)[across], pick(s)[up]]).collect() };
         let position = points(&|s| s.position);
         let target = points(&|s| s.target);
         let all: Vec<[f32; 2]> = position.iter().chain(target.iter()).copied().chain([[0.0, 0.0]]).collect();
@@ -398,8 +398,8 @@ mod test {
     /// With the dump of the game: the list has the cameras, and a file reads, changes and comes back with the same size.
     #[test]
     fn the_cameras_of_the_dump_are_listed() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let archive = Garc::open(&sango_core::archive_path(std::path::Path::new(&root), ARCHIVE)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let archive = Garc::open(&gen6_core::archive_path(std::path::Path::new(&root), ARCHIVE)).unwrap();
         let listed = (0..archive.file_count()).filter(|&id| archive.first_file(id).and_then(|b| describe(id, archive.file_count(), b)).is_some()).count();
         assert!(listed >= 100, "{listed} cameras");
     }
@@ -407,12 +407,12 @@ mod test {
     /// With the dump of the game: the left column of the page (the path and the start) fits a window of 1326 x 785 points, with no scroll.
     #[test]
     fn the_page_fits_one_screen() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_camera_fit_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_camera_fit_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("sdmc/sango-studio")).unwrap();
-        let sd = SdCard::open_with(folder.join("sdmc/sango-studio").to_str().unwrap(), None).unwrap();
-        let mut session = Session { dump: sango_core::Dump::open(&root).ok(), sd: Some(sd), save_file: None, focus_page: false };
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio")).unwrap();
+        let sd = SdCard::open_with(folder.join("sdmc/gen6-studio").to_str().unwrap(), None).unwrap();
+        let mut session = Session { dump: gen6_core::Dump::open(&root).ok(), sd: Some(sd), save_file: None, focus_page: false };
         let mut page = Dynamic::default();
         let ctx = egui::Context::default();
         let mut bottom = 0.0_f32;
@@ -433,12 +433,12 @@ mod test {
     /// back when the change is undone.
     #[test]
     fn a_changed_camera_goes_on_the_sd_card() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_camera_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_camera_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
-        std::fs::create_dir_all(folder.join("sdmc/sango-studio")).unwrap();
-        let sd = SdCard::open_with(folder.join("sdmc/sango-studio").to_str().unwrap(), None).unwrap();
-        let mut session = Session { dump: sango_core::Dump::open(&root).ok(), sd: Some(sd.clone()), save_file: None, focus_page: false };
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio")).unwrap();
+        let sd = SdCard::open_with(folder.join("sdmc/gen6-studio").to_str().unwrap(), None).unwrap();
+        let mut session = Session { dump: gen6_core::Dump::open(&root).ok(), sd: Some(sd.clone()), save_file: None, focus_page: false };
         let mut page = Dynamic::default();
         let ctx = egui::Context::default();
         for _ in 0..3 {

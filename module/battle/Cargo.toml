@@ -1,13 +1,13 @@
 [package]
-name = "sango-battle"
+name = "gen6-battle"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Battle page of Sango Studio: the backgrounds and the plates of the battles, their 3D models and their pictures."
+description = "The Battle page of Gen6 Studio: the backgrounds and the plates of the battles, their 3D models and their pictures."
 
 [dependencies]
-sango-core.workspace = true
-sango-stage.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-stage.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

@@ -1,16 +1,16 @@
 [package]
-name = "sango-check"
+name = "gen6-check"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Check page of Sango Studio: lists the problems of a hack before the user shares it."
+description = "The Check page of Gen6 Studio: lists the problems of a hack before the user shares it."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-pack.workspace = true
-sango-cry.workspace = true
-sango-choreography.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-pack.workspace = true
+gen6-cry.workspace = true
+gen6-choreography.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 zip = { version = "2", default-features = false, features = ["deflate"] }

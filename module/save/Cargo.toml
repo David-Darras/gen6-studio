@@ -1,18 +1,18 @@
 [package]
-name = "sango-save"
+name = "gen6-save"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The save editor of Sango Studio: the trainer, the party, the boxes, the Bag and the place of the player in the file main."
+description = "The save editor of Gen6 Studio: the trainer, the party, the boxes, the Bag and the place of the player in the file main."
 
 [dependencies]
-sango-core.workspace = true
-sango-overworld.workspace = true
-sango-layout.workspace = true
-sango-species.workspace = true
-sango-species-base.workspace = true
-sango-zone.workspace = true
-sango-ui.workspace = true
-sango-trainer.workspace = true
+gen6-core.workspace = true
+gen6-overworld.workspace = true
+gen6-layout.workspace = true
+gen6-species.workspace = true
+gen6-species-base.workspace = true
+gen6-zone.workspace = true
+gen6-ui.workspace = true
+gen6-trainer.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

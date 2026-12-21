@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The tests of the whole page. They need the dump (`SANGO_DUMP`). One of them also needs a save of the game (`SANGO_SAVE`); it
+//! The tests of the whole page. They need the dump (`GEN6_DUMP`). One of them also needs a save of the game (`GEN6_SAVE`); it
 //! works on a copy.
 
 use crate::context::GameData;
@@ -21,20 +21,20 @@ use crate::data::{self, Place, Trainer};
 use crate::format::{self, Save};
 use crate::pokemon::{self, Pokemon};
 use crate::{controls, live, page, SavePage};
-use sango_core::{Dump, SdCard};
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
 fn dump() -> Option<Dump> {
-    Dump::open(&std::env::var("SANGO_DUMP").ok()?).ok()
+    Dump::open(&std::env::var("GEN6_DUMP").ok()?).ok()
 }
 
 /// A folder for one test. The copies of the save and the settings go next to it, never in the folders of the user.
 fn folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("sango_save_page_{name}_{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("gen6_save_page_{name}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(folder.join("card")).unwrap();
-    std::env::set_var("SANGO_CONFIG_DIR", std::env::temp_dir().join(format!("sango_save_config_{}", std::process::id())));
+    std::env::set_var("GEN6_CONFIG_DIR", std::env::temp_dir().join(format!("gen6_save_config_{}", std::process::id())));
     folder
 }
 
@@ -50,7 +50,7 @@ impl Window {
         std::fs::write(&file, save).unwrap();
         let sd = SdCard::open(&folder.join("card").to_string_lossy()).unwrap();
         let session = Session { dump: Some(dump), sd: Some(sd), save_file: Some(file), focus_page: true, ..Session::default() };
-        sango_species::menus::set_source(&session);
+        gen6_species::menus::set_source(&session);
         Window { ctx: egui::Context::default(), session, page: SavePage::default() }
     }
 
@@ -74,7 +74,7 @@ impl Window {
     }
 
     fn focus(&mut self, id: egui::Id) {
-        self.ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), id));
+        self.ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), id));
         self.frame(Default::default());
     }
 
@@ -112,13 +112,13 @@ fn the_keys_reach_the_tabs_and_the_places() {
     window.key(egui::Key::ArrowLeft);
     assert_eq!(window.page.party_slot, 1);
     // A new Pokémon with the keys, then undone.
-    window.frame(sango_ui::history::test_keys(egui::Key::N));
+    window.frame(gen6_ui::history::test_keys(egui::Key::N));
     let party = data::party(window.save());
     assert_eq!(party.len(), 1);
     // The best that a new Pokémon can have: level 100, friendship and PP Ups.
     assert_eq!((party[0].species(), party[0].level(), party[0].friendship(), party[0].pp_ups(0)), (25, 100, 255, 3));
     assert!(party[0].stat(0) > 0 && party[0].hp() == party[0].stat(0) && party[0].move_id(0) != 0 && !party[0].is_shiny());
-    window.frame(sango_ui::history::test_keys(egui::Key::Z));
+    window.frame(gen6_ui::history::test_keys(egui::Key::Z));
     assert_eq!(data::party_count(window.save()), 0, "undone");
     // In a box, down goes one row.
     window.page.tab = 4;
@@ -127,7 +127,7 @@ fn the_keys_reach_the_tabs_and_the_places() {
     window.key(egui::Key::ArrowDown);
     window.key(egui::Key::ArrowRight);
     assert_eq!(window.page.box_slot, 7);
-    window.frame(sango_ui::history::test_keys(egui::Key::N));
+    window.frame(gen6_ui::history::test_keys(egui::Key::N));
     assert_eq!(data::boxed(window.save(), 0, 7).species(), 25);
     window.look_at_every_tab();
     let _ = std::fs::remove_dir_all(folder);
@@ -141,11 +141,11 @@ fn the_keys_write_a_nickname() {
     let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
     window.frame(Default::default());
     window.focus(controls::grid_id("party"));
-    window.frame(sango_ui::history::test_keys(egui::Key::N));
+    window.frame(gen6_ui::history::test_keys(egui::Key::N));
     window.frame(Default::default());
     // The test presses no other button: Import and Export of the page open a window of the system.
     let nickname = window.ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("save_nickname_box"))).expect("the box of the nickname");
-    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
     assert!(widgets.iter().any(|one| one.id == nickname), "the keys do not reach the box of the nickname");
     window.focus(nickname);
     // Enter starts to type.
@@ -169,7 +169,7 @@ fn the_keys_turn_the_player_to_a_diagonal() {
     window.frame(Default::default());
     window.page.tab = 1;
     window.frame(Default::default());
-    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
     let mut turned = false;
     for one in widgets {
         window.page.tab = 1;
@@ -200,7 +200,7 @@ fn an_item_of_the_bag_moves_with_the_keys_and_the_mouse() {
     window.page.tab = 3;
     window.frame(Default::default());
     let order = |window: &Window| data::pocket(window.save(), 0).iter().map(|entry| entry.0).collect::<Vec<_>>();
-    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
     let mut found = false;
     // Only the arrows are as small as this below the tabs: the other widgets open menus or change the whole Bag.
     for one in widgets.iter().filter(|one| one.rect.width() < 30.0 && one.rect.top() > 140.0) {
@@ -245,7 +245,7 @@ fn the_keys_choose_the_language() {
     window.frame(Default::default());
     window.page.tab = 5;
     window.frame(Default::default());
-    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
     let mut chosen = false;
     for one in widgets {
         window.page.tab = 5;
@@ -274,7 +274,7 @@ fn the_keys_choose_the_wallpaper_of_a_box() {
     window.page.tab = 4;
     window.page.box_number = 2;
     window.frame(Default::default());
-    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+    let widgets = window.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
     let mut chosen = false;
     for one in widgets {
         window.page.tab = 4;
@@ -354,15 +354,15 @@ fn the_names_of_the_other_pages_are_read_again() {
 fn the_new_names_of_the_game_show_in_the_menus() {
     let Some(dump) = dump() else { return };
     let folder = folder("renames");
-    let archive = sango_core::Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).unwrap();
+    let archive = gen6_core::Garc::open(&dump.archive(gen6_core::text::LANGUAGES[2].archive)).unwrap();
     let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
     window.frame(Default::default());
     assert_eq!(window.page.items.lock().unwrap().rows[1].name, "Master Ball");
     // The files of the names: the items in the file 116, the abilities in the file 37.
     for (file, name) in [(116, "Two"), (37, "Smell")] {
-        let mut texts = sango_core::text::TextFile::from_bytes(archive.first_file(file).unwrap()).unwrap();
+        let mut texts = gen6_core::text::TextFile::from_bytes(archive.first_file(file).unwrap()).unwrap();
         texts.set_text(1, name).unwrap();
-        window.session.sd.as_ref().unwrap().write(&sango_core::text::sd_path(2, file), &texts.to_bytes()).unwrap();
+        window.session.sd.as_ref().unwrap().write(&gen6_core::text::sd_path(2, file), &texts.to_bytes()).unwrap();
     }
     window.frame(Default::default());
     assert_eq!(window.page.items.lock().unwrap().rows[1].name, "Two");
@@ -375,7 +375,7 @@ fn the_new_names_of_the_game_show_in_the_menus() {
 #[test]
 fn the_icon_of_a_pokemon_follows_its_form() {
     let Some(dump) = dump() else { return };
-    let mut icons = sango_species::FormIcons::default();
+    let mut icons = gen6_species::FormIcons::default();
     icons.open(&dump);
     let ctx = egui::Context::default();
     let plain = icons.get(&ctx, None, 386, 0, false).expect("Deoxys has an icon").id();
@@ -397,7 +397,7 @@ fn save_writes_the_file_and_asks_the_game() {
     data::move_player(edited, Place { map: 7, x: 9.0, y: 0.0, z: 9.0, facing: 1 });
     window.frame(Default::default());
     assert!(window.page.unsaved());
-    sango_ui::Module::save_changes(&mut window.page, &egui::Context::default(), &mut window.session);
+    gen6_ui::Module::save_changes(&mut window.page, &egui::Context::default(), &mut window.session);
     assert!(!window.page.unsaved(), "{:?}", window.page.status);
     let written = Save::read(&folder.join("main")).unwrap();
     assert_eq!(Trainer::read(&written).money, 5000);
@@ -419,7 +419,7 @@ fn the_maps_have_a_name_and_an_arrival_point() {
 
 #[test]
 fn a_save_of_the_game_is_read_and_written_as_it_is() {
-    let (Some(dump), Ok(path)) = (dump(), std::env::var("SANGO_SAVE")) else { return };
+    let (Some(dump), Ok(path)) = (dump(), std::env::var("GEN6_SAVE")) else { return };
     let bytes = std::fs::read(path).unwrap();
     let save = Save::parse(bytes.clone()).unwrap();
     assert_eq!(save.to_bytes(), bytes, "the checksums are the ones of the game");

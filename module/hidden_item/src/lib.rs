@@ -26,10 +26,10 @@
 
 mod game;
 
-use sango_core::SdCard;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 pub const ITEMS_PATH: &str = "hidden_item/items.csv";
 pub const RANDOM_PATH: &str = "hidden_item/random.csv";
@@ -138,7 +138,7 @@ impl Tables {
 }
 
 fn item_name(id: u16) -> String {
-    (id as usize).checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map(|name| name.to_string()).unwrap_or_else(|| format!("Item {id}"))
+    (id as usize).checked_sub(1).and_then(|at| gen6_species::ITEM_NAMES.get(at)).map(|name| name.to_string()).unwrap_or_else(|| format!("Item {id}"))
 }
 
 /// The page.
@@ -149,7 +149,7 @@ pub struct HiddenItemPage {
     tables: Tables,
     saved: Tables,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Tables>,
+    history: gen6_ui::history::History<Tables>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -187,25 +187,25 @@ impl HiddenItemPage {
         if self.tab == 0 {
             for (i, entry) in self.tables.hidden.iter().enumerate() {
                 let star = if *entry != game.hidden[i] { "  *" } else { "" };
-                by_map.entry(entry.map).or_default().push((i as u16, sango_ui::picker::numbered(i + 1, self.tables.hidden.len(), &format!("{}{star}", item_name(entry.item)))));
+                by_map.entry(entry.map).or_default().push((i as u16, gen6_ui::picker::numbered(i + 1, self.tables.hidden.len(), &format!("{}{star}", item_name(entry.item)))));
             }
         } else {
             for (i, entry) in self.tables.random.iter().enumerate() {
                 let star = if *entry != game.random[i] { "  *" } else { "" };
-                by_map.entry(entry.map).or_default().push((i as u16, sango_ui::picker::numbered(i + 1, self.tables.random.len(), &format!("{}{star}", if entry.mirage { "Mirage spot" } else { "Random" }))));
+                by_map.entry(entry.map).or_default().push((i as u16, gen6_ui::picker::numbered(i + 1, self.tables.random.len(), &format!("{}{star}", if entry.mirage { "Mirage spot" } else { "Random" }))));
             }
         }
-        by_map.into_iter().map(|(map, entries)| Group { title: sango_overworld::names::map_label(map as usize), entries }).collect()
+        by_map.into_iter().map(|(map, entries)| Group { title: gen6_overworld::names::map_label(map as usize), entries }).collect()
     }
 
     fn picker_ui(&mut self, ui: &mut egui::Ui) {
         let place = self.selected[self.tab] as usize;
         let shown = if self.tab == 0 {
             let e = &self.tables.hidden[place];
-            sango_ui::picker::numbered(place + 1, self.tables.hidden.len(), &format!("{} - {}", item_name(e.item), sango_overworld::names::map_name(e.map as usize)))
+            gen6_ui::picker::numbered(place + 1, self.tables.hidden.len(), &format!("{} - {}", item_name(e.item), gen6_overworld::names::map_name(e.map as usize)))
         } else {
             let e = &self.tables.random[place];
-            sango_ui::picker::numbered(place + 1, self.tables.random.len(), &format!("{} - {}", if e.mirage { "Mirage spot" } else { "Random" }, sango_overworld::names::map_name(e.map as usize)))
+            gen6_ui::picker::numbered(place + 1, self.tables.random.len(), &format!("{} - {}", if e.mirage { "Mirage spot" } else { "Random" }, gen6_overworld::names::map_name(e.map as usize)))
         };
         let groups = self.groups();
         widget::card(ui, |ui| {
@@ -241,7 +241,7 @@ impl HiddenItemPage {
                     if row(ui, "Item", "The item that the Dowsing Machine finds here and that the player picks up.", e.item == was.item) {
                         e.item = was.item;
                     }
-                    sango_species::menus::item_menu(ui, "hidden_item_item", &mut e.item, 260.0, false);
+                    gen6_species::menus::item_menu(ui, "hidden_item_item", &mut e.item, 260.0, false);
                     ui.end_row();
                     place_row(ui, 0, &mut e.map, &mut e.x, &mut e.z, &mut e.height);
                     if row(ui, "Chance to come back", "In percent. Once a day, the game rolls this chance for each item that was picked up. If the roll succeeds, the item is on the map again.", e.respawn == was.respawn) {
@@ -280,7 +280,7 @@ impl HiddenItemPage {
                         if row(ui, &format!("Item {}", slot + 1), "When the player picks up here, the game draws one of the six items at random. The draw changes each day. These places always come back the next day.", e.items[slot] == was.items[slot]) {
                             e.items[slot] = was.items[slot];
                         }
-                        sango_species::menus::item_menu(ui, &format!("hidden_item_random_{slot}"), &mut e.items[slot], 260.0, true);
+                        gen6_species::menus::item_menu(ui, &format!("hidden_item_random_{slot}"), &mut e.items[slot], 260.0, true);
                         ui.end_row();
                     }
                 }
@@ -315,13 +315,13 @@ impl HiddenItemPage {
 
 /// The widget of a place, the same as on the other pages. A tab has its own one.
 fn place_row(ui: &mut egui::Ui, tab: usize, map: &mut u16, x: &mut i16, z: &mut i16, height: &mut i16) {
-    let mut fields = sango_overworld::PlaceFields { map: *map, x: i32::from(*x), z: i32::from(*z), height: f32::from(*height) };
+    let mut fields = gen6_overworld::PlaceFields { map: *map, x: i32::from(*x), z: i32::from(*z), height: f32::from(*height) };
     ui.horizontal(|ui| {
         ui.label("Place");
         widget::help(ui, "The map and the tile where the Dowsing Machine finds it.");
     });
     ui.vertical(|ui| {
-        if sango_overworld::place_widget(ui, if tab == 0 { "hidden_place" } else { "random_place" }, "Hidden Items", &mut fields, None, true) {
+        if gen6_overworld::place_widget(ui, if tab == 0 { "hidden_place" } else { "random_place" }, "Hidden Items", &mut fields, None, true) {
             *map = fields.map;
             *x = fields.x.clamp(-2000, 2000) as i16;
             *z = fields.z.clamp(-2000, 2000) as i16;
@@ -358,7 +358,7 @@ impl Module for HiddenItemPage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Hidden Items");
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             widget::missing_card(ui, "The plugin does not change the hidden items of X and Y yet: their table is not described here.");
             return;
         }
@@ -392,7 +392,7 @@ mod test {
 
     fn card() -> (std::path::PathBuf, SdCard) {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let folder = std::env::temp_dir().join(format!("sango_hidden_item_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let folder = std::env::temp_dir().join(format!("gen6_hidden_item_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -448,7 +448,7 @@ mod test {
         page.tables.hidden[0].item = 5;
         frame(&mut page, &mut session, egui::RawInput::default());
         assert_eq!(page.tables.hidden[0].item, 5);
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.tables.hidden[0].item, Tables::game().hidden[0].item, "Ctrl+Z gives the item back");
         page.tab = 1;
         frame(&mut page, &mut session, egui::RawInput::default());

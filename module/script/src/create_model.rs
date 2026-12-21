@@ -83,13 +83,13 @@ impl Compare {
 /// What an `If` block tests.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Condition {
-    /// A flag is set. `save` is a flag of Sango (4096 of them), else a flag of the game.
+    /// A flag is set. `save` is a flag of Gen6 (4096 of them), else a flag of the game.
     Flag { flag: u32, save: bool },
     /// The player has the item, `count` times.
     Item { item: u32, count: u32 },
     /// The player has this money or more.
     Money { amount: u32 },
-    /// A variable of Sango against a value.
+    /// A variable of Gen6 against a value.
     Variable { variable: u32, compare: Compare, value: u32 },
     /// The player answers yes to a question: the question is the text of the block before.
     Ask,

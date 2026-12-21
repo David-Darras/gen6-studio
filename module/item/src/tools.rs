@@ -26,9 +26,9 @@
 //! | Icons | `item/icon` |
 
 use crate::{csv, data, texts, Item};
-use sango_core::{Backup, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{Backup, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::path::Path;
 
 /// How many undo steps are kept.
@@ -69,7 +69,7 @@ impl Part {
             Part::Data => data::SD_FOLDER,
             Part::Texts => "game_text",
             Part::Icons => crate::icons::SD_FOLDER,
-            Part::Reactions => sango_rules::game_files::ITEMS.folder,
+            Part::Reactions => gen6_rules::game_files::ITEMS.folder,
         }
     }
 
@@ -128,7 +128,7 @@ impl Item {
         self.loaded = None;
         self.list_names = None;
         self.texts.reload();
-        self.game_rules = sango_rules::game_files::Store::new(&sango_rules::game_files::ITEMS);
+        self.game_rules = gen6_rules::game_files::Store::new(&gen6_rules::game_files::ITEMS);
         self.draft = None;
         self.icons_ready = false;
     }
@@ -297,7 +297,7 @@ impl Item {
                         }
                         if widget::button(ui, "Edit") && self.pixel_editor.is_none() {
                             if let Some(rgba) = self.icons.rgba(self.item) {
-                                self.pixel_editor = Some(sango_ui::pixel_editor::PixelEditor::new("Edit the icon", crate::icons::SIZE, crate::icons::SIZE, &rgba));
+                                self.pixel_editor = Some(gen6_ui::pixel_editor::PixelEditor::new("Edit the icon", crate::icons::SIZE, crate::icons::SIZE, &rgba));
                             }
                         }
                     });
@@ -324,7 +324,7 @@ impl Item {
 
     /// The window of the pixel editor, when it is open: the icon that it gives goes to the item.
     pub fn icon_editor_window(&mut self, ctx: &egui::Context) {
-        use sango_ui::pixel_editor::Outcome;
+        use gen6_ui::pixel_editor::Outcome;
         let Some(mut editor) = self.pixel_editor.take() else { return };
         match editor.show(ctx) {
             Outcome::Open => self.pixel_editor = Some(editor),
@@ -340,7 +340,7 @@ impl Item {
 
     /// Writes the icon of the item as a PNG file that the user chooses.
     fn export_icon(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("item_{}.png", self.item)).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).set_file_name(format!("item_{}.png", self.item)).save_file() else { return };
         self.status = Some(match self.icons.export(self.item, &path) {
             Ok(()) => (true, format!("Exported the icon to {}.", path.display())),
             Err(message) => (false, message),
@@ -349,7 +349,7 @@ impl Item {
 
     /// Reads a PNG file of 30 × 30 pixels that the user chooses as the icon of the item. Save writes it.
     fn import_icon(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("PNG image", &["png"]).pick_file() else { return };
         self.status = Some(match self.icons.import(self.item, &path) {
             Ok(()) => (true, "Icon imported.".to_string()),
             Err(message) => (false, message),
@@ -403,7 +403,7 @@ impl Item {
 
     /// Writes the CSV files of the ticked parts in a folder that the user chooses.
     fn export_csv_files(&mut self, session: &Session) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
         let sd = session.sd.as_ref();
         let mut written = Vec::new();
         let mut result: Result<(), String> = Ok(());
@@ -442,7 +442,7 @@ impl Item {
     /// Reads the CSV files of the ticked parts from a folder that the user chooses, checks them, and writes the changes.
     fn import_csv_files(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
         let parts: Vec<Part> = CSV_PARTS.iter().enumerate().filter(|(place, _)| self.tools.csv_parts[*place]).map(|(_, (part, _, _))| *part).collect();
         let backup = snapshot(sd, &parts, format!("Import of CSV files from {}", folder.display()));
         let mut report = Vec::new();
@@ -484,7 +484,7 @@ impl Item {
                 let written = csv::apply(&rows, &data, &pockets, sd)?;
                 // A file that is the same as the game is not a change: it goes away.
                 let romfs = |name: &str| name.parse::<usize>().ok().and_then(|item| self.garc.as_ref()?.first_file(item)).map(|bytes| bytes.to_vec());
-                sango_core::modified::remove_unchanged(sd, crate::data::SD_FOLDER, &romfs)?;
+                gen6_core::modified::remove_unchanged(sd, crate::data::SD_FOLDER, &romfs)?;
                 Ok(written)
             }
             Part::Texts => {
@@ -500,15 +500,15 @@ impl Item {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// With the dump of the game: a reset of one item reaches that item only, a reset of the texts keeps the data, and
     /// an undo gives the files back.
     #[test]
     fn the_resets_reach_the_scope_and_the_parts_and_can_be_undone() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_item_tools_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_item_tools_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };

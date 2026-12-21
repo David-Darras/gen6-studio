@@ -1,10 +1,10 @@
 [package]
-name = "sango-menu"
+name = "gen6-menu"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Menu page of Sango Studio: the credits of the ROM and the entries of the plugin menu that the player does not see."
+description = "The Menu page of Gen6 Studio: the credits of the ROM and the entries of the plugin menu that the player does not see."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true

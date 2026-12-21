@@ -103,7 +103,7 @@ mod test {
 
     #[test]
     fn only_the_files_that_differ_from_the_game_are_changes() {
-        let folder = std::env::temp_dir().join(format!("sango_modified_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_modified_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         sd.write("item/data/1.bin", &[1, 2, 3]).unwrap();

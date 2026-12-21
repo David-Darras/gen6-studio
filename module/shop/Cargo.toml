@@ -1,13 +1,13 @@
 [package]
-name = "sango-shop"
+name = "gen6-shop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Shop page of Sango Studio: what each shop sells (items, moves, decorations, Pokémon) and at which price."
+description = "The Shop page of Gen6 Studio: what each shop sells (items, moves, decorations, Pokémon) and at which price."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-species.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-species.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true

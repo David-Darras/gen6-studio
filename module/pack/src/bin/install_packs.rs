@@ -19,8 +19,8 @@
 //!
 //! The packs are installed in the order of the command line. Packs that are already installed are skipped.
 
-use sango_core::{Dump, SdCard};
-use sango_pack::{Library, Pack};
+use gen6_core::{Dump, SdCard};
+use gen6_pack::{Library, Pack};
 use std::path::Path;
 
 fn run(sd_folder: &str, dump_folder: &str, files: &[String]) -> Result<(), String> {

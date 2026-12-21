@@ -20,10 +20,10 @@
 //! [`refresh`] reads them again after a change of the files. The names are kept for each thread: the interface has one.
 
 use crate::names;
-use sango_core::natures::NatureTable;
-use sango_core::text::{self, TextFile};
-use sango_core::{Garc, SdCard};
-use sango_ui::Session;
+use gen6_core::natures::NatureTable;
+use gen6_core::text::{self, TextFile};
+use gen6_core::{Garc, SdCard};
+use gen6_ui::Session;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -79,7 +79,7 @@ pub fn refresh(session: &Session) {
 
 /// [`refresh`] with the SD card and the archive of the English texts of the dump.
 fn refresh_from(sd: Option<&SdCard>, archive: Option<PathBuf>) {
-    let key = (sd.map(|sd| sd.root().to_path_buf()), archive.clone(), sango_core::change_count());
+    let key = (sd.map(|sd| sd.root().to_path_buf()), archive.clone(), gen6_core::change_count());
     if STATE.with(|state| state.borrow().read.as_ref() == Some(&key)) {
         return;
     }
@@ -103,7 +103,7 @@ fn plain(name: &str) -> String {
 /// The lines of a file of texts that the user changed: the number of the line and its name, for the lines 1 to `last`.
 fn changed_lines(sd: &SdCard, game: Option<&Garc>, file: usize, list: &[&str]) -> Vec<(usize, String)> {
     let Some(card) = text::on_card(sd, file) else { return Vec::new() };
-    let original: Option<TextFile> = game.and_then(|garc| garc.first_file(sango_core::text::native(file))).and_then(|bytes| TextFile::from_bytes(bytes).ok());
+    let original: Option<TextFile> = game.and_then(|garc| garc.first_file(gen6_core::text::native(file))).and_then(|bytes| TextFile::from_bytes(bytes).ok());
     (1..=list.len())
         .filter_map(|line| {
             let name = card.text(line).filter(|name| !name.is_empty())?;
@@ -121,9 +121,9 @@ fn read(sd: Option<&SdCard>, archive: Option<PathBuf>) -> Live {
     let Some(sd) = sd else { return live };
     let game = archive.and_then(|path| Garc::open(&path).ok());
     live.species = changed_lines(sd, game.as_ref(), SPECIES_FILE, &names::SPECIES).into_iter().collect();
-    let new_moves = sango_core::custom_item::moves(sd).into_iter().map(|c| (c.id, c.name)).collect();
-    let new_items = sango_core::custom_item::items(sd).into_iter().map(|c| (c.id, c.name)).collect();
-    let new_abilities = sango_core::custom_ability::names(sd);
+    let new_moves = gen6_core::custom_item::moves(sd).into_iter().map(|c| (c.id, c.name)).collect();
+    let new_items = gen6_core::custom_item::items(sd).into_iter().map(|c| (c.id, c.name)).collect();
+    let new_abilities = gen6_core::custom_ability::names(sd);
     live.moves = with_changes(live.moves, changed_lines(sd, game.as_ref(), MOVE_FILE, &crate::move_names::MOVE), new_moves);
     live.items = with_changes(live.items, changed_lines(sd, game.as_ref(), ITEM_FILE, &names::ITEM), new_items);
     live.abilities = with_changes(live.abilities, changed_lines(sd, game.as_ref(), ABILITY_FILE, &names::ABILITY), new_abilities);
@@ -203,7 +203,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> SdCard {
-        let folder = std::env::temp_dir().join(format!("sango_live_names_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_live_names_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         SdCard::open_with(folder.to_str().unwrap(), None).unwrap()

@@ -1,6 +1,6 @@
 # Where the files are
 
-Sango Studio keeps all its files in a folder of the computer, the workspace: `%APPDATA%\SangoStudio\workspace` (the variable `SANGO_WORKSPACE` chooses another folder). The folder `sango-studio` of the SD card only gets the files that the plugin reads, and the studio copies them there each time that it writes them. The two folders have the same layout.
+Gen6 Studio keeps all its files in a folder of the computer, the workspace: `%APPDATA%\Gen6Studio\workspace` (the variable `GEN6_WORKSPACE` chooses another folder). The folder `gen6-studio` of the SD card only gets the files that the plugin reads, and the studio copies them there each time that it writes them. The two folders have the same layout.
 
 Each folder is named for what it holds. The files that replace a file of the game are named by the number of the file in the game archive (`98.bin`) and a folder also has `index.bin`, the list of its files for the plugin.
 
@@ -34,8 +34,8 @@ Each folder is named for what it holds. The files that replace a file of the gam
 | `overworld/land`, `overworld/area`, `overworld/matrix`, `overworld/zone`, `overworld/model` | The blocks, the tilesets, the matrices, the zones (the events, and the wild Pokémon of the Encounter page) and the models of the characters that the Overworld page writes. | yes, on the SD card only |
 | `reload.bin` | The counter that tells the plugin that a file changed. | yes |
 
-All that the studio writes is in the folder `sango-studio`, the 3D models too (they are only on the SD card, not on the computer). The older models in `sango/pokemodel` move in at the next opening.
+All that the studio writes is in the folder `gen6-studio`, the 3D models too (they are only on the SD card, not on the computer). The older models in `sango/pokemodel` move in at the next opening.
 
-The Overworld page keeps its own settings (the last block, the stars of the catalogue) in `overworld/` of the workspace. The scripts and the text files of the maps (`scripts.txt`, the events) stay in the folder `sango` of the SD card, because the editors of the plugin write them too.
+The Overworld page keeps its own settings (the last block, the stars of the catalogue) in `overworld/` of the workspace. The scripts and the text files of the maps (`scripts.txt`, the events) stay in the folder `gen6` of the SD card, because the editors of the plugin write them too.
 
-When the studio opens the SD card, the maps that the older editor wrote in `sango` (`land`, `area`, `matrix`, `zone`, `overworld_model`) come to `overworld/`, and the files that older versions wrote there come to the workspace and get their new place (`pokemon/data` is now `species/data`, `pokemon/experience` is `leveling_rate`, `text` is `game_text`, the files by species and form of the moves and of the evolutions get the number of their file), and the SD card keeps only the files of the list above.
+When the studio opens the SD card, the maps that the older editor wrote in `gen6` (`land`, `area`, `matrix`, `zone`, `overworld_model`) come to `overworld/`, and the files that older versions wrote there come to the workspace and get their new place (`pokemon/data` is now `species/data`, `pokemon/experience` is `leveling_rate`, `text` is `game_text`, the files by species and form of the moves and of the evolutions get the number of their file), and the SD card keeps only the files of the list above.

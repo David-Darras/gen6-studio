@@ -1,6 +1,6 @@
 """Writes module/character/src/names.rs: the names of the models of the characters of the overworld.
 
-The names come from the enum class `overworld::ModelId` of the Sango plugin (lib/include/overworld/constant/model.h).
+The names come from the enum class `overworld::ModelId` of the Gen6 plugin (lib/include/overworld/constant/model.h).
 
   python tools/gen_character_names.py <folder of the plugin repository>
 """

@@ -16,10 +16,10 @@
 //! The tab New game: where a new game starts. It shows the values of the game, and writes only the ones that differ.
 
 use crate::list::{Choices, Setting, Value};
-use sango_core::{Dump, SdCard};
-use sango_ui::picker::{picker, Group};
-use sango_ui::{egui, focus, widget};
-use sango_zone::data::{self as zone, Store};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::{egui, focus, widget};
+use gen6_zone::data::{self as zone, Store};
 
 /// The key of the first map, and the keys of the place on this map.
 pub const MAP: &str = "new_game.start_zone";
@@ -87,10 +87,10 @@ pub fn place_widget(ui: &mut egui::Ui, choices: &mut Choices, maps: &[StartMap])
         Value::Whole(n) => n,
         _ => 0,
     };
-    let mut fields = sango_overworld::PlaceFields { map: chosen_map(choices), x: whole(choices, PLACE[0]), z: whole(choices, PLACE[1]), height: whole(choices, PLACE[2]) as f32 };
+    let mut fields = gen6_overworld::PlaceFields { map: chosen_map(choices), x: whole(choices, PLACE[0]), z: whole(choices, PLACE[1]), height: whole(choices, PLACE[2]) as f32 };
     let list: Vec<(u16, String)> = maps.iter().map(|m| (m.id, label(m))).collect();
     let before = fields;
-    if sango_overworld::place_widget(ui, "feature_start_place", "Features", &mut fields, Some(&list), true) {
+    if gen6_overworld::place_widget(ui, "feature_start_place", "Features", &mut fields, Some(&list), true) {
         let keep = |choices: &mut Choices, key: &str, value: i32| {
             let normal = game_value(crate::list::find(key).unwrap(), choices, maps);
             if Value::Whole(value) == normal {
@@ -132,10 +132,10 @@ pub fn value_widget(ui: &mut egui::Ui, setting: &Setting, value: &mut Value, map
             }
         }
         "new_game.start_facing" => {
-            let shown = usize::try_from(*number).ok().and_then(|at| FACINGS.get(at)).map_or_else(|| sango_ui::picker::numbered(*number, FACINGS.len(), "Unknown"), |name| sango_ui::picker::numbered(*number, FACINGS.len(), name));
-            let combo = sango_ui::menu::ComboBox::from_id_salt("feature_start_facing").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+            let shown = usize::try_from(*number).ok().and_then(|at| FACINGS.get(at)).map_or_else(|| gen6_ui::picker::numbered(*number, FACINGS.len(), "Unknown"), |name| gen6_ui::picker::numbered(*number, FACINGS.len(), name));
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("feature_start_facing").selected_text(shown).width(260.0).show_ui(ui, |ui| {
                 for (at, name) in FACINGS.iter().enumerate() {
-                    widget::menu_value(ui, number, at as i32, &sango_ui::picker::numbered(at, FACINGS.len(), name));
+                    widget::menu_value(ui, number, at as i32, &gen6_ui::picker::numbered(at, FACINGS.len(), name));
                 }
             });
             focus::combo_arrows(ui, &combo.response, number, &[0, 1, 2, 3]);
@@ -153,7 +153,7 @@ mod test {
     /// With the dump: the page shows where the game starts.
     #[test]
     fn a_new_game_starts_in_the_truck() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let maps = read_maps(&Dump::open(&root).unwrap(), None);
         let mut choices = Choices::new();
         let shown = |choices: &Choices| [MAP, PLACE[0], PLACE[1], PLACE[2], PLACE[3]].map(|key| game_value(find(key).unwrap(), choices, &maps));

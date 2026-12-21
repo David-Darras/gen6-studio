@@ -19,7 +19,7 @@
 //! for all the forms. The Egg of the species shows the model and the icon of the design, which can be any species of the game or of a
 //! pack (for example an Egg model that a pack added as a species). The plugin uses each line of the file.
 
-/// The file of the list, in the folder of Sango Studio on the SD card.
+/// The file of the list, in the folder of Gen6 Studio on the SD card.
 pub const PATH: &str = "species/egg_designs.csv";
 
 /// The most lines that a list holds: the plugin reads this number of lines.
@@ -68,7 +68,7 @@ impl List {
 
     /// The text of the file.
     pub fn text(&self) -> String {
-        let mut text = String::from("# species,form,design_species,design_form. The form -1 is for all the forms. Sango Studio writes this file.\n");
+        let mut text = String::from("# species,form,design_species,design_form. The form -1 is for all the forms. Gen6 Studio writes this file.\n");
         for entry in &self.entries {
             text.push_str(&format!("{},{},{},{}\n", entry.species, entry.form, entry.design_species, entry.design_form));
         }

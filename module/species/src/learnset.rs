@@ -17,24 +17,24 @@
 //!
 //! | Group | Where it comes from | What the user can do |
 //! | --- | --- | --- |
-//! | Level up | the archive 191 (see `sango_core::learnset`) | change the level and the move, add, delete |
+//! | Level up | the archive 191 (see `gen6_core::learnset`) | change the level and the move, add, delete |
 //! | Egg moves | the archive 190 | change the move, add, delete |
 //! | Tutor | the bits of the tutors in the species data | add, delete |
 //! | TM/HM | the bits of the TMs and HMs in the species data | add, delete |
 //!
 //! Every row has the columns of the move tables of Bulbapedia: Level, Move, Type, Category, Power, Accuracy
-//! and PP. The level-up moves and the egg moves have their own files on the SD card (see `sango_core::learnset`
+//! and PP. The level-up moves and the egg moves have their own files on the SD card (see `gen6_core::learnset`
 //! for the paths and the layout). The TMs and the tutors are bits of the species data file.
 
 use crate::data::SpeciesData;
 use crate::learnset_csv;
 use crate::machines::{machine_name, moves as machine_moves, tutor_moves, BP_TUTORS, MACHINES};
 use crate::move_names::MOVE;
-use sango_core::learnset::{self, EggMoves, LevelUp, LevelUpMove, MAX_LEVEL_UP_MOVES};
-use sango_core::moves::{Category, MoveTable};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::learnset::{self, EggMoves, LevelUp, LevelUpMove, MAX_LEVEL_UP_MOVES};
+use gen6_core::moves::{Category, MoveTable};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// The groups of moves, with the name of their button.
 const GROUPS: [&str; 4] = ["Level up", "Egg moves", "Tutor", "TM/HM"];
@@ -109,11 +109,11 @@ fn compare_moves(
     descending: bool,
     a_first: (u16, &str),
     a_id: u16,
-    a_info: Option<sango_core::moves::Move>,
+    a_info: Option<gen6_core::moves::Move>,
     a_index: usize,
     b_first: (u16, &str),
     b_id: u16,
-    b_info: Option<sango_core::moves::Move>,
+    b_info: Option<gen6_core::moves::Move>,
     b_index: usize,
 ) -> std::cmp::Ordering {
     let ord = match col {
@@ -126,12 +126,12 @@ fn compare_moves(
         }
         SortColumn::Move => move_name(a_id).to_lowercase().cmp(&move_name(b_id).to_lowercase()),
         SortColumn::Type => {
-            let a_type = a_info.map_or_else(|| "-".to_string(), |m| sango_species_base::type_name(m.kind));
-            let b_type = b_info.map_or_else(|| "-".to_string(), |m| sango_species_base::type_name(m.kind));
+            let a_type = a_info.map_or_else(|| "-".to_string(), |m| gen6_species_base::type_name(m.kind));
+            let b_type = b_info.map_or_else(|| "-".to_string(), |m| gen6_species_base::type_name(m.kind));
             a_type.cmp(&b_type)
         }
         SortColumn::Category => {
-            let cat_val = |c: Option<sango_core::moves::Move>| match c.map(|m| m.category) {
+            let cat_val = |c: Option<gen6_core::moves::Move>| match c.map(|m| m.category) {
                 Some(Category::Physical) => 0,
                 Some(Category::Special) => 1,
                 Some(Category::Status) => 2,
@@ -293,7 +293,7 @@ pub(crate) fn type_pill(painter: &egui::Painter, left_center: egui::Pos2, kind: 
     let fill = type_color(kind);
     let light = fill.r() as u32 * 299 + fill.g() as u32 * 587 + fill.b() as u32 * 114 > 170_000;
     let ink = if light { egui::Color32::from_rgb(40, 40, 50) } else { color::WHITE };
-    pill(painter, left_center, &sango_species_base::type_name(kind), fill, ink, font_size)
+    pill(painter, left_center, &gen6_species_base::type_name(kind), fill, ink, font_size)
 }
 
 /// An entry of a list of choices.
@@ -309,14 +309,14 @@ pub(crate) struct Choice {
 /// and the arrows give the step to the value before or after.
 fn closed_menu_step(ui: &mut egui::Ui, id: egui::Id, anchor: &egui::Response) -> isize {
     let open = ui.memory(|m| m.is_popup_open(id));
-    if !sango_ui::focus::focus(ui, id, anchor.rect, anchor.clicked(), true, Some(anchor)) || open {
+    if !gen6_ui::focus::focus(ui, id, anchor.rect, anchor.clicked(), true, Some(anchor)) || open {
         return 0;
     }
     if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter) || i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
         ui.memory_mut(|m| m.open_popup(id));
         return 0;
     }
-    sango_ui::focus::steps(ui, false)
+    gen6_ui::focus::steps(ui, false)
 }
 
 /// The line after `step` in `lines`, from the line `current` (the first line when `current` is not in the list).
@@ -325,7 +325,7 @@ fn line_after<T: Copy + PartialEq>(lines: &[T], current: T, step: isize) -> Opti
         return None;
     }
     match lines.iter().position(|&line| line == current) {
-        Some(at) => sango_ui::focus::stepped(at, step, lines.len()).map(|to| lines[to]),
+        Some(at) => gen6_ui::focus::stepped(at, step, lines.len()).map(|to| lines[to]),
         None => lines.first().copied(),
     }
 }
@@ -367,8 +367,8 @@ pub(crate) fn choose(ui: &mut egui::Ui, id: egui::Id, anchor: &egui::Response, o
         // The line of the keys: the one of the value, or the one that the arrows reached in a menu without a value.
         let of_value = current.and_then(|value| found.iter().position(|c| c.value == value));
         let mut place = of_value.unwrap_or_else(|| ui.data(|d| d.get_temp::<usize>(place_id)).unwrap_or(0)).min(found.len() - 1);
-        let step = sango_ui::focus::steps(ui, false);
-        if let Some(to) = sango_ui::focus::stepped(place, step, found.len()) {
+        let step = gen6_ui::focus::steps(ui, false);
+        if let Some(to) = gen6_ui::focus::stepped(place, step, found.len()) {
             place = to;
             if current.is_some() {
                 arrowed = Some(found[place].value);
@@ -410,7 +410,7 @@ pub(crate) fn choose(ui: &mut egui::Ui, id: egui::Id, anchor: &egui::Response, o
                         let width = if crate::battle_icons::type_texture(ui.ctx(), kind).is_some() {
                             crate::battle_icons::ICON_SIZE.x
                         } else {
-                            ui.painter().layout_no_wrap(sango_species_base::type_name(kind), egui::FontId::proportional(11.5), color::WHITE).size().x + 18.0
+                            ui.painter().layout_no_wrap(gen6_species_base::type_name(kind), egui::FontId::proportional(11.5), color::WHITE).size().x + 18.0
                         };
                         type_pill(ui.painter(), egui::pos2(rect.right() - width - 6.0, rect.center().y), kind, 11.5);
                     }
@@ -467,7 +467,7 @@ pub struct Learnset {
 impl Learnset {
     /// Opens the archives of a dump. The moves of the species are read when the species is loaded.
     pub fn open(&mut self, dump: &Dump) {
-        self.moves = Garc::open(&dump.archive(sango_core::moves::ARCHIVE)).and_then(|garc| MoveTable::from_garc(&garc)).ok();
+        self.moves = Garc::open(&dump.archive(gen6_core::moves::ARCHIVE)).and_then(|garc| MoveTable::from_garc(&garc)).ok();
         self.level_up_archive = Garc::open(&dump.archive(learnset::LEVEL_UP_ARCHIVE)).ok();
         self.egg_archive = Garc::open(&dump.archive(learnset::EGG_ARCHIVE)).ok();
         self.species_archive = Garc::open(&dump.archive(crate::ARCHIVE)).ok();
@@ -524,7 +524,7 @@ impl Learnset {
     }
 
     /// Information about a move from its number.
-    fn move_info(&self, id: u16) -> Option<sango_core::moves::Move> {
+    fn move_info(&self, id: u16) -> Option<gen6_core::moves::Move> {
         self.moves.as_ref().and_then(|table| table.get(id as usize).copied()).or_else(|| crate::custom_moves::info_of(id))
     }
 
@@ -754,7 +754,7 @@ impl Learnset {
     }
 
     /// Paints one row in the move picker dropdown.
-    fn paint_move_picker_row(ui: &egui::Ui, rect: egui::Rect, id: u16, info: Option<sango_core::moves::Move>) {
+    fn paint_move_picker_row(ui: &egui::Ui, rect: egui::Rect, id: u16, info: Option<gen6_core::moves::Move>) {
         let y = rect.center().y;
         let left = rect.left();
         ui.painter().text(egui::pos2(left + 8.0, y), egui::Align2::LEFT_CENTER, move_name(id), egui::FontId::proportional(13.5), color::text());
@@ -794,12 +794,12 @@ impl Learnset {
             let ord = match col {
                 MoveSortColumn::Move => move_name(a).to_lowercase().cmp(&move_name(b).to_lowercase()),
                 MoveSortColumn::Type => {
-                    let a_type = a_info.map_or_else(|| "-".to_string(), |m| sango_species_base::type_name(m.kind));
-                    let b_type = b_info.map_or_else(|| "-".to_string(), |m| sango_species_base::type_name(m.kind));
+                    let a_type = a_info.map_or_else(|| "-".to_string(), |m| gen6_species_base::type_name(m.kind));
+                    let b_type = b_info.map_or_else(|| "-".to_string(), |m| gen6_species_base::type_name(m.kind));
                     a_type.cmp(&b_type).then_with(|| move_name(a).cmp(&move_name(b)))
                 }
                 MoveSortColumn::Category => {
-                    let cat_val = |c: Option<sango_core::moves::Move>| match c.map(|m| m.category) {
+                    let cat_val = |c: Option<gen6_core::moves::Move>| match c.map(|m| m.category) {
                         Some(Category::Physical) => 0,
                         Some(Category::Special) => 1,
                         Some(Category::Status) => 2,
@@ -808,15 +808,15 @@ impl Learnset {
                     cat_val(a_info).cmp(&cat_val(b_info)).then_with(|| move_name(a).cmp(&move_name(b)))
                 }
                 MoveSortColumn::Power => {
-                    let p = |m: Option<sango_core::moves::Move>| m.map_or(0, |x| if x.power <= 1 { 0 } else { x.power });
+                    let p = |m: Option<gen6_core::moves::Move>| m.map_or(0, |x| if x.power <= 1 { 0 } else { x.power });
                     p(a_info).cmp(&p(b_info)).then_with(|| move_name(a).cmp(&move_name(b)))
                 }
                 MoveSortColumn::Accuracy => {
-                    let acc = |m: Option<sango_core::moves::Move>| m.map_or(0, |x| if x.accuracy == 0 || x.accuracy > 100 { 0 } else { x.accuracy });
+                    let acc = |m: Option<gen6_core::moves::Move>| m.map_or(0, |x| if x.accuracy == 0 || x.accuracy > 100 { 0 } else { x.accuracy });
                     acc(a_info).cmp(&acc(b_info)).then_with(|| move_name(a).cmp(&move_name(b)))
                 }
                 MoveSortColumn::Pp => {
-                    let pp = |m: Option<sango_core::moves::Move>| m.map_or(0, |x| x.pp);
+                    let pp = |m: Option<gen6_core::moves::Move>| m.map_or(0, |x| x.pp);
                     pp(a_info).cmp(&pp(b_info)).then_with(|| move_name(a).cmp(&move_name(b)))
                 }
             };
@@ -848,7 +848,7 @@ impl Learnset {
             let is_num = num_query == Some(id as usize);
             let type_match = self
                 .move_info(id)
-                .map(|m| sango_species_base::type_name(m.kind))
+                .map(|m| gen6_species_base::type_name(m.kind))
                 .map_or(false, |t| t.to_lowercase().starts_with(&query));
 
             if is_num || name.starts_with(&query) {
@@ -968,8 +968,8 @@ impl Learnset {
 
                 let of_value = current.and_then(|value| matches.iter().position(|&m| m == value));
                 let mut place = of_value.unwrap_or_else(|| ui.data(|d| d.get_temp::<usize>(place_id)).unwrap_or(0)).min(matches.len() - 1);
-                let step = sango_ui::focus::steps(ui, false);
-                if let Some(to) = sango_ui::focus::stepped(place, step, matches.len()) {
+                let step = gen6_ui::focus::steps(ui, false);
+                if let Some(to) = gen6_ui::focus::stepped(place, step, matches.len()) {
                     place = to;
                     if current.is_some() {
                         arrowed = Some(matches[place]);
@@ -1452,8 +1452,8 @@ mod test {
 
     #[test]
     fn compare_moves_sorts_by_level_move_type_and_stats() {
-        let m1 = sango_core::moves::Move { kind: 0, category: Category::Physical, power: 50, accuracy: 100, pp: 35 };
-        let m2 = sango_core::moves::Move { kind: 9, category: Category::Special, power: 90, accuracy: 100, pp: 15 };
+        let m1 = gen6_core::moves::Move { kind: 0, category: Category::Physical, power: 50, accuracy: 100, pp: 35 };
+        let m2 = gen6_core::moves::Move { kind: 9, category: Category::Special, power: 90, accuracy: 100, pp: 15 };
 
         // Level ascending: 5 < 10
         assert_eq!(
@@ -1545,8 +1545,8 @@ mod test {
     /// the SD card and read again.
     #[test]
     fn the_moves_of_bulbasaur_are_read_drawn_changed_and_saved() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_learnset_test_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_learnset_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let mut learnset = Learnset::default();

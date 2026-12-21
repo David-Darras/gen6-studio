@@ -25,9 +25,9 @@
 //! | Texts | `text` |
 
 use crate::{csv, data, texts, Move};
-use sango_core::{Backup, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{Backup, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::path::Path;
 
 /// How many undo steps are kept.
@@ -64,7 +64,7 @@ impl Part {
         match self {
             Part::Data => data::SD_FOLDER,
             Part::Texts => "game_text",
-            Part::Reactions => sango_rules::game_files::MOVES.folder,
+            Part::Reactions => gen6_rules::game_files::MOVES.folder,
         }
     }
 }
@@ -114,7 +114,7 @@ impl Move {
         self.loaded = None;
         self.list_names = None;
         self.texts.reload();
-        self.game_rules = sango_rules::game_files::Store::new(&sango_rules::game_files::MOVES);
+        self.game_rules = gen6_rules::game_files::Store::new(&gen6_rules::game_files::MOVES);
         self.draft = None;
     }
 
@@ -300,7 +300,7 @@ impl Move {
 
     /// Writes the CSV files of the ticked parts in a folder that the user chooses.
     fn export_csv_files(&mut self, session: &Session) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return };
         let sd = session.sd.as_ref();
         let mut written = Vec::new();
         let mut result: Result<(), String> = Ok(());
@@ -338,7 +338,7 @@ impl Move {
     /// Reads the CSV files of the ticked parts from a folder that the user chooses, checks them, and writes the changes.
     fn import_csv_files(&mut self, session: &Session) {
         let Some(sd) = session.sd.as_ref() else { return };
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return };
         let parts: Vec<Part> = CSV_PARTS.iter().enumerate().filter(|(place, _)| self.tools.csv_parts[*place]).map(|(_, (part, _, _))| *part).collect();
         let backup = snapshot(sd, &parts, format!("Import of CSV files from {}", folder.display()));
         let mut report = Vec::new();
@@ -379,7 +379,7 @@ impl Move {
                 let written = csv::apply(&rows, &data, sd)?;
                 // A file that is the same as the game is not a change: it goes away.
                 let romfs = |name: &str| name.parse::<usize>().ok().and_then(|id| self.bundle.as_ref()?.resource(id)).map(|bytes| bytes.to_vec());
-                sango_core::modified::remove_unchanged(sd, crate::data::SD_FOLDER, &romfs)?;
+                gen6_core::modified::remove_unchanged(sd, crate::data::SD_FOLDER, &romfs)?;
                 Ok(written)
             }
             Part::Texts => {
@@ -395,15 +395,15 @@ impl Move {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::Dump;
+    use gen6_core::Dump;
 
     /// With the dump of the game: a reset of one move reaches that move only, a reset of the texts keeps the data, and an
     /// undo gives the files back.
     #[test]
     fn the_resets_reach_the_scope_and_the_parts_and_can_be_undone() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let folder = std::env::temp_dir().join(format!("sango_move_tools_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_move_tools_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };

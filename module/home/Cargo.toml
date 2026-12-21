@@ -1,11 +1,11 @@
 [package]
-name = "sango-home"
+name = "gen6-home"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The start page of Sango Studio: the dump of the game."
+description = "The start page of Gen6 Studio: the dump of the game."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true

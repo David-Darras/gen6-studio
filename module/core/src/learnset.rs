@@ -207,7 +207,7 @@ mod test {
     /// that Bulbapedia gives (Generation VI).
     #[test]
     fn the_learnsets_of_the_dump_are_the_ones_of_bulbapedia() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let level_up = crate::Garc::open(&dump.archive(LEVEL_UP_ARCHIVE)).unwrap();
         assert_eq!(level_up.file_count(), 826);

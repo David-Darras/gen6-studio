@@ -17,9 +17,9 @@
 //! save), and before each name the tag that the game shows for a Pokémon of this language (`ENG`, `FRA`...).
 
 use eframe::egui;
-use sango_core::language_tags::{self, Picture};
-use sango_core::text::LANGUAGES;
-use sango_core::Dump;
+use gen6_core::language_tags::{self, Picture};
+use gen6_core::text::LANGUAGES;
+use gen6_core::Dump;
 use std::path::PathBuf;
 use std::sync::Mutex;
 

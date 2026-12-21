@@ -17,8 +17,8 @@
 
 use crate::list::{self, Choices, Setting, PATH, SETTINGS, TITLE_KEYS, TITLE_PAGE};
 use crate::page::{read_some, setting_cards, write_some};
-use sango_core::SdCard;
-use sango_ui::{egui, history::History};
+use gen6_core::SdCard;
+use gen6_ui::{egui, history::History};
 
 fn on_title(key: &str) -> bool {
     key.starts_with(TITLE_KEYS)

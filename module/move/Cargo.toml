@@ -1,16 +1,16 @@
 [package]
-name = "sango-move"
+name = "gen6-move"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The move editor of Sango Studio."
+description = "The move editor of Gen6 Studio."
 
 [dependencies]
-sango-core.workspace = true
-sango-choreography.workspace = true
-sango-species-base.workspace = true
-sango-species.workspace = true
+gen6-core.workspace = true
+gen6-choreography.workspace = true
+gen6-species-base.workspace = true
+gen6-species.workspace = true
 rfd.workspace = true
-sango-ui.workspace = true
+gen6-ui.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
-sango-rules.workspace = true
+gen6-rules.workspace = true

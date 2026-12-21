@@ -26,8 +26,8 @@
 //! A map pack has also the events (part 1, the page World), the scripts (part 2) and the wild Pokémon (part 3, the page
 //! Encounter): they stay as they are. A file that is again the one of the game leaves the SD card.
 
-use sango_core::text::{self, TextFile, LANGUAGES};
-use sango_core::{bundle, file_lists, lz, Dump, Garc, SdCard};
+use gen6_core::text::{self, TextFile, LANGUAGES};
+use gen6_core::{bundle, file_lists, lz, Dump, Garc, SdCard};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -140,7 +140,7 @@ impl Settings {
 
     /// The field as the game that is open keeps it: X and Y have other places for some values, and no place for some others.
     fn resolve(field: Field) -> Option<Field> {
-        if !sango_core::game::Game::current().is_x_y() {
+        if !gen6_core::game::Game::current().is_x_y() {
             return Some(field);
         }
         let moved = |at: usize, bytes: usize, shift: u32, bits: u32, signed: bool| Some(Field { key: field.key, at, bytes, shift, bits, signed });
@@ -354,7 +354,7 @@ impl Store {
     /// The number of maps: the files of the archive without the table of all the maps and the file after it.
     pub fn zone_count(&self) -> usize {
         // Omega Ruby and Alpha Sapphire have one more file after the table.
-        self.zones.file_count().saturating_sub(if sango_core::game::Game::current().is_x_y() { 1 } else { 2 })
+        self.zones.file_count().saturating_sub(if gen6_core::game::Game::current().is_x_y() { 1 } else { 2 })
     }
 
     /// The file of the table of the settings of all the maps.
@@ -375,9 +375,9 @@ impl Store {
         }
     }
 
-    /// The maps that Sango Studio made.
+    /// The maps that Gen6 Studio made.
     pub fn made_maps(sd: &SdCard) -> Vec<usize> {
-        sango_overworld::names::made_maps(&sd.overworld_folder().join("zone"))
+        gen6_overworld::names::made_maps(&sd.overworld_folder().join("zone"))
     }
 
     fn zone_pack(&self, sd: Option<&SdCard>, zone: usize) -> Result<Vec<u8>, String> {
@@ -392,13 +392,13 @@ impl Store {
         let pack = self.zone_pack(sd, zone)?;
         let parts = bundle::split(&pack)?.1;
         let part = |n: usize| parts.get(n).copied().ok_or_else(|| "The file of the map has not all its parts.".to_string());
-        let water = if sango_core::game::Game::current().is_x_y() { Water([0; WATER_SIZE]) } else { Water::parse(part(WATER_PART)?)? };
+        let water = if gen6_core::game::Game::current().is_x_y() { Water([0; WATER_SIZE]) } else { Water::parse(part(WATER_PART)?)? };
         Ok((Settings::parse(part(SETTINGS_PART)?)?, water))
     }
 
     /// The camera that an area uses, and its cameras.
     pub fn cameras(&self, sd: Option<&SdCard>, area: usize) -> Result<(u16, Vec<Camera>), String> {
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             // The cameras of X and Y are not described: the page shows none.
             return Ok((0, vec![Camera([0; CAMERA_SIZE]); CAMERA_COUNT]));
         }
@@ -450,7 +450,7 @@ impl Store {
         let mut first = parts[SETTINGS_PART].to_vec();
         first[..SETTINGS_SIZE].copy_from_slice(&settings.0);
         let mut pack = bundle::replace_part_with(&current, SETTINGS_PART, &first, 4)?;
-        if !sango_core::game::Game::current().is_x_y() {
+        if !gen6_core::game::Game::current().is_x_y() {
             let mut surfaces = parts[WATER_PART].to_vec();
             surfaces[..WATER_SIZE].copy_from_slice(&water.0);
             pack = bundle::replace_part_with(&pack, WATER_PART, &surfaces, 4)?;
@@ -484,7 +484,7 @@ impl Store {
 
     /// Writes the camera that an area uses, and its cameras.
     fn save_cameras(&self, sd: &SdCard, area: usize, used: u16, cameras: &[Camera]) -> Result<(), String> {
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             return Ok(());
         }
         let (old_used, old_cameras) = self.cameras(Some(sd), area)?;
@@ -549,7 +549,7 @@ impl Store {
         self.save_settings(sd, edit.zone, &edit.settings, &edit.water)?;
         // A new map has its name in the list of the plugin: it follows the name of the place (English).
         match edit.names.get(&(2, edit.settings.get(PLACE_NAME) as usize)) {
-            Some(name) => sango_overworld::rename_map(&sd.overworld_folder().join("zone"), edit.zone, name),
+            Some(name) => gen6_overworld::rename_map(&sd.overworld_folder().join("zone"), edit.zone, name),
             None => Ok(()),
         }
     }
@@ -630,7 +630,7 @@ mod test {
 
     #[test]
     fn the_settings_of_x_and_y_have_their_own_places() {
-        use sango_core::game::Game;
+        use gen6_core::game::Game;
         // Process-wide state: this is the only test of the crate that changes the game, and it puts it back.
         Game::set_current(Game::X);
         let mut settings = Settings([0; SETTINGS_SIZE]);
@@ -669,8 +669,8 @@ mod test {
     }
 
     fn setup(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
-        let folder = std::env::temp_dir().join(format!("sango_zone_{name}_{}", std::process::id()));
+        let root = std::env::var("GEN6_DUMP").ok()?;
+        let folder = std::env::temp_dir().join(format!("gen6_zone_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

@@ -20,14 +20,14 @@
 //! again (0 gives 90 frames). The size is in percent of the size that the game gives the effect, and the place x, y and z is in
 //! percent of the height of the Pokémon, from the middle of its body. The plugin reads the file when a battle starts. The Model tab plays the effect with the model.
 
-use sango_core::model::Model;
-use sango_core::render::Camera;
-use sango_core::{lz, Garc, SdCard};
-use sango_effect::{Effect, Look, Placed, View};
+use gen6_core::model::Model;
+use gen6_core::render::Camera;
+use gen6_core::{lz, Garc, SdCard};
+use gen6_effect::{Effect, Look, Placed, View};
 use std::path::Path;
 use std::rc::Rc;
 
-/// The file of the list, in the folder of Sango Studio on the SD card.
+/// The file of the list, in the folder of Gen6 Studio on the SD card.
 pub const PATH: &str = "species/idle_effects.csv";
 
 /// The archive of the effects.
@@ -93,7 +93,7 @@ impl List {
 
     /// The text of the file.
     pub fn text(&self) -> String {
-        let mut text = String::from("# species,form,effect,frames,size,x,y,z. The form -1 is for all the forms. Sango Studio writes this file.\n");
+        let mut text = String::from("# species,form,effect,frames,size,x,y,z. The form -1 is for all the forms. Gen6 Studio writes this file.\n");
         for entry in &self.entries {
             text.push_str(&format!("{},{},{},{},{},{},{},{}\n", entry.species, entry.form, entry.effect, entry.frames, entry.size, entry.x, entry.y, entry.z));
         }
@@ -140,11 +140,11 @@ pub fn load_effect(dump_root: Option<&str>, sd_root: Option<&str>, number: u16) 
     let bytes = match from_card {
         Some(bytes) if lz::is_compressed(&bytes) => lz::decompress(&bytes).ok()?,
         Some(bytes) => bytes,
-        None => Garc::open(&sango_core::archive_path(Path::new(dump_root?), EFFECT_ARCHIVE)).ok()?.first_file_decompressed(usize::from(number))?,
+        None => Garc::open(&gen6_core::archive_path(Path::new(dump_root?), EFFECT_ARCHIVE)).ok()?.first_file_decompressed(usize::from(number))?,
     };
     let effect = Effect::parse(&bytes).ok()?;
-    let looks = sango_effect::looks(&effect);
-    let length = sango_effect::length(&effect);
+    let looks = gen6_effect::looks(&effect);
+    let length = gen6_effect::length(&effect);
     Some(Rc::new(Played { number, effect, looks, length }))
 }
 
@@ -168,7 +168,7 @@ pub fn model_height(model: &Model) -> f32 {
 }
 
 /// Puts the effect over the picture of a model. `pixels` is the picture (RGBA, `side` by `side`, transparent around the model),
-/// `frame` is the centre and the size that the picture shows (see `sango_core::render::frame_of`), `height` is the height of the model.
+/// `frame` is the centre and the size that the picture shows (see `gen6_core::render::frame_of`), `height` is the height of the model.
 /// The effect stands in the middle of the model, as it does in a battle, and its size follows the height of the Pokémon.
 pub fn over_model(pixels: &[u8], side: usize, camera: &Camera, frame: ([f32; 3], f32), height: f32, played: &Played, entry: &Entry, effect_frame: f32, background: [u8; 3]) -> Vec<u8> {
     let (centre, radius) = frame;
@@ -191,9 +191,9 @@ pub fn over_model(pixels: &[u8], side: usize, camera: &Camera, frame: ([f32; 3],
     let size = (height * 0.01).max(0.05) * f32::from(entry.size) / 100.0;
     let shift = [f32::from(entry.x), f32::from(entry.y), f32::from(entry.z)].map(|percent| percent / 100.0 * height);
     let origin = [centre[0] + shift[0], centre[1] + shift[1], centre[2] + shift[2]];
-    let placed = [Placed { effect: &played.effect, looks: &played.looks, frame: effect_frame, stop: None, origin, axes: sango_effect::turned_axes([0.0; 3]), scale: [size; 3] }];
-    let (seen, _) = sango_effect::seen(&placed, &view, 1.0);
-    sango_effect::mix(&seen, &view, &mut canvas, None, side, side);
+    let placed = [Placed { effect: &played.effect, looks: &played.looks, frame: effect_frame, stop: None, origin, axes: gen6_effect::turned_axes([0.0; 3]), scale: [size; 3] }];
+    let (seen, _) = gen6_effect::seen(&placed, &view, 1.0);
+    gen6_effect::mix(&seen, &view, &mut canvas, None, side, side);
     let mut out = vec![255u8; side * side * 4];
     for (at, color) in canvas.iter().enumerate() {
         for channel in 0..3 {
@@ -234,17 +234,17 @@ mod tests {
         assert_eq!(list.find(25, 0), None);
     }
 
-    /// Writes a picture of a species with an effect, for a look: `SANGO_DUMP` is the dump, `IDLE_OUT` the folder of the pictures.
+    /// Writes a picture of a species with an effect, for a look: `GEN6_DUMP` is the dump, `IDLE_OUT` the folder of the pictures.
     #[test]
     fn a_model_is_drawn_with_an_effect() {
-        let (Ok(root), Ok(out)) = (std::env::var("SANGO_DUMP"), std::env::var("IDLE_OUT")) else { return };
-        let garc = Garc::open(&sango_core::archive_path(Path::new(&root), 8)).unwrap();
+        let (Ok(root), Ok(out)) = (std::env::var("GEN6_DUMP"), std::env::var("IDLE_OUT")) else { return };
+        let garc = Garc::open(&gen6_core::archive_path(Path::new(&root), 8)).unwrap();
         for (species, effect) in [(25usize, 723u16), (6, 723), (382, 5)] {
             let (model, textures) = crate::model_tab::read_game_model(&garc, species, 0).unwrap();
             let by_name = textures.iter().map(|t| (t.name.clone(), t.clone())).collect();
             let camera = Camera::default();
-            let frame = sango_core::render::frame_of(std::slice::from_ref(&model));
-            let pixels = sango_core::render::render(&model, &by_name, &camera, 440, 440);
+            let frame = gen6_core::render::frame_of(std::slice::from_ref(&model));
+            let pixels = gen6_core::render::render(&model, &by_name, &camera, 440, 440);
             let played = load_effect(Some(&root), None, effect).unwrap();
             for step in [10.0f32, 40.0] {
                 let entry = Entry { size: 300, y: 10, ..Entry::new(species as u16, 0, effect, 0) };

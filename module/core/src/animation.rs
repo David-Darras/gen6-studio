@@ -495,7 +495,7 @@ mod test {
     /// With the dump of the game: Bulbasaur hides two vines while it waits, and its eyes have a place for each frame.
     #[test]
     fn the_looks_of_the_dump_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let archive = crate::Garc::open(&crate::Dump::open(&root).unwrap().archive(8)).unwrap();
         let parts = |file: usize| {
             let bytes = archive.first_file(file).unwrap();

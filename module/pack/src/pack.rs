@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! A species pack: the species and the forms that a user can install, in one `.sangopack` file (a ZIP file).
+//! A species pack: the species and the forms that a user can install, in one `.gen6pack` file (a ZIP file).
 //!
 //! The file has one entry, `manifest.json`. It holds the description of the pack and all the data of its species and forms.
 //! The name of a species is its key: two species with the same name cannot be installed together.
@@ -382,7 +382,7 @@ pub struct Pack {
     /// The icons of the items of the game that the pack replaces. The pictures are in `item_icon_files`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub item_icons: Vec<PackItemIcon>,
-    /// The cries of the species of the pack, by [`cry_key`] of the name: the wave archive that the plugin plays (see `sango_cry`),
+    /// The cries of the species of the pack, by [`cry_key`] of the name: the wave archive that the plugin plays (see `gen6_cry`),
     /// read from the pack file. They are in the folder `cries/` of the file.
     #[serde(skip)]
     pub cry_files: std::collections::BTreeMap<String, Vec<u8>>,
@@ -614,7 +614,7 @@ impl Pack {
         Ok(pack)
     }
 
-    /// The bytes of a `.sangopack` file without models. Only a pack that has no model of its own can be written like this.
+    /// The bytes of a `.gen6pack` file without models. Only a pack that has no model of its own can be written like this.
     pub fn to_zip(&self) -> Result<Vec<u8>, String> {
         let mut out = std::io::Cursor::new(Vec::new());
         self.write_zip(&mut out, &mut |name| Err(format!("The model '{name}' has no files.")))?;
@@ -666,7 +666,7 @@ impl Pack {
         Ok(())
     }
 
-    /// Reads the bytes of a `.sangopack` file (the manifest only).
+    /// Reads the bytes of a `.gen6pack` file (the manifest only).
     pub fn from_zip(bytes: &[u8]) -> Result<Pack, String> {
         Pack::read_manifest(std::io::Cursor::new(bytes))
     }

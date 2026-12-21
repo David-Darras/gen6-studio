@@ -48,19 +48,19 @@ pub const BATTLE_BACKGROUNDS: [&str; 93] = [
 ];
 
 /// The musics that the user added in the page Music: the value in the settings of a map, and its name.
-pub fn added_musics(sd: &sango_core::SdCard) -> Vec<(i64, String)> {
-    sango_music::custom::list(sd).into_iter().map(|m| (i64::from(sango_music::custom::id(m.number)), format!("{} (yours)", m.name))).collect()
+pub fn added_musics(sd: &gen6_core::SdCard) -> Vec<(i64, String)> {
+    gen6_music::custom::list(sd).into_iter().map(|m| (i64::from(gen6_music::custom::id(m.number)), format!("{} (yours)", m.name))).collect()
 }
 
 /// The musics of the game: the value in the settings of a map, and its name.
 pub fn musics() -> Vec<(i64, String)> {
-    let mut found: Vec<(i64, String)> = sango_music::ids::STREAMS
+    let mut found: Vec<(i64, String)> = gen6_music::ids::STREAMS
         .iter()
-        .filter(|(_, id)| id >> 16 == sango_music::ids::GROUP_MUSIC)
+        .filter(|(_, id)| id >> 16 == gen6_music::ids::GROUP_MUSIC)
         .map(|&(_, id)| {
             let number = (id & 0xFFFF) as usize;
-            let name = sango_music::names::MUSIC_NAMES.get(number).filter(|name| !name.is_empty()).copied().unwrap_or("Music");
-            (i64::from(id), sango_ui::picker::numbered(number, 0xFFFF, name))
+            let name = gen6_music::names::MUSIC_NAMES.get(number).filter(|name| !name.is_empty()).copied().unwrap_or("Music");
+            (i64::from(id), gen6_ui::picker::numbered(number, 0xFFFF, name))
         })
         .collect();
     found.sort_unstable();

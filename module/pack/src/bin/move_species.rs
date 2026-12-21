@@ -21,8 +21,8 @@
 //! `to` is made when its file does not exist (then `id` and `name` are needed). The models of the species go with them. The
 //! species keep their numbers in the registry: Studio gives them to the new pack when both packs are installed together.
 
-use sango_pack::pack::ModelRef;
-use sango_pack::Pack;
+use gen6_pack::pack::ModelRef;
+use gen6_pack::Pack;
 use std::path::Path;
 
 fn key(name: &str) -> String {
@@ -60,8 +60,8 @@ fn run(args: &[String]) -> Result<String, String> {
             _ => from.read_model(name),
         }
     };
-    let temp_from = from_file.with_extension("sangopack.tmp");
-    let temp_to = to_file.with_extension("sangopack.tmp");
+    let temp_from = from_file.with_extension("gen6pack.tmp");
+    let temp_to = to_file.with_extension("gen6pack.tmp");
     new_from.save_with_models(&temp_from, &mut |name| from.read_model(name))?;
     new_to.save_with_models(&temp_to, &mut |name| model_for(name, &to_old))?;
     std::fs::rename(&temp_from, from_file).map_err(|e| e.to_string())?;

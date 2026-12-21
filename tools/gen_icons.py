@@ -7,7 +7,7 @@ Pokemon icons.
 
   python tools/gen_icons.py <path of the plugin repository>
 
-The path can also come from the environment variable SANGO_PLUGIN.
+The path can also come from the environment variable GEN6_PLUGIN.
 """
 
 import os
@@ -27,7 +27,7 @@ def plugin_path():
     """The path of the plugin repository, from the command line or the environment."""
     if len(sys.argv) > 1:
         return sys.argv[1]
-    path = os.environ.get("SANGO_PLUGIN")
+    path = os.environ.get("GEN6_PLUGIN")
     if path:
         return path
     sys.exit("Give the path of the plugin repository: python tools/gen_icons.py <path>")

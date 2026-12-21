@@ -738,11 +738,11 @@ mod test {
         assert_eq!(morton_position(63), (7, 7));
     }
 
-    /// With the dump of the game: set `SANGO_DUMP`. Every file of the archive 91 (the Pokémon icons)
+    /// With the dump of the game: set `GEN6_DUMP`. Every file of the archive 91 (the Pokémon icons)
     /// is decompressed, read, decoded and written back to the same bytes.
     #[test]
     fn every_pokemon_icon_of_the_dump_is_read_and_written_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(91)).unwrap();
         let mut checked = 0;
@@ -768,7 +768,7 @@ mod test {
     /// The new image has the same footer and the same pixels as the original.
     #[test]
     fn every_pokemon_icon_of_the_dump_can_be_made_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(91)).unwrap();
         let mut checked = 0;

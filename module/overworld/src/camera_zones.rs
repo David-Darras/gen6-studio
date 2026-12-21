@@ -80,7 +80,7 @@ pub fn copy(source: &[u8], dest: &[u8], from: &[(usize, usize)], to: (usize, usi
     all.extend(came.iter().map(Vec::as_slice));
     let mut part = (all.len() as u32).to_le_bytes().to_vec();
     part.extend(all.concat());
-    part.resize(part.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
+    part.resize(part.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
     Some((part, came.len()))
 }
 

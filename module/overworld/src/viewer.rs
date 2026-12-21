@@ -41,7 +41,7 @@ struct Uniforms { matrix: mat4x4<f32>, params: vec4<f32> };
 @group(0) @binding(0) var<uniform> u: Uniforms;
 @group(1) @binding(0) var picture: texture_2d<f32>;
 @group(1) @binding(1) var smp: sampler;
-// A step of the mix of a material (see `sango_core::model::Stage`).
+// A step of the mix of a material (see `gen6_core::model::Stage`).
 struct Step { color: vec4<u32>, color_operand: vec4<u32>, alpha: vec4<u32>, alpha_operand: vec4<u32>, save: vec4<u32>, constant: vec4<f32> };
 // test: how the opacity is compared (0 no test), with what, 1 for a model that takes a light, 1 for an opaque one.
 // counts: the number of steps, 0 for a material with one picture. place: scale and translation of each picture.
@@ -569,7 +569,7 @@ fn build_gpu(state: &egui_wgpu::RenderState, meshes: &[(usize, Mesh)], textures:
     let device = &state.device;
     let queue = &state.queue;
     let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("sango editor"),
+        label: Some("gen6 editor"),
         source: wgpu::ShaderSource::Wgsl(SHADER.into()),
     });
     let uniform_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -600,7 +600,7 @@ fn build_gpu(state: &egui_wgpu::RenderState, meshes: &[(usize, Mesh)], textures:
     let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x2, 2 => Unorm8x4, 3 => Float32x2, 4 => Float32x2];
     let make_pipeline = |compare: wgpu::CompareFunction, blend: Option<wgpu::BlendState>| {
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sango editor"),
+            label: Some("gen6 editor"),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &module,
@@ -633,7 +633,7 @@ fn build_gpu(state: &egui_wgpu::RenderState, meshes: &[(usize, Mesh)], textures:
     };
     let make_depth_pipeline = || {
         device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("sango editor"),
+            label: Some("gen6 editor"),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module: &module,
@@ -677,7 +677,7 @@ fn build_gpu(state: &egui_wgpu::RenderState, meshes: &[(usize, Mesh)], textures:
     // The selected object is drawn again on the same triangles.
     let overlay = make_pipeline(wgpu::CompareFunction::LessEqual, None);
     let tiles_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("sango editor tiles"),
+        label: Some("gen6 editor tiles"),
         source: wgpu::ShaderSource::Wgsl(TILES_SHADER.into()),
     });
     let tiles_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -686,7 +686,7 @@ fn build_gpu(state: &egui_wgpu::RenderState, meshes: &[(usize, Mesh)], textures:
         push_constant_ranges: &[],
     });
     let tiles_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some("sango editor tiles"),
+        label: Some("gen6 editor tiles"),
         layout: Some(&tiles_layout),
         vertex: wgpu::VertexState {
             module: &tiles_module,
@@ -1067,7 +1067,7 @@ fn tile_style(value: u32) -> (String, [u8; 4]) {
 /// The file that holds the object that the user copied. It is outside the
 /// project, so it works from one block to another (two runs of the tool).
 fn clipboard_path() -> std::path::PathBuf {
-    std::env::temp_dir().join("sango_editor_clipboard.msobj")
+    std::env::temp_dir().join("gen6_editor_clipboard.msobj")
 }
 
 /// What a click hits.
@@ -1232,7 +1232,7 @@ pub struct Viewer {
     pending_map: Option<usize>,
     /// The page of Save waits for a click on the ground: the place that the click gave, with its map.
     pub(crate) place_wanted: bool,
-    pub(crate) place_picked: Option<sango_ui::widget::PlacePicked>,
+    pub(crate) place_picked: Option<gen6_ui::widget::PlacePicked>,
     wanted_map: Option<usize>,
     /// The point of the map under the pointer.
     hover: Option<Vec3>,
@@ -1428,7 +1428,7 @@ fn is_ground_piece(name: &str) -> bool {
 impl Viewer {
     pub fn new(
         state: &egui_wgpu::RenderState,
-        sango_dir: &std::path::Path,
+        gen6_dir: &std::path::Path,
         textures: HashMap<String, Texture>,
         editor: Editor,
         title: String,
@@ -1460,7 +1460,7 @@ impl Viewer {
             }
         }
         let target = if low.x <= high.x { (low + high) * 0.5 } else { Vec3::ZERO };
-        let early_dir = sango_dir.to_string_lossy().to_string();
+        let early_dir = gen6_dir.to_string_lossy().to_string();
         let plugin_folder = std::path::PathBuf::from(&early_dir);
         plugin_dir::set(&plugin_folder);
         events::set_sd_dir(&early_dir);
@@ -1548,7 +1548,7 @@ impl Viewer {
             confirm: None,
             models: {
                 let mut bank = crate::models::ModelBank::new(&arc_for_models);
-                // The models of X and Y for ORAS are in `sango` (or in `sango_off`, when the folder is switched off).
+                // The models of X and Y for ORAS are in `gen6` (or in `gen6_off`, when the folder is switched off).
                 bank.set_overrides(vec![
                     crate::plugin_dir::maps(&default_dir, "overworld_model"),
                     std::path::PathBuf::from(format!("{default_dir}_off")).join("overworld_model"),
@@ -1627,7 +1627,7 @@ impl Viewer {
             .map_or("(choose a world)".to_string(), |a| Self::world_label(a));
         let mut pick: Option<usize> = None;
         ui.horizontal(|ui| {
-            ui.label(sango_ui::widget::hint("World"));
+            ui.label(gen6_ui::widget::hint("World"));
             // A list that opens under a button. A click in the search field must not close it:
             // only a click outside, or a choice, does.
             let button = ui.add(egui::Button::new(format!("{selected}   \u{25be}")).min_size(egui::vec2(250.0, 0.0)));
@@ -1651,8 +1651,8 @@ impl Viewer {
                     .collect();
                 let now = shown.iter().position(|(matrix, _)| Some(*matrix) == current).unwrap_or(0);
                 let mut place = ui.data(|d| d.get_temp::<usize>(place_id)).unwrap_or(now).min(shown.len().saturating_sub(1));
-                let step = sango_ui::focus::steps(ui, false);
-                if let Some(to) = sango_ui::focus::stepped(place, step, shown.len()) {
+                let step = gen6_ui::focus::steps(ui, false);
+                if let Some(to) = gen6_ui::focus::stepped(place, step, shown.len()) {
                     place = to;
                 }
                 if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
@@ -2053,7 +2053,7 @@ impl Viewer {
         self.newmap_cell.1 = self.newmap_cell.1.min(matrix.height.saturating_sub(1));
         let zone_of = |c: usize, r: usize| matrix.zones.get((r * 4) * matrix.width * 4 + c * 4).copied().unwrap_or(0xFFFF);
         let open = self.ev.at().map(|a| (a.column, a.row));
-        sango_ui::widget::help(ui, "The grid of the world: the number is the block, the color is the map. Click a cell. Drag a block to move it, with its maps and events: on another block, the two change places.");
+        gen6_ui::widget::help(ui, "The grid of the world: the number is the block, the color is the map. Click a cell. Drag a block to move it, with its maps and events: on another block, the two change places.");
         // The grid.
         let mut clicked: Option<(usize, usize)> = None;
         let mut moved: Option<((usize, usize), (usize, usize))> = None;
@@ -2186,10 +2186,10 @@ impl Viewer {
         let before = self.newmap_template.unwrap_or(here.0);
         let mut template = before as u16;
         ui.horizontal(|ui| {
-            sango_ui::picker::picker(ui, "newmap_template", &events_view::map_name(template), 260.0, &mut template, None, || {
+            gen6_ui::picker::picker(ui, "newmap_template", &events_view::map_name(template), 260.0, &mut template, None, || {
                 self.worlds
                     .iter()
-                    .map(|w| sango_ui::picker::Group {
+                    .map(|w| gen6_ui::picker::Group {
                         title: format!("{} [{}]", Self::world_label(w), w.matrix),
                         entries: w.maps.iter().map(|&map| (map as u16, events_view::map_name(map as u16))).collect(),
                     })
@@ -2211,7 +2211,7 @@ impl Viewer {
         if cells.len() > 1 {
             let mut all = !self.newmap_one_block;
             let numbers = cells.iter().map(|b| b.2.to_string()).collect::<Vec<_>>().join(", ");
-            sango_ui::widget::checkbox(ui, &mut all, &format!("All the blocks of the map ({numbers})"));
+            gen6_ui::widget::checkbox(ui, &mut all, &format!("All the blocks of the map ({numbers})"));
             self.newmap_one_block = !all;
             if all {
                 match place_blocks(&cells, (c, r), matrix.width, matrix.height, &matrix.ids) {
@@ -2234,14 +2234,14 @@ impl Viewer {
             let current_world = self.ev.at().map_or(1, |a| a.matrix);
             let world = self.newmap_world.unwrap_or(current_world);
             let mut picked_world = world;
-            let world_text = self.worlds.iter().find(|w| w.matrix == world).map_or_else(|| sango_ui::picker::numbered(world, sango_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), "World"), |w| sango_ui::picker::numbered(w.matrix, sango_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), &Self::world_label(w)));
-            let combo = sango_ui::menu::ComboBox::from_label("Ground from the world").selected_text(world_text).width(260.0).show_ui(ui, |ui| {
+            let world_text = self.worlds.iter().find(|w| w.matrix == world).map_or_else(|| gen6_ui::picker::numbered(world, gen6_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), "World"), |w| gen6_ui::picker::numbered(w.matrix, gen6_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), &Self::world_label(w)));
+            let combo = gen6_ui::menu::ComboBox::from_label("Ground from the world").selected_text(world_text).width(260.0).show_ui(ui, |ui| {
                 for w in &self.worlds {
-                    sango_ui::widget::menu_value(ui, &mut picked_world, w.matrix, sango_ui::picker::numbered(w.matrix, sango_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), &Self::world_label(w)));
+                    gen6_ui::widget::menu_value(ui, &mut picked_world, w.matrix, gen6_ui::picker::numbered(w.matrix, gen6_ui::picker::max_of(self.worlds.iter().map(|w| w.matrix)), &Self::world_label(w)));
                 }
             });
             let values: Vec<_> = self.worlds.iter().map(|w| w.matrix).collect();
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut picked_world, &values);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut picked_world, &values);
             if picked_world != world || self.newmap_world.is_none() && self.newmap_other.is_none() {
                 self.newmap_other = if picked_world == current_world { None } else { events::read_matrix(&self.arc_dir, &self.export_dir, picked_world).ok().map(|l| (picked_world, l)) };
             }
@@ -2263,12 +2263,12 @@ impl Viewer {
                 if zone == 0xFFFF { format!("block {id}") } else { format!("block {id} ({})", events_view::map_name(zone)) }
             };
             let mut picked = chosen as u16;
-            let combo = sango_ui::menu::ComboBox::from_label("Ground: the block to copy or to share").selected_text(label(picked)).show_ui(ui, |ui| {
+            let combo = gen6_ui::menu::ComboBox::from_label("Ground: the block to copy or to share").selected_text(label(picked)).show_ui(ui, |ui| {
                 for id in &blocks {
-                    sango_ui::widget::menu_value(ui, &mut picked, *id, label(*id));
+                    gen6_ui::widget::menu_value(ui, &mut picked, *id, label(*id));
                 }
             });
-            sango_ui::focus::combo_arrows(ui, &combo.response, &mut picked, &blocks);
+            gen6_ui::focus::combo_arrows(ui, &combo.response, &mut picked, &blocks);
             self.newmap_block = Some(picked as usize);
             if picked_world != current_world {
                 ui.label(egui::RichText::new("This block is from another world: it has the pictures of that world, so some textures can be wrong here.").weak());
@@ -2589,10 +2589,10 @@ impl Viewer {
         let mut template = self.newmap_template.unwrap_or(map) as u16;
         let mut copy = false;
         ui.horizontal(|ui| {
-            sango_ui::picker::picker(ui, "camera_zones_of", &events_view::map_name(template), 200.0, &mut template, None, || {
+            gen6_ui::picker::picker(ui, "camera_zones_of", &events_view::map_name(template), 200.0, &mut template, None, || {
                 self.worlds
                     .iter()
-                    .map(|w| sango_ui::picker::Group {
+                    .map(|w| gen6_ui::picker::Group {
                         title: format!("{} [{}]", Self::world_label(w), w.matrix),
                         entries: w.maps.iter().map(|&map| (map as u16, events_view::map_name(map as u16))).collect(),
                     })
@@ -2637,22 +2637,22 @@ impl Viewer {
         let source = events::map_tileset(&self.arc_dir, template).ok_or("the tileset of the map is not found")?;
         let dest = events::map_tileset(&self.arc_dir, dest_map).ok_or("the tileset of the world is not found")?;
         let (source_pack, _) = crate::data::tileset_pack(&self.arc_dir, source)?;
-        let (_, source_parts) = sango_core::bundle::split(&source_pack)?;
+        let (_, source_parts) = gen6_core::bundle::split(&source_pack)?;
         let folder = crate::plugin_dir::maps(&self.export_dir, "area");
         let file = folder.join(format!("{dest}.bin"));
         let (pack, compressed) = match std::fs::read(&file) {
             Ok(bytes) if !bytes.is_empty() => {
-                if bytes.first() == Some(&0x11) { (sango_core::lz::decompress(&bytes)?, true) } else { (bytes, false) }
+                if bytes.first() == Some(&0x11) { (gen6_core::lz::decompress(&bytes)?, true) } else { (bytes, false) }
             }
             _ => crate::data::tileset_pack(&self.arc_dir, dest)?,
         };
-        let (_, parts) = sango_core::bundle::split(&pack)?;
+        let (_, parts) = gen6_core::bundle::split(&pack)?;
         let (Some(from_part), Some(to_part)) = (source_parts.get(PART), parts.get(PART)) else { return Ok("The map has no camera zone.".into()) };
         let Some((part, came)) = crate::camera_zones::copy(from_part, to_part, from, to) else { return Ok("The map has no camera zone.".into()) };
-        let made = sango_core::bundle::replace_part(&pack, PART, &part)?;
-        let bytes = if compressed { sango_core::lz::compress_lz11(&made) } else { made };
+        let made = gen6_core::bundle::replace_part(&pack, PART, &part)?;
+        let bytes = if compressed { gen6_core::lz::compress_lz11(&made) } else { made };
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        sango_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        gen6_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         crate::edit::write_index(&folder, dest, bytes.len())?;
         Ok(format!("{came} camera zones came with the map."))
     }
@@ -2690,22 +2690,22 @@ impl Viewer {
         let file = folder.join(format!("{dest}.bin"));
         let (pack, compressed) = match std::fs::read(&file) {
             Ok(bytes) if !bytes.is_empty() => {
-                if bytes.first() == Some(&0x11) { (sango_core::lz::decompress(&bytes)?, true) } else { (bytes, false) }
+                if bytes.first() == Some(&0x11) { (gen6_core::lz::decompress(&bytes)?, true) } else { (bytes, false) }
             }
             _ => crate::data::tileset_pack(&self.arc_dir, dest)?,
         };
-        let (_, parts) = sango_core::bundle::split(&pack)?;
+        let (_, parts) = gen6_core::bundle::split(&pack)?;
         let part = parts.get(crate::data::TILESET_PICTURES).ok_or("the tileset has no pictures")?;
         let bigger = crate::bch_edit::add_textures(part, &blobs)?;
         if bigger.len() == part.len() {
             return Ok("The tileset has all the pictures of the block.".into());
         }
         let mut padded = bigger;
-        padded.resize(padded.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-        let made = sango_core::bundle::replace_part(&pack, crate::data::TILESET_PICTURES, &padded)?;
-        let bytes = if compressed { sango_core::lz::compress_lz11(&made) } else { made };
+        padded.resize(padded.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+        let made = gen6_core::bundle::replace_part(&pack, crate::data::TILESET_PICTURES, &padded)?;
+        let bytes = if compressed { gen6_core::lz::compress_lz11(&made) } else { made };
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        sango_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        gen6_core::write_whole(&file, &bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         crate::edit::write_index(&folder, dest, bytes.len())?;
         Ok(format!("{} pictures added to the tileset {dest} ({} bytes{}).", blobs.len(), bytes.len(), if bytes.len() > 860_000 { ", maybe too big for the game" } else { "" }))
     }
@@ -2975,7 +2975,7 @@ impl Viewer {
         };
         let (Some(at), Some(map)) = (self.ev.at(), self.current_map()) else { return };
         let point = hit.point;
-        self.place_picked = Some(sango_ui::widget::PlacePicked {
+        self.place_picked = Some(gen6_ui::widget::PlacePicked {
             map: map as u16,
             tile_x: crate::events::local_to_tile(point.x, at.column),
             tile_z: crate::events::local_to_tile(point.z, at.row),
@@ -3292,7 +3292,7 @@ impl Viewer {
             }
             Action::ExportModels => {
                 let name = format!("block_{}.glb", self.editor.block_id());
-                let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the map as glTF").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
+                let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the map as glTF").set_file_name(name).add_filter("3D model", &["glb"]).save_file() else { return };
                 self.status = match self.map_models().and_then(|(count, file)| std::fs::write(&path, file).map(|_| count).map_err(|e| e.to_string())) {
                     Ok(count) => format!("{count} objects written in {}.", path.display()),
                     Err(e) => format!("Cannot export the map: {e}"),
@@ -3316,7 +3316,7 @@ impl Viewer {
                 self.report(result, "Project loaded.");
             }
             Action::ImportModels => {
-                let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import the map from glTF").add_filter("3D model", &["glb"]).pick_file() else { return };
+                let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import the map from glTF").add_filter("3D model", &["glb"]).pick_file() else { return };
                 let block = self.editor.block_id();
                 let result = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| crate::gltf_import::read_objects(&bytes)).and_then(|placed| {
                     let mut moves = Vec::new();
@@ -3610,22 +3610,22 @@ impl Viewer {
         let before = kind;
         ui.horizontal(|ui| {
             ui.label("Wild Pokémon on");
-            let name = |kind: u32| WILD_GROUNDS.iter().find(|(id, _)| *id == kind).map_or_else(|| "choose a ground".to_string(), |(id, name)| sango_ui::picker::numbered(id, sango_ui::picker::max_of(WILD_GROUNDS.iter().map(|(id, _)| *id)), name));
-            let combo = sango_ui::menu::ComboBox::from_id_salt("wild_ground").selected_text(name(kind)).show_ui(ui, |ui| {
+            let name = |kind: u32| WILD_GROUNDS.iter().find(|(id, _)| *id == kind).map_or_else(|| "choose a ground".to_string(), |(id, name)| gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(WILD_GROUNDS.iter().map(|(id, _)| *id)), name));
+            let combo = gen6_ui::menu::ComboBox::from_id_salt("wild_ground").selected_text(name(kind)).show_ui(ui, |ui| {
                 for (id, name) in WILD_GROUNDS {
-                    sango_ui::widget::menu_value(ui, &mut kind, id, sango_ui::picker::numbered(id, sango_ui::picker::max_of(WILD_GROUNDS.iter().map(|(id, _)| *id)), name));
+                    gen6_ui::widget::menu_value(ui, &mut kind, id, gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(WILD_GROUNDS.iter().map(|(id, _)| *id)), name));
                 }
             });
             let values: Vec<u32> = WILD_GROUNDS.iter().map(|(id, _)| *id).collect();
-            sango_ui::focus::combo_arrows(ui, &combo.response.on_hover_text("A brush that makes wild Pokémon appear on the tiles. The picture of the ground stays."), &mut kind, &values);
+            gen6_ui::focus::combo_arrows(ui, &combo.response.on_hover_text("A brush that makes wild Pokémon appear on the tiles. The picture of the ground stays."), &mut kind, &values);
         });
         if kind != before {
             self.brush = (kind << 24) | (self.plain_value() & 0x00FF_FFFF);
             self.grass_tool = None;
             self.height_tool = None;
         }
-        if sango_ui::widget::button(ui, "Wild Pokémon of the map ↗") {
-            sango_ui::widget::open_page(ui.ctx(), "Encounter");
+        if gen6_ui::widget::button(ui, "Wild Pokémon of the map ↗") {
+            gen6_ui::widget::open_page(ui.ctx(), "Encounter");
         }
     }
 
@@ -3777,7 +3777,7 @@ impl Viewer {
         }
         // With a selection, the arrows move it: they must not walk from widget to widget or back to the side bar.
         if !self.selected.is_empty() || self.ev.selected.is_some() {
-            sango_ui::widget::claim_arrows(ctx);
+            gen6_ui::widget::claim_arrows(ctx);
         }
         let mut cmd = Commands::default();
         // (While a change is in progress, the digits and the signs are the value that is typed.)
@@ -4203,9 +4203,9 @@ impl Viewer {
             ui.label("Search:");
             ui.text_edit_singleline(&mut panel.search);
         });
-        sango_ui::widget::checkbox(ui, &mut panel.fav_only, "\u{2605} Favorites only");
-        sango_ui::widget::checkbox(ui, &mut panel.only_fit, "Only the models that this block can take (same shape of vertices)");
-        sango_ui::widget::checkbox(ui, &mut panel.show_hidden, "Show what is hidden")
+        gen6_ui::widget::checkbox(ui, &mut panel.fav_only, "\u{2605} Favorites only");
+        gen6_ui::widget::checkbox(ui, &mut panel.only_fit, "Only the models that this block can take (same shape of vertices)");
+        gen6_ui::widget::checkbox(ui, &mut panel.show_hidden, "Show what is hidden")
             .on_hover_text("Pieces of walls, mountains, caves and floors, outlines and effects. Bring back a model with its \u{2714}.");
         if computed.is_some() {
             panel.fits = computed;
@@ -4261,7 +4261,7 @@ impl Viewer {
                                 };
                                 let pixels = crate::thumb::render(&entry.preview, textures, THUMB);
                                 let image = egui::ColorImage::from_rgba_unmultiplied([THUMB, THUMB], &pixels);
-                                let handle = sango_ui::textures::load(ctx, format!("thumb{index}"), image, egui::TextureOptions::LINEAR);
+                                let handle = gen6_ui::textures::load(ctx, format!("thumb{index}"), image, egui::TextureOptions::LINEAR);
                                 panel.thumbs.insert(index, handle.clone());
                                 Some(handle)
                             }
@@ -4311,7 +4311,7 @@ impl Viewer {
                             egui::Align2::CENTER_CENTER,
                             if starred { "\u{2605}" } else { "\u{2606}" },
                             egui::FontId::proportional(16.0),
-                            if starred { sango_ui::theme::color::amber() } else { sango_ui::theme::color::muted() },
+                            if starred { gen6_ui::theme::color::amber() } else { gen6_ui::theme::color::muted() },
                         );
                         if star.on_hover_text(if starred { "Take the star away" } else { "Keep as a favorite" }).clicked() {
                             toggled = Some(index);
@@ -4376,10 +4376,10 @@ mod test_models {
     use super::*;
 
     /// With the dump: a block goes in a .glb file with its ground, its objects and their pictures, and no triangle is lost. With
-    /// `SANGO_GLB_OUT` (a folder), the file is written there.
+    /// `GEN6_GLB_OUT` (a folder), the file is written there.
     #[test]
     fn a_block_becomes_a_glb_file_with_all_its_triangles() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let arc = crate::config::archives(Some(&root)).unwrap();
         let editor = Editor::new(&arc, 1).unwrap();
         let tileset = crate::events::maps_of_block(&arc, 1).ok().and_then(|maps| maps.iter().find_map(|at| crate::events::map_tileset(&arc, at.map)));
@@ -4394,7 +4394,7 @@ mod test_models {
         assert!(with_pictures * 10 >= parts * 9, "{with_pictures} of {parts} parts have their picture");
         let file = crate::gltf_export::glb(&objects, &textures).unwrap();
         eprintln!("{} objects, {parts} parts, {} bytes", objects.len(), file.len());
-        if let Ok(folder) = std::env::var("SANGO_GLB_OUT") {
+        if let Ok(folder) = std::env::var("GEN6_GLB_OUT") {
             std::fs::write(format!("{folder}/block_1.glb"), file).unwrap();
         }
     }

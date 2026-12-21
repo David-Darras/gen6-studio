@@ -28,13 +28,13 @@ pub mod rules;
 mod texts;
 mod tools;
 
-use sango_core::Dump;
+use gen6_core::Dump;
 #[cfg(test)]
-use sango_core::SdCard;
-use sango_species::SpeciesTable;
-use sango_species_base::SpeciesAbilities;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_species::SpeciesTable;
+use gen6_species_base::SpeciesAbilities;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
 /// The number of abilities (the ability 0 is no ability).
@@ -63,7 +63,7 @@ pub struct Ability {
     /// The names of the abilities in the list, as the user has them.
     list_names: Option<Vec<String>>,
     /// The entries that are not the same as in the game, found again from time to time.
-    modified: sango_core::modified::Cache,
+    modified: gen6_core::modified::Cache,
     /// For each ability, the species and forms that have it in each slot. Read from the data of the species.
     usage: Vec<[Vec<User>; 3]>,
     usage_ready: bool,
@@ -80,15 +80,15 @@ pub struct Ability {
     /// change.
     draft: Option<rules::CustomAbility>,
     /// Undo and redo of the new abilities, the rules and the texts, while one ability is open.
-    history: sango_ui::history::History<Edited>,
+    history: gen6_ui::history::History<Edited>,
 }
 
 /// What the history of the page keeps: the abilities of the user, and the files of texts.
-type Edited = (Vec<rules::CustomAbility>, std::collections::HashMap<(usize, usize), sango_core::text::TextFile>);
+type Edited = (Vec<rules::CustomAbility>, std::collections::HashMap<(usize, usize), gen6_core::text::TextFile>);
 
 impl Default for Ability {
     fn default() -> Self {
-        Ability { root: None, id: 1, status: None, list_names: None, modified: Default::default(), usage: Vec::new(), usage_ready: false, species_table: SpeciesTable::default(), texts: texts::AbilityTexts::default(), tools: tools::Tools::default(), store: custom::Store::default(), custom_language: sango_ui::language::preferred(), draft: None, history: Default::default(), online: Default::default() }
+        Ability { root: None, id: 1, status: None, list_names: None, modified: Default::default(), usage: Vec::new(), usage_ready: false, species_table: SpeciesTable::default(), texts: texts::AbilityTexts::default(), tools: tools::Tools::default(), store: custom::Store::default(), custom_language: gen6_ui::language::preferred(), draft: None, history: Default::default(), online: Default::default() }
     }
 }
 
@@ -105,7 +105,7 @@ impl Ability {
     /// Reads the abilities of all the species again.
     fn read_usage(&mut self, session: &Session) {
         self.usage = (0..=rules::LAST_ID as usize).map(|_| [Vec::new(), Vec::new(), Vec::new()]).collect();
-        match sango_species_base::species_abilities(session) {
+        match gen6_species_base::species_abilities(session) {
             Ok(all) => {
                 for SpeciesAbilities { species, form, abilities } in all {
                     for (slot, &ability) in abilities.iter().enumerate() {
@@ -137,7 +137,7 @@ impl Ability {
         self.modified
             .get(|| {
                 let files: Vec<usize> = texts::FIELDS.iter().map(|field| field.file).collect();
-                sango_core::modified::changed_text_lines(sd, &files, &|language, file| texts.romfs(language, file))
+                gen6_core::modified::changed_text_lines(sd, &files, &|language, file| texts.romfs(language, file))
             })
             .clone()
     }
@@ -411,7 +411,7 @@ impl Ability {
                     // Each slot has its own list: its widgets (the scroll area, the chosen icon) need their own ids.
                     let clicked = ui.push_id(slot, |ui| self.species_table.icons(ui, "ability_users", &numbers, 5.0 * SpeciesTable::ICON_ROW_HEIGHT)).inner;
                     if let Some((species, form)) = clicked {
-                        sango_species_base::open_species_form(ui.ctx(), species, form);
+                        gen6_species_base::open_species_form(ui.ctx(), species, form);
                     }
                 }
                 ui.add_space(8.0);
@@ -489,8 +489,8 @@ mod test {
     /// With the dump of the game: the page draws in both tabs, and the species of an ability are found.
     #[test]
     fn the_page_draws_and_finds_the_species_of_an_ability() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_ability_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_ability_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Ability::default();
@@ -523,8 +523,8 @@ mod add_test {
     /// is deleted.
     #[test]
     fn a_new_ability_is_made_and_edited_like_the_others() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_ability_add_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_ability_add_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = Ability::default();
@@ -564,8 +564,8 @@ mod game_rules_test {
     /// With the dump: a change of a text and of the rules is undone and done again with the keys.
     #[test]
     fn a_change_of_an_ability_is_undone() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_ability_undo_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_ability_undo_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
@@ -585,9 +585,9 @@ mod game_rules_test {
         page.texts.files.get_mut(&key).unwrap().set_text(22, "Test").unwrap();
         frame(&mut page, &mut session, Default::default());
         assert!(page.unsaved());
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(!page.unsaved());
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Y));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Y));
         assert_eq!(page.store.game_ids(), vec![22]);
         assert_eq!(page.texts.files[&key].text(22).as_deref(), Some("Test"));
         let _ = std::fs::remove_dir_all(&folder);

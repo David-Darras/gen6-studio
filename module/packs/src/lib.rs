@@ -23,11 +23,11 @@ mod content;
 mod model_view;
 
 use content::PackContent;
-use sango_core::{Dump, SdCard};
-use sango_pack::library::{MAX_FORMS, MAX_MODELS, MAX_SPECIES};
-use sango_pack::{Library, Pack};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::{Dump, SdCard};
+use gen6_pack::library::{MAX_FORMS, MAX_MODELS, MAX_SPECIES};
+use gen6_pack::{Library, Pack};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 
@@ -171,11 +171,11 @@ impl Packs {
     fn install_card(&mut self, ui: &mut egui::Ui, session: &Session) {
         let busy = self.job.is_some();
         widget::card(ui, |ui| {
-            ui.label(widget::title("Install")).on_hover_text("A pack is a .sangopack file with the species, the forms and the 3D models. Choose one or several: a pack that needs another one waits for it.");
+            ui.label(widget::title("Install")).on_hover_text("A pack is a .gen6pack file with the species, the forms and the 3D models. Choose one or several: a pack that needs another one waits for it.");
             ui.add_space(6.0);
             ui.add_enabled_ui(!busy, |ui| {
                 if widget::button_styled(ui, egui::RichText::new("+ Install packs").color(color::WHITE), Some(color::ACCENT)) {
-                    let mut dialog = sango_ui::dialog::FileDialog::new().add_filter("Species pack", &["sangopack"]).set_title("Choose the packs to install");
+                    let mut dialog = gen6_ui::dialog::FileDialog::new().add_filter("Species pack", &["gen6pack"]).set_title("Choose the packs to install");
                     if Path::new("packs").is_dir() {
                         dialog = dialog.set_directory("packs");
                     }
@@ -291,8 +291,8 @@ impl Module for Packs {
         }
         let session: &Session = session;
         let Some(sd) = session.sd.as_ref() else { return };
-        if self.root.as_deref() != Some(sd.root().as_path()) || self.erased != sango_core::erase_count() {
-            self.erased = sango_core::erase_count();
+        if self.root.as_deref() != Some(sd.root().as_path()) || self.erased != gen6_core::erase_count() {
+            self.erased = gen6_core::erase_count();
             self.load(sd);
         }
         self.poll(ui.ctx(), sd);
@@ -311,7 +311,7 @@ impl Module for Packs {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_pack::pack::{to_hex, ModelRef, Move, PackSpecies, DATA_SIZE};
+    use gen6_pack::pack::{to_hex, ModelRef, Move, PackSpecies, DATA_SIZE};
 
     fn pack(id: &str, name: &str) -> Pack {
         Pack {
@@ -326,16 +326,16 @@ mod test {
     /// With a dump: packs are installed, removed and restored, and the files are on the SD card each time.
     #[test]
     fn packs_are_installed_removed_and_restored_with_the_files_written() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
-        let outer = std::env::temp_dir().join(format!("sango_packs_page_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_packs_page_{}", std::process::id()));
         let sdmc = outer.join("sdmc");
-        std::fs::create_dir_all(sdmc.join("sango-studio")).unwrap();
+        std::fs::create_dir_all(sdmc.join("gen6-studio")).unwrap();
         let sd = SdCard::open(sdmc.to_str().unwrap()).unwrap();
         let files: Vec<PathBuf> = ["one", "two"]
             .iter()
             .map(|id| {
-                let path = sdmc.join(format!("{id}.sangopack"));
+                let path = sdmc.join(format!("{id}.gen6pack"));
                 pack(id, &id.to_uppercase()).save(&path).unwrap();
                 path
             })
@@ -350,9 +350,9 @@ mod test {
         assert!(status.0, "{status:?}");
         assert_eq!(Library::open(&sd).unwrap().table().unwrap().species[0].name, "ONE");
         // A wrong file is reported and does not stop the others.
-        let broken = sdmc.join("broken.sangopack");
+        let broken = sdmc.join("broken.gen6pack");
         std::fs::write(&broken, b"nope").unwrap();
-        let three = sdmc.join("three.sangopack");
+        let three = sdmc.join("three.gen6pack");
         pack("three", "THREE").save(&three).unwrap();
         let (_, status) = run_action(library, &sd, &dump, &Action::Install(vec![broken, three]));
         assert!(!status.0 && status.1.contains("Installed: three"), "{status:?}");
@@ -369,9 +369,9 @@ mod test {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
         }
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let outer = std::env::temp_dir().join(format!("sango_packs_draw_{}", std::process::id()));
-        std::fs::create_dir_all(outer.join("sdmc/sango-studio")).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let outer = std::env::temp_dir().join(format!("gen6_packs_draw_{}", std::process::id()));
+        std::fs::create_dir_all(outer.join("sdmc/gen6-studio")).unwrap();
         session.dump = Some(Dump::open(&root).unwrap());
         session.sd = Some(SdCard::open(outer.join("sdmc").to_str().unwrap()).unwrap());
         for _ in 0..3 {

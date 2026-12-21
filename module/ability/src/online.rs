@@ -17,10 +17,10 @@
 //! DeepL. A request starts only with a click, runs in its own thread, and the page shows the result when it comes.
 
 use crate::rules::CustomAbility;
-use sango_core::online::{self, Official};
-use sango_core::setting;
-use sango_ui::egui;
-use sango_ui::theme::color;
+use gen6_core::online::{self, Official};
+use gen6_core::setting;
+use gen6_ui::egui;
+use gen6_ui::theme::color;
 use std::sync::mpsc::{channel, Receiver};
 
 /// What a finished request gives.
@@ -155,7 +155,7 @@ impl OnlineUi {
         ui.horizontal_wrapped(|ui| {
             let official = ui.add_enabled(!busy, egui::Button::new("Official texts")).on_hover_text("Looks the English name up on PokéAPI (pokeapi.co) and fills the name and the description of every language it knows. It sends only the English name, and replaces the texts of those languages.");
             if official.clicked() {
-                self.start_official(&ctx, ability.id, ability.names[sango_ui::language::ENGLISH].clone());
+                self.start_official(&ctx, ability.id, ability.names[gen6_ui::language::ENGLISH].clone());
             }
             let translate = ui.add_enabled(!busy && !self.key.trim().is_empty() && !name.trim().is_empty(), egui::Button::new("Translate")).on_hover_text(format!("Sends the name and the description in {} to DeepL and fills the other languages. A language that you wrote yourself stays as it is: only the empty texts and the texts equal to this one change.", online::language_name(language)));
             if translate.clicked() {
@@ -171,7 +171,7 @@ impl OnlineUi {
         });
         if self.show_key || self.key.trim().is_empty() {
             ui.horizontal(|ui| {
-                ui.label(sango_ui::widget::hint("DeepL key"));
+                ui.label(gen6_ui::widget::hint("DeepL key"));
                 let field = ui.add(egui::TextEdit::singleline(&mut self.key).password(true).desired_width(260.0).hint_text("Paste the key here"));
                 if field.changed() {
                     setting::save_deepl_key(&self.key);

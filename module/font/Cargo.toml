@@ -1,13 +1,13 @@
 [package]
-name = "sango-font"
+name = "gen6-font"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Font page of Sango Studio: the fonts of the game, their glyphs, and replacing a font."
+description = "The Font page of Gen6 Studio: the fonts of the game, their glyphs, and replacing a font."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 ab_glyph = "0.2"

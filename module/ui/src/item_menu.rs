@@ -22,8 +22,8 @@
 use crate::theme::color;
 use crate::widget;
 use eframe::egui;
-use sango_core::item_icons;
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::item_icons;
+use gen6_core::{Dump, Garc, SdCard};
 use std::collections::HashMap;
 
 /// The pockets of the Bag, in the order of their number.
@@ -113,7 +113,7 @@ impl IconCache {
     /// Gives the pictures of the new items. The textures that were made for them are forgotten.
     pub fn set_custom(&mut self, custom: HashMap<usize, Vec<u8>>) {
         self.custom = custom;
-        let forgotten: Vec<usize> = self.textures.keys().copied().filter(|item| *item >= sango_core::custom_item::FIRST_ID).collect();
+        let forgotten: Vec<usize> = self.textures.keys().copied().filter(|item| *item >= gen6_core::custom_item::FIRST_ID).collect();
         for item in forgotten {
             self.retired.forget(&mut self.textures, &item);
         }
@@ -130,7 +130,7 @@ impl IconCache {
         if let Some(found) = self.textures.get(&item) {
             return found.clone();
         }
-        if item >= sango_core::custom_item::FIRST_ID {
+        if item >= gen6_core::custom_item::FIRST_ID {
             let made = self.custom.get(&item).map(|rgba| crate::textures::load(ctx, format!("custom_item_{item}"), egui::ColorImage::from_rgba_unmultiplied([item_icons::SIZE, item_icons::SIZE], rgba), crate::textures::icon_filter(rgba)));
             self.textures.insert(item, made.clone());
             return made;
@@ -145,8 +145,8 @@ impl IconCache {
 
 /// Reads the rows of the list from a dump: the English names, and the price and the pocket of each item.
 pub fn rows_from_dump(dump: &Dump) -> Vec<Row> {
-    let data = Garc::open(&dump.archive(sango_core::item_icons::DATA_ARCHIVE)).ok();
-    let names = Garc::open(&dump.archive(sango_core::text::LANGUAGES[2].archive)).ok().and_then(|g| g.first_file(sango_core::text::native(item_icons::NAME_FILE)).and_then(|b| sango_core::text::TextFile::from_bytes(b).ok()));
+    let data = Garc::open(&dump.archive(gen6_core::item_icons::DATA_ARCHIVE)).ok();
+    let names = Garc::open(&dump.archive(gen6_core::text::LANGUAGES[2].archive)).ok().and_then(|g| g.first_file(gen6_core::text::native(item_icons::NAME_FILE)).and_then(|b| gen6_core::text::TextFile::from_bytes(b).ok()));
     (0..=item_icons::count())
         .map(|item| {
             let bytes = data.as_ref().and_then(|g| g.first_file(item));
@@ -167,7 +167,7 @@ pub struct ItemList {
     game_names: Vec<String>,
     names_read_at: Option<u64>,
     /// The new items that the rows have, and when the SD card was read for the last time.
-    custom: Vec<sango_core::custom_item::Custom>,
+    custom: Vec<gen6_core::custom_item::Custom>,
     read_at: Option<std::time::Instant>,
 }
 
@@ -185,12 +185,12 @@ impl ItemList {
 
     /// Gives the items of the game the names that the user has now, after a change of the files of the studio.
     fn refresh_names(&mut self, sd: Option<&SdCard>) {
-        let changes = sango_core::change_count();
+        let changes = gen6_core::change_count();
         if self.base == 0 || self.names_read_at == Some(changes) {
             return;
         }
         self.names_read_at = Some(changes);
-        let changed = sd.and_then(|sd| sango_core::text::on_card(sd, item_icons::NAME_FILE));
+        let changed = sd.and_then(|sd| gen6_core::text::on_card(sd, item_icons::NAME_FILE));
         for item in 1..self.base.min(self.rows.len()) {
             let name = changed.as_ref().and_then(|file| file.text(item)).filter(|name| !name.is_empty());
             self.rows[item].name = name.unwrap_or_else(|| self.game_names[item].clone());
@@ -205,7 +205,7 @@ impl ItemList {
             return;
         }
         self.read_at = Some(std::time::Instant::now());
-        let found = sd.map(sango_core::custom_item::items).unwrap_or_default();
+        let found = sd.map(gen6_core::custom_item::items).unwrap_or_default();
         if found == self.custom {
             return;
         }
@@ -508,14 +508,14 @@ mod test {
 
     #[test]
     fn the_picture_of_the_card_shows_and_follows_its_changes() {
-        let folder = std::env::temp_dir().join(format!("sango_item_menu_card_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_item_menu_card_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(&folder.to_string_lossy()).unwrap();
         let file = item_icons::file_of(1).unwrap();
         let write = |colour: [u8; 4]| {
-            let image = sango_core::Clim::from_rgba(30, 30, &colour.repeat(30 * 30)).unwrap();
-            sd.write(&format!("{CARD_FOLDER}/{file}.bin"), &sango_core::lz::compress_lz11(&image.to_bytes())).unwrap();
+            let image = gen6_core::Clim::from_rgba(30, 30, &colour.repeat(30 * 30)).unwrap();
+            sd.write(&format!("{CARD_FOLDER}/{file}.bin"), &gen6_core::lz::compress_lz11(&image.to_bytes())).unwrap();
         };
         let ctx = egui::Context::default();
         // No dump: the picture can only come from the card.

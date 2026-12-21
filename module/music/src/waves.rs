@@ -23,8 +23,8 @@
 //! A wave is replaced in place: the new wave goes in the room of the old one, so the sound archive keeps its size and every offset.
 
 use crate::bcsar::{Archive, Place, Sound as ArchiveSound};
-use sango_cry::archive::{build_wave, read_wave};
-use sango_cry::Sound;
+use gen6_cry::archive::{build_wave, read_wave};
+use gen6_cry::Sound;
 
 /// A wave inside the sound archive.
 #[derive(Clone, Debug)]
@@ -38,7 +38,7 @@ pub struct WaveSlot {
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> Result<usize, String> {
-    sango_core::bytes::u32_at(bytes, at).map(|value| value as usize)
+    gen6_core::bytes::u32_at(bytes, at).map(|value| value as usize)
 }
 
 /// The waves of a wave archive that is at `start` in the file.
@@ -67,7 +67,7 @@ fn bank_waves(bytes: &[u8], start: usize) -> Result<Vec<(usize, usize)>, String>
     let blocks = u16_at(bytes, start + 0x10)?;
     for i in 0..blocks {
         let entry = start + 0x14 + i * 12;
-        if sango_core::bytes::u16_at(bytes, entry)? == 0x5800 {
+        if gen6_core::bytes::u16_at(bytes, entry)? == 0x5800 {
             let body = start + u32_at(bytes, entry + 4)? + 8;
             let table = body + u32_at(bytes, body + 4)?;
             return (0..u32_at(bytes, table)?)
@@ -79,7 +79,7 @@ fn bank_waves(bytes: &[u8], start: usize) -> Result<Vec<(usize, usize)>, String>
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> Result<usize, String> {
-    sango_core::bytes::u16_at(bytes, at).map(|value| value as usize)
+    gen6_core::bytes::u16_at(bytes, at).map(|value| value as usize)
 }
 
 /// The waves that a sound plays: the waves that the banks of its sequence list (a wave that two banks share is listed one time).

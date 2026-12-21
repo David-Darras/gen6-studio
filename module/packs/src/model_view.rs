@@ -15,15 +15,15 @@
 
 //! The view of a 3D model of a pack: the new model, and the model that it replaces when it replaces one (before and after).
 //!
-//! The two models are drawn on the processor (see `sango_core::render`) with the same point of view: the user turns one with the
+//! The two models are drawn on the processor (see `gen6_core::render`) with the same point of view: the user turns one with the
 //! mouse and the other turns with it, so that the two can be compared.
 
-use sango_core::model::{Model, Texture};
-use sango_core::render::{render, Camera};
-use sango_core::{Dump, Garc};
-use sango_pack::Pack;
-use sango_ui::theme::color;
-use sango_ui::{egui, retired::Retired, textures, widget};
+use gen6_core::model::{Model, Texture};
+use gen6_core::render::{render, Camera};
+use gen6_core::{Dump, Garc};
+use gen6_pack::Pack;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, retired::Retired, textures, widget};
 use std::collections::HashMap;
 
 /// The side of a picture, in pixels.
@@ -78,14 +78,14 @@ impl ModelPair {
         self.open = Some(name.to_string());
         self.camera = Camera::default();
         self.dirty = true;
-        match pack.read_model(name).and_then(|files| sango_species::read_pack_model(&files)) {
+        match pack.read_model(name).and_then(|files| gen6_species::read_pack_model(&files)) {
             Ok((model, textures)) => self.after = Some(Shown::new(model, textures)),
             Err(message) => self.error = Some(message),
         }
         if let Some((species, slot)) = replaces {
             let loaded = dump.ok_or_else(|| "The dump of the game is needed to show the old model.".to_string()).and_then(|dump| {
                 let garc = Garc::open(&dump.archive(MODEL_ARCHIVE))?;
-                sango_species::read_game_model(&garc, species as usize, slot)
+                gen6_species::read_game_model(&garc, species as usize, slot)
             });
             match loaded {
                 Ok((model, textures)) => self.before = Some(Shown::new(model, textures)),
@@ -179,17 +179,17 @@ impl ModelPair {
 mod test {
     use super::*;
 
-    /// With the pack `packs/gen7.sangopack` (when the file is there): the model of a species is read and drawn. With the dump of the
-    /// game (`SANGO_DUMP`), the model of a species of the game is read for the view "before" too.
+    /// With the pack `packs/gen7.gen6pack` (when the file is there): the model of a species is read and drawn. With the dump of the
+    /// game (`GEN6_DUMP`), the model of a species of the game is read for the view "before" too.
     #[test]
     fn a_model_of_a_pack_is_drawn_and_a_model_of_the_game_comes_with_it() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/gen7.sangopack");
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/gen7.gen6pack");
         if !file.exists() {
             return;
         }
         let pack = Pack::open(&file).unwrap();
         let name = pack.model_names().into_iter().next().expect("the pack has models");
-        let dump = std::env::var("SANGO_DUMP").ok().and_then(|root| Dump::open(&root).ok());
+        let dump = std::env::var("GEN6_DUMP").ok().and_then(|root| Dump::open(&root).ok());
         let mut view = ModelPair::default();
         view.select(&pack, &name, dump.as_ref().map(|_| (25u16, 0u8)), dump.as_ref());
         assert!(view.error.is_none(), "{:?}", view.error);

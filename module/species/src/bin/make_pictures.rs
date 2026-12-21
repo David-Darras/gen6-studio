@@ -25,7 +25,7 @@ fn main() {
         eprintln!("Usage: make_pictures <pack file> <romfs dump> <new pack file>");
         std::process::exit(2);
     }
-    match sango_species::make_pack_pictures(std::path::Path::new(&args[1]), &args[2], std::path::Path::new(&args[3])) {
+    match gen6_species::make_pack_pictures(std::path::Path::new(&args[1]), &args[2], std::path::Path::new(&args[3])) {
         Ok(count) => println!("{count} species got their pictures."),
         Err(message) => {
             eprintln!("{message}");

@@ -16,9 +16,9 @@
 //! The CSV files of the trainers: `trainers.csv` (the data) and `trainer_teams.csv` (one line for each Pokémon).
 
 use crate::store::Store;
-use sango_core::csv_text::{quote, records};
-use sango_core::trainer::{self as data, Team, TrainerData, TrainerPokemon};
-use sango_core::SdCard;
+use gen6_core::csv_text::{quote, records};
+use gen6_core::trainer::{self as data, Team, TrainerData, TrainerPokemon};
+use gen6_core::SdCard;
 use std::path::Path;
 
 pub const TRAINERS_FILE: &str = "trainers.csv";
@@ -154,7 +154,7 @@ fn read(folder: &Path, name: &str) -> Result<String, String> {
 
 
 pub fn export_files(store: &mut Store, sd: &SdCard) -> Result<Option<String>, String> {
-    let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return Ok(None) };
+    let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for the CSV files").pick_folder() else { return Ok(None) };
     let (trainers, teams) = export(store, Some(sd))?;
     std::fs::write(folder.join(TRAINERS_FILE), trainers).map_err(|e| format!("{TRAINERS_FILE}: {e}"))?;
     std::fs::write(folder.join(TEAMS_FILE), teams).map_err(|e| format!("{TEAMS_FILE}: {e}"))?;
@@ -162,7 +162,7 @@ pub fn export_files(store: &mut Store, sd: &SdCard) -> Result<Option<String>, St
 }
 
 pub fn import_files(store: &mut Store, sd: &SdCard) -> Result<Option<usize>, String> {
-    let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return Ok(None) };
+    let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder of the CSV files").pick_folder() else { return Ok(None) };
     let imported = parse(store, Some(sd), &read(&folder, TRAINERS_FILE)?, &read(&folder, TEAMS_FILE)?)?;
     let count = write(store, sd, imported)?;
     store.forget_texts();
@@ -176,8 +176,8 @@ mod test {
     /// With the dump: the export of all the trainers is read back and changes nothing.
     #[test]
     fn the_export_of_the_game_is_imported_without_a_change() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let mut store = Store::open(&dump).unwrap();
         let (trainers, teams) = export(&mut store, None).unwrap();
         assert!(trainers.starts_with(TRAINERS_HEADER) && teams.starts_with(TEAMS_HEADER));
@@ -192,7 +192,7 @@ mod test {
         let broken = trainers.replacen("\n1,Brendan,127,0", "\n1,Brendan,x,0", 1);
         assert!(parse(&store, None, &broken, &teams).unwrap_err().contains("column class"));
         // A folder with the files: the write on a card then reads back the same trainers.
-        let folder = std::env::temp_dir().join(format!("sango_trainer_csv_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_trainer_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
         let changed_teams = teams.replacen("\n1,1,252,0,5,", "\n1,1,252,0,9,", 1);

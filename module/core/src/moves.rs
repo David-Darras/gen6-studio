@@ -221,7 +221,7 @@ mod test {
     /// With the dump of the game: the moves of Bulbasaur have the values that Bulbapedia gives (Generation VI).
     #[test]
     fn the_moves_of_the_dump_are_the_ones_of_bulbapedia() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let table = MoveTable::from_garc(&Garc::open(&dump.archive(ARCHIVE)).unwrap()).unwrap();
         assert_eq!(table.len(), 622);

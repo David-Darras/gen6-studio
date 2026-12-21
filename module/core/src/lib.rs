@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Shared base of Sango Studio.
+//! Shared base of Gen6 Studio.
 //!
 //! The formats of the game, the checks and the export to the SD card will live here.
 
@@ -78,23 +78,23 @@ pub use setting::{remembered_dark, remembered_page, save_dark, save_page};
 pub use sd::{change_count, default_workspace, erase_count, set_workspace, write_whole, Erased, SdCard, PLUGIN_FOLDER, SD_FOLDER_NAME};
 
 /// The name of the application.
-pub const NAME: &str = "Sango Studio";
+pub const NAME: &str = "Gen6 Studio";
 
 /// The version of the application.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The only game that Sango Studio supports.
+/// The only game that Gen6 Studio supports.
 pub const GAME: &str = "Pokemon Alpha Sapphire";
 
-/// The only version of that game that Sango Studio supports.
+/// The only version of that game that Gen6 Studio supports.
 pub const GAME_VERSION: &str = "1.4";
 
 /// What all the pages share while the application runs.
 #[derive(Default)]
 pub struct Session {
-    /// The dump of the romfs of the game. Sango Studio only reads it.
+    /// The dump of the romfs of the game. Gen6 Studio only reads it.
     pub dump: Option<Dump>,
-    /// The folder of the SD card. Sango Studio puts here the files that it changed.
+    /// The folder of the SD card. Gen6 Studio puts here the files that it changed.
     pub sd: Option<SdCard>,
     /// The save file of the game, which the page Save edits. It is not needed by the other pages.
     pub save_file: Option<std::path::PathBuf>,

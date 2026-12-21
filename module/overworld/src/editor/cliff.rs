@@ -425,7 +425,7 @@ mod tests {
     /// With the dump: a square of tiles goes up one level with a wall on each of its sides, and comes down again.
     #[test]
     fn a_square_goes_up_and_down() {
-        let Ok(dir) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let wall = wall_piece(&dir).unwrap();
         assert!(is_wall(MATERIAL, (wall.low, wall.high)), "{:?} {:?}", wall.low, wall.high);
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();

@@ -233,7 +233,7 @@ pub fn missing_card(ui: &mut egui::Ui, message: &str) {
         ui.label(hint(message));
         ui.add_space(8.0);
         if button_styled(ui, egui::RichText::new("Go to Home").color(color::WHITE), Some(color::ACCENT)) {
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("sango_switch_module"), 0usize));
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("gen6_switch_module"), 0usize));
         }
     });
 }
@@ -267,7 +267,7 @@ pub fn take_open_entry(ctx: &egui::Context) -> Option<usize> {
 }
 
 /// The key, in the memory of the interface, of the entry that was asked for.
-const OPEN_ENTRY_KEY: &str = "sango_open_entry";
+const OPEN_ENTRY_KEY: &str = "gen6_open_entry";
 
 /// Takes the title of the page that was asked for, if any. The application calls it once per frame.
 pub fn take_open_page(ctx: &egui::Context) -> Option<String> {
@@ -275,7 +275,7 @@ pub fn take_open_page(ctx: &egui::Context) -> Option<String> {
 }
 
 /// The key, in the memory of the interface, of the title of the page that was asked for.
-const OPEN_PAGE_KEY: &str = "sango_open_page";
+const OPEN_PAGE_KEY: &str = "gen6_open_page";
 
 /// A page asks the page of the maps for a place: the user clicks the ground of the map and the application goes back to the page.
 #[derive(Clone, Debug, PartialEq)]
@@ -295,8 +295,8 @@ pub struct PlacePicked {
     pub height: f32,
 }
 
-const PLACE_REQUEST_KEY: &str = "sango_place_request";
-const PLACE_PICKED_KEY: &str = "sango_place_picked";
+const PLACE_REQUEST_KEY: &str = "gen6_place_request";
+const PLACE_PICKED_KEY: &str = "gen6_place_picked";
 
 /// Asks for a place on a map: the application shows the page of the maps (`World`), which waits for a click.
 pub fn request_place(ctx: &egui::Context, map: u16, back: &str) {
@@ -360,10 +360,10 @@ impl SharedMap {
 }
 
 /// The key, in the memory of the interface, of the map that the pages share.
-const SHARED_MAP_KEY: &str = "sango_shared_map";
+const SHARED_MAP_KEY: &str = "gen6_shared_map";
 
 /// A page that is not written yet. Without the two folders of Home, it asks for them.
-pub fn placeholder(ui: &mut egui::Ui, name: &str, text: &str, session: &sango_core::Session) {
+pub fn placeholder(ui: &mut egui::Ui, name: &str, text: &str, session: &gen6_core::Session) {
     ui.add_space(8.0);
     ui.heading(name);
     ui.label(hint(text));
@@ -379,17 +379,17 @@ pub fn placeholder(ui: &mut egui::Ui, name: &str, text: &str, session: &sango_co
         ui.label(hint("..."));
         ui.add_space(8.0);
         if button_styled(ui, egui::RichText::new("Go to Home").color(color::WHITE), Some(color::ACCENT)) {
-            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("sango_switch_module"), 0usize));
+            ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("gen6_switch_module"), 0usize));
         }
     });
 }
 
 /// The keys used in egui temp data to remember which widget has focus on the page.
-const ACTIVE_WIDGET_KEY: &str = "sango_active_widget";
-const PAGE_FOCUS_KEY: &str = "sango_page_focus";
-const FOCUSABLE_WIDGETS_KEY: &str = "sango_focusable_widgets";
-const FOCUSABLE_WIDGETS_NEXT_KEY: &str = "sango_focusable_widgets_next";
-const SCROLL_TO_ACTIVE_KEY: &str = "sango_scroll_to_active";
+const ACTIVE_WIDGET_KEY: &str = "gen6_active_widget";
+const PAGE_FOCUS_KEY: &str = "gen6_page_focus";
+const FOCUSABLE_WIDGETS_KEY: &str = "gen6_focusable_widgets";
+const FOCUSABLE_WIDGETS_NEXT_KEY: &str = "gen6_focusable_widgets_next";
+const SCROLL_TO_ACTIVE_KEY: &str = "gen6_scroll_to_active";
 
 /// Runs `draw` and then puts the keyboard navigation back as it was: the widgets that `draw` registers, the active widget
 /// and the focus of the page are forgotten. For a page that is drawn out of sight to load its data.
@@ -464,8 +464,8 @@ pub fn help(ui: &mut egui::Ui, note: &str) -> egui::Response {
     ui.label(egui::RichText::new("ℹ").color(color::ACCENT)).on_hover_text(note)
 }
 
-const REQUEST_SIDEBAR_FOCUS_KEY: &str = "sango_request_sidebar_focus";
-const ARROWS_CLAIMED_KEY: &str = "sango_arrows_claimed";
+const REQUEST_SIDEBAR_FOCUS_KEY: &str = "gen6_request_sidebar_focus";
+const ARROWS_CLAIMED_KEY: &str = "gen6_arrows_claimed";
 
 /// A page that uses the arrows by itself (to move a selection in a view) calls this at each frame: the plain arrows then stay with the
 /// page, and do not walk from widget to widget or go back to the side bar.
@@ -828,7 +828,7 @@ fn glow_age(ui: &egui::Ui, rect: egui::Rect) -> f64 {
     let ctx = ui.ctx();
     let (now, frame) = (ui.input(|i| i.time), ctx.cumulative_pass_nr());
     let place = [rect.min.x.round() as i32, rect.min.y.round() as i32, rect.max.x.round() as i32, rect.max.y.round() as i32];
-    let id = egui::Id::new("sango_glow_times");
+    let id = egui::Id::new("gen6_glow_times");
     ctx.data_mut(|d| {
         let times = d.get_temp_mut_or_default::<GlowTimes>(id);
         times.0.retain(|&(_, _, last)| last + 1 >= frame);
@@ -1013,7 +1013,7 @@ pub fn menu_value<T: PartialEq>(ui: &mut egui::Ui, current: &mut T, value: T, te
 
 /// The id of a tab of [`tabs`], for the keys and the tests.
 pub fn tab_id(id_salt: &str, place: usize) -> egui::Id {
-    egui::Id::new(("sango_tab", id_salt, place))
+    egui::Id::new(("gen6_tab", id_salt, place))
 }
 
 /// A row of tab buttons that the keys reach: the arrows go from a tab to the next one, and the tab that the focus comes to opens.
@@ -1026,7 +1026,7 @@ pub fn tabs(ui: &mut egui::Ui, id_salt: &str, names: &[&str], chosen: &mut usize
 pub fn marked_tabs(ui: &mut egui::Ui, id_salt: &str, names: &[&str], marked: impl Fn(usize) -> bool, chosen: &mut usize) -> bool {
     let before = *chosen;
     // The tab of the row that had the focus at the frame before.
-    let key = egui::Id::new(("sango_tabs", id_salt));
+    let key = egui::Id::new(("gen6_tabs", id_salt));
     let had: Option<usize> = ui.data(|d| d.get_temp::<Option<usize>>(key)).flatten();
     let mut has = (0..names.len()).find(|&place| is_active(ui, tab_id(id_salt, place)));
     if let Some(place) = has.filter(|_| page_has_focus(ui)) {
@@ -1709,7 +1709,7 @@ pub fn forget_automatic_save(ctx: &egui::Context) {
 }
 
 /// The key, in the memory of the interface, of the changes that [`unsaved_window`] asked to save.
-const SAVED_FOR_KEY: &str = "sango_saved_for";
+const SAVED_FOR_KEY: &str = "gen6_saved_for";
 
 /// The window about changes that could not be saved. `what` says what was changed (for example "#0025 Pikachu"). Gives the answer of
 /// the user, or None while the window waits.
@@ -1913,7 +1913,7 @@ pub fn reset_window(ctx: &egui::Context, open: &mut bool, what: &str, parts: &mu
 
 /// The widget that has the focus after a click and that is not in the navigation of the page by itself (a text box, a menu, a number,
 /// a check box…). The page puts it in the navigation while it is the active one.
-const CLICK_FOCUS_KEY: &str = "sango_click_focus";
+const CLICK_FOCUS_KEY: &str = "gen6_click_focus";
 
 /// Gives the focus to the widget of a click when the page does not do it: text boxes, menus, numbers, sliders, check boxes, radio
 /// buttons and selectable labels. Buttons (Save, Export, Import) do not take the focus. Call it after the page, in the same panel.
@@ -2055,7 +2055,7 @@ mod tabs_test {
                 });
             }
         };
-        let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         frame(&mut chosen, None);
         frame(&mut chosen, Some(egui::Key::ArrowDown));
         assert_eq!((active(), chosen), (Some(tab_id("test", 1)), 1), "the focus comes to the open tab");

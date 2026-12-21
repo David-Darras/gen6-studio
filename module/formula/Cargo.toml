@@ -1,11 +1,11 @@
 [package]
-name = "sango-formula"
+name = "gen6-formula"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Formula page of Sango Studio: the formulas of the statistics and the shiny chance."
+description = "The Formula page of Gen6 Studio: the formulas of the statistics and the shiny chance."
 
 [dependencies]
 rfd.workspace = true
-sango-core.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true

@@ -26,12 +26,12 @@ use std::path::Path;
 pub const SCALE_NODE_SUFFIX: &str = "~scale";
 
 /// The name of the maker in the files that the export of Studio writes.
-pub const GENERATOR: &str = "Sango Studio";
+pub const GENERATOR: &str = "Gen6 Studio";
 
 /// The name of the node of the meshes in the files that the export of Studio writes. The sizes of these files are in the units
 /// of the game. A program that writes the file again keeps the names of the nodes (it can add a number after them), so the
 /// reader still knows the units.
-pub const GAME_UNITS_NODE: &str = "sango_model";
+pub const GAME_UNITS_NODE: &str = "gen6_model";
 
 /// A node of the scene.
 #[derive(Clone, Debug, PartialEq)]
@@ -616,7 +616,7 @@ mod test {
         assert!(!read_bytes(&file, None).unwrap().game_units);
         let length = u32::from_le_bytes(file[12..16].try_into().unwrap()) as usize;
         let text = std::str::from_utf8(&file[20..20 + length]).unwrap();
-        for (old, new) in [("\"name\":\"model\"", "\"name\":\"sango_model.001\""), ("\"version\":\"2.0\"", "\"version\":\"2.0\",\"generator\":\"Sango Studio\"")] {
+        for (old, new) in [("\"name\":\"model\"", "\"name\":\"gen6_model.001\""), ("\"version\":\"2.0\"", "\"version\":\"2.0\",\"generator\":\"Gen6 Studio\"")] {
             let changed = text.replace(old, new);
             assert_ne!(changed, text);
             let mut json = changed.into_bytes();

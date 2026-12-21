@@ -16,7 +16,7 @@
 //! The Music page: the musics, the jingles and the sounds of the game.
 //!
 //! The musics and the jingles are files of the folder `sound` of the game (`.bcstm`, 4 bits for each sample, with a loop). The
-//! sound archive `sound/sango_sound.bcsar` gives the name of each one.
+//! sound archive `sound/gen6_sound.bcsar` gives the name of each one.
 
 pub mod bcsar;
 pub mod bcstm;
@@ -37,12 +37,12 @@ pub use page::MusicPage;
 mod test {
     use super::*;
 
-    /// With the dump of the game (`SANGO_DUMP`): the sounds of the archive have their names, and each stream has a file of the folder.
+    /// With the dump of the game (`GEN6_DUMP`): the sounds of the archive have their names, and each stream has a file of the folder.
     #[test]
     fn the_archive_lists_the_streams_with_their_files() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let folder = std::path::Path::new(&root).join("sound");
-        let archive = bcsar::Archive::parse(&std::fs::read(folder.join("sango_sound.bcsar")).unwrap()).unwrap();
+        let archive = bcsar::Archive::parse(&std::fs::read(folder.join("gen6_sound.bcsar")).unwrap()).unwrap();
         assert_eq!(archive.sounds.len(), 1709);
         let streams: Vec<_> = archive.sounds.iter().filter(|s| s.kind == bcsar::Kind::Stream).collect();
         assert_eq!(streams.len(), 256);
@@ -68,8 +68,8 @@ mod test {
     /// With the dump of the game: the waves of a sound effect are found, read, and replaced in place without changing the archive size.
     #[test]
     fn the_waves_of_a_sound_effect_are_replaced_in_place() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let mut bytes = std::fs::read(std::path::Path::new(&root).join("sound/sango_sound.bcsar")).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let mut bytes = std::fs::read(std::path::Path::new(&root).join("sound/gen6_sound.bcsar")).unwrap();
         let archive = bcsar::Archive::parse(&bytes).unwrap();
         assert!(archive.banks.len() > 1000 && archive.wave_archives.len() > 1000);
         let sound = &archive.sounds[ids::EFFECTS[0].0 as usize];
@@ -79,7 +79,7 @@ mod test {
         let old = waves::read(&bytes, &slots[0]).unwrap();
         assert!(old.rate >= 8000 && !old.samples.is_empty());
         // A tone replaces it; the archive keeps its size and the wave reads back.
-        let tone = sango_cry::Sound { rate: 32000, samples: (0..4000).map(|i| ((i as f32 * 0.1).sin() * 9000.0) as i16).collect() };
+        let tone = gen6_cry::Sound { rate: 32000, samples: (0..4000).map(|i| ((i as f32 * 0.1).sin() * 9000.0) as i16).collect() };
         let length = bytes.len();
         let written = waves::replace(&mut bytes, &slots[0], &tone).unwrap();
         assert_eq!(bytes.len(), length);
@@ -87,7 +87,7 @@ mod test {
         assert_eq!(back.rate, 32000);
         assert_eq!(back.samples.len(), written);
         // A sound that is too long is cut to the room.
-        let long = sango_cry::Sound { rate: 32000, samples: vec![1000; 10_000_000] };
+        let long = gen6_cry::Sound { rate: 32000, samples: vec![1000; 10_000_000] };
         let written = waves::replace(&mut bytes, &slots[0], &long).unwrap();
         assert!(written <= waves::room_samples(slots[0].size));
         // The other sounds are not touched: the archive still parses.
@@ -98,9 +98,9 @@ mod test {
     /// same, the file has the same size (to a few bytes), and the loop is kept.
     #[test]
     fn a_stream_is_read_and_written_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         // The second stream of the archive (a music with a long loop).
-        let archive = bcsar::Archive::parse(&std::fs::read(std::path::Path::new(&root).join("sound/sango_sound.bcsar")).unwrap()).unwrap();
+        let archive = bcsar::Archive::parse(&std::fs::read(std::path::Path::new(&root).join("sound/gen6_sound.bcsar")).unwrap()).unwrap();
         let file = archive.sounds.iter().filter(|s| s.kind == bcsar::Kind::Stream).nth(1).and_then(|s| match &s.place { bcsar::Place::External(file) => Some(file.clone()), _ => None }).unwrap();
         let original = std::fs::read(std::path::Path::new(&root).join("sound").join(file)).unwrap();
         let music = bcstm::decode(&original).unwrap();

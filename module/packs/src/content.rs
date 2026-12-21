@@ -20,11 +20,11 @@
 //! registry (`InstalledPack::disabled`), so it stays when the pack is installed again.
 
 use crate::model_view::ModelPair;
-use sango_core::{Dump, Garc, SdCard};
-use sango_pack::pack::ModelRef;
-use sango_pack::Library;
-use sango_ui::theme::color;
-use sango_ui::{egui, retired::Retired, textures, widget};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_pack::pack::ModelRef;
+use gen6_pack::Library;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, retired::Retired, textures, widget};
 use std::collections::HashMap;
 
 /// The size of a species icon, in pixels.
@@ -33,7 +33,7 @@ const HEIGHT: usize = 30;
 /// The number of the archive of the species icons of the game.
 const ICON_ARCHIVE: usize = 91;
 /// The size of an item icon, in pixels.
-const ITEM_SIDE: usize = sango_core::item_icons::SIZE;
+const ITEM_SIDE: usize = gen6_core::item_icons::SIZE;
 /// The drawn pictures have bigger pixels.
 const ZOOM: f32 = 1.6;
 
@@ -58,7 +58,7 @@ impl Row {
 
     fn archive(&self) -> usize {
         if self.item {
-            sango_core::item_icons::ARCHIVE
+            gen6_core::item_icons::ARCHIVE
         } else {
             ICON_ARCHIVE
         }
@@ -110,7 +110,7 @@ impl PackContent {
             self.garcs.insert(archive, Garc::open(&dump.archive(archive)).ok()?);
         }
         let bytes = self.garcs.get(&archive)?.first_file(file as usize)?;
-        sango_core::clim::decode_sized(bytes, width, height).ok()
+        gen6_core::clim::decode_sized(bytes, width, height).ok()
     }
 
     /// The texture of a picture, made the first time it is asked.
@@ -118,7 +118,7 @@ impl PackContent {
         if !self.textures.contains_key(&key) {
             let texture = make(self).map(|rgba| {
                 let picture = egui::ColorImage::from_rgba_unmultiplied([size.0, size.1], &rgba);
-                textures::load(ctx, format!("pack_icon_{key}"), picture, sango_species::icon_filter(&rgba))
+                textures::load(ctx, format!("pack_icon_{key}"), picture, gen6_species::icon_filter(&rgba))
             });
             self.textures.insert(key.clone(), texture);
         }
@@ -266,7 +266,7 @@ impl PackContent {
         ui.label(widget::title("Files of the game"));
         ui.label(widget::hint(&format!("{on} of {} turned on", files.len())));
         let needle = self.search.to_lowercase();
-        let shown: Vec<&sango_pack::pack::PackFile> = files.iter().filter(|f| needle.is_empty() || f.label.to_lowercase().contains(&needle) || f.target.to_lowercase().contains(&needle)).collect();
+        let shown: Vec<&gen6_pack::pack::PackFile> = files.iter().filter(|f| needle.is_empty() || f.label.to_lowercase().contains(&needle) || f.target.to_lowercase().contains(&needle)).collect();
         let mut toggles: Vec<(String, bool)> = Vec::new();
         ui.horizontal(|ui| {
             ui.label("Search");
@@ -285,7 +285,7 @@ impl PackContent {
                     if ui.checkbox(&mut enabled, "").changed() {
                         toggles.push((file.key(), enabled));
                     }
-                    widget::badge(ui, file.kind.label(), if file.kind == sango_pack::pack::FileKind::Music { color::ACCENT } else { color::TEAL });
+                    widget::badge(ui, file.kind.label(), if file.kind == gen6_pack::pack::FileKind::Music { color::ACCENT } else { color::TEAL });
                     ui.label(egui::RichText::new(if file.label.is_empty() { &file.file } else { &file.label }).strong());
                     ui.label(widget::hint(&format!("replaces {}", file.target)));
                 });
@@ -333,14 +333,14 @@ impl PackContent {
 }
 
 /// What uses a model of the pack: the species and the forms that name it.
-fn usage(pack: &sango_pack::Pack, name: &str) -> String {
+fn usage(pack: &gen6_pack::Pack, name: &str) -> String {
     let mut users: Vec<String> = pack.species.iter().filter(|s| matches!(&s.model, ModelRef::File { file } if file == name)).map(|s| s.name.clone()).collect();
     for form in &pack.forms {
         let uses = [&form.model, &form.female_model].into_iter().flatten().any(|m| matches!(m, ModelRef::File { file } if file == name));
         if uses {
             let owner = match &form.species {
-                sango_pack::Ref::Game(n) => format!("species {n}"),
-                sango_pack::Ref::Key(k) => k.clone(),
+                gen6_pack::Ref::Game(n) => format!("species {n}"),
+                gen6_pack::Ref::Key(k) => k.clone(),
             };
             users.push(format!("form {} of {owner}", form.form));
         }
@@ -351,8 +351,8 @@ fn usage(pack: &sango_pack::Pack, name: &str) -> String {
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_pack::pack::{to_hex, ModelRef, Move, PackIcon, PackSpecies, DATA_SIZE};
-    use sango_pack::{Pack, Ref};
+    use gen6_pack::pack::{to_hex, ModelRef, Move, PackIcon, PackSpecies, DATA_SIZE};
+    use gen6_pack::{Pack, Ref};
 
     #[test]
     fn the_view_draws_the_icons_and_the_choices_reach_the_sd_card() {
@@ -373,13 +373,13 @@ mod test {
         pack.icon_files.insert("zap".into(), png.into_inner());
         let mut item_png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::from_pixel(30, 30, image::Rgba([255, 0, 0, 255])).write_to(&mut item_png, image::ImageFormat::Png).unwrap();
-        pack.item_icons = vec![sango_pack::pack::PackItemIcon { game_file: 4, file: "4".into(), label: "Potion".into() }];
+        pack.item_icons = vec![gen6_pack::pack::PackItemIcon { game_file: 4, file: "4".into(), label: "Potion".into() }];
         pack.item_icon_files.insert("4".into(), item_png.into_inner());
-        let folder = std::env::temp_dir().join(format!("sango_pack_content_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_content_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
-        let file = folder.join("icons.sangopack");
-        pack.save(&file).unwrap();
+        let file = folder.join("icons.gen6pack");
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
+        pack.save(&file).unwrap();
         let mut library = Library::default();
         library.install(Pack::open(&file).unwrap()).unwrap();
 

@@ -37,7 +37,7 @@ pub const COUNT: usize = 775;
 
 /// The number of items in the game that is open (X and Y have fewer).
 pub fn count() -> usize {
-    sango_core::item_icons::count()
+    gen6_core::item_icons::count()
 }
 
 /// The archive of the item data.

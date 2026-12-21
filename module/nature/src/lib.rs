@@ -19,14 +19,14 @@
 //! the change in percent for each of the five statistics: 10 raises by 10 %, -10 lowers by 10 %, -200 lowers by 200 % (the statistic is
 //! then 1), 0 changes nothing. The user can also add natures (the numbers 25 to 31).
 //!
-//! The table goes on the SD card as `nature/natures.csv` (see `sango_core::natures`). The plugin reads it in the game.
+//! The table goes on the SD card as `nature/natures.csv` (see `gen6_core::natures`). The plugin reads it in the game.
 //! A new nature works for the statistics only: the game does not know it for the flavors (Pokéblocks, berries that confuse) and for the
-//! names, so the name of a new nature shows only in Sango Studio.
+//! names, so the name of a new nature shows only in Gen6 Studio.
 
-use sango_core::natures::{Nature as Row, NatureColor, NatureTable, GAME_COUNT, GAME_NATURE_NAMES, MAX_CHANGE, MAX_COUNT, STATS};
-use sango_core::SdCard;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::natures::{Nature as Row, NatureColor, NatureTable, GAME_COUNT, GAME_NATURE_NAMES, MAX_CHANGE, MAX_COUNT, STATS};
+use gen6_core::SdCard;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
 const FILE: &str = "nature/natures.csv";
@@ -41,7 +41,7 @@ pub struct Nature {
     opened_for: Option<PathBuf>,
     table: NatureTable,
     /// Undo and redo of the table.
-    history: sango_ui::history::History<NatureTable>,
+    history: gen6_ui::history::History<NatureTable>,
     saved: NatureTable,
     from_card: bool,
     status: Option<(bool, String)>,
@@ -99,7 +99,7 @@ impl Nature {
     }
 
     fn export_csv(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("natures.csv").save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("natures.csv").save_file() else { return };
         self.status = Some(match std::fs::write(&path, self.table.to_csv()) {
             Ok(()) => (true, format!("Exported natures.csv to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -107,7 +107,7 @@ impl Nature {
     }
 
     fn import_csv(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let result = std::fs::read_to_string(&path)
             .map_err(|error| format!("{}: {error}", path.display()))
             .and_then(|text| NatureTable::parse(&text));
@@ -227,7 +227,7 @@ impl Nature {
                     } else {
                         &mut self.table.natures[number].other_names[language - 1]
                     };
-                    let response = sango_ui::game_text::edit_line(ui, ("nature_name", number, language), text, 140.0);
+                    let response = gen6_ui::game_text::edit_line(ui, ("nature_name", number, language), text, 140.0);
                     if text.chars().count() > NAME_SIZE {
                         *text = text.chars().take(NAME_SIZE).collect();
                     }
@@ -328,7 +328,7 @@ impl Module for Nature {
         // The places of NAME_LANGUAGES in the languages of the game: English, then the order of the game.
         const GAME_PLACE: [usize; 8] = [2, 0, 1, 3, 4, 5, 6, 7];
         let mut chosen = GAME_PLACE.get(self.language).copied().unwrap_or(2);
-        sango_ui::language::bar(ui, "nature_language_combo", &mut chosen);
+        gen6_ui::language::bar(ui, "nature_language_combo", &mut chosen);
         self.language = GAME_PLACE.iter().position(|&p| p == chosen).unwrap_or(0);
         egui::ScrollArea::both().id_salt("nature_scroll").auto_shrink([false, false]).show(ui, |ui| {
             self.table_card(ui);

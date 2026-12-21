@@ -19,11 +19,11 @@ use crate::commands::{self, Kind, COMMANDS, CONDITIONS};
 use crate::pokemon;
 use crate::sequence::{Sequence, Step};
 use crate::store::{self, Holder, Picture, Store, VERSIONS};
-use sango_core::{Dump, SdCard};
-use sango_ui::history::{History, Steps};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::{History, Steps};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::path::PathBuf;
 
 const TABS: [&str; 5] = ["Pictures", "Pokémon", "Top screen", "Bottom screen", "Options"];
@@ -94,12 +94,12 @@ pub struct TitlePage {
     history: History<Option<[Sequence; 2]>>,
     steps: Steps<Replaced>,
     /// The tab Options.
-    options: sango_feature::TitleOptions,
+    options: gen6_feature::TitleOptions,
 }
 
 impl Default for TitlePage {
     fn default() -> Self {
-        TitlePage { opened_for: None, store: None, error: None, tab: PICTURES, version: 0, pending: None, doc: None, saved: None, language: sango_ui::language::preferred(), picture: 0, shown: None, revision: 0, changed: (u64::MAX, Vec::new()), last_frame: 0, selected: [None; 2], preview_on: true, preview: Default::default(), zoom: 0.3, new_kind: 28, drag: None, status: None, reset_open: false, reset_parts: [false; 5], history: History::default(), steps: Steps::default(), options: Default::default() }
+        TitlePage { opened_for: None, store: None, error: None, tab: PICTURES, version: 0, pending: None, doc: None, saved: None, language: gen6_ui::language::preferred(), picture: 0, shown: None, revision: 0, changed: (u64::MAX, Vec::new()), last_frame: 0, selected: [None; 2], preview_on: true, preview: Default::default(), zoom: 0.3, new_kind: 28, drag: None, status: None, reset_open: false, reset_parts: [false; 5], history: History::default(), steps: Steps::default(), options: Default::default() }
     }
 }
 
@@ -109,7 +109,7 @@ fn condition_of(language: usize) -> u16 {
 }
 
 fn pokemon_name(species: usize, form: usize) -> String {
-    sango_species_base::species_form_name(species, form)
+    gen6_species_base::species_form_name(species, form)
 }
 
 /// The name of a step on the timeline: its type, and the thing that it acts on.
@@ -145,10 +145,10 @@ fn step_color(kind: u16) -> egui::Color32 {
 
 /// A menu of numbers with their names, which the arrows change.
 fn number_menu(ui: &mut egui::Ui, id: impl std::hash::Hash, value: &mut i32, entries: &[(i32, &str)], width: f32) {
-    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| sango_ui::picker::numbered(*value, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
-    let combo = sango_ui::menu::ComboBox::from_id_salt(id).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
+    let shown = entries.iter().find(|(number, _)| number == value).map_or_else(|| gen6_ui::picker::numbered(*value, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), "Unknown"), |(number, name)| gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(id).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
         for (number, name) in entries {
-            sango_ui::widget::menu_value(ui, value, *number, &sango_ui::picker::numbered(number, sango_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
+            gen6_ui::widget::menu_value(ui, value, *number, &gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(entries.iter().map(|(n, _)| *n)), name));
         }
     });
     let values: Vec<i32> = entries.iter().map(|(number, _)| *number).collect();
@@ -204,7 +204,7 @@ fn value_widget(ui: &mut egui::Ui, step: &mut Step, place: usize, kind: Kind, id
         }
         Kind::Locked(note) => {
             let value = step.int(place);
-            let music = (value as u32 >> 16 == sango_music::ids::GROUP_MUSIC).then(|| sango_music::names::MUSIC_NAMES.get(value as usize & 0xFFFF)).flatten();
+            let music = (value as u32 >> 16 == gen6_music::ids::GROUP_MUSIC).then(|| gen6_music::names::MUSIC_NAMES.get(value as usize & 0xFFFF)).flatten();
             ui.label(music.map_or_else(|| value.to_string(), |name| format!("{name} ({value})"))).on_hover_text(note);
         }
     }
@@ -301,11 +301,11 @@ impl TitlePage {
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
         let result = if self.tab == OPTIONS {
-            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the options of the title screen").set_file_name(sango_feature::TitleOptions::file_name()).add_filter("Settings", &["ini"]).save_file() else { return };
+            let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the options of the title screen").set_file_name(gen6_feature::TitleOptions::file_name()).add_filter("Settings", &["ini"]).save_file() else { return };
             std::fs::write(&path, self.options.text()).map(|()| path).map_err(|e| e.to_string())
         } else if self.tab == PICTURES {
             let Some(picture) = store.pictures.get(self.picture) else { return };
-            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(format!("{}.png", picture.label.replace([':', '/'], ""))).add_filter("PNG", &["png"]).save_file() else { return };
+            let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the picture").set_file_name(format!("{}.png", picture.label.replace([':', '/'], ""))).add_filter("PNG", &["png"]).save_file() else { return };
             store.picture(sd, picture).and_then(|(width, height, rgba)| {
                 let image = image::RgbaImage::from_raw(width as u32, height as u32, rgba).ok_or("The picture is not complete.")?;
                 image.save(&path).map_err(|e| e.to_string())?;
@@ -314,7 +314,7 @@ impl TitlePage {
         } else {
             let screen = self.tab - 2;
             let Some(doc) = &self.doc else { return };
-            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the cutscene").set_file_name(format!("title_{}.bin", ["top", "bottom"][screen])).add_filter("Cutscene", &["bin"]).save_file() else { return };
+            let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the cutscene").set_file_name(format!("title_{}.bin", ["top", "bottom"][screen])).add_filter("Cutscene", &["bin"]).save_file() else { return };
             std::fs::write(&path, doc[screen].to_bytes()).map(|()| path).map_err(|e| e.to_string())
         };
         self.status = Some(match result {
@@ -325,7 +325,7 @@ impl TitlePage {
 
     fn import(&mut self, sd: &SdCard) {
         if self.tab == OPTIONS {
-            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import options of the title screen").add_filter("Settings", &["ini"]).pick_file() else { return };
+            let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import options of the title screen").add_filter("Settings", &["ini"]).pick_file() else { return };
             self.status = Some(match std::fs::read_to_string(&path) {
                 Ok(text) => match self.options.take(&text) {
                     0 => (true, "Imported.".to_string()),
@@ -335,7 +335,7 @@ impl TitlePage {
             });
         } else if self.tab == PICTURES {
             let Some(picture) = self.store.as_ref().and_then(|s| s.pictures.get(self.picture)).cloned() else { return };
-            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a picture").add_filter("PNG", &["png"]).pick_file() else { return };
+            let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import a picture").add_filter("PNG", &["png"]).pick_file() else { return };
             let result = image::open(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|image| {
                 let image = image.to_rgba8();
                 self.change_pictures(sd, vec![picture.path()], |store| store.set_picture(sd, &picture, image.width() as usize, image.height() as usize, image.as_raw()))
@@ -346,7 +346,7 @@ impl TitlePage {
             });
         } else {
             let screen = self.tab - 2;
-            let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import a cutscene").add_filter("Cutscene", &["bin"]).pick_file() else { return };
+            let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import a cutscene").add_filter("Cutscene", &["bin"]).pick_file() else { return };
             match std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|bytes| Sequence::parse(&bytes)) {
                 Ok(sequence) => {
                     if let Some(doc) = &mut self.doc {
@@ -363,7 +363,7 @@ impl TitlePage {
     /// Writes every picture of the open title screen in a folder that the user chooses.
     fn export_all(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder for the pictures").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder for the pictures").pick_folder() else { return };
         self.status = Some(match store.export_pictures(sd, self.version, &folder) {
             Ok(count) => (true, format!("{count} pictures written in {}.", folder.display())),
             Err(message) => (false, message),
@@ -372,7 +372,7 @@ impl TitlePage {
 
     /// Reads the pictures of a folder that the user chooses. One step of the undo takes all of them back.
     fn import_all(&mut self, sd: &SdCard) {
-        let Some(folder) = sango_ui::dialog::FileDialog::new().set_title("Folder of the pictures").pick_folder() else { return };
+        let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder of the pictures").pick_folder() else { return };
         let version = self.version;
         let Some(store) = &self.store else { return };
         let mut paths: Vec<String> = store.pictures.iter().filter(|p| p.version == version).map(Picture::path).collect();
@@ -561,7 +561,7 @@ impl TitlePage {
         let (mut export_all, mut import_all) = (false, false);
         ui.horizontal_wrapped(|ui| {
             ui.label(widget::hint("Logo of the language"));
-            sango_ui::language::menu(ui, "title_language", &mut self.language, None);
+            gen6_ui::language::menu(ui, "title_language", &mut self.language, None);
             ui.add_space(18.0);
             let (button, clicked) = widget::button_response(ui, "Export all the pictures", None);
             button.on_hover_text("Writes every picture of this title screen, in every language, as PNG files in a folder.");
@@ -625,7 +625,7 @@ impl TitlePage {
                     match store.picture(sd, picture) {
                         Ok((width, height, rgba)) => {
                             let image = egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba);
-                            let texture = sango_ui::textures::load(ui.ctx(), "title_picture", image, egui::TextureOptions::NEAREST);
+                            let texture = gen6_ui::textures::load(ui.ctx(), "title_picture", image, egui::TextureOptions::NEAREST);
                             self.shown = Some((self.picture, self.revision, texture));
                         }
                         Err(message) => {
@@ -680,7 +680,7 @@ impl TitlePage {
                     let mut wanted = (now.0, now.1);
                     let mut gender = now.2;
                     let back = ui.horizontal(|ui| widget::field_name(ui, "Pokémon", (now.0, now.1) != (original.0, original.1)).1).inner;
-                    sango_species::menus::pokemon_menu(ui, &format!("title_species_{group}"), &mut wanted, 320.0, None, None);
+                    gen6_species::menus::pokemon_menu(ui, &format!("title_species_{group}"), &mut wanted, 320.0, None, None);
                     ui.end_row();
                     let gender_back = ui.horizontal(|ui| widget::field_name(ui, "Look", gender != original.2).1).inner;
                     number_menu(ui, ("title_gender", group), &mut gender, &LOOKS, 180.0);
@@ -893,7 +893,7 @@ impl TitlePage {
                             let now = (step.int(0).max(0) as usize, step.int(1).max(0) as usize);
                             let (mut wanted, mut gender) = (now, step.int(2));
                             ui.label("Pok\u{e9}mon").on_hover_text("A change reaches all the steps of the same object.");
-                            sango_species::menus::pokemon_menu(ui, "title_step_species", &mut wanted, 320.0, None, None);
+                            gen6_species::menus::pokemon_menu(ui, "title_step_species", &mut wanted, 320.0, None, None);
                             ui.end_row();
                             ui.label("Look");
                             number_menu(ui, "title_step_gender", &mut gender, &LOOKS, 180.0);
@@ -1065,13 +1065,13 @@ mod test {
     /// With the dump: every tab draws without a change, a change of Pokémon is made and undone with the keys.
     #[test]
     fn the_page_draws_every_tab_and_undoes_a_change() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_title_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_title_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sd), focus_page: true, ..Session::default() };
-        sango_species::menus::set_source(&session);
+        gen6_species::menus::set_source(&session);
         let mut page = TitlePage::default();
         let ctx = egui::Context::default();
         let mut frame = |page: &mut TitlePage, input: egui::RawInput| {
@@ -1109,7 +1109,7 @@ mod test {
         }
         frame(&mut page, Default::default());
         assert!(page.unsaved());
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(!page.unsaved(), "undone");
         // The title screen of Omega Ruby shows every tab too.
         page.show_version(None, 1);
@@ -1126,13 +1126,13 @@ mod test {
     /// With the dump: with the keys alone, the tabs open, and the lists of the pictures and of the steps change their choice.
     #[test]
     fn the_keys_reach_the_tabs_and_the_lists() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_title_keys_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_title_keys_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sd), focus_page: true, ..Session::default() };
-        sango_species::menus::set_source(&session);
+        gen6_species::menus::set_source(&session);
         let mut page = TitlePage::default();
         let ctx = egui::Context::default();
         let mut frame = |page: &mut TitlePage, key: Option<(egui::Key, egui::Modifiers)>| {
@@ -1143,7 +1143,7 @@ mod test {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
         };
-        let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")));
+        let active = || ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")));
         let down = (egui::Key::ArrowDown, egui::Modifiers::NONE);
         let right = (egui::Key::ArrowRight, egui::Modifiers::NONE);
         let jump = (egui::Key::ArrowDown, egui::Modifiers::CTRL);
@@ -1177,7 +1177,7 @@ mod test {
         assert_ne!(page.picture, before);
         // The timeline: reached from the tabs, then Down chooses the next step.
         page.tab = 3;
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), widget::tab_id("title", 3)));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), widget::tab_id("title", 3)));
         frame(&mut page, None);
         frame(&mut page, None);
         let steps = egui::Id::new(("title_step_list", 1usize));
@@ -1196,7 +1196,7 @@ mod test {
         assert!(!page.unsaved(), "the keys that choose change nothing");
         // The tab Options: from the tabs, the first list is reached and an arrow changes it.
         page.tab = OPTIONS;
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), widget::tab_id("title", OPTIONS)));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), widget::tab_id("title", OPTIONS)));
         frame(&mut page, None);
         frame(&mut page, None);
         frame(&mut page, Some(down));

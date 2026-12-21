@@ -607,7 +607,7 @@ impl Viewer {
                                             .collect();
                                         let pixels = crate::thumb::render(&parts, &model.textures, THUMB);
                                         let image = egui::ColorImage::from_rgba_unmultiplied([THUMB, THUMB], &pixels);
-                                        let h = sango_ui::textures::load(ctx, format!("npc{id}"), image, egui::TextureOptions::LINEAR);
+                                        let h = gen6_ui::textures::load(ctx, format!("npc{id}"), image, egui::TextureOptions::LINEAR);
                                         self.npcs.thumbs.insert(id, h.clone());
                                         Some(h)
                                     }
@@ -1871,14 +1871,14 @@ impl Viewer {
         if self.ev.maps.len() > 1 {
             let before = self.ev.map;
             let text = |z: &MapAt| map_name(z.map as u16);
-            ui.label(sango_ui::widget::hint("Map"));
+            ui.label(gen6_ui::widget::hint("Map"));
             // No keyboard focus on this list (nor on the list of the worlds): the keys of this page are for the map.
-            sango_ui::menu::ComboBox::from_id_salt("world_map")
+            gen6_ui::menu::ComboBox::from_id_salt("world_map")
                 .width(220.0)
                 .selected_text(self.ev.at().map_or("-".to_string(), |z| text(z)))
                 .show_ui(ui, |ui| {
                     for (i, z) in self.ev.maps.iter().enumerate() {
-                        sango_ui::widget::menu_value(ui, &mut self.ev.map, i, text(z));
+                        gen6_ui::widget::menu_value(ui, &mut self.ev.map, i, text(z));
                     }
                 });
             if self.ev.map != before {
@@ -1900,7 +1900,7 @@ impl Viewer {
     /// an event changed (the squares must be drawn again).
     pub(super) fn events_ui(&mut self, ui: &mut egui::Ui) -> bool {
         let mut changed = false;
-        sango_ui::widget::help(ui, "Click an event to select it. Arrows: move one tile. G then click: move it. Delete: remove it.");
+        gen6_ui::widget::help(ui, "Click an event to select it. Arrows: move one tile. G then click: move it. Delete: remove it.");
         ui.horizontal_wrapped(|ui| {
             for (k, name) in ["Signs", "Triggers", "Warps", "Characters", "Doors and placed"].iter().enumerate() {
                 if ui.checkbox(&mut self.ev.show[k], *name).changed() {
@@ -1911,7 +1911,7 @@ impl Viewer {
         ui.horizontal_wrapped(|ui| {
             for (kind, text) in [(Kind::Sign, "+ New Sign"), (Kind::Trigger, "+ New Trigger"), (Kind::Warp, "+ New Warp"), (Kind::Character, "+ New Character"), (Kind::Decoration, "+ New Decoration")] {
                 let armed = self.ev.put == Some(kind);
-                let mut button = egui::Button::new(egui::RichText::new(text).strong().color(egui::Color32::WHITE)).fill(sango_ui::theme::color::ACCENT).min_size(egui::vec2(0.0, 26.0));
+                let mut button = egui::Button::new(egui::RichText::new(text).strong().color(egui::Color32::WHITE)).fill(gen6_ui::theme::color::ACCENT).min_size(egui::vec2(0.0, 26.0));
                 if armed {
                     button = button.stroke(egui::Stroke::new(2.5f32, egui::Color32::from_rgb(255, 225, 60)));
                 }
@@ -2011,7 +2011,7 @@ pub fn model_name(model: u16) -> String {
         return name.to_string();
     }
     if let Some(&(_, species)) = OVERWORLD_POKEMON.iter().find(|(number, _)| *number == model) {
-        return sango_species_base::species_name(usize::from(species));
+        return gen6_species_base::species_name(usize::from(species));
     }
     OVERWORLD_OBJECTS.iter().find(|(number, _)| *number == model).map_or_else(|| format!("Model {model}"), |(_, name)| name.to_string())
 }
@@ -2029,16 +2029,16 @@ pub fn map_name(map: u16) -> String {
 
 /// A list of choices for a number: the name of each choice, with its number.
 fn choice(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, String)]) -> bool {
-    let current = options.iter().find(|(v, _)| v == value).map_or(format!("#{value:03}"), |(v, n)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), n));
+    let current = options.iter().find(|(v, _)| v == value).map_or(format!("#{value:03}"), |(v, n)| gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(options.iter().map(|(v, _)| *v)), n));
     // A long text would make the row wider than the panel (and push the 3D view to the right).
     let current = if current.chars().count() > 26 { format!("{}...", current.chars().take(24).collect::<String>()) } else { current };
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.label(label);
-        let combo = sango_ui::menu::ComboBox::from_id_salt(label).selected_text(current).width(190.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(label).selected_text(current).width(190.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for (v, name) in options {
-                    if sango_ui::widget::menu_row(ui, *value == *v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name)).clicked() {
+                    if gen6_ui::widget::menu_row(ui, *value == *v, gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name)).clicked() {
                         *value = *v;
                         changed = true;
                     }
@@ -2046,7 +2046,7 @@ fn choice(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, Stri
             });
         });
         let values: Vec<u16> = options.iter().map(|(v, _)| *v).collect();
-        changed |= sango_ui::focus::combo_arrows(ui, &combo.response, value, &values);
+        changed |= gen6_ui::focus::combo_arrows(ui, &combo.response, value, &values);
         // The number can also be typed, for a value that the list does not have.
         changed |= super::chrome::spin(ui, value);
     });
@@ -2055,15 +2055,15 @@ fn choice(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, Stri
 
 /// A list of choices for a number that is shown by its name only: no number to read or to type.
 fn choice_by_name(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u16, String)]) -> bool {
-    let current = options.iter().find(|(v, _)| v == value).map_or_else(|| format!("#{value:03} (a script that is not in the list)"), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name));
+    let current = options.iter().find(|(v, _)| v == value).map_or_else(|| format!("#{value:03} (a script that is not in the list)"), |(v, name)| gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name));
     let current = if current.chars().count() > 34 { format!("{}...", current.chars().take(32).collect::<String>()) } else { current };
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.label(label);
-        let combo = sango_ui::menu::ComboBox::from_id_salt(label).selected_text(current).width(250.0).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(label).selected_text(current).width(250.0).show_ui(ui, |ui| {
             egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
                 for (v, name) in options {
-                    if sango_ui::widget::menu_row(ui, *value == *v, sango_ui::picker::numbered(v, sango_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name)).clicked() {
+                    if gen6_ui::widget::menu_row(ui, *value == *v, gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(options.iter().map(|(v, _)| *v)), name)).clicked() {
                         *value = *v;
                         changed = true;
                     }
@@ -2071,7 +2071,7 @@ fn choice_by_name(ui: &mut egui::Ui, label: &str, value: &mut u16, options: &[(u
             });
         });
         let values: Vec<u16> = options.iter().map(|(v, _)| *v).collect();
-        changed |= sango_ui::focus::combo_arrows(ui, &combo.response, value, &values);
+        changed |= gen6_ui::focus::combo_arrows(ui, &combo.response, value, &values);
     });
     changed
 }

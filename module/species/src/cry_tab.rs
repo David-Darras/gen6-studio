@@ -16,15 +16,15 @@
 //! The cry card of the General tab: the cry of a species or a form, that the user can hear, export as a WAV file and replace by a sound
 //! file (WAV or MP3).
 //!
-//! A cry is two files of the archive 100 (see `sango_cry`). The studio replaces the wave archive: it writes it on the SD card as
+//! A cry is two files of the archive 100 (see `gen6_cry`). The studio replaces the wave archive: it writes it on the SD card as
 //! `species/cry/<file>.bin`, where the plugin reads it in place of the file of the game. Some cries share their file: a change shows for all
 //! of them.
 
-use sango_core::{Dump, Garc, SdCard};
-use sango_cry::table::{self, Voice, KINDS};
-use sango_cry::{archive, sound, Sound, ARCHIVE};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_cry::table::{self, Voice, KINDS};
+use gen6_cry::{archive, sound, Sound, ARCHIVE};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -133,7 +133,7 @@ impl CryTab {
     /// cry, for all its forms.
     pub(crate) fn kinds(species: usize, form: usize) -> Vec<(usize, Voice)> {
         if new_species(species).is_some() {
-            let wave = sango_cry::FIRST_NEW_SPECIES_FILE + (species - usize::from(sango_pack::table::FIRST_SPECIES)) as u32;
+            let wave = gen6_cry::FIRST_NEW_SPECIES_FILE + (species - usize::from(gen6_pack::table::FIRST_SPECIES)) as u32;
             return vec![(0, Voice { sequence: 0, wave })];
         }
         let mut found: Vec<(usize, Voice)> = Vec::new();
@@ -195,7 +195,7 @@ impl CryTab {
             let own = new_species(species);
             if self.shown.is_none() {
                 match &own {
-                    Some((_, fallback)) => ui.label(widget::hint(&format!("No cry of its own yet: in the game it has the cry of {}.", sango_species_base::species_name(*fallback)))),
+                    Some((_, fallback)) => ui.label(widget::hint(&format!("No cry of its own yet: in the game it has the cry of {}.", gen6_species_base::species_name(*fallback)))),
                     None => ui.label(widget::hint("No sound.")),
                 };
             }
@@ -222,7 +222,7 @@ impl CryTab {
                 if widget::button(ui, "Import") {
                     let path = match self.pick {
                         Some(pick) => pick(),
-                        None => sango_ui::dialog::FileDialog::new().set_title("Sound for the cry").add_filter("Sound", &["wav", "mp3"]).pick_file(),
+                        None => gen6_ui::dialog::FileDialog::new().set_title("Sound for the cry").add_filter("Sound", &["wav", "mp3"]).pick_file(),
                     };
                     if let Some(path) = path {
                         self.status = Some(match self.import(&path, file) {
@@ -245,11 +245,11 @@ impl CryTab {
                 if widget::button(ui, "Export") {
                     self.status = Some(self.export(species, form));
                 }
-                let combo = sango_ui::menu::ComboBox::from_id_salt("cry_export_format").width(52.0).selected_text(if !self.wav { "MP3" } else { "WAV" }).show_ui(ui, |ui| {
-                    sango_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
-                    sango_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("cry_export_format").width(52.0).selected_text(if !self.wav { "MP3" } else { "WAV" }).show_ui(ui, |ui| {
+                    gen6_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
+                    gen6_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
                 });
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut self.wav, &[true, false]);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.wav, &[true, false]);
             });
             if let Some((ok, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
@@ -264,10 +264,10 @@ impl CryTab {
     fn export(&self, species: usize, form: usize) -> (bool, String) {
         let Some((_, _, sound)) = &self.shown else { return (false, "There is no sound to export.".into()) };
         let (extension, label) = if !self.wav { ("mp3", "MP3 sound") } else { ("wav", "WAV sound") };
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the cry").set_file_name(format!("cry_{species:04}_{form}.{extension}")).add_filter(label, &[extension]).save_file() else { return (true, String::new()) };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the cry").set_file_name(format!("cry_{species:04}_{form}.{extension}")).add_filter(label, &[extension]).save_file() else { return (true, String::new()) };
         let bytes = if !self.wav {
-            let music = sango_music::bcstm::Music { rate: sound.rate, channels: vec![sound.samples.clone()], loop_start: None };
-            sango_music::mp3::write_mp3(&music)
+            let music = gen6_music::bcstm::Music { rate: sound.rate, channels: vec![sound.samples.clone()], loop_start: None };
+            gen6_music::mp3::write_mp3(&music)
         } else {
             Ok(sound::write_wav(sound))
         };
@@ -287,8 +287,8 @@ impl CryTab {
             return Err("This sound is too short.".into());
         }
         let built = archive::build_archive(&made);
-        if built.len() > sango_cry::MAX_ARCHIVE_BYTES {
-            return Err(format!("This sound lasts {:.1} seconds: a cry must last {} seconds at most.", made.seconds(), sango_cry::MAX_SECONDS));
+        if built.len() > gen6_cry::MAX_ARCHIVE_BYTES {
+            return Err(format!("This sound lasts {:.1} seconds: a cry must last {} seconds at most.", made.seconds(), gen6_cry::MAX_SECONDS));
         }
         self.pending.insert(file, built);
         self.shown = None;
@@ -326,7 +326,7 @@ mod test {
 
     #[test]
     fn an_imported_sound_becomes_a_wave_archive_and_goes_to_the_sd_card() {
-        let outer = std::env::temp_dir().join(format!("sango_cry_tab_{}", std::process::id()));
+        let outer = std::env::temp_dir().join(format!("gen6_cry_tab_{}", std::process::id()));
         std::fs::create_dir_all(&outer).unwrap();
         let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
         let wav = sound::write_wav(&Sound { rate: 22050, samples: (0..11_025).map(|i| ((i as f64 / 22050.0 * 500.0 * std::f64::consts::TAU).sin() * 8000.0) as i16).collect() });
@@ -370,7 +370,7 @@ mod test {
     }
 
     fn test_folder() -> std::path::PathBuf {
-        std::env::temp_dir().join(format!("sango_new_cry_{}", std::process::id()))
+        std::env::temp_dir().join(format!("gen6_new_cry_{}", std::process::id()))
     }
 
     /// The file that the keys-only test imports, in place of the file window.
@@ -381,9 +381,9 @@ mod test {
     /// A species made from nothing gets a cry and loses it, with the keys only. The file is the one that the plugin reads.
     #[test]
     fn a_new_species_gets_a_cry_with_the_keys() {
-        use sango_pack::table::SpeciesRecord;
+        use gen6_pack::table::SpeciesRecord;
         let record = SpeciesRecord { id: 724, model_form: 0x8000 | 52, name: "Gecqua".into(), data: vec![1; 0x50], moves: Vec::new(), evolutions: Vec::new() };
-        let _table = crate::extras::set_for_test(sango_pack::Table { species: vec![record], forms: Vec::new() });
+        let _table = crate::extras::set_for_test(gen6_pack::Table { species: vec![record], forms: Vec::new() });
         assert_eq!(new_species(724), Some(("Gecqua".to_string(), 52)), "without a cry, it has the cry of the model that it shows");
         assert_eq!(CryTab::kinds(724, 1), vec![(0, Voice { sequence: 0, wave: 5000 })], "one cry for the species and its forms");
         std::fs::create_dir_all(test_folder().join("sd")).unwrap();
@@ -398,13 +398,13 @@ mod test {
         press(&[ArrowRight, Enter], |ui| tab.ui(ui, &session, 724, 0));
         assert!(!tab.changed() && tab.status.as_ref().is_some_and(|(ok, message)| !ok && message.contains("seconds")), "{:?}", tab.status);
         // The longest sound that the card accepts fits in the memory of the game.
-        std::fs::write(pick_tone().unwrap(), tone(sango_cry::MAX_SECONDS)).unwrap();
+        std::fs::write(pick_tone().unwrap(), tone(gen6_cry::MAX_SECONDS)).unwrap();
         press(&[ArrowRight, Enter], |ui| tab.ui(ui, &session, 724, 0));
         assert!(tab.changed(), "{:?}", tab.status);
         tab.save(&sd).unwrap();
         let written = sd.read(&cry_path(5000)).unwrap();
         assert_eq!(&written[..4], b"CWAR", "not compressed, as the files of the game");
-        assert!(written.len() <= sango_cry::MAX_ARCHIVE_BYTES, "{} bytes", written.len());
+        assert!(written.len() <= gen6_cry::MAX_ARCHIVE_BYTES, "{} bytes", written.len());
         archive::read_archive(&written).unwrap();
         // The list that the plugin reads gives the file and its size.
         let list = sd.read("species/cry/index.bin").unwrap();

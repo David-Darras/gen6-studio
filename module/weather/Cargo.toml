@@ -1,16 +1,16 @@
 [package]
-name = "sango-weather"
+name = "gen6-weather"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Weather page of Sango Studio: the effects and the pictures of the weather of the battles and of the weather of the world."
+description = "The Weather page of Gen6 Studio: the effects and the pictures of the weather of the battles and of the weather of the world."
 
 [dependencies]
-sango-core.workspace = true
-sango-effect.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-effect.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [dev-dependencies]
-sango-rules.workspace = true
+gen6-rules.workspace = true

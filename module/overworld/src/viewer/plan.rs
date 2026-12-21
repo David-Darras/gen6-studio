@@ -40,7 +40,7 @@ impl Viewer {
 
     /// Asks for a picture and puts its top left corner on the one of the block.
     fn load_plan(&mut self, ctx: &egui::Context) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Picture to trace").add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Picture to trace").add_filter("Picture", &["png", "jpg", "jpeg"]).pick_file() else { return };
         let picture = match image::open(&path) {
             Ok(picture) => picture,
             Err(error) => {
@@ -52,7 +52,7 @@ impl Viewer {
         let picture = if picture.width().max(picture.height()) > MAX_SIDE { picture.thumbnail(MAX_SIDE, MAX_SIDE) } else { picture };
         let rgba = picture.to_rgba8();
         let pixels = egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
-        let texture = sango_ui::textures::load(ctx, "plan_to_trace", pixels, egui::TextureOptions::NEAREST);
+        let texture = gen6_ui::textures::load(ctx, "plan_to_trace", pixels, egui::TextureOptions::NEAREST);
         let before = self.draw.plan.as_ref().map(|plan| (plan.per_tile, plan.opacity));
         let (per_tile, opacity) = before.unwrap_or((16.0, 50));
         self.draw.plan = Some(Plan { texture, size, per_tile, origin: self.block_origin(), opacity, shown: true });

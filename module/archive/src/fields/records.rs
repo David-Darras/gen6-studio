@@ -2,11 +2,11 @@
 //! with what it means: the name of the species, of the move, of the item, the unit of a number.
 
 use super::{Names, Origin, Reader, Value};
-use sango_core::{camera_file::CameraFile, camera_file::TRACK_NAMES, evolution, experience, lz, mega_evolution, trainer};
-use sango_species_base::names::{COLOR, EGG_GROUP, SHAPE};
-use sango_species_base::LEVELING_RATE;
-use sango_encounter::data as wild;
-use sango_zone::data as zone;
+use gen6_core::{camera_file::CameraFile, camera_file::TRACK_NAMES, evolution, experience, lz, mega_evolution, trainer};
+use gen6_species_base::names::{COLOR, EGG_GROUP, SHAPE};
+use gen6_species_base::LEVELING_RATE;
+use gen6_encounter::data as wild;
+use gen6_zone::data as zone;
 
 /// The number of species of the game: a file after it, in the archives of the species, is the file of a form.
 const SPECIES_COUNT: usize = 721;
@@ -107,15 +107,15 @@ pub(super) fn species(r: &mut Reader) {
     r.shown(38, 2, "Weight", "u16", |n, _| format!("{n} hg ({:.1} kg)", f64::from(n) / 10.0));
     for k in 0..4 {
         r.shown(40 + 4 * k, 4, format!("TMs and HMs, bits {} to {}", 32 * k, 32 * k + 31), "u32, one bit for each machine", |n, names| {
-            let moves = sango_species::game_machine_moves();
-            let on: Vec<String> = (0..32).filter(|bit| n >> bit & 1 != 0 && 32 * k + bit < sango_species::MACHINE_COUNT).map(|bit| 32 * k + bit).map(|at| format!("{} {}", sango_species::machine_name(at), Names::plain(&names.moves, usize::from(moves[at])))).collect();
+            let moves = gen6_species::game_machine_moves();
+            let on: Vec<String> = (0..32).filter(|bit| n >> bit & 1 != 0 && 32 * k + bit < gen6_species::MACHINE_COUNT).map(|bit| 32 * k + bit).map(|at| format!("{} {}", gen6_species::machine_name(at), Names::plain(&names.moves, usize::from(moves[at])))).collect();
             format!("{n:#010x} ({} learned) {}", on.len(), on.join(", "))
         });
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             continue;
         }
         r.shown(64 + 4 * k, 4, format!("Battle Point tutor {}", k + 1), "u32, one bit for each move", |n, names| {
-            let moves = sango_species::BP_TUTORS[k];
+            let moves = gen6_species::BP_TUTORS[k];
             let on: Vec<&str> = moves.iter().enumerate().filter(|(bit, _)| n >> bit & 1 != 0).map(|(_, &id)| Names::plain(&names.moves, usize::from(id))).collect();
             format!("{n:#010x} ({} learned) {}", on.len(), on.join(", "))
         });
@@ -232,7 +232,7 @@ fn experience_table(r: &mut Reader) {
 fn pockets(r: &mut Reader) {
     for item in 0..r.data.len() {
         let name = Names::named(&r.names.items, item);
-        r.shown(item, 1, format!("Battle pockets of {name}"), "u8, bits", |n, _| flags(n, sango_item::pockets::BITS.iter().enumerate().map(|(bit, &(name, _))| (bit as u32, name))));
+        r.shown(item, 1, format!("Battle pockets of {name}"), "u8, bits", |n, _| flags(n, gen6_item::pockets::BITS.iter().enumerate().map(|(bit, &(name, _))| (bit as u32, name))));
     }
 }
 
@@ -513,14 +513,14 @@ fn camera(r: &mut Reader) -> bool {
 
 /// A choreography of a move or a cutscene: a header, then the steps.
 fn choreography(r: &mut Reader, cutscene: bool) -> bool {
-    use sango_choreography::{ParamKind, FILE_HEADER, STEP_HEADER};
-    let parsed = if cutscene { sango_choreography::parse_cutscene(r.data) } else { sango_choreography::MoveChoreography::parse(r.data) };
+    use gen6_choreography::{ParamKind, FILE_HEADER, STEP_HEADER};
+    let parsed = if cutscene { gen6_choreography::parse_cutscene(r.data) } else { gen6_choreography::MoveChoreography::parse(r.data) };
     let Ok(file) = parsed else { return false };
-    let kinds = sango_choreography::kinds_of(cutscene);
-    r.block(0, 12, "Header", "Not read by Sango Studio");
+    let kinds = gen6_choreography::kinds_of(cutscene);
+    r.block(0, 12, "Header", "Not read by Gen6 Studio");
     r.shown(12, 4, "Last frame", "i32", |n, _| format!("frame {n}"));
     let choice = |list: &str, value: u32| {
-        let name = sango_choreography::ENUMS.iter().find(|(name, _)| *name == list).and_then(|(_, values)| values.iter().find(|(_, v)| *v as u32 == value));
+        let name = gen6_choreography::ENUMS.iter().find(|(name, _)| *name == list).and_then(|(_, values)| values.iter().find(|(_, v)| *v as u32 == value));
         name.map_or_else(|| value.to_string(), |(name, _)| format!("{value} ({name})"))
     };
     let mut at = FILE_HEADER;
@@ -548,7 +548,7 @@ fn choreography(r: &mut Reader, cutscene: bool) -> bool {
                 ParamKind::Text(size) => r.text(from, size, label),
                 ParamKind::Choice(list) => r.shown(from, 4, label, "i32, choice", |n, _| choice(list, n)),
                 ParamKind::Asset(asset) => r.shown(from, 4, label, "i32, file", |n, _| {
-                    let found = (asset == "effect").then(|| sango_choreography::EFFECT_NAMES.iter().find(|(number, _)| *number as u32 == n)).flatten();
+                    let found = (asset == "effect").then(|| gen6_choreography::EFFECT_NAMES.iter().find(|(number, _)| *number as u32 == n)).flatten();
                     found.map_or_else(|| format!("{n} ({asset})"), |(_, file)| format!("{n} ({file})"))
                 }),
                 ParamKind::Keys5 | ParamKind::Windows6 => r.block(from, param.size, label, format!("{} bytes", param.size)),

@@ -19,40 +19,40 @@
 use crate::{moments, rule_sentence, ActionKind, Argument, Condition, ConditionKind, Context, Rule, Action};
 use crate::{moment_label, stats_or_all, statuses_or_any, target_label, DAMAGE_KINDS, MAX_ACTIONS, MAX_CONDITIONS, MAX_RULES, MOVE_FLAGS, MOVE_GROUPS, STATS, STATUSES, TARGETS, TERRAINS, WEATHERS};
 use crate::{ACTION_GROUPS, CONDITION_GROUPS};
-use sango_species_base::battle_icons;
-use sango_ui::picker::Group;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_species_base::battle_icons;
+use gen6_ui::picker::Group;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 
 /// A menu of a list of values. Gives true when the value changed.
 fn pick(ui: &mut egui::Ui, salt: impl std::hash::Hash, value: &mut i16, list: &[(i16, &str)]) -> bool {
     let before = *value;
-    let shown = list.iter().find(|(v, _)| v == value).map_or_else(|| "?".to_string(), |(v, name)| sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
-    let combo = sango_ui::menu::ComboBox::from_id_salt(salt).selected_text(shown).show_ui(ui, |ui| {
+    let shown = list.iter().find(|(v, _)| v == value).map_or_else(|| "?".to_string(), |(v, name)| gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(salt).selected_text(shown).show_ui(ui, |ui| {
         for (v, name) in list {
-            sango_ui::widget::menu_value(ui, value, *v, &sango_ui::picker::numbered(v, sango_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
+            gen6_ui::widget::menu_value(ui, value, *v, &gen6_ui::picker::numbered(v, gen6_ui::picker::max_of(list.iter().map(|(v, _)| *v)), name));
         }
     });
     let values: Vec<i16> = list.iter().map(|(v, _)| *v).collect();
-    sango_ui::focus::combo_arrows(ui, &combo.response, value, &values);
+    gen6_ui::focus::combo_arrows(ui, &combo.response, value, &values);
     *value != before
 }
 
 /// A menu of the conditions or of the actions, in groups, with a search box. Gives the kind that the user chose.
 fn kind_menu<K: Copy + PartialEq>(ui: &mut egui::Ui, salt: &str, width: f32, kind: K, groups: &[(&str, &[K])], number: fn(K) -> u16, label: fn(K) -> &'static str) -> K {
     let mut chosen = number(kind);
-    sango_ui::picker::picker(ui, salt, &sango_ui::picker::numbered(number(kind), sango_ui::picker::max_of(groups.iter().flat_map(|(_, kinds)| kinds.iter().map(|&k| number(k)))), label(kind)), width, &mut chosen, None, || {
-        groups.iter().map(|(title, kinds)| Group { title: title.to_string(), entries: kinds.iter().map(|&k| (number(k), sango_ui::picker::numbered(number(k), sango_ui::picker::max_of(groups.iter().flat_map(|(_, kinds)| kinds.iter().map(|&k| number(k)))), label(k)))).collect() }).collect()
+    gen6_ui::picker::picker(ui, salt, &gen6_ui::picker::numbered(number(kind), gen6_ui::picker::max_of(groups.iter().flat_map(|(_, kinds)| kinds.iter().map(|&k| number(k)))), label(kind)), width, &mut chosen, None, || {
+        groups.iter().map(|(title, kinds)| Group { title: title.to_string(), entries: kinds.iter().map(|&k| (number(k), gen6_ui::picker::numbered(number(k), gen6_ui::picker::max_of(groups.iter().flat_map(|(_, kinds)| kinds.iter().map(|&k| number(k)))), label(k)))).collect() }).collect()
     });
     groups.iter().flat_map(|(_, kinds)| kinds.iter().copied()).find(|&k| number(k) == chosen).unwrap_or(kind)
 }
 
 /// A menu of the moves or of the abilities of the game, by their names, with a search box.
-fn name_menu(ui: &mut egui::Ui, salt: &str, value: &mut i16, names: sango_species_base::live::Names) {
+fn name_menu(ui: &mut egui::Ui, salt: &str, value: &mut i16, names: gen6_species_base::live::Names) {
     let mut chosen = (*value).max(0) as u16;
-    let shown = sango_ui::picker::numbered(chosen, names.len(), &sango_species_base::live::name_in(&names, usize::from(chosen)));
-    let changed = sango_ui::picker::picker(ui, salt, &shown, 220.0, &mut chosen, None, || {
-        let entries = names.iter().enumerate().filter(|(_, name)| !name.is_empty()).map(|(place, name)| (place as u16 + 1, sango_ui::picker::numbered(place + 1, names.len(), name))).collect();
+    let shown = gen6_ui::picker::numbered(chosen, names.len(), &gen6_species_base::live::name_in(&names, usize::from(chosen)));
+    let changed = gen6_ui::picker::picker(ui, salt, &shown, 220.0, &mut chosen, None, || {
+        let entries = names.iter().enumerate().filter(|(_, name)| !name.is_empty()).map(|(place, name)| (place as u16 + 1, gen6_ui::picker::numbered(place + 1, names.len(), name))).collect();
         vec![Group { title: String::new(), entries }]
     });
     if changed {
@@ -62,7 +62,7 @@ fn name_menu(ui: &mut egui::Ui, salt: &str, value: &mut i16, names: sango_specie
 
 /// The types that a menu lists: the types of the game, then the new types of the user.
 fn type_list() -> Vec<(i16, String)> {
-    let mut list: Vec<(i16, String)> = sango_species_base::TYPE_NAMES.iter().enumerate().map(|(i, name)| (i as i16, name.to_string())).collect();
+    let mut list: Vec<(i16, String)> = gen6_species_base::TYPE_NAMES.iter().enumerate().map(|(i, name)| (i as i16, name.to_string())).collect();
     for id in battle_icons::custom_type_ids() {
         list.push((id as i16, battle_icons::custom_type_name(id).unwrap_or_default()));
     }
@@ -95,7 +95,7 @@ fn argument_ui(ui: &mut egui::Ui, salt: String, argument: Argument, value: &mut 
         }
         Argument::Move => {
             let mut id = (*value).max(0) as u16;
-            if sango_species_base::move_menu(ui, &salt, &mut id, 260.0) {
+            if gen6_species_base::move_menu(ui, &salt, &mut id, 260.0) {
                 *value = id as i16;
             }
         }
@@ -117,10 +117,10 @@ fn argument_ui(ui: &mut egui::Ui, salt: String, argument: Argument, value: &mut 
         Argument::StatusOrAny => {
             pick(ui, salt, value, &statuses_or_any());
         }
-        Argument::Ability => name_menu(ui, &salt, value, sango_species_base::live::abilities()),
+        Argument::Ability => name_menu(ui, &salt, value, gen6_species_base::live::abilities()),
         Argument::Species => {
             ui.add(egui::DragValue::new(value).range(1..=721).prefix("species "));
-            ui.label(sango_species_base::species_name((*value).max(0) as usize));
+            ui.label(gen6_species_base::species_name((*value).max(0) as usize));
         }
         Argument::Power => {
             ui.add(egui::DragValue::new(value).range(1..=250).prefix("power "));
@@ -153,13 +153,13 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
     let salt = |part: &str, i: usize| format!("{id}_{number}_{part}_{i}");
     ui.horizontal(|ui| {
         ui.label("When");
-        let combo = sango_ui::menu::ComboBox::from_id_salt(salt("moment", 0)).width(280.0).selected_text(moment_label(rule.moment)).show_ui(ui, |ui| {
+        let combo = gen6_ui::menu::ComboBox::from_id_salt(salt("moment", 0)).width(280.0).selected_text(moment_label(rule.moment)).show_ui(ui, |ui| {
             for moment in moments(context) {
-                sango_ui::widget::menu_value(ui, &mut rule.moment, moment.value, moment.label).on_hover_text(moment.help);
+                gen6_ui::widget::menu_value(ui, &mut rule.moment, moment.value, moment.label).on_hover_text(moment.help);
             }
         });
         let values: Vec<_> = moments(context).iter().map(|m| m.value).collect();
-        sango_ui::focus::combo_arrows(ui, &combo.response, &mut rule.moment, &values);
+        gen6_ui::focus::combo_arrows(ui, &combo.response, &mut rule.moment, &values);
     });
     if let Some(moment) = moments(context).iter().find(|m| m.value == rule.moment) {
         ui.label(widget::hint(moment.help));
@@ -172,7 +172,7 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
     let mut dragged = None;
     for (i, condition) in rule.conditions.iter_mut().enumerate() {
         let row = ui.horizontal(|ui| {
-            let grip = sango_ui::widget::drag_handle(ui, "Drag the condition to another place");
+            let grip = gen6_ui::widget::drag_handle(ui, "Drag the condition to another place");
             if grip.dragged() || grip.drag_stopped() {
                 dragged = Some((i, grip.drag_stopped()));
             }
@@ -188,8 +188,8 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
         });
         rows_at.push(row.response.rect);
     }
-    if let Some((from, to)) = sango_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
-        sango_ui::widget::move_entry(&mut rule.conditions, from, to);
+    if let Some((from, to)) = gen6_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+        gen6_ui::widget::move_entry(&mut rule.conditions, from, to);
     }
     if let Some(i) = remove {
         rule.conditions.remove(i);
@@ -210,7 +210,7 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
     let mut dragged = None;
     for (i, action) in rule.actions.iter_mut().enumerate() {
         let row = ui.horizontal_wrapped(|ui| {
-            let grip = sango_ui::widget::drag_handle(ui, "Drag the action to another place");
+            let grip = gen6_ui::widget::drag_handle(ui, "Drag the action to another place");
             if grip.dragged() || grip.drag_stopped() {
                 dragged = Some((i, grip.drag_stopped()));
             }
@@ -221,13 +221,13 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
             }
             if action.kind.has_target() {
                 ui.label("for");
-                let combo = sango_ui::menu::ComboBox::from_id_salt(salt("target", i)).width(230.0).selected_text(target_label(action.target)).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt(salt("target", i)).width(230.0).selected_text(target_label(action.target)).show_ui(ui, |ui| {
                     for (value, name, help) in TARGETS {
-                        sango_ui::widget::menu_value(ui, &mut action.target, value, name).on_hover_text(help);
+                        gen6_ui::widget::menu_value(ui, &mut action.target, value, name).on_hover_text(help);
                     }
                 });
                 let values: Vec<_> = TARGETS.iter().map(|t| t.0).collect();
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut action.target, &values);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut action.target, &values);
             }
             argument_ui(ui, salt("first", i), action.kind.first(), &mut action.a);
             argument_ui(ui, salt("second", i), action.kind.second(), &mut action.b);
@@ -238,8 +238,8 @@ fn rule_ui(ui: &mut egui::Ui, id: &str, number: usize, rule: &mut Rule, context:
         });
         rows_at.push(row.response.rect);
     }
-    if let Some((from, to)) = sango_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
-        sango_ui::widget::move_entry(&mut rule.actions, from, to);
+    if let Some((from, to)) = gen6_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+        gen6_ui::widget::move_entry(&mut rule.actions, from, to);
     }
     if let Some(i) = remove {
         rule.actions.remove(i);
@@ -262,7 +262,7 @@ pub fn rules_editor(ui: &mut egui::Ui, id: &str, rules: &mut Vec<Rule>, context:
         ui.add_space(8.0);
         let frame = egui::Frame::none().fill(color::surface()).stroke(egui::Stroke::new(1.0_f32, color::border())).rounding(egui::Rounding::same(10.0)).inner_margin(egui::Margin::same(10.0)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                let grip = sango_ui::widget::drag_handle(ui, "Drag the reaction to another place");
+                let grip = gen6_ui::widget::drag_handle(ui, "Drag the reaction to another place");
                 if grip.dragged() || grip.drag_stopped() {
                     dragged = Some((number, grip.drag_stopped()));
                 }
@@ -275,8 +275,8 @@ pub fn rules_editor(ui: &mut egui::Ui, id: &str, rules: &mut Vec<Rule>, context:
         });
         rows_at.push(frame.response.rect);
     }
-    if let Some((from, to)) = sango_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
-        sango_ui::widget::move_entry(rules, from, to);
+    if let Some((from, to)) = gen6_ui::widget::drag_rows(ui, &rows_at, dragged, 520.0) {
+        gen6_ui::widget::move_entry(rules, from, to);
     }
     if let Some(number) = remove_rule {
         rules.remove(number);

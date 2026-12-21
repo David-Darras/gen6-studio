@@ -17,9 +17,9 @@
 //! [`crate::fields`]) has a color, and a list below the bytes gives its name and its value. A click, or the arrows, choose a byte.
 
 use crate::fields::{Field, Layout};
-use sango_ui::egui::{self, TextStyle};
-use sango_ui::theme::color;
-use sango_ui::widget;
+use gen6_ui::egui::{self, TextStyle};
+use gen6_ui::theme::color;
+use gen6_ui::widget;
 
 /// The number of bytes on one line.
 const WIDTH: usize = 16;

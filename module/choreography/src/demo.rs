@@ -15,11 +15,11 @@
 
 //! The steps of the cutscenes of the game (the opening, the title screen, the introduction, the truck, the evolution, the
 //! hatching, the trades...): the files of the archive 162. They have the same file format as the choreographies of the moves, with other
-//! types of steps (see `sango_core::sequence_commands`). The steps that the studio knows have names and typed values; the other ones show
+//! types of steps (see `gen6_core::sequence_commands`). The steps that the studio knows have names and typed values; the other ones show
 //! their values as numbers.
 
 use crate::schema::{Param, ParamKind, StepKind};
-use sango_core::sequence_commands::{self, Kind, SIZES};
+use gen6_core::sequence_commands::{self, Kind, SIZES};
 use std::cell::Cell;
 use std::sync::OnceLock;
 

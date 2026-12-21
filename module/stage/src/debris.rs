@@ -17,7 +17,7 @@
 //! disappear. A set makes new copies at an interval for the length of its step; each copy then moves by itself.
 
 use crate::math::{self, V3};
-use sango_core::posing::rotation_zyx;
+use gen6_core::posing::rotation_zyx;
 
 /// The keys of a curve of a copy: a frame (-1 after the last key) and a value.
 pub type Keys = [(i32, V3); 5];
@@ -304,7 +304,7 @@ impl Debris {
             }
             _ => [0.0; 3],
         };
-        offset = sango_core::posing::Affine::new([0.0; 3], rotation_zyx(turns), [1.0; 3]).point(offset);
+        offset = gen6_core::posing::Affine::new([0.0; 3], rotation_zyx(turns), [1.0; 3]).point(offset);
         let position = math::add(place, offset);
         let (low, high) = self.sizes;
         let first_size: V3 = std::array::from_fn(|k| random.between(low[k], high[k]));
@@ -324,7 +324,7 @@ impl Debris {
                         let turn = random.below(i64::from(spread) * 20 + 1) - i64::from(spread) * 10;
                         (turn as f32 * 0.1).to_radians().sin()
                     });
-                    sango_core::posing::Affine::new([0.0; 3], rotation_zyx(angles), [1.0; 3]).point(direction)
+                    gen6_core::posing::Affine::new([0.0; 3], rotation_zyx(angles), [1.0; 3]).point(direction)
                 }
             }
         };

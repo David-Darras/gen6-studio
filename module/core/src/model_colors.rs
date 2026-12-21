@@ -104,7 +104,7 @@ mod test {
     /// With the dump of the game: the colors of the values of a material are the colors of its steps, and a change is read back.
     #[test]
     fn the_flame_colors_of_ponyta_are_read_and_written() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let archive = crate::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();

@@ -28,10 +28,10 @@ pub mod reaction;
 use custom::Custom;
 use icons::{StatusIcons, COUNT};
 use reaction::{Reactions, CONDITIONS};
-use sango_core::{Dump, SdCard};
-use sango_species_base::battle_icons;
-use sango_ui::theme::color;
-use sango_ui::{egui, picker, widget, Module, Session};
+use gen6_core::{Dump, SdCard};
+use gen6_species_base::battle_icons;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, picker, widget, Module, Session};
 use std::path::PathBuf;
 
 /// The words that the icons of the game show (as far as the bar has room for them), for the window that draws an icon.
@@ -146,7 +146,7 @@ impl StatusPage {
             if self.custom != self.saved_custom {
                 match &self.custom {
                     Some(custom) => {
-                        let problems = sango_rules::problems(&custom.rules, sango_rules::Context::Ability);
+                        let problems = gen6_rules::problems(&custom.rules, gen6_rules::Context::Ability);
                         if let Some(first) = problems.first() {
                             return Err(first.clone());
                         }
@@ -184,15 +184,15 @@ impl StatusPage {
     /// The name of the condition that is open.
     fn shown_name(&self) -> String {
         match (CONDITIONS.get(self.chosen), &self.custom) {
-            (Some(condition), _) => sango_ui::picker::numbered(self.chosen, CONDITIONS.len(), condition.name),
-            (None, Some(custom)) => sango_ui::picker::numbered(self.chosen, CONDITIONS.len(), &custom.name),
+            (Some(condition), _) => gen6_ui::picker::numbered(self.chosen, CONDITIONS.len(), condition.name),
+            (None, Some(custom)) => gen6_ui::picker::numbered(self.chosen, CONDITIONS.len(), &custom.name),
             _ => String::new(),
         }
     }
 
     /// Removes the condition that the user added, with its icons.
     fn delete_custom(&mut self) {
-        for language in 0..sango_core::text::LANGUAGES.len() {
+        for language in 0..gen6_core::text::LANGUAGES.len() {
             self.icons.reset(custom::ICON, language);
         }
         self.custom = None;
@@ -209,7 +209,7 @@ impl StatusPage {
 
     fn export(&mut self, all: bool) {
         let result = if all {
-            sango_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
+            gen6_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
                 let last = if self.custom.is_some() { custom::ICON } else { COUNT };
                 let failed: Vec<String> = (1..=last).filter_map(|n| self.icons.export(n, self.language, &folder.join(Self::file_name(n))).err()).collect();
                 let written = std::fs::write(folder.join("reaction.csv"), self.reactions.to_csv()).map_err(|e| e.to_string()).and_then(|_| match &self.custom {
@@ -223,7 +223,7 @@ impl StatusPage {
                 }
             })
         } else if let Some(number) = self.icon() {
-            sango_ui::dialog::FileDialog::new().set_file_name(Self::file_name(number)).add_filter("PNG picture", &["png"]).save_file().map(|path| match self.icons.export(number, self.language, &path) {
+            gen6_ui::dialog::FileDialog::new().set_file_name(Self::file_name(number)).add_filter("PNG picture", &["png"]).save_file().map(|path| match self.icons.export(number, self.language, &path) {
                 Ok(()) => (true, format!("The icon is in {}.", path.display())),
                 Err(message) => (false, message),
             })
@@ -249,7 +249,7 @@ impl StatusPage {
 
     fn import(&mut self, all: bool) {
         let result = if all {
-            sango_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
+            gen6_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
                 let mut done = 0;
                 if let Ok(text) = std::fs::read_to_string(folder.join("custom.csv")) {
                     match Custom::from_csv(&text) {
@@ -282,7 +282,7 @@ impl StatusPage {
                 (done > 0, if done > 0 { format!("{done} files were read.") } else { format!("The folder has no file named like {}.", Self::file_name(1)) })
             })
         } else if let Some(number) = self.icon() {
-            sango_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file().map(|path| match self.import_icon(number, &path) {
+            gen6_ui::dialog::FileDialog::new().add_filter("PNG picture", &["png"]).pick_file().map(|path| match self.import_icon(number, &path) {
                 Ok(()) => (true, "The icon was changed.".to_string()),
                 Err(message) => (false, message),
             })
@@ -412,12 +412,12 @@ impl StatusPage {
         let mut done = false;
         egui::Window::new("Draw an icon").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0)).show(ctx, |ui| {
             let pixels = draw::make_icon(&drawer.text, drawer.colour.map(|c| c as u8));
-            let texture = sango_ui::textures::load(ctx, "status_icon_draw".to_string(), egui::ColorImage::from_rgba_unmultiplied([draw::WIDTH, draw::HEIGHT], &pixels), egui::TextureOptions::NEAREST);
+            let texture = gen6_ui::textures::load(ctx, "status_icon_draw".to_string(), egui::ColorImage::from_rgba_unmultiplied([draw::WIDTH, draw::HEIGHT], &pixels), egui::TextureOptions::NEAREST);
             ui.image((texture.id(), egui::vec2(draw::WIDTH as f32 * 6.0, draw::HEIGHT as f32 * 6.0)));
             ui.add_space(6.0);
             egui::Grid::new("status_draw_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                 ui.label("Word");
-                sango_ui::game_text::edit_line(ui, "status_draw_name", &mut drawer.text, 180.0);
+                gen6_ui::game_text::edit_line(ui, "status_draw_name", &mut drawer.text, 180.0);
                 ui.end_row();
                 ui.label("Color");
                 widget::color_edit_numbers(ui, "status_draw_color", &mut drawer.colour);
@@ -475,7 +475,7 @@ impl StatusPage {
             egui::Grid::new("status_custom_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
                 ui.label("Name");
                 let mut name = custom.name.clone();
-                if sango_ui::game_text::edit_line(ui, "status_custom_name", &mut name, 180.0).changed() {
+                if gen6_ui::game_text::edit_line(ui, "status_custom_name", &mut name, 180.0).changed() {
                     let clean = Custom::clean_name(&name);
                     custom.name = if clean.is_empty() { name.chars().take(custom::MAX_NAME).collect() } else { clean };
                 }
@@ -484,13 +484,13 @@ impl StatusPage {
                 let list = custom::slots();
                 let mut slot = custom.slot;
                 let shown = list.iter().find(|(v, _)| *v == slot).map(|(_, name)| *name).unwrap_or("?");
-                let combo = sango_ui::menu::ComboBox::from_id_salt("status_custom_slot").selected_text(shown).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("status_custom_slot").selected_text(shown).show_ui(ui, |ui| {
                     for (value, name) in &list {
-                        sango_ui::widget::menu_value(ui, &mut slot, *value, *name);
+                        gen6_ui::widget::menu_value(ui, &mut slot, *value, *name);
                     }
                 });
                 let values: Vec<i16> = list.iter().map(|(v, _)| *v).collect();
-                sango_ui::focus::combo_arrows(ui, &combo.response, &mut slot, &values);
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut slot, &values);
                 ui.end_row();
                 if slot != custom.slot {
                     custom.set_slot(slot);
@@ -506,7 +506,7 @@ impl StatusPage {
             self.custom_card(ui);
             ui.add_space(8.0);
             if let Some(custom) = self.custom.as_mut() {
-                egui::ScrollArea::vertical().id_salt("status_rules_scroll").max_height(ui.available_height().max(200.0)).show(ui, |ui| sango_rules::editor::rules_editor(ui, "status_rules", &mut custom.rules, sango_rules::Context::Ability));
+                egui::ScrollArea::vertical().id_salt("status_rules_scroll").max_height(ui.available_height().max(200.0)).show(ui, |ui| gen6_rules::editor::rules_editor(ui, "status_rules", &mut custom.rules, gen6_rules::Context::Ability));
             }
             return;
         }
@@ -595,9 +595,9 @@ impl Module for StatusPage {
         ui.horizontal(|ui| {
             let mut value = self.chosen as u16;
             let shown = self.shown_name();
-            let mut entries: Vec<(u16, String)> = CONDITIONS.iter().enumerate().map(|(i, c)| (i as u16, sango_ui::picker::numbered(i, CONDITIONS.len(), c.name))).collect();
+            let mut entries: Vec<(u16, String)> = CONDITIONS.iter().enumerate().map(|(i, c)| (i as u16, gen6_ui::picker::numbered(i, CONDITIONS.len(), c.name))).collect();
             if let Some(custom) = &self.custom {
-                entries.push((CONDITIONS.len() as u16, sango_ui::picker::numbered(CONDITIONS.len(), CONDITIONS.len(), &custom.name)));
+                entries.push((CONDITIONS.len() as u16, gen6_ui::picker::numbered(CONDITIONS.len(), CONDITIONS.len(), &custom.name)));
             }
             let last = entries.len() - 1;
             if picker::picker(ui, "status_menu", &shown, 220.0, &mut value, None, || vec![picker::Group { title: "Status conditions".into(), entries: entries.clone() }]) {
@@ -605,7 +605,7 @@ impl Module for StatusPage {
             }
             ui.add_space(12.0);
             ui.label("Language");
-            sango_ui::language::menu(ui, "status_language", &mut self.language, None);
+            gen6_ui::language::menu(ui, "status_language", &mut self.language, None);
         });
         ui.add_space(8.0);
         ui.horizontal_top(|ui| {
@@ -624,8 +624,8 @@ mod test {
     /// With the dump of the game: the page draws every condition, a reaction is changed and saved, read again and put back.
     #[test]
     fn the_page_draws_and_saves_the_reactions_and_an_icon() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_status_page_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_status_page_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         session.focus_page = true;
@@ -671,7 +671,7 @@ mod test {
     /// Without the dump of the game: a new condition is saved with its icon, read again and removed.
     #[test]
     fn a_new_condition_is_saved_read_again_and_removed() {
-        let folder = std::env::temp_dir().join(format!("sango_status_custom_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_status_custom_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let session = Session { sd: Some(SdCard::open(folder.to_str().unwrap()).unwrap()), ..Session::default() };
         let mut page = StatusPage::default();

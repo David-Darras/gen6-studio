@@ -1,4 +1,4 @@
-# Sango menu tree: way, kind (page or entry), description. Written by tools/gen_menu_tree.py from the source code.
+# Gen6 menu tree: way, kind (page or entry), description. Written by tools/gen_menu_tree.py from the source code.
 Overworld	page	
 Overworld > Location	page	
 Overworld > Location > Reload Map	entry	
@@ -255,11 +255,11 @@ Battle > Settings > Show Fade In	entry
 Battle > Settings > No Shiny Animation	entry	
 Battle > Settings > Show Shiny Effect	entry	
 Battle > Settings > XY Trainer Models	entry	On: the trainers that have a model of Pokemon X and Y (see trainers.txt) show it in the battle. Applies at the next battle.
-Battle > Settings > Player 3D Model In Battle	entry	The model of your trainer in a battle: it throws the Poke Ball. The models of X and Y need the files of sango-studio/trainer/xy_model. Applies at the next battle.
+Battle > Settings > Player 3D Model In Battle	entry	The model of your trainer in a battle: it throws the Poke Ball. The models of X and Y need the files of gen6-studio/trainer/xy_model. Applies at the next battle.
 Battle > Settings > Player Picture	page	
-Battle > Settings > Player Picture > Use A Picture	entry	On: the player shows the 2D picture of a class, like a trainer with a 2D picture, and no 3D model. The introduction needs the files of sango-studio/trainer/xy_sequence. Applies at the next battle.
+Battle > Settings > Player Picture > Use A Picture	entry	On: the player shows the 2D picture of a class, like a trainer with a 2D picture, and no 3D model. The introduction needs the files of gen6-studio/trainer/xy_sequence. Applies at the next battle.
 Battle > Settings > Player Picture > Class	entry	
-Battle > Settings > Player Picture > The names are missing: copy the folder sango-studio/plugin/names.	entry	
+Battle > Settings > Player Picture > The names are missing: copy the folder gen6-studio/plugin/names.	entry	
 Battle > Settings > Always Escape Wild	entry	
 Battle > Settings > Escape From Trainers	entry	
 Battle > Settings > No Items	entry	
@@ -1059,5 +1059,5 @@ Sound > Sound Effects Volume	entry
 Sound > Pokemon Cries Volume	entry	Press {A} to play the cry.
 Sound > Sound Effect	entry	Press {A} to play the sound effect.
 Sound > Background Music	entry	Press {A} to play the music.
-Sound > SD Music	entry	Press {A} to play a file of sdmc:/sango-studio/music/list.txt.
+Sound > SD Music	entry	Press {A} to play a file of sdmc:/gen6-studio/music/list.txt.
 # unlisted: Accumulated Seconds|All IVs To 31|All Shiny|All To Level 100|Alpha|Alpha Test|Ambient Color|Birth Day|Birth Month|Blue|Bones|Bottom Color|Bottom Left Color|Bottom Right Color|Changed|Clear All EVs|Console Region|Copy Pokemon|Culling|Date Time (ms)|Diffuse Color|Distance|Eye Height|Eye Offset|First Tick|Frame Counter|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Game Version|Gender|Green|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokemon In Party|Has Promotion Video|Has Shout-Out Message|Heal The Team|Height|Hide All Parts|Icon (OR / AS)|Icon (X / Y)|Internet Disabled|Is Game Time Enabled|Item|Kind|Last Tick|Load|Local Friend Code|Meets Trade Conditions|More Bones|More Brothers|More Children|Move|Move U|Move V|Name|No texture to paint on this material.|Orbit Height|Orbit Radius|Orbit Rotation Speed|Paste Pokemon|Photo Sharing Disabled|Position X|Position Y|Position Z|Principal ID|Red|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Remove The Changes Of This Model|Reset This Bone|Reset This Pane|Rotate|Rotate X|Rotate Y|Rotate Z|Save|Save All The Changes|Save To The SD Card|Scale U|Scale V|Scale X|Scale Y|Scale Z|Shiny Rate|Shoulder Offset|Shout-out Message|Show All Parts|Species|State|StreetPass Disabled|TMs & HMs|Text|The skeleton editor needs the data of Alpha Sapphire.|This is the root of the layout.|This model has no bones.|This model is not on the screen any more.|This pane is not on the screen any more.|Top Color|Top Left Color|Top Right Color|Translate X|Translate Y|Translate Z|Type|Uniform Scale|Visible|Width

@@ -24,9 +24,9 @@
 
 use crate::learnset::Learnset as LearnsetTab;
 use crate::{form_icon, list_header, paint_named_row, read_list_entries, sort_entries, ListEntry, SortColumn, LIST_ROW_HEIGHT, LIST_WIDTH};
-use sango_core::{Dump, Garc, SdCard};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Session};
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Session};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -54,7 +54,7 @@ struct Catalog {
     open_menu: Option<egui::Id>,
     /// The moves, for the move menu.
     moves: LearnsetTab,
-    items: Option<Arc<Mutex<sango_ui::item_menu::ItemList>>>,
+    items: Option<Arc<Mutex<gen6_ui::item_menu::ItemList>>>,
 }
 
 fn catalog() -> &'static Mutex<Catalog> {
@@ -64,7 +64,7 @@ fn catalog() -> &'static Mutex<Catalog> {
 
 /// Gives the dump and the SD card to the menus. The app calls it at each frame.
 pub fn set_source(session: &Session) {
-    sango_species_base::register_rich_menus(sango_species_base::RichMenus {
+    gen6_species_base::register_rich_menus(gen6_species_base::RichMenus {
         pokemon: |ui, id, value, width, base_only| if base_only { pokemon_menu_of(ui, id, value, width, None, None, &|_, form| form == 0) } else { pokemon_menu(ui, id, value, width, None, None) },
         moves: move_menu,
     });
@@ -79,7 +79,7 @@ pub fn set_source(session: &Session) {
         catalog.moves = LearnsetTab::default();
         if let Some(dump) = &session.dump {
             catalog.moves.open(dump);
-            let mut items = sango_ui::item_menu::ItemList::default();
+            let mut items = gen6_ui::item_menu::ItemList::default();
             items.open(dump);
             catalog.items = Some(Arc::new(Mutex::new(items)));
         } else {
@@ -135,7 +135,7 @@ pub fn pokemon_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usi
             ui.memory_mut(|m| m.open_popup(popup_id));
         }
         // With the list closed, the arrows choose the line before or after, in the order of the list.
-        let step = sango_ui::focus::steps(ui, false);
+        let step = gen6_ui::focus::steps(ui, false);
         if step != 0 {
             if catalog.entries.is_empty() {
                 let session = Session { dump: catalog.source.dump.clone(), sd: catalog.source.sd.clone(), ..Session::default() };
@@ -147,7 +147,7 @@ pub fn pokemon_menu_of(ui: &mut egui::Ui, id_salt: &str, value: &mut (usize, usi
             let mut lines: Vec<(usize, usize)> = if none.is_some() { vec![(0, 0)] } else { Vec::new() };
             lines.extend(places.iter().map(|&p| (entries[p].species, entries[p].form)));
             let to = match lines.iter().position(|line| line == value) {
-                Some(at) => sango_ui::focus::stepped(at, step, lines.len()),
+                Some(at) => gen6_ui::focus::stepped(at, step, lines.len()),
                 None => (!lines.is_empty()).then_some(0),
             };
             if let Some(to) = to {
@@ -269,7 +269,7 @@ pub fn item_menu(ui: &mut egui::Ui, id_salt: &str, value: &mut u16, width: f32, 
         items.refresh_custom(Some(&sd));
     }
     let mut item = *value as usize;
-    let changed = sango_ui::item_menu::shared_menu(ui, id_salt, &mut item, width, &list, none);
+    let changed = gen6_ui::item_menu::shared_menu(ui, id_salt, &mut item, width, &list, none);
     if changed {
         *value = item as u16;
     }
@@ -357,7 +357,7 @@ mod test {
     #[test]
     fn the_arrows_walk_the_menus_while_closed() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let dump = std::env::var_os("SANGO_DUMP").map(|folder| sango_core::Dump::open(folder.to_str().unwrap_or_default()));
+        let dump = std::env::var_os("GEN6_DUMP").map(|folder| gen6_core::Dump::open(folder.to_str().unwrap_or_default()));
         let Some(Ok(dump)) = dump else { return };
         set_source(&Session { dump: Some(dump), ..Session::default() });
 

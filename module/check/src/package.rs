@@ -15,12 +15,12 @@
 
 //! The package of the hack: every file that the plugin reads, and the file of the settings, in one archive to share.
 //!
-//! A player unpacks the archive in the folder `sdmc` of the SD card (or of the emulator): it holds the folder `sango-studio` with the
+//! A player unpacks the archive in the folder `sdmc` of the SD card (or of the emulator): it holds the folder `gen6-studio` with the
 //! files, and a text with the changes and the way to install them. The files are read and packed one by one, so that the models (some
 //! hundreds of megabytes) never sit in memory.
 
-use sango_core::{SdCard, SD_FOLDER_NAME};
-use sango_ui::task::Progress;
+use gen6_core::{SdCard, SD_FOLDER_NAME};
+use gen6_ui::task::Progress;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 const README: &str = "README-hack.txt";
 
 /// What the player does with the archive.
-const HOW_TO_INSTALL: &str = "How to install this hack\n========================\n\n1. Unpack the archive in the folder `sdmc` of the SD card (or of the emulator): the folder `sango-studio` gets the files.\n2. Start the game with the Sango plugin.\n\nThe file `sango-studio/features.ini` holds the settings of the plugin.\n\n";
+const HOW_TO_INSTALL: &str = "How to install this hack\n========================\n\n1. Unpack the archive in the folder `sdmc` of the SD card (or of the emulator): the folder `gen6-studio` gets the files.\n2. Start the game with the Gen6 plugin.\n\nThe file `gen6-studio/features.ini` holds the settings of the plugin.\n\n";
 
 /// The files to pack: the full path and the path in the archive. The notice for the plugin, the save slots and the lists that the
 /// studio keeps for itself are left out.
@@ -44,7 +44,7 @@ fn collect(folder: &Path, relative: &str, found: &mut Vec<(PathBuf, String)>) {
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().to_string();
         let inner = if relative.is_empty() { name.clone() } else { format!("{relative}/{name}") };
-        if relative.is_empty() && (name == "reload.bin" || name == "saves" || name == sango_core::PLUGIN_FOLDER || name == ".sango_write_test") {
+        if relative.is_empty() && (name == "reload.bin" || name == "saves" || name == gen6_core::PLUGIN_FOLDER || name == ".gen6_write_test") {
             continue;
         }
         match entry.file_type() {
@@ -64,7 +64,7 @@ pub fn write(files: &[(PathBuf, String)], notes: &str, destination: &Path, progr
     let fail = |e: zip::result::ZipError| format!("The archive failed: {e}");
     progress.set_total(files.len());
     archive.start_file(README, options).map_err(fail)?;
-    let made_with = format!("Made with Sango Studio {}. Use the Sango plugin that goes with this version of the studio.
+    let made_with = format!("Made with Gen6 Studio {}. Use the Gen6 plugin that goes with this version of the studio.
 
 ", env!("CARGO_PKG_VERSION"));
     archive.write_all(made_with.as_bytes()).and_then(|()| archive.write_all(HOW_TO_INSTALL.as_bytes())).and_then(|()| archive.write_all(notes.as_bytes())).map_err(|e| e.to_string())?;
@@ -89,7 +89,7 @@ mod test {
 
     #[test]
     fn the_archive_holds_the_files_of_the_card_and_the_text() {
-        let folder = std::env::temp_dir().join(format!("sango_package_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_package_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(&folder.join("card").to_string_lossy().to_string()).unwrap_or_else(|_| {
@@ -102,7 +102,7 @@ mod test {
         sd.write("reload.bin", &[1]).unwrap();
         let listed = files(&sd);
         let names: Vec<&str> = listed.iter().map(|(_, name)| name.as_str()).collect();
-        assert!(names.contains(&"sango-studio/features.ini") && names.contains(&"sango-studio/species/cry/5000.bin"));
+        assert!(names.contains(&"gen6-studio/features.ini") && names.contains(&"gen6-studio/species/cry/5000.bin"));
         assert!(!names.iter().any(|name| name.contains("saves") || name.contains("reload")));
         let destination = folder.join("hack.zip");
         let message = write(&listed, "- Cries: 1 file\n", &destination, &Progress::default()).unwrap();
@@ -110,8 +110,8 @@ mod test {
         let mut archive = zip::ZipArchive::new(std::fs::File::open(&destination).unwrap()).unwrap();
         let mut text = String::new();
         std::io::Read::read_to_string(&mut archive.by_name(README).unwrap(), &mut text).unwrap();
-        assert!(text.contains("Made with Sango Studio") && text.contains("How to install") && text.contains("- Cries: 1 file"));
-        assert_eq!(archive.by_name("sango-studio/species/cry/5000.bin").unwrap().size(), 3);
+        assert!(text.contains("Made with Gen6 Studio") && text.contains("How to install") && text.contains("- Cries: 1 file"));
+        assert_eq!(archive.by_name("gen6-studio/species/cry/5000.bin").unwrap().size(), 3);
         let _ = std::fs::remove_dir_all(folder);
     }
 }

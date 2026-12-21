@@ -26,10 +26,10 @@ mod navi_parts;
 mod navi_view;
 
 use data::{Encounter, RateKind, Slot, Zones, METHODS};
-use sango_species_base::{form_key, from_form_key, species_form_name, SpeciesIcons};
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_species_base::{form_key, from_form_key, species_form_name, SpeciesIcons};
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
 /// The tabs after the kinds of places.
@@ -59,7 +59,7 @@ pub struct EncounterPage {
     /// The table of the open map as the game has it, to show the places that are not as in the game.
     game: Option<Encounter>,
     /// Undo and redo of the table of the open map.
-    history: sango_ui::history::History<Option<Encounter>>,
+    history: gen6_ui::history::History<Option<Encounter>>,
     status: Option<(bool, String)>,
     icons: SpeciesIcons,
     /// The Pokémon for the button "Fill the table".
@@ -103,7 +103,7 @@ impl Default for EncounterPage {
 
 /// The names of the maps: two maps with the same name get a number.
 fn map_names(count: usize) -> Vec<String> {
-    let name_of = |zone: usize| sango_overworld::names::map_label(zone);
+    let name_of = |zone: usize| gen6_overworld::names::map_label(zone);
     let mut total: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     for zone in 0..count {
         *total.entry(name_of(zone)).or_default() += 1;
@@ -163,10 +163,10 @@ impl EncounterPage {
 
     /// The name of a map in the menus.
     fn name_of(&self, zone: usize) -> String {
-        self.names.get(zone).cloned().unwrap_or_else(|| sango_overworld::names::map_label(zone))
+        self.names.get(zone).cloned().unwrap_or_else(|| gen6_overworld::names::map_label(zone))
     }
 
-    /// True for a map of the game, and for a map that Sango Studio made.
+    /// True for a map of the game, and for a map that Gen6 Studio made.
     fn knows(&self, zone: usize) -> bool {
         zone < self.names.len() || self.zones.as_ref().is_some_and(|zones| zones.made_maps().contains(&zone))
     }
@@ -252,7 +252,7 @@ impl EncounterPage {
                 let changed = self.changed.clone();
                 let names = self.names.clone();
                 let picked = picker(ui, "encounter_map", &shown, 360.0, &mut value, None, || {
-                    let entry = |zone: usize| (zone as u16, names.get(zone).cloned().unwrap_or_else(|| sango_overworld::names::map_label(zone)));
+                    let entry = |zone: usize| (zone as u16, names.get(zone).cloned().unwrap_or_else(|| gen6_overworld::names::map_label(zone)));
                     let mut groups = Vec::new();
                     if !made.is_empty() {
                         groups.push(Group { title: "Made by you".to_string(), entries: made.iter().map(|&z| entry(z)).collect() });
@@ -303,7 +303,7 @@ impl EncounterPage {
     fn export_csv(&mut self) {
         let Some(table) = self.table.as_ref() else { return };
         let name = format!("wild_{}.csv", self.zone);
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the wild Pokémon").set_file_name(name).add_filter("CSV", &["csv"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the wild Pokémon").set_file_name(name).add_filter("CSV", &["csv"]).save_file() else { return };
         self.status = Some(match std::fs::write(&path, table.to_csv()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(e) => (false, format!("{}: {e}", path.display())),
@@ -312,7 +312,7 @@ impl EncounterPage {
 
     /// Reads a CSV file of the wild Pokémon in place of the table of the open map. Save writes it.
     fn import_csv(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import the wild Pokémon").add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import the wild Pokémon").add_filter("CSV", &["csv"]).pick_file() else { return };
         let base = self.table.clone().unwrap_or_default();
         self.status = Some(match std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|text| data::Encounter::from_csv(&text, &base)) {
             Ok(table) => {
@@ -391,9 +391,9 @@ impl EncounterPage {
             RateKind::Table(names) => {
                 ui.label(widget::hint(if method.rate_at == 2 { "The game adds these places to" } else { "The rocks give" }));
                 let mut choice = value as u16;
-                let shown = if value == 0 { "Nothing".to_string() } else { sango_ui::picker::numbered(value, names.len(), names.get(value as usize - 1).copied().unwrap_or("?")) };
+                let shown = if value == 0 { "Nothing".to_string() } else { gen6_ui::picker::numbered(value, names.len(), names.get(value as usize - 1).copied().unwrap_or("?")) };
                 picker(ui, &format!("encounter_rate_{}", method.rate_at), &shown, 160.0, &mut choice, Some("Nothing"), || {
-                    vec![Group { title: "Choice".to_string(), entries: names.iter().enumerate().map(|(i, n)| (i as u16 + 1, sango_ui::picker::numbered(i + 1, names.len(), n))).collect() }]
+                    vec![Group { title: "Choice".to_string(), entries: names.iter().enumerate().map(|(i, n)| (i as u16 + 1, gen6_ui::picker::numbered(i + 1, names.len(), n))).collect() }]
                 });
                 value = choice.min(names.len() as u16) as u8;
                 back = widget::reset_mark(ui, game_rate.is_some_and(|g| g != rate));
@@ -411,7 +411,7 @@ impl EncounterPage {
         let method = METHODS[place];
         ui.label(widget::hint(method.help));
         ui.add_space(4.0);
-        if method.name == "Extra" && sango_core::game::Game::current().is_x_y() {
+        if method.name == "Extra" && gen6_core::game::Game::current().is_x_y() {
             ui.label(widget::hint("X and Y have no such places: this tab does nothing."));
             return;
         }
@@ -438,7 +438,7 @@ impl EncounterPage {
                 ui.add_sized([46.0, 22.0], egui::Label::new(if changed { text.color(color::ACCENT) } else { text }));
                 // One menu for the species and the form: each form is a Pokémon of its own ("Rotom-Heat").
                 let mut value = (edited.species as usize, edited.form as usize);
-                if sango_species::menus::pokemon_menu(ui, &format!("encounter_species_{place}_{at}"), &mut value, 260.0, None, Some("No Pokémon")) {
+                if gen6_species::menus::pokemon_menu(ui, &format!("encounter_species_{place}_{at}"), &mut value, 260.0, None, Some("No Pokémon")) {
                     let (species, form) = value;
                     if species != edited.species as usize && species != 0 && edited.min_level == 0 {
                         edited.min_level = 5;
@@ -486,7 +486,7 @@ impl EncounterPage {
         ui.horizontal_wrapped(|ui| {
             ui.label(widget::hint("Fill every place with"));
             let mut fill = from_form_key(self.fill_species);
-            if sango_species::menus::pokemon_menu(ui, &format!("encounter_fill_{place}"), &mut fill, 260.0, None, None) {
+            if gen6_species::menus::pokemon_menu(ui, &format!("encounter_fill_{place}"), &mut fill, 260.0, None, None) {
                 self.fill_species = form_key(fill.0, fill.1);
             }
             ui.label(widget::hint("level"));

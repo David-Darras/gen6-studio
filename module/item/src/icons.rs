@@ -13,14 +13,14 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The pictures of the items: 30 × 30 pixels, in the archive 92 (see `sango_core::item_icons` for the table).
+//! The pictures of the items: 30 × 30 pixels, in the archive 92 (see `gen6_core::item_icons` for the table).
 //! This module adds the pictures that the user changed: they are on the SD card, or not saved yet.
 
-use sango_core::{Clim, Dump, Garc, SdCard};
-use sango_ui::egui;
+use gen6_core::{Clim, Dump, Garc, SdCard};
+use gen6_ui::egui;
 use std::collections::{HashMap, HashSet};
 
-pub use sango_core::item_icons::SIZE;
+pub use gen6_core::item_icons::SIZE;
 
 /// The folder of the pictures that the user changed, on the SD card.
 pub const SD_FOLDER: &str = "item/icon";
@@ -41,21 +41,21 @@ pub struct ItemIcons {
     pending: HashSet<usize>,
     textures: HashMap<usize, Option<egui::TextureHandle>>,
     /// The textures that were forgotten: they live on a few frames, because the frame may still draw them.
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
     /// The pictures of the new items (the files `item/custom/<id>.bclim`: an image of the game, not compressed), and the ones
     /// that were not saved.
     custom: HashMap<usize, Vec<u8>>,
     custom_pending: HashSet<usize>,
     /// The item of the game whose picture a new item shows while it has no picture of its own.
     fallbacks: HashMap<usize, usize>,
-    /// The state of the pictures of the SD card that were read (see [`sango_ui::item_menu::set_card`]).
+    /// The state of the pictures of the SD card that were read (see [`gen6_ui::item_menu::set_card`]).
     card: u32,
 }
 
 impl ItemIcons {
     /// Opens the archive of a dump.
     pub fn open(&mut self, dump: &Dump) {
-        self.garc = Garc::open(&dump.archive(sango_core::item_icons::ARCHIVE)).ok();
+        self.garc = Garc::open(&dump.archive(gen6_core::item_icons::ARCHIVE)).ok();
         self.overrides.clear();
         self.pending.clear();
         self.custom.clear();
@@ -65,7 +65,7 @@ impl ItemIcons {
 
     /// True for a new item: it has a picture of its own, or shows the one of an item of the game.
     pub fn is_custom(item: usize) -> bool {
-        item >= sango_core::custom_item::FIRST_ID
+        item >= gen6_core::custom_item::FIRST_ID
     }
 
     /// True when the item has a picture of its own that the user can export and import.
@@ -109,7 +109,7 @@ impl ItemIcons {
     /// Reads the pictures of the SD card again when another part of the studio changed them (a pack). The changes that are not
     /// saved stay.
     pub fn follow_card(&mut self, sd: Option<&SdCard>) {
-        let card = sango_ui::item_menu::card_generation();
+        let card = gen6_ui::item_menu::card_generation();
         if card == self.card {
             return;
         }
@@ -139,7 +139,7 @@ impl ItemIcons {
 
     /// The file of the picture of an item, when it has one of its own.
     pub fn file_of(item: usize) -> Option<usize> {
-        sango_core::item_icons::file_of(item)
+        gen6_core::item_icons::file_of(item)
     }
 
     /// The compressed file as the user sees it: the changes first, then the SD card, then the archive.
@@ -162,7 +162,7 @@ impl ItemIcons {
         if let Some(found) = self.textures.get(&item) {
             return found.clone();
         }
-        let made = self.rgba(item).map(|rgba| sango_ui::textures::load(ctx, format!("item_icon_{item}"), egui::ColorImage::from_rgba_unmultiplied([SIZE, SIZE], &rgba), sango_ui::textures::icon_filter(&rgba)));
+        let made = self.rgba(item).map(|rgba| gen6_ui::textures::load(ctx, format!("item_icon_{item}"), egui::ColorImage::from_rgba_unmultiplied([SIZE, SIZE], &rgba), gen6_ui::textures::icon_filter(&rgba)));
         self.textures.insert(item, made.clone());
         made
     }
@@ -192,7 +192,7 @@ impl ItemIcons {
             return Ok(());
         }
         let file = Self::file_of(item).ok_or("This item has no picture of its own.")?;
-        self.overrides.insert(file, sango_core::lz::compress_lz11(&clim.to_bytes()));
+        self.overrides.insert(file, gen6_core::lz::compress_lz11(&clim.to_bytes()));
         self.pending.insert(file);
         self.retired.forget_all(&mut self.textures);
         Ok(())
@@ -233,16 +233,16 @@ impl ItemIcons {
     }
 }
 
-use sango_core::item_icons::decode;
+use gen6_core::item_icons::decode;
 
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_core::item_icons::{ICON_FILES, NO_ICON};
+    use gen6_core::item_icons::{ICON_FILES, NO_ICON};
 
     #[test]
     fn the_pictures_of_the_items_are_found_changed_and_saved() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut icons = ItemIcons::default();
         icons.open(&Dump::open(&root).unwrap());
         // The Master Ball and the Potion have a picture of 30 × 30 pixels with some pixels that show.
@@ -256,7 +256,7 @@ mod test {
         assert_eq!(missing, 0, "every picture of the table is in the archive");
 
         // Export, change a pixel, import, save, read the SD card again.
-        let folder = std::env::temp_dir().join(format!("sango_item_icons_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_item_icons_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let png = folder.join("potion.png");

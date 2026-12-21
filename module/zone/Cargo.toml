@@ -1,13 +1,13 @@
 [package]
-name = "sango-zone"
+name = "gen6-zone"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Map Data page of Sango Studio: the settings of each map, its name, its water and its cameras."
+description = "The Map Data page of Gen6 Studio: the settings of each map, its name, its water and its cameras."
 
 [dependencies]
-sango-core.workspace = true
-sango-ui.workspace = true
-sango-overworld.workspace = true
-sango-music.workspace = true
+gen6-core.workspace = true
+gen6-ui.workspace = true
+gen6-overworld.workspace = true
+gen6-music.workspace = true
 rfd.workspace = true

@@ -142,7 +142,7 @@ mod test {
     /// new shadow is read back by the drawing.
     #[test]
     fn the_shadow_of_a_model_of_the_game_is_changed() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let archive = crate::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();

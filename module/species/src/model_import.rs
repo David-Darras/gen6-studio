@@ -17,12 +17,12 @@
 //!
 //! The work runs in a thread: the conversion and the writing of all the model files of the packs take some seconds.
 
-use sango_core::model::Texture;
-use sango_core::{Dump, Garc, SdCard};
-use sango_modelport::convert::{Templates, POOL};
-use sango_modelport::files::TemplatePacks;
-use sango_pack::pack::ModelRef;
-use sango_pack::{Library, Ref};
+use gen6_core::model::Texture;
+use gen6_core::{Dump, Garc, SdCard};
+use gen6_modelport::convert::{Templates, POOL};
+use gen6_modelport::files::TemplatePacks;
+use gen6_pack::pack::ModelRef;
+use gen6_pack::{Library, Ref};
 use std::path::PathBuf;
 
 /// The species whose packs the imported models follow: Pikachu.
@@ -33,7 +33,7 @@ pub enum Request {
     /// Replaces the model by the one in a glTF file.
     Import { file: PathBuf, species: Ref, form: u16, model_name: String, scale: f64 },
     /// Keeps a picture of a model of the game that the user painted again (`None` goes back to the picture of the game).
-    Picture { picture: sango_pack::library::ModelPicture, rgba: Option<Vec<u8>> },
+    Picture { picture: gen6_pack::library::ModelPicture, rgba: Option<Vec<u8>> },
     /// Puts the model that the pack shipped back.
     Reset { species: Ref, form: u16 },
     /// Replaces a model of a species of the game (`slot` 0 is the normal model).
@@ -43,7 +43,7 @@ pub enum Request {
     /// Keeps the glow of the attacks on (or off) while a model of a species of the game waits.
     Glow { species: u16, slot: u8, on: bool },
     /// Changes the settings file of a model of a species of the game (`None` puts the file of the game back).
-    Settings { species: u16, slot: u8, edit: Option<sango_pack::library::ModelEdit> },
+    Settings { species: u16, slot: u8, edit: Option<gen6_pack::library::ModelEdit> },
 }
 
 /// A file of the model archive, decompressed.
@@ -86,8 +86,8 @@ struct Colours {
 
 /// The pictures of a file of pictures of a model.
 fn pictures(file: &[u8]) -> Result<(Vec<u8>, Vec<Texture>), String> {
-    let inside = sango_modelport::pc::entries(file)?.first().ok_or("A file of pictures is empty.")?.to_vec();
-    let found = sango_core::model::parse_textures(&inside)?;
+    let inside = gen6_modelport::pc::entries(file)?.first().ok_or("A file of pictures is empty.")?.to_vec();
+    let found = gen6_core::model::parse_textures(&inside)?;
     Ok((inside, found))
 }
 
@@ -115,8 +115,8 @@ fn distance(a: &[u8], b: &[u8]) -> u64 {
 
 /// The name of the picture of each material of the model of a file.
 fn material_pictures(file: &[u8]) -> Result<Vec<(String, String)>, String> {
-    let inside = sango_modelport::pc::entries(file)?.first().ok_or("A model file is empty.")?.to_vec();
-    let model = sango_core::model::parse_model(&inside)?;
+    let inside = gen6_modelport::pc::entries(file)?.first().ok_or("A model file is empty.")?.to_vec();
+    let model = gen6_core::model::parse_model(&inside)?;
     Ok(model.materials.into_iter().map(|m| (m.name, m.texture.trim_end_matches(".tga").to_string())).collect())
 }
 
@@ -152,11 +152,11 @@ fn keep_shiny(files: &mut [Vec<u8>], before: &Colours) -> Result<usize, String> 
         if flipped {
             colours = upside_down(&colours, picture.width);
         }
-        shiny = sango_core::model::replace_texture(&shiny, &picture.name, &colours)?;
+        shiny = gen6_core::model::replace_texture(&shiny, &picture.name, &colours)?;
         kept += 1;
     }
     if kept > 0 {
-        files[SHINY_PICTURES] = sango_modelport::pc::pack(&[shiny]);
+        files[SHINY_PICTURES] = gen6_modelport::pc::pack(&[shiny]);
     }
     Ok(kept)
 }
@@ -210,9 +210,9 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
     let mut library = Library::open(&sd)?;
     let message = match request {
         Request::Import { file, model_name, scale, .. } | Request::ImportGame { file, model_name, scale, .. } => {
-            let source = sango_modelport::gltf::read(file)?;
+            let source = gen6_modelport::gltf::read(file)?;
             // The normal maps: what the user can fix is said before anything is written.
-            let issues = sango_modelport::relief::check(&source);
+            let issues = gen6_modelport::relief::check(&source);
             let errors: Vec<&str> = issues.iter().filter(|i| i.is_error).map(|i| i.message.as_str()).collect();
             if !errors.is_empty() {
                 return Err(errors.join(" "));
@@ -220,7 +220,7 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
             let notes: Vec<&str> = issues.iter().map(|i| i.message.as_str()).collect();
             let archive = Garc::open(&dump.archive(8))?;
             let (templates, packs) = templates(&archive)?;
-            let mut files = sango_modelport::files::model_files(&source, &templates, &packs, model_name, *scale)?;
+            let mut files = gen6_modelport::files::model_files(&source, &templates, &packs, model_name, *scale)?;
             // The glTF file has one set of colors: the shiny ones come from the model that was there, when the names fit.
             let mut kept = 0;
             for before in colours_before(&library, &archive, request) {
@@ -279,7 +279,7 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
 #[cfg(test)]
 mod test {
     use super::*;
-    use sango_pack::pack::{self, Pack, PackSpecies};
+    use gen6_pack::pack::{self, Pack, PackSpecies};
 
     struct VecFiles(Vec<Vec<u8>>);
 
@@ -302,8 +302,8 @@ mod test {
     /// the other pictures stay, and the reset gives the picture of the game back.
     #[test]
     fn a_painted_picture_is_written_in_the_file_of_the_model() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
-        let root = std::env::temp_dir().join(format!("sango_painted_picture_{}", std::process::id()));
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
+        let root = std::env::temp_dir().join(format!("gen6_painted_picture_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(root.join("sd")).unwrap();
         let sd = SdCard::open(root.join("sd").to_str().unwrap()).unwrap();
@@ -312,7 +312,7 @@ mod test {
         let (_, normal) = pictures(&before.pictures).unwrap();
         let texture = &normal[normal.len() - 1];
         let red: Vec<u8> = [255, 0, 0, 255].repeat(texture.width * texture.height);
-        let picture = sango_pack::library::ModelPicture { species: 6, slot: 0, shiny: false, name: texture.name.clone() };
+        let picture = gen6_pack::library::ModelPicture { species: 6, slot: 0, shiny: false, name: texture.name.clone() };
         let run_with = |rgba| run(sd.root().to_str().unwrap(), &dump_root, &Request::Picture { picture: picture.clone(), rgba });
         run_with(Some(red)).unwrap();
         assert!(Library::open(&sd).unwrap().model_picture(6, 0, false, &texture.name).is_some());
@@ -334,14 +334,14 @@ mod test {
     /// With the dump: a model of the game that is exported and imported again keeps its shiny colors.
     #[test]
     fn an_imported_model_keeps_its_shiny_colours() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&dump_root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let (templates, packs) = templates(&archive).unwrap();
         for species in [25u32, 252, 6] {
             let glb = crate::model_tab::glb_of_game_model(&archive, species as usize).unwrap();
-            let source = sango_modelport::gltf::read_bytes(&glb, None).unwrap();
-            let mut files = sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
+            let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
+            let mut files = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
             assert!(files[PICTURES] == files[SHINY_PICTURES], "a glTF file has one set of colors");
             let before = game_colours(&archive, species, 0).unwrap();
             let kept = keep_shiny(&mut files, &before).unwrap();
@@ -370,23 +370,23 @@ mod test {
             }
             assert_eq!(compared, kept, "{species}");
             // A model with other materials keeps its own colors.
-            let mut other = sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
+            let mut other = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
             let stranger = game_colours(&archive, 150, 0).unwrap();
             assert_eq!(keep_shiny(&mut other, &stranger).unwrap(), 0, "{species}");
         }
     }
 
-    /// With the dump of the game (`SANGO_DUMP`): the motion of a model that is exported, imported and read again moves like the original.
+    /// With the dump of the game (`GEN6_DUMP`): the motion of a model that is exported, imported and read again moves like the original.
     #[test]
     fn an_exported_motion_moves_like_the_original_after_the_import() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
-        let species: usize = std::env::var("SANGO_MOTION_SPECIES").ok().and_then(|s| s.parse().ok()).unwrap_or(25);
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
+        let species: usize = std::env::var("GEN6_MOTION_SPECIES").ok().and_then(|s| s.parse().ok()).unwrap_or(25);
         let dump = Dump::open(&dump_root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let glb = crate::model_tab::glb_of_game_model(&archive, species).unwrap();
-        let source = sango_modelport::gltf::read_bytes(&glb, None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
         let (templates, packs) = templates(&archive).unwrap();
-        let files = VecFiles(sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
+        let files = VecFiles(gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
         let original_first = first_file(&archive, species as u32).unwrap();
         let original = crate::model_tab::battle_motions_for_test(&archive, original_first).unwrap();
         let converted = crate::model_tab::battle_motions_for_test(&files, 0).unwrap();
@@ -426,18 +426,18 @@ mod test {
         assert!(worst_move < 0.6, "a translation is off by {worst_move}");
     }
 
-    /// Debug helper: converts the .glb file `SANGO_GLB_IN` and draws the result with the viewer of the Model tab in `SANGO_GLB_RENDER`
+    /// Debug helper: converts the .glb file `GEN6_GLB_IN` and draws the result with the viewer of the Model tab in `GEN6_GLB_RENDER`
     /// (a PNG file), and writes the pictures of the converted model next to it.
     #[test]
     fn a_converted_glb_file_is_drawn() {
-        let (Ok(dump_root), Ok(input), Ok(output)) = (std::env::var("SANGO_DUMP"), std::env::var("SANGO_GLB_IN"), std::env::var("SANGO_GLB_RENDER")) else { return };
+        let (Ok(dump_root), Ok(input), Ok(output)) = (std::env::var("GEN6_DUMP"), std::env::var("GEN6_GLB_IN"), std::env::var("GEN6_GLB_RENDER")) else { return };
         let dump = Dump::open(&dump_root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
-        let source = sango_modelport::gltf::read(std::path::Path::new(&input)).unwrap();
+        let source = gen6_modelport::gltf::read(std::path::Path::new(&input)).unwrap();
         let (templates, packs) = templates(&archive).unwrap();
-        let files = sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
+        let files = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
         // The settings (pack 7): the height in centimetres and the collision box must be those of a Pokémon, not of a giant.
-        let setting = sango_modelport::pc::entries(&files[7]).unwrap()[0].to_vec();
+        let setting = gen6_modelport::pc::entries(&files[7]).unwrap()[0].to_vec();
         let height = i32::from_le_bytes(setting[..4].try_into().unwrap());
         eprintln!("height {height} cm");
         assert!((10..1000).contains(&height), "the model is {height} cm tall");
@@ -445,9 +445,9 @@ mod test {
         let (model, textures) = crate::model_tab::read_model_for_test(&files, 0, false).unwrap();
         let by_name: std::collections::HashMap<_, _> = textures.iter().map(|t| (t.name.clone(), t.clone())).collect();
         for (k, yaw) in [(0, 0.5f32), (1, 2.6)] {
-            let mut camera = sango_core::render::Camera::default();
+            let mut camera = gen6_core::render::Camera::default();
             camera.yaw = yaw;
-            let pixels = sango_core::render::render(&model, &by_name, &camera, 440, 440);
+            let pixels = gen6_core::render::render(&model, &by_name, &camera, 440, 440);
             let image = image::RgbaImage::from_raw(440, 440, pixels).unwrap();
             image.save(format!("{output}_{k}.png")).unwrap();
         }
@@ -457,21 +457,21 @@ mod test {
         }
     }
 
-    /// With the dump of the game (`SANGO_DUMP`): the relief of a model of the game goes to the glTF file as a normal map along the
+    /// With the dump of the game (`GEN6_DUMP`): the relief of a model of the game goes to the glTF file as a normal map along the
     /// surface, and comes back in the game as a normal map in the space of the model that points the same way.
     #[test]
     fn the_relief_of_a_model_survives_the_export_and_the_import() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&dump_root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let (templates, packs) = templates(&archive).unwrap();
         let glb = crate::model_tab::glb_of_game_model(&archive, 25).unwrap();
-        let source = sango_modelport::gltf::read_bytes(&glb, None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
         let with_relief: Vec<_> = source.materials.iter().filter(|m| m.normal_image.is_some()).collect();
         assert!(!with_relief.is_empty(), "the export has no normal map");
-        let issues = sango_modelport::relief::check(&source);
+        let issues = gen6_modelport::relief::check(&source);
         assert!(issues.iter().all(|i| !i.is_error), "{issues:?}");
-        let files = VecFiles(sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
+        let files = VecFiles(gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
         let (model, textures) = crate::model_tab::read_model_for_test(&files, 0, false).unwrap();
         let drawn: Vec<_> = model.materials.iter().filter(|m| m.gpu.as_ref().and_then(|g| g.lighting.as_ref()).map_or(false, |l| l.normal_map.is_some())).collect();
         assert!(!drawn.is_empty(), "no material of the imported model reads a normal map");
@@ -486,7 +486,7 @@ mod test {
         // The direction of the relief at the same point of the surface, before and after: the vertices that stay at the same place
         // give the same direction when the normal map is read at their texture position.
         let (original, original_textures) = crate::model_tab::read_model_for_test(&archive, first_file(&archive, 25).unwrap(), false).unwrap();
-        let read = |model: &sango_core::model::Model, textures: &[sango_core::model::Texture], mesh: &sango_core::model::Mesh, v: &sango_core::model::Vertex| -> Option<[f64; 3]> {
+        let read = |model: &gen6_core::model::Model, textures: &[gen6_core::model::Texture], mesh: &gen6_core::model::Mesh, v: &gen6_core::model::Vertex| -> Option<[f64; 3]> {
             let material = &model.materials[mesh.material];
             let unit = material.gpu.as_ref()?.lighting.as_ref()?.normal_map?;
             let placed = &material.units[unit];
@@ -510,7 +510,7 @@ mod test {
             let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
             (length > 0.05).then(|| d.map(|c| c / length))
         };
-        let key = |v: &sango_core::model::Vertex| v.position.map(|c| (c * 20.0).round() as i32);
+        let key = |v: &gen6_core::model::Vertex| v.position.map(|c| (c * 20.0).round() as i32);
         let mut before: std::collections::HashMap<[i32; 3], [f64; 3]> = std::collections::HashMap::new();
         for mesh in &original.meshes {
             for v in &mesh.vertices {
@@ -532,22 +532,22 @@ mod test {
         assert!(agree / compared as f64 > 0.85, "the relief points the other way: mean cosine {} over {compared} vertices", agree / compared as f64);
     }
 
-    /// With the dump of the game (`SANGO_DUMP`): small models (Joltik, Diglett, Flabébé) that are exported and imported again
+    /// With the dump of the game (`GEN6_DUMP`): small models (Joltik, Diglett, Flabébé) that are exported and imported again
     /// keep their size, as a big one does (Charizard).
     #[test]
     fn an_exported_model_keeps_its_size_after_the_import() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&dump_root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let (templates, packs) = templates(&archive).unwrap();
-        let height = |model: &sango_core::model::Model| {
+        let height = |model: &gen6_core::model::Model| {
             let heights = || model.meshes.iter().flat_map(|m| &m.vertices).map(|v| v.position[1]);
             heights().fold(f32::MIN, f32::max) - heights().fold(f32::MAX, f32::min)
         };
         for species in [595usize, 50, 669, 6] {
             let glb = crate::model_tab::glb_of_game_model(&archive, species).unwrap();
-            let source = sango_modelport::gltf::read_bytes(&glb, None).unwrap();
-            let files = VecFiles(sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
+            let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
+            let files = VecFiles(gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap());
             let first = first_file(&archive, species as u32).unwrap();
             let (original, _) = crate::model_tab::read_model_for_test(&archive, first, false).unwrap();
             let (imported, _) = crate::model_tab::read_model_for_test(&files, 0, false).unwrap();
@@ -556,47 +556,47 @@ mod test {
         }
     }
 
-    /// With the dump of the game (`SANGO_DUMP`): the exported .glb file of a model of the game, with its motions, is imported again and the
+    /// With the dump of the game (`GEN6_DUMP`): the exported .glb file of a model of the game, with its motions, is imported again and the
     /// motions of the new model move.
     #[test]
     fn the_motions_of_an_exported_model_come_back_in_the_import() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&dump_root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
-        let glb = crate::model_tab::glb_of_game_model(&archive, std::env::var("SANGO_GLB_SPECIES").ok().and_then(|s| s.parse().ok()).unwrap_or(25)).unwrap();
-        if let Ok(path) = std::env::var("SANGO_GLB_OUT") {
+        let glb = crate::model_tab::glb_of_game_model(&archive, std::env::var("GEN6_GLB_SPECIES").ok().and_then(|s| s.parse().ok()).unwrap_or(25)).unwrap();
+        if let Ok(path) = std::env::var("GEN6_GLB_OUT") {
             std::fs::write(path, &glb).unwrap();
         }
-        let source = sango_modelport::gltf::read_bytes(&glb, None).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
         assert!(source.animations.len() > 10, "the export has the motions: {}", source.animations.len());
         let (templates, packs) = templates(&archive).unwrap();
-        let files = sango_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
+        let files = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
         // The battle pack: the first entry has the motions; the idle (slot 1) is not the rest pose of one frame.
-        let battle = sango_modelport::pc::entries(&files[5]).unwrap()[0].to_vec();
+        let battle = gen6_modelport::pc::entries(&files[5]).unwrap()[0].to_vec();
         let count = u32::from_le_bytes(battle[..4].try_into().unwrap()) as usize;
         let starts: Vec<usize> = (0..=count).map(|i| u32::from_le_bytes(battle[4 + 4 * i..8 + 4 * i].try_into().unwrap()) as usize).collect();
         // The size of each motion: up to the next one that exists.
         let sizes: Vec<usize> = (1..count).filter(|&k| starts[k] != 0).map(|k| starts[k + 1..].iter().find(|&&n| n != 0).map_or(0, |n| n - starts[k])).collect();
         let moving = sizes.iter().filter(|&&size| size > 200);
         // Studio's own reader reads the motions back, with the frames of the original.
-        let pack = sango_core::motion::MotionPack::parse(&battle).unwrap();
+        let pack = gen6_core::motion::MotionPack::parse(&battle).unwrap();
         let first = (0..pack.len()).find(|&i| pack.has(i)).unwrap();
         let motion = pack.motion(first).unwrap();
         assert!(motion.frames > 1, "a motion of {} frames", motion.frames);
         assert!(moving.count() >= 8, "most battle motions move");
     }
 
-    /// With the dump of the game (`SANGO_DUMP`): a model made from a glTF file is read by the model tab like the models of the game.
+    /// With the dump of the game (`GEN6_DUMP`): a model made from a glTF file is read by the model tab like the models of the game.
     #[test]
     fn an_imported_model_is_read_back_like_a_model_of_the_game() {
-        let Ok(dump_root) = std::env::var("SANGO_DUMP") else { return };
-        let outer = std::env::temp_dir().join(format!("sango_import_{}", std::process::id()));
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
+        let outer = std::env::temp_dir().join(format!("gen6_import_{}", std::process::id()));
         let sdmc = outer.join("sdmc");
-        std::fs::create_dir_all(sdmc.join("sango-studio")).unwrap();
+        std::fs::create_dir_all(sdmc.join("gen6-studio")).unwrap();
         let sd = SdCard::open(sdmc.to_str().unwrap()).unwrap();
         let species = PackSpecies { name: "Alpha".into(), model: ModelRef::File { file: "Alpha".into() }, data: pack::to_hex(&[7u8; pack::DATA_SIZE]), moves: Vec::new(), evolutions: Vec::new() };
         let pack = Pack { id: "modeled".into(), name: "modeled".into(), version: "1".into(), species: vec![species], ..Pack::default() };
-        let file = sdmc.join("modeled.sangopack");
+        let file = sdmc.join("modeled.gen6pack");
         pack.save_with_models(&file, &mut |_| Ok((0..8u8).map(|n| vec![n; 16]).collect())).unwrap();
         let mut library = Library::default();
         library.install(Pack::open(&file).unwrap()).unwrap();
@@ -605,7 +605,7 @@ mod test {
 
         let glb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("modelport").join("tests").join("golden").join("model").join("body.gltf");
         let request = Request::Import { file: glb, species: Ref::key("Alpha"), form: 0, model_name: "pm0724_00".into(), scale: 1.0 };
-        let message = run(sdmc.join("sango-studio").to_str().unwrap(), &dump_root, &request).unwrap();
+        let message = run(sdmc.join("gen6-studio").to_str().unwrap(), &dump_root, &request).unwrap();
         assert!(message.starts_with("Imported"), "{message}");
 
         let models = crate::model_tab::SdModels::open(&sd.models_folder()).unwrap();
@@ -619,7 +619,7 @@ mod test {
 
         // The model of a species of the game: Venusaur (3), normal model.
         let glb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("modelport").join("tests").join("golden").join("model").join("body.gltf");
-        let sd_root = sdmc.join("sango-studio");
+        let sd_root = sdmc.join("gen6-studio");
         let request = Request::ImportGame { file: glb, species: 3, slot: 0, model_name: "pm0003_80".into(), scale: 1.0 };
         run(sd_root.to_str().unwrap(), &dump_root, &request).unwrap();
         // The index of the files has one entry for each file: a replaced file must not be there two times.
@@ -634,7 +634,7 @@ mod test {
         // The files of the models of the game that Studio copies are not compressed: the plugin compresses them for the game.
         for slot in &venusaur[1..3] {
             let first = crate::model_tab::Files::get(&models, slot.file).unwrap();
-            assert!(!sango_core::lz::is_compressed(&first), "the copy of a model of the game is still compressed");
+            assert!(!gen6_core::lz::is_compressed(&first), "the copy of a model of the game is still compressed");
         }
         assert!(venusaur.len() >= 2, "the species keeps all its models");
         let (replaced, _) = crate::model_tab::read_model_for_test(&models, venusaur[0].file, false).unwrap();
@@ -646,7 +646,7 @@ mod test {
         run(sd_root.to_str().unwrap(), &dump_root, &Request::ResetGame { species: 3, slot: 0 }).unwrap();
 
         // The reset gives back the model of the pack.
-        let back = run(sdmc.join("sango-studio").to_str().unwrap(), &dump_root, &Request::Reset { species: Ref::key("Alpha"), form: 0 }).unwrap();
+        let back = run(sdmc.join("gen6-studio").to_str().unwrap(), &dump_root, &Request::Reset { species: Ref::key("Alpha"), form: 0 }).unwrap();
         assert!(back.contains("back"), "{back}");
         let _ = std::fs::remove_dir_all(&outer);
     }

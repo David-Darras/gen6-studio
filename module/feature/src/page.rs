@@ -17,12 +17,12 @@
 
 use crate::list::{self, Choices, Kind, Setting, Value, NEW_GAME, OVERWORLD, OVERWORLD_PARTS, PATH, SETTINGS, TABS, TITLE_KEYS};
 use crate::new_game::{self, StartMap};
-use sango_character::names;
-use sango_ui::picker::{picker, Group};
-use sango_core::{Dump, SdCard};
-use sango_ui::history::History;
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, widget, Module, Session};
+use gen6_character::names;
+use gen6_ui::picker::{picker, Group};
+use gen6_core::{Dump, SdCard};
+use gen6_ui::history::History;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, widget, Module, Session};
 use std::path::PathBuf;
 
 pub struct FeaturePage {
@@ -85,10 +85,10 @@ pub(crate) fn write_some(sd: &SdCard, shown: fn(&str) -> bool, mine: &Choices) -
 
 /// A menu of the names of a choice.
 fn choice_menu(ui: &mut egui::Ui, key: &str, value: &mut i32, names: &[&str]) {
-    let shown = usize::try_from(*value).ok().and_then(|at| names.get(at)).map_or_else(|| sango_ui::picker::numbered(*value, names.len(), "Unknown"), |name| sango_ui::picker::numbered(*value, names.len(), name));
-    let combo = sango_ui::menu::ComboBox::from_id_salt(("feature", key)).selected_text(shown).width(260.0).height(360.0).show_ui(ui, |ui| {
+    let shown = usize::try_from(*value).ok().and_then(|at| names.get(at)).map_or_else(|| gen6_ui::picker::numbered(*value, names.len(), "Unknown"), |name| gen6_ui::picker::numbered(*value, names.len(), name));
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(("feature", key)).selected_text(shown).width(260.0).height(360.0).show_ui(ui, |ui| {
         for (at, name) in names.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, at as i32, &sango_ui::picker::numbered(at, names.len(), name));
+            gen6_ui::widget::menu_value(ui, value, at as i32, &gen6_ui::picker::numbered(at, names.len(), name));
         }
     });
     let values: Vec<i32> = (0..names.len() as i32).collect();
@@ -98,8 +98,8 @@ fn choice_menu(ui: &mut egui::Ui, key: &str, value: &mut i32, names: &[&str]) {
 /// A menu of the characters of the overworld, with a search.
 fn character_menu(ui: &mut egui::Ui, key: &str, value: &mut i32) {
     let mut model = u16::try_from(*value).unwrap_or(0);
-    let shown = names::NAMES.iter().find(|(id, _)| *id == model).map_or_else(|| sango_ui::picker::numbered(model, sango_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), "Unknown"), |(_, name)| sango_ui::picker::numbered(model, sango_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), name));
-    let build = || vec![Group { title: String::new(), entries: names::NAMES.iter().filter(|(id, _)| *id != 0).map(|(id, name)| (*id, sango_ui::picker::numbered(id, sango_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), name))).collect() }];
+    let shown = names::NAMES.iter().find(|(id, _)| *id == model).map_or_else(|| gen6_ui::picker::numbered(model, gen6_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), "Unknown"), |(_, name)| gen6_ui::picker::numbered(model, gen6_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), name));
+    let build = || vec![Group { title: String::new(), entries: names::NAMES.iter().filter(|(id, _)| *id != 0).map(|(id, name)| (*id, gen6_ui::picker::numbered(id, gen6_ui::picker::max_of(names::NAMES.iter().map(|(id, _)| *id)), name))).collect() }];
     if picker(ui, &format!("feature_character_{key}"), &shown, 260.0, &mut model, None, build) {
         *value = i32::from(model);
     }
@@ -160,7 +160,7 @@ fn value_widget(ui: &mut egui::Ui, setting: &Setting, value: &mut Value) {
         (Kind::Species(_), Value::Whole(number)) => {
             let mut chosen = ((*number).max(1) as usize, 0);
             // The plugin takes a species: the first form of each one.
-            if sango_species::menus::pokemon_menu(ui, setting.key, &mut chosen, 260.0, Some(&|_, form| form == 0), None) && chosen.0 != 0 {
+            if gen6_species::menus::pokemon_menu(ui, setting.key, &mut chosen, 260.0, Some(&|_, form| form == 0), None) && chosen.0 != 0 {
                 *number = chosen.0 as i32;
             }
         }
@@ -197,9 +197,9 @@ impl FeaturePage {
     fn sync_dynamax_menu(&self, sd: &SdCard) -> Result<(), String> {
         if matches!(self.choices.get("battle.dynamax"), Some(Value::Switch(true))) {
             let dump = self.dump.as_ref().ok_or("Choose the dump of the game on the Home page first.")?;
-            sango_layout::dynamax::install(dump, sd)
+            gen6_layout::dynamax::install(dump, sd)
         } else {
-            sango_layout::dynamax::uninstall(sd)
+            gen6_layout::dynamax::uninstall(sd)
         }
     }
 
@@ -218,7 +218,7 @@ impl FeaturePage {
     }
 
     fn export(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Export the settings of the plugin").set_file_name(PATH).add_filter("Settings", &["ini"]).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the settings of the plugin").set_file_name(PATH).add_filter("Settings", &["ini"]).save_file() else { return };
         self.status = Some(match std::fs::write(&path, list::format(&self.choices)) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
@@ -226,7 +226,7 @@ impl FeaturePage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().set_title("Import settings of the plugin").add_filter("Settings", &["ini"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import settings of the plugin").add_filter("Settings", &["ini"]).pick_file() else { return };
         match std::fs::read_to_string(&path) {
             Ok(text) => {
                 let (mut choices, wrong) = list::parse(&text);
@@ -444,7 +444,7 @@ mod test {
     use super::*;
 
     fn card(name: &str) -> (SdCard, PathBuf) {
-        let folder = std::env::temp_dir().join(format!("sango_feature_{name}_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_feature_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         (SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap(), folder)
@@ -502,7 +502,7 @@ mod test {
     /// With the dump: on the tab New game, an arrow on the list of the directions changes the one of the game.
     #[test]
     fn the_keys_choose_the_direction_of_a_new_game() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let (sd, folder) = card("facing");
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sd), focus_page: true, ..Session::default() };
         let mut page = FeaturePage { tab: NEW_GAME, ..FeaturePage::default() };
@@ -518,10 +518,10 @@ mod test {
         };
         frame(&mut page, None);
         assert!(page.choices.is_empty(), "the page shows the game and changes nothing: {:?}", page.choices);
-        let widgets = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+        let widgets = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
         let chosen = widgets.iter().any(|one| {
             page.choices.clear();
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), one.id));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), one.id));
             frame(&mut page, None);
             // An arrow changes a value and opens no window.
             frame(&mut page, Some(egui::Key::ArrowUp));
@@ -548,11 +548,11 @@ mod test {
             }
         };
         frame(&mut page, None);
-        let widgets = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap();
+        let widgets = ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap();
         // Under the tabs only: the buttons of the top bar open windows.
         let chosen = widgets.iter().filter(|one| one.rect.top() > 200.0).any(|one| {
             page.choices = [("flight.enabled".to_string(), Value::Switch(true))].into();
-            ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), one.id));
+            ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), one.id));
             frame(&mut page, None);
             frame(&mut page, Some(egui::Key::Space));
             page.choices.get("ride.enabled") == Some(&Value::Switch(true)) && !page.choices.contains_key("flight.enabled")
@@ -583,7 +583,7 @@ mod test {
             assert!(!page.unsaved(), "tab {}: the page changes nothing by itself: {:?}", TABS[tab], page.choices);
         }
         page.tab = 0;
-        ctx.data_mut(|d| d.insert_temp(egui::Id::new("sango_active_widget"), widget::tab_id("features", 0)));
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), widget::tab_id("features", 0)));
         frame(&mut page, Default::default());
         frame(&mut page, key(egui::Key::ArrowRight));
         frame(&mut page, key(egui::Key::ArrowLeft));
@@ -592,7 +592,7 @@ mod test {
         frame(&mut page, key(egui::Key::ArrowDown));
         frame(&mut page, key(egui::Key::Space));
         assert_eq!(page.choices.get("graphics.no_outlines"), Some(&Value::Switch(true)), "{:?}", page.choices);
-        frame(&mut page, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(page.choices.is_empty(), "undone: {:?}", page.choices);
         let _ = std::fs::remove_dir_all(&folder);
     }

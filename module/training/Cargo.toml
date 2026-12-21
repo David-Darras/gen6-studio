@@ -1,12 +1,12 @@
 [package]
-name = "sango-training"
+name = "gen6-training"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Super Training page of Sango Studio: the training bags, what each one does, what it costs, and its name and description in the eight languages."
+description = "The Super Training page of Gen6 Studio: the training bags, what each one does, what it costs, and its name and description in the eight languages."
 
 [dependencies]
-sango-core.workspace = true
-sango-layout.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-layout.workspace = true
+gen6-ui.workspace = true
 rfd.workspace = true

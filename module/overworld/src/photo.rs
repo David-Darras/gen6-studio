@@ -16,9 +16,9 @@
 //! A small picture of a place of a map, seen from above: the ground of the block of the place and of the blocks around it, drawn by
 //! the processor. The pages that ask for a place show it, and a click on it opens the page World.
 
-use sango_ui::egui;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
+use gen6_ui::egui;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
 
 use crate::bch::Mesh;
 use crate::events::{self, BLOCK_TILES, TILE};
@@ -181,7 +181,7 @@ impl Default for PlaceShows {
 pub fn place_widget_with(ui: &mut egui::Ui, id: &str, back: &str, place: &mut PlaceFields, maps: Option<&[(u16, String)]>, whole_height: bool, shows: PlaceShows) -> bool {
     let before = *place;
     // The ground that the user clicked in the page World.
-    if let Some(picked) = sango_ui::widget::take_picked_place(ui.ctx()) {
+    if let Some(picked) = gen6_ui::widget::take_picked_place(ui.ctx()) {
         if picked.map != place.map {
             place.map = picked.map;
         }
@@ -210,10 +210,10 @@ pub fn place_widget_with(ui: &mut egui::Ui, id: &str, back: &str, place: &mut Pl
                 }
                 ui.end_row();
                 ui.label("Tile X");
-                sango_ui::widget::spin(ui, &mut place.x, -2000.0, 4000.0);
+                gen6_ui::widget::spin(ui, &mut place.x, -2000.0, 4000.0);
                 ui.end_row();
                 ui.label("Tile Z");
-                sango_ui::widget::spin(ui, &mut place.z, -2000.0, 4000.0);
+                gen6_ui::widget::spin(ui, &mut place.z, -2000.0, 4000.0);
                 ui.end_row();
                 if !shows.height {
                     return;
@@ -221,11 +221,11 @@ pub fn place_widget_with(ui: &mut egui::Ui, id: &str, back: &str, place: &mut Pl
                 ui.label("Height");
                 if whole_height {
                     let mut height = place.height.round() as i32;
-                    if sango_ui::widget::spin(ui, &mut height, -32768.0, 32767.0) {
+                    if gen6_ui::widget::spin(ui, &mut height, -32768.0, 32767.0) {
                         place.height = height as f32;
                     }
                 } else {
-                    sango_ui::widget::decimal(ui, &mut place.height, 1.0, -100_000.0..=100_000.0);
+                    gen6_ui::widget::decimal(ui, &mut place.height, 1.0, -100_000.0..=100_000.0);
                 }
                 ui.end_row();
             });
@@ -245,7 +245,7 @@ fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
         _ => {
             let drawn = place_photo(dump.as_deref(), usize::from(place.map), place.x as f32 + 0.5, place.z as f32 + 0.5).map(|photo| {
                 let image = egui::ColorImage::from_rgba_unmultiplied([photo.size, photo.size], &photo.rgba);
-                sango_ui::textures::load(ui.ctx(), format!("{id} place"), image, egui::TextureOptions::LINEAR)
+                gen6_ui::textures::load(ui.ctx(), format!("{id} place"), image, egui::TextureOptions::LINEAR)
             });
             ui.data_mut(|d| d.insert_temp(key, (wanted, drawn.clone())));
             drawn
@@ -272,7 +272,7 @@ fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
     let why = texture.as_ref().err().map_or(String::new(), |reason| format!("\n{reason}"));
     let response = response.on_hover_text(format!("Click to choose the place on the map{why}")).on_hover_cursor(egui::CursorIcon::PointingHand);
     if response.clicked() {
-        sango_ui::widget::request_place(ui.ctx(), place.map, back);
+        gen6_ui::widget::request_place(ui.ctx(), place.map, back);
     }
 }
 
@@ -280,14 +280,14 @@ fn photo_square(ui: &mut egui::Ui, id: &str, back: &str, place: &PlaceFields) {
 mod test {
     use super::*;
 
-    /// With the dump of the game (`SANGO_DUMP`) and a folder for the picture (`SANGO_PHOTO`): the picture of a place is not empty.
+    /// With the dump of the game (`GEN6_DUMP`) and a folder for the picture (`GEN6_PHOTO`): the picture of a place is not empty.
     #[test]
     fn a_place_of_littleroot_has_a_picture() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let photo = place_photo(Some(&root), 225, 8.5, 16.5).unwrap();
         let covered = photo.rgba.chunks_exact(4).filter(|p| p[3] != 0).count();
         assert!(covered > photo.size * photo.size / 4, "the ground covers a part of the picture: {covered}");
-        if let Ok(path) = std::env::var("SANGO_PHOTO") {
+        if let Ok(path) = std::env::var("GEN6_PHOTO") {
             let mut bytes = Vec::new();
             bytes.extend_from_slice(&photo.rgba);
             std::fs::write(path, bytes).unwrap();

@@ -125,7 +125,7 @@ mod test {
 
     #[test]
     fn the_moves_and_the_items_are_read() {
-        let folder = std::env::temp_dir().join(format!("sango_custom_item_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_custom_item_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         assert!(moves(&sd).is_empty() && items(&sd).is_empty());

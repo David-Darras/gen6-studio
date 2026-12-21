@@ -20,10 +20,10 @@
 //! format RGBA4, the format that the layouts read, in `status/icon/<number>.bclim` (English) or
 //! `status/icon/<language>/<number>.bclim`.
 
-use sango_core::text::LANGUAGES;
-use sango_core::{Clim, SdCard};
-use sango_species_base::battle_icons;
-use sango_ui::egui;
+use gen6_core::text::LANGUAGES;
+use gen6_core::{Clim, SdCard};
+use gen6_species_base::battle_icons;
+use gen6_ui::egui;
 use std::collections::{HashMap, HashSet};
 
 /// The folder of the icons on the SD card.
@@ -61,7 +61,7 @@ pub struct StatusIcons {
     pending: HashSet<Key>,
     removed: HashSet<Key>,
     textures: HashMap<Key, Option<egui::TextureHandle>>,
-    retired: sango_ui::retired::Retired,
+    retired: gen6_ui::retired::Retired,
 }
 
 /// The size of an icon of the game: the pictures of the user must have it.
@@ -91,7 +91,7 @@ impl StatusIcons {
 
     fn decode(number: usize, bytes: &[u8]) -> Result<Vec<u8>, String> {
         let (width, height) = game_size(number).ok_or("The icons of the game are not loaded.")?;
-        sango_core::clim::decode_sized(bytes, width, height)
+        gen6_core::clim::decode_sized(bytes, width, height)
     }
 
     /// True when an icon changed and was not saved.
@@ -124,7 +124,7 @@ impl StatusIcons {
             return found.clone();
         }
         let size = game_size(number)?;
-        let made = self.rgba(number, language).map(|rgba| sango_ui::textures::load(ctx, format!("status_icon_{number}_{language}"), egui::ColorImage::from_rgba_unmultiplied([size.0, size.1], &rgba), egui::TextureOptions::NEAREST));
+        let made = self.rgba(number, language).map(|rgba| gen6_ui::textures::load(ctx, format!("status_icon_{number}_{language}"), egui::ColorImage::from_rgba_unmultiplied([size.0, size.1], &rgba), egui::TextureOptions::NEAREST));
         self.textures.insert((number, language), made.clone());
         made
     }
@@ -220,13 +220,13 @@ mod test {
     /// With the dump of the game: the six icons are read, one is changed, saved, read again and reset.
     #[test]
     fn an_icon_is_changed_saved_and_reset() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        battle_icons::load(&sango_core::Dump::open(&root).unwrap());
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        battle_icons::load(&gen6_core::Dump::open(&root).unwrap());
         for number in 1..=COUNT {
             let (width, height) = game_size(number).unwrap_or_else(|| panic!("icon {number} is missing"));
             println!("status icon {number}: {width} x {height}");
         }
-        let folder = std::env::temp_dir().join(format!("sango_status_icons_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_status_icons_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let (width, height) = game_size(1).unwrap();

@@ -26,10 +26,10 @@
 //!
 //! The plugin gives these files to the game in place of the files of the archives: restart the game after a change.
 
-use sango_core::model::{parse_model, parse_textures};
-use sango_core::{bundle, lz, Clim, Dump, Garc, SdCard};
-use sango_layout::bundle::Bundle;
-use sango_modelport::skeleton::Joint;
+use gen6_core::model::{parse_model, parse_textures};
+use gen6_core::{bundle, lz, Clim, Dump, Garc, SdCard};
+use gen6_layout::bundle::Bundle;
+use gen6_modelport::skeleton::Joint;
 use std::path::Path;
 
 /// The archive of the PSS icons.
@@ -141,8 +141,8 @@ pub struct Store {
     icons: Garc,
     soaring: Garc,
     dump: Dump,
-    characters: sango_character::store::Store,
-    trainers: sango_trainer::store::Store,
+    characters: gen6_character::store::Store,
+    trainers: gen6_trainer::store::Store,
 }
 
 impl Store {
@@ -151,8 +151,8 @@ impl Store {
             icons: Garc::open(&dump.archive(ICON_ARCHIVE))?,
             soaring: Garc::open(&dump.archive(SOARING_ARCHIVE))?,
             dump: dump.clone(),
-            characters: sango_character::store::Store::open(dump)?,
-            trainers: sango_trainer::store::Store::open(dump)?,
+            characters: gen6_character::store::Store::open(dump)?,
+            trainers: gen6_trainer::store::Store::open(dump)?,
         })
     }
 
@@ -217,7 +217,7 @@ impl Store {
 
     /// A picture: its size and its RGBA pixels.
     pub fn picture(&self, sd: Option<&SdCard>, kind: Kind) -> Result<(usize, usize, Vec<u8>), String> {
-        let picture = sango_layout::tex::decode(&Store::image_in(kind, self.current_file(sd, kind)?)?)?;
+        let picture = gen6_layout::tex::decode(&Store::image_in(kind, self.current_file(sd, kind)?)?)?;
         Ok((picture.width, picture.height, picture.rgba))
     }
 
@@ -302,8 +302,8 @@ impl Store {
     /// the battles.
     pub fn models_for(&self, kind: Kind) -> Vec<(u16, String)> {
         match kind {
-            Kind::Overworld(_) | Kind::Soaring(_) => self.characters.labels().into_iter().enumerate().map(|(number, name)| (number as u16, sango_ui::picker::numbered(number, self.characters.labels().len(), &name))).collect(),
-            Kind::Battle(_) => BATTLE_MODELS.iter().map(|&(number, name)| (u16::from(number), sango_ui::picker::numbered(number, sango_ui::picker::max_of(BATTLE_MODELS.iter().map(|&(n, _)| n)), name))).collect(),
+            Kind::Overworld(_) | Kind::Soaring(_) => self.characters.labels().into_iter().enumerate().map(|(number, name)| (number as u16, gen6_ui::picker::numbered(number, self.characters.labels().len(), &name))).collect(),
+            Kind::Battle(_) => BATTLE_MODELS.iter().map(|&(number, name)| (u16::from(number), gen6_ui::picker::numbered(number, gen6_ui::picker::max_of(BATTLE_MODELS.iter().map(|&(n, _)| n)), name))).collect(),
             _ => Vec::new(),
         }
     }
@@ -371,7 +371,7 @@ impl Store {
     pub fn export_model(&self, sd: Option<&SdCard>, kind: Kind) -> Result<Vec<u8>, String> {
         match kind {
             Kind::Overworld(pack) => self.characters.export(sd, pack),
-            _ => sango_species::glb_of_bch(&self.model(sd, kind)?),
+            _ => gen6_species::glb_of_bch(&self.model(sd, kind)?),
         }
     }
 
@@ -394,17 +394,17 @@ impl Store {
         let parts = bundle::split(&current)?.1;
         let place = model_part(&parts)?;
         let original = parts[place];
-        let source = sango_modelport::gltf::read(file)?;
+        let source = gen6_modelport::gltf::read(file)?;
         let bones = parse_model(original)?.bones;
         let joints: Vec<Joint> = bones
             .iter()
             .map(|b| Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation })
             .collect();
-        let made = sango_modelport::trainer::trainer_model_within(&source, original, &joints, scale, original.len() / 2, true)?;
+        let made = gen6_modelport::trainer::trainer_model_within(&source, original, &joints, scale, original.len() / 2, true)?;
         if made.len() > original.len() * 2 {
             return Err(format!("The new model is too big for the game ({} KB, the old one has {} KB). Use a model with fewer polygons or smaller pictures.", made.len() / 1024, original.len() / 1024));
         }
-        let made = sango_core::model::normalize_for_engine(&made)?.unwrap_or(made);
+        let made = gen6_core::model::normalize_for_engine(&made)?.unwrap_or(made);
         // The pictures must be readable before the file goes on the card.
         parse_textures(&made)?;
         let pack = bundle::replace_part_with(&current, place, &made, ALIGNMENT)?;
@@ -417,8 +417,8 @@ mod test {
     use super::*;
 
     fn setup(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
-        let folder = std::env::temp_dir().join(format!("sango_player_{name}_{}", std::process::id()));
+        let root = std::env::var("GEN6_DUMP").ok()?;
+        let folder = std::env::temp_dir().join(format!("gen6_player_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();

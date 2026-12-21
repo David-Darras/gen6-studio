@@ -40,7 +40,7 @@ fn first_text(value: &serde_json::Value) -> Option<String> {
 }
 
 /// Reads the names of the scripts that the user made (`event_source/<n>.json`), at most once each second and a half.
-pub fn refresh_created(sd: &sango_core::SdCard) {
+pub fn refresh_created(sd: &gen6_core::SdCard) {
     let Ok(mut checked) = CREATED_CHECKED.lock() else { return };
     if checked.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1500)) {
         return;
@@ -52,7 +52,7 @@ pub fn refresh_created(sd: &sango_core::SdCard) {
         let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) else { continue };
         let name = value.get("name").and_then(|n| n.as_str()).map(str::trim).filter(|n| !n.is_empty()).map(str::to_string);
         let what = name.or_else(|| first_text(&value).map(|t| format!("\"{t}\""))).unwrap_or_default();
-        labels.push((32100 + number as u16, format!("script {} made in Sango Studio{}{what}", number + 1, if what.is_empty() { "" } else { ": " })));
+        labels.push((32100 + number as u16, format!("script {} made in Gen6 Studio{}{what}", number + 1, if what.is_empty() { "" } else { ": " })));
     }
     if let Ok(mut slot) = CREATED_LABELS.lock() {
         *slot = labels;

@@ -45,7 +45,7 @@ pub const COUNT_X_Y: usize = 617;
 
 /// The number of moves in the game that is open.
 pub fn count() -> usize {
-    if sango_core::game::Game::current().is_x_y() {
+    if gen6_core::game::Game::current().is_x_y() {
         COUNT_X_Y
     } else {
         COUNT
@@ -418,10 +418,10 @@ mod test {
     /// With the dump of the game: every status condition that a move gives has a name in the list.
     #[test]
     fn every_status_of_the_moves_has_a_name() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        let bundle = sango_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(ARCHIVE)).unwrap();
+        let bundle = gen6_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
         let status = DEFS.iter().find(|d| d.key == "status").unwrap();
         for id in 1..=count() {
             let value = status.get(&MoveData::from_bytes(bundle.resource(id).unwrap()).unwrap().bytes);

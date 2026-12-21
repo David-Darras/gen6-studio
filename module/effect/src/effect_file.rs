@@ -387,11 +387,11 @@ pub enum Builder {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     /// The six steps of the mix, with the colors of the material in them.
-    pub stages: Vec<sango_core::model::Stage>,
+    pub stages: Vec<gen6_core::model::Stage>,
     /// The color that the steps can save.
     pub buffer_color: [u8; 4],
     /// The blend and the test of the opacity.
-    pub state: sango_core::model::RenderState,
+    pub state: gen6_core::model::RenderState,
     /// The first two rows of the matrix of the coordinates of the picture: (u, v) of the particle to the ones of the
     /// picture, with the V axis going up.
     pub matrix: [[f32; 3]; 2],
@@ -405,7 +405,7 @@ pub struct Material {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
     pub name: String,
-    /// The format of the graphics chip (see `sango_core::model::decode_texture`).
+    /// The format of the graphics chip (see `gen6_core::model::decode_texture`).
     pub format: u32,
     pub width: usize,
     pub height: usize,
@@ -479,7 +479,7 @@ impl Effect {
                 let (format, width, height) = (self.u32_at(at + TEXTURE_FORMAT), self.u32_at(at + TEXTURE_WIDTH) as usize, self.u32_at(at + TEXTURE_HEIGHT) as usize);
                 let (size, levels) = (self.u32_at(at + TEXTURE_SIZE) as usize, self.u32_at(at + TEXTURE_LEVELS) as usize);
                 if let Some(start) = rel_at(&self.data, at + TEXTURE_DATA) {
-                    if format <= 13 && width >= 8 && height >= 8 && width % 8 == 0 && height % 8 == 0 && levels >= 1 && start + size <= self.data.len() && size >= sango_core::model::texture_size(format, width, height) {
+                    if format <= 13 && width >= 8 && height >= 8 && width % 8 == 0 && height % 8 == 0 && levels >= 1 && start + size <= self.data.len() && size >= gen6_core::model::texture_size(format, width, height) {
                         found.push(Picture { name: self.text_at(at + NAME), format, width, height, levels, at: start, size, object: at });
                     }
                 }
@@ -496,7 +496,7 @@ impl Effect {
     /// The first size of a picture as RGBA pixels, the first row at the top.
     pub fn picture_rgba(&self, picture: usize) -> Option<Vec<u8>> {
         let p = self.pictures.get(picture)?;
-        sango_core::model::decode_texture(p.format, p.width, p.height, &self.data[p.at..p.at + p.size])
+        gen6_core::model::decode_texture(p.format, p.width, p.height, &self.data[p.at..p.at + p.size])
     }
 
     /// Replaces the first size of a picture by RGBA pixels (the first row at the top): they are written in the format of the picture, so the file
@@ -509,7 +509,7 @@ impl Effect {
         if p.levels > 1 {
             return Err("This picture has smaller copies of itself: it cannot be replaced.".to_string());
         }
-        let bytes = sango_core::model::encode_texture(p.format, p.width, p.height, rgba).ok_or("The format of this picture cannot be written.")?;
+        let bytes = gen6_core::model::encode_texture(p.format, p.width, p.height, rgba).ok_or("The format of this picture cannot be written.")?;
         self.data[p.at..p.at + bytes.len()].copy_from_slice(&bytes);
         Ok(())
     }
@@ -735,7 +735,7 @@ impl Effect {
         let mix = rel_at(&self.data, at + MATERIAL_MIX).filter(|&mix| mix + MIX_BUFFER + 24 <= self.data.len())?;
         // The commands of the six steps and of the saved color, as the graphics chip receives them.
         let words: Vec<u32> = (0..6).flat_map(|step| (0..6).map(move |k| mix + MIX_STEPS + 28 * step + 4 + 4 * k)).chain((0..6).map(|k| mix + MIX_BUFFER + 4 * k)).map(|place| self.u32_at(place)).collect();
-        let (mut stages, buffer_color) = sango_core::model::combiner_of(&words);
+        let (mut stages, buffer_color) = gen6_core::model::combiner_of(&words);
         // The game gives each step one of the colors of the material, not the one of its commands.
         for (step, stage) in stages.iter_mut().enumerate() {
             let colour = self.u32_at(mix + MIX_STEPS + 28 * step) as usize;
@@ -746,7 +746,7 @@ impl Effect {
         let function = self.u32_at(at + MATERIAL_BLEND);
         let factor = |shift: u32| ((function >> shift) & 15) as u8;
         let test = self.u32_at(mix + MIX_ALPHA_TEST);
-        let state = sango_core::model::RenderState {
+        let state = gen6_core::model::RenderState {
             known: true,
             blend: true,
             color_source: factor(16),
@@ -1205,9 +1205,9 @@ mod test {
     /// With the dump: every effect file is read, the numbers of its layers make sense, and a file that is not changed keeps its bytes.
     #[test]
     fn the_effects_of_the_game_are_read() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(31)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(31)).unwrap();
         let (mut layers, mut with_form, mut with_color, mut with_alpha, mut with_life) = (0, 0, 0, 0, 0);
         for id in 0..garc.file_count() {
             let Some(bytes) = garc.first_file_decompressed(id) else { continue };
@@ -1243,9 +1243,9 @@ mod test {
     /// With the dump: the pictures of an effect are written as they are read, and a changed picture is read back.
     #[test]
     fn a_picture_is_replaced_and_read_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(31)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(31)).unwrap();
         let bytes = garc.first_file_decompressed(723).unwrap();
         let mut effect = Effect::parse(&bytes).unwrap();
         assert!(!effect.pictures().is_empty(), "the pictures of the effect");
@@ -1266,9 +1266,9 @@ mod test {
     /// With the dump: a change of the emission, the shape, the color and the life is written and read again.
     #[test]
     fn a_layer_is_changed_and_read_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(31)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(31)).unwrap();
         let bytes = garc.first_file_decompressed(0).unwrap();
         let mut effect = Effect::parse(&bytes).unwrap();
         let mut emission = effect.emission(0);
@@ -1301,9 +1301,9 @@ mod test {
     /// file gives them, and a new value is read back.
     #[test]
     fn the_values_of_every_set_are_changed_and_read_again() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(31)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(31)).unwrap();
         // The sets, then how many give each value.
         let (mut sets, mut found) = (0usize, [0usize; 4]);
         let mut colours = 0usize;
@@ -1350,9 +1350,9 @@ mod test {
     /// With the dump: the room of a shape is the size of the kind that the file has, so a shape that changes can change back.
     #[test]
     fn the_room_of_a_shape_is_the_one_of_its_first_kind() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(31)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(31)).unwrap();
         let (mut checked, mut changed) = (0, 0);
         for file in 1..garc.file_count() {
             let Some(bytes) = garc.first_file_decompressed(file) else { continue };

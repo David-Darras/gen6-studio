@@ -16,7 +16,7 @@
 //! The viewer on the page, with the keys only.
 
 use super::*;
-use sango_core::Dump;
+use gen6_core::Dump;
 
 /// A page that has only the viewer, with the choreography of a move. The keys drive it as in the window.
 struct Page {
@@ -30,7 +30,7 @@ struct Page {
 
 impl Page {
     fn new(move_id: usize) -> Option<Page> {
-        let root = std::env::var("SANGO_DUMP").ok()?;
+        let root = std::env::var("GEN6_DUMP").ok()?;
         let session = Session { dump: Some(Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
         let file = FILE_OF_NO_MOVE + move_id;
         let garc = Garc::open(&session.dump.as_ref().unwrap().archive(34)).unwrap();
@@ -70,7 +70,7 @@ fn the_keys_play_stop_and_step_through_the_picture() {
     assert!(page.viewer.texture.is_some(), "the picture is drawn");
     // The picture is the first widget of the viewer: it has the focus.
     let stage = egui::Id::new("choreography_stage");
-    assert_eq!(page.ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget"))), Some(stage));
+    assert_eq!(page.ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget"))), Some(stage));
     let first = page.viewer.frame;
     page.press(egui::Key::ArrowRight);
     page.press(egui::Key::ArrowRight);
@@ -102,7 +102,7 @@ fn state(page: &Page) -> ([Choice; 2], Setup, usize, i32, bool, bool, bool) {
 
 /// The widget that has the focus.
 fn active(page: &Page) -> Option<egui::Id> {
-    page.ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("sango_active_widget")))
+    page.ctx.data(|d| d.get_temp::<egui::Id>(egui::Id::new("gen6_active_widget")))
 }
 
 /// A page where the keys of a path were pressed: Ctrl and an arrow move the focus.
@@ -122,7 +122,7 @@ fn walked(path: &[egui::Key]) -> Page {
 #[test]
 fn the_keys_reach_the_choices() {
     let Some(page) = Page::new(53) else { return };
-    let controls: Vec<egui::Id> = page.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("sango_focusable_widgets"))).unwrap().iter().map(|w| w.id).collect();
+    let controls: Vec<egui::Id> = page.ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap().iter().map(|w| w.id).collect();
     // The shortest path of keys to each control.
     let mut paths: Vec<(egui::Id, Vec<egui::Key>)> = vec![(active(&page).unwrap(), Vec::new())];
     drop(page);

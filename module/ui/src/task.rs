@@ -89,13 +89,13 @@ impl Task {
             Err(TryRecvError::Empty) => {}
         }
         // The page behind the window takes no click.
-        egui::Area::new(egui::Id::new("sango_task_cover")).order(egui::Order::Middle).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
+        egui::Area::new(egui::Id::new("gen6_task_cover")).order(egui::Order::Middle).fixed_pos(egui::Pos2::ZERO).show(ctx, |ui| {
             let screen = ctx.screen_rect();
             ui.allocate_response(screen.size(), egui::Sense::click_and_drag());
             ui.painter().rect_filled(screen, egui::Rounding::ZERO, egui::Color32::from_black_alpha(90));
         });
         let escape = ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        egui::Window::new(&self.title).id(egui::Id::new("sango_task_window")).order(egui::Order::Foreground).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).show(ctx, |ui| {
+        egui::Window::new(&self.title).id(egui::Id::new("gen6_task_window")).order(egui::Order::Foreground).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).show(ctx, |ui| {
             ui.set_width(360.0);
             let fraction = self.progress.fraction();
             ui.add(egui::ProgressBar::new(fraction).text(format!("{} %", (fraction * 100.0).floor() as u32)).animate(true));

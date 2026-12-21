@@ -1,16 +1,16 @@
 [package]
-name = "sango-feature"
+name = "gen6-feature"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The Features page of Sango Studio: turns features of the plugin on or off."
+description = "The Features page of Gen6 Studio: turns features of the plugin on or off."
 
 [dependencies]
-sango-character.workspace = true
-sango-core.workspace = true
-sango-overworld.workspace = true
-sango-zone.workspace = true
-sango-ui.workspace = true
-sango-species.workspace = true
-sango-layout.workspace = true
+gen6-character.workspace = true
+gen6-core.workspace = true
+gen6-overworld.workspace = true
+gen6-zone.workspace = true
+gen6-ui.workspace = true
+gen6-species.workspace = true
+gen6-layout.workspace = true
 rfd.workspace = true

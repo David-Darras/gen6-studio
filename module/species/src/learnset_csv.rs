@@ -45,8 +45,8 @@ use crate::learnset::{machine_is_set, move_name, set_machine, Slot};
 use crate::machines::{moves as machine_moves, MACHINES};
 use crate::move_names::MOVE;
 use crate::{file_index, sd_path, SPECIES_COUNT};
-use sango_core::learnset::{self, EggMoves, LevelUp, LevelUpMove, MAX_LEVEL_UP_MOVES};
-use sango_core::{Garc, SdCard};
+use gen6_core::learnset::{self, EggMoves, LevelUp, LevelUpMove, MAX_LEVEL_UP_MOVES};
+use gen6_core::{Garc, SdCard};
 use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write as _;
 
@@ -410,11 +410,11 @@ mod test {
     /// moves of the Bulbapedia table.
     #[test]
     fn the_moves_of_the_dump_go_out_and_come_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
         let open = |n: usize| Garc::open(&dump.archive(n)).unwrap();
         let (species, level_up, eggs) = (open(crate::ARCHIVE), open(learnset::LEVEL_UP_ARCHIVE), open(learnset::EGG_ARCHIVE));
-        let folder = std::env::temp_dir().join(format!("sango_learnset_csv_test_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_learnset_csv_test_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let library = Library { species: &species, level_up: &level_up, eggs: &eggs, sd: Some(&sd) };

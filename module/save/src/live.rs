@@ -29,7 +29,7 @@
 
 use crate::data::Place;
 use crate::format::{self, Save};
-use sango_core::SdCard;
+use gen6_core::SdCard;
 use std::path::PathBuf;
 
 /// The place of the file in the folder of the studio.
@@ -132,7 +132,7 @@ mod test {
 
     #[test]
     fn the_blocks_that_wait_go_again() {
-        let root = std::env::temp_dir().join(format!("sango_save_live_{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("gen6_save_live_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let sd = SdCard::open(&root.to_string_lossy()).unwrap();

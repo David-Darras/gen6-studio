@@ -1,11 +1,11 @@
 [package]
-name = "sango-rules"
+name = "gen6-rules"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "The rules of the new abilities, moves and items of Sango Studio."
+description = "The rules of the new abilities, moves and items of Gen6 Studio."
 
 [dependencies]
-sango-core.workspace = true
-sango-species-base.workspace = true
-sango-ui.workspace = true
+gen6-core.workspace = true
+gen6-species-base.workspace = true
+gen6-ui.workspace = true

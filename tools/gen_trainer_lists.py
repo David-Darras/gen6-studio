@@ -7,7 +7,7 @@ The lists come from the plugin (ORAS part of each header):
 
   python tools/gen_trainer_lists.py <path of the plugin repository>
 
-The path can also come from the environment variable SANGO_PLUGIN.
+The path can also come from the environment variable GEN6_PLUGIN.
 """
 
 import os
@@ -44,7 +44,7 @@ def entries(path, oras_only):
 
 
 def main():
-    root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("SANGO_PLUGIN")
+    root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("GEN6_PLUGIN")
     if not root:
         sys.exit(__doc__)
     include = os.path.join(root, "lib", "include")

@@ -52,7 +52,7 @@ pub fn trainer_model_within(source: &Source, original: &[u8], joints: &[Joint], 
 /// The game finds some pictures of a model by their names, so the pictures keep the names that the original model gives them: for each
 /// material that the original model has too, the picture of the material takes the name of the picture of the original material.
 fn keep_picture_names(prepared: &mut convert::Prepared, original: &[u8]) {
-    let Ok(old) = sango_core::model::parse_model(original) else { return };
+    let Ok(old) = gen6_core::model::parse_model(original) else { return };
     let mut renames: Vec<(String, String)> = Vec::new();
     for material in &prepared.spec.materials {
         let Some(key) = material.slots[0].as_ref() else { continue };
@@ -108,12 +108,12 @@ fn keep_picture_names(prepared: &mut convert::Prepared, original: &[u8]) {
 
 /// The pictures of the original model that no material uses (the game may look for them by name) stay in the new model, written in 16 bits.
 fn keep_other_pictures(textures: &mut Vec<texture::Texture>, original: &[u8]) {
-    let Ok(old) = sango_core::model::parse_textures(original) else { return };
+    let Ok(old) = gen6_core::model::parse_textures(original) else { return };
     for picture in old {
         if textures.iter().any(|t| t.name == picture.name) {
             continue;
         }
-        if let Some(pixels) = sango_core::model::encode_texture(3, picture.width, picture.height, &picture.rgba) {
+        if let Some(pixels) = gen6_core::model::encode_texture(3, picture.width, picture.height, &picture.rgba) {
             textures.push(texture::Texture { name: picture.name, width: picture.width, height: picture.height, format: 3, mips: 1, pixels });
         }
     }

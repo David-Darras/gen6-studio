@@ -25,11 +25,11 @@
 mod data;
 
 use data::{Maison, Set, MOST_SETS, NAME_FILES, SETS};
-use sango_core::SdCard;
-use sango_ui::picker::{picker, Group};
-use sango_ui::text_lines::TextLines;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::text_lines::TextLines;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 const ENGLISH: usize = 2;
 const RANKS: [&str; 2] = ["Normal", "Super"];
@@ -37,12 +37,12 @@ const POOLS: [&str; 3] = ["Normal", "Super", "Inverse"];
 const STATS: [&str; 6] = ["HP", "Attack", "Defense", "Speed", "Sp. Atk", "Sp. Def"];
 
 fn species_label(species: u16, form: u16) -> String {
-    let name = sango_species::species_name(species as usize);
+    let name = gen6_species::species_name(species as usize);
     if form == 0 { name } else { format!("{name} (form {form})") }
 }
 
 fn item_label(item: u16) -> String {
-    if item == 0 { "No item".to_string() } else { (item as usize).checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map_or_else(|| format!("Item {item}"), |n| n.to_string()) }
+    if item == 0 { "No item".to_string() } else { (item as usize).checked_sub(1).and_then(|at| gen6_species::ITEM_NAMES.get(at)).map_or_else(|| format!("Item {item}"), |n| n.to_string()) }
 }
 
 /// A short text for a set: its number, its Pokémon and its item.
@@ -51,8 +51,8 @@ fn set_label(number: usize, set: &Set) -> String {
 }
 
 fn choice(ui: &mut egui::Ui, id: &str, value: &mut u16, names: &[String], width: f32) -> bool {
-    let shown = sango_ui::picker::numbered(*value, names.len(), names.get(*value as usize).map_or("Unknown", String::as_str));
-    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, sango_ui::picker::numbered(at, names.len(), name))).collect() }])
+    let shown = gen6_ui::picker::numbered(*value, names.len(), names.get(*value as usize).map_or("Unknown", String::as_str));
+    picker(ui, id, &shown, width, value, None, || vec![Group { title: String::new(), entries: names.iter().enumerate().map(|(at, name)| (at as u16, gen6_ui::picker::numbered(at, names.len(), name))).collect() }])
 }
 
 /// The page.
@@ -74,7 +74,7 @@ pub struct MaisonPage {
     classes: Vec<String>,
     nature_names: Vec<String>,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Option<Maison>>,
+    history: gen6_ui::history::History<Option<Maison>>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -93,7 +93,7 @@ impl Default for MaisonPage {
             saved: None,
             texts: TextLines::default(),
             classes: Vec::new(),
-            nature_names: sango_core::natures::GAME_NATURE_NAMES[0].iter().map(|n| n.to_string()).collect(),
+            nature_names: gen6_core::natures::GAME_NATURE_NAMES[0].iter().map(|n| n.to_string()).collect(),
             loaded_for: None,
             history: Default::default(),
             history_key: 0,
@@ -126,7 +126,7 @@ impl MaisonPage {
         } else {
             (format!("maison_sets_{}.csv", POOLS[self.pool].to_lowercase()), data.sets_text(self.pool))
         };
-        if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
+        if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             self.status = Some(match std::fs::write(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
@@ -135,7 +135,7 @@ impl MaisonPage {
     }
 
     fn import(&mut self) {
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let (tab, rank, pool) = (self.tab, self.rank, self.pool);
         let Some(data) = &mut self.data else { return };
         match std::fs::read_to_string(&path) {
@@ -194,7 +194,7 @@ impl MaisonPage {
         let entries: Vec<(u16, String)> = (0..count)
             .map(|i| {
                 let star = if data.trainers[rank][i] != game.trainers[rank][i] { "  *" } else { "" };
-                (i as u16, sango_ui::picker::numbered(i + 1, count, &format!("{} - {}{star}", names[i], self.class_name(data.trainers[rank][i].class))))
+                (i as u16, gen6_ui::picker::numbered(i + 1, count, &format!("{} - {}{star}", names[i], self.class_name(data.trainers[rank][i].class))))
             })
             .collect();
         let shown = entries[number].1.clone();
@@ -207,7 +207,7 @@ impl MaisonPage {
             });
         });
         let number = usize::from(self.selected_trainer[rank]).min(count - 1);
-        let class_names: Vec<String> = (0..sango_core::trainer::class_count() as u16).map(|c| self.class_name(c)).collect();
+        let class_names: Vec<String> = (0..gen6_core::trainer::class_count() as u16).map(|c| self.class_name(c)).collect();
         let (Some(data), Some(game)) = (&mut self.data, &self.game) else { return };
         let was = game.trainers[rank][number].clone();
         let trainer = &mut data.trainers[rank][number];
@@ -231,7 +231,7 @@ impl MaisonPage {
             ui.add_space(4.0);
             ui.horizontal(|ui| {
                 ui.label(widget::hint("Name"));
-                sango_ui::language::menu(ui, "maison_text_language", &mut self.texts.language, None);
+                gen6_ui::language::menu(ui, "maison_text_language", &mut self.texts.language, None);
             });
             self.texts.edit(ui, Some(sd), file, number, 1);
         });
@@ -308,7 +308,7 @@ impl MaisonPage {
                     set.form = was.form;
                 }
                 let mut value = (set.species as usize, set.form as usize);
-                if sango_species::menus::pokemon_menu(ui, "maison_species", &mut value, 260.0, None, None) {
+                if gen6_species::menus::pokemon_menu(ui, "maison_species", &mut value, 260.0, None, None) {
                     set.species = value.0.min(65535) as u16;
                     set.form = value.1.min(65535) as u16;
                 }
@@ -316,7 +316,7 @@ impl MaisonPage {
                 if row(ui, "Item", "The item that the Pokémon holds. The game does not give the same item twice in one team.", set.item == was.item) {
                     set.item = was.item;
                 }
-                sango_species::menus::item_menu(ui, "maison_item", &mut set.item, 260.0, true);
+                gen6_species::menus::item_menu(ui, "maison_item", &mut set.item, 260.0, true);
                 ui.end_row();
                 if row(ui, "Nature", "The nature of the Pokémon.", set.nature == was.nature) {
                     set.nature = was.nature;
@@ -330,7 +330,7 @@ impl MaisonPage {
                     if row(ui, &format!("Move {}", slot + 1), "One of the four moves of the Pokémon.", set.moves[slot] == was.moves[slot]) {
                         set.moves[slot] = was.moves[slot];
                     }
-                    sango_species::menus::move_menu(ui, &format!("maison_move_{slot}"), &mut set.moves[slot], 260.0);
+                    gen6_species::menus::move_menu(ui, &format!("maison_move_{slot}"), &mut set.moves[slot], 260.0);
                     ui.end_row();
                 }
             });
@@ -407,7 +407,7 @@ impl Module for MaisonPage {
                 }
             }
             self.texts.open(&dump);
-            self.classes = (0..sango_core::trainer::class_count()).map(|c| self.texts.text(Some(&sd), ENGLISH, sango_core::trainer::CLASS_NAMES, c).unwrap_or_default()).collect();
+            self.classes = (0..gen6_core::trainer::class_count()).map(|c| self.texts.text(Some(&sd), ENGLISH, gen6_core::trainer::CLASS_NAMES, c).unwrap_or_default()).collect();
             self.history.clear();
             use std::hash::{Hash, Hasher};
             let mut hasher = std::collections::hash_map::DefaultHasher::new();

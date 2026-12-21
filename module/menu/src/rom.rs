@@ -117,7 +117,7 @@ impl RomSetup {
 
     /// The text of `rom.ini`.
     pub fn format(&self) -> String {
-        let mut text = String::from("; Written by Sango Studio (the page Menu). The plugin reads it when the game starts.\n");
+        let mut text = String::from("; Written by Gen6 Studio (the page Menu). The plugin reads it when the game starts.\n");
         let credits: Vec<(usize, &String)> = self.credits.iter().enumerate().filter(|(_, credit)| !credit.is_empty()).collect();
         if !self.name.is_empty() || !self.version.is_empty() || !self.author.is_empty() || !credits.is_empty() {
             text.push_str("[rom]\n");
@@ -220,7 +220,7 @@ mod tests {
 
     #[test]
     fn the_tree_reads_pages_and_entries() {
-        let text = "# Sango menu tree\nOverworld\tpage\tApplications\nOverworld > Teleport\tentry\tGo to a map\nOverworld > Teleport\tentry\t\n";
+        let text = "# Gen6 menu tree\nOverworld\tpage\tApplications\nOverworld > Teleport\tentry\tGo to a map\nOverworld > Teleport\tentry\t\n";
         let nodes = parse_tree(text);
         assert_eq!(nodes.len(), 2);
         assert!(nodes[0].is_page && nodes[0].depth() == 0 && nodes[0].parent().is_empty());

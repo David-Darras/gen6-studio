@@ -16,8 +16,8 @@
 //! The controls of the page that the other pages do not have: a text field that the keys open, a menu of names, and the grid of
 //! the places of the party and of the boxes.
 
-use sango_ui::theme::color;
-use sango_ui::{egui, focus, game_text, widget};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, focus, game_text, widget};
 
 /// A text field of one line. With the keys: Enter starts to type, and Enter again stops. Gives true when the text changed.
 pub fn text_field(ui: &mut egui::Ui, id_salt: &str, value: &mut String, length: usize, width: f32) -> bool {
@@ -25,14 +25,14 @@ pub fn text_field(ui: &mut egui::Ui, id_salt: &str, value: &mut String, length: 
     // box until it is whole.
     let key = ui.make_persistent_id(("save_text_typed", id_salt));
     let units: Vec<u16> = value.encode_utf16().collect();
-    let saved = sango_core::text::chars_to_text(&units);
+    let saved = gen6_core::text::chars_to_text(&units);
     let mut text = ui.data(|data| data.get_temp::<(String, String)>(key)).filter(|(of, _)| *of == saved).map_or_else(|| saved.clone(), |(_, typed)| typed);
     let response = game_text::edit_line(ui, ("save_text", id_salt), &mut text, width);
     reachable(ui, &response);
     if !response.changed() {
         return false;
     }
-    match sango_core::text::text_to_chars(&text) {
+    match gen6_core::text::text_to_chars(&text) {
         Ok(units) if units.len() <= length && units.iter().all(|&unit| unit >= 0x20) => {
             ui.data_mut(|data| data.remove::<(String, String)>(key));
             *value = String::from_utf16_lossy(&units);
@@ -78,16 +78,16 @@ pub fn text_box(ui: &mut egui::Ui, id_salt: &str, value: &mut String, rows: usiz
 
 /// A menu of names for a number from 0. Gives true when the value changed.
 pub fn menu(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, names: &[String], width: f32) -> bool {
-    let shown = sango_ui::picker::numbered(*value, names.len(), names.get(*value).map_or("Unknown", String::as_str));
+    let shown = gen6_ui::picker::numbered(*value, names.len(), names.get(*value).map_or("Unknown", String::as_str));
     menu_showing(ui, id_salt, value, names, &shown, width)
 }
 
 /// [`menu`] whose button shows `shown`, a shorter text than the line of the list.
 pub fn menu_showing(ui: &mut egui::Ui, id_salt: &str, value: &mut usize, names: &[String], shown: &str, width: f32) -> bool {
     let before = *value;
-    let combo = sango_ui::menu::ComboBox::from_id_salt(("save_menu", id_salt)).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
+    let combo = gen6_ui::menu::ComboBox::from_id_salt(("save_menu", id_salt)).selected_text(shown).width(width).height(360.0).show_ui(ui, |ui| {
         for (at, name) in names.iter().enumerate() {
-            sango_ui::widget::menu_value(ui, value, at, &sango_ui::picker::numbered(at, names.len(), name));
+            gen6_ui::widget::menu_value(ui, value, at, &gen6_ui::picker::numbered(at, names.len(), name));
         }
     });
     let values: Vec<usize> = (0..names.len()).collect();

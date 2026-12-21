@@ -25,10 +25,10 @@
 
 mod game;
 
-use sango_core::SdCard;
-use sango_ui::picker::{picker, Group};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::picker::{picker, Group};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 pub const PATH: &str = "berry_tree/trees.csv";
 
@@ -94,7 +94,7 @@ impl Trees {
 }
 
 fn item_name(id: u16) -> String {
-    (id as usize).checked_sub(1).and_then(|at| sango_species::ITEM_NAMES.get(at)).map(|name| name.to_string()).unwrap_or_else(|| format!("Item {id}"))
+    (id as usize).checked_sub(1).and_then(|at| gen6_species::ITEM_NAMES.get(at)).map(|name| name.to_string()).unwrap_or_else(|| format!("Item {id}"))
 }
 
 /// The page.
@@ -103,7 +103,7 @@ pub struct BerryTreePage {
     trees: Trees,
     saved: Trees,
     loaded_for: Option<std::path::PathBuf>,
-    history: sango_ui::history::History<Trees>,
+    history: gen6_ui::history::History<Trees>,
     history_key: u64,
     status: Option<(bool, String)>,
 }
@@ -136,15 +136,15 @@ impl BerryTreePage {
         let game = Trees::game();
         for (i, tree) in self.trees.0.iter().enumerate() {
             let star = if *tree != game.0[i] { "  *" } else { "" };
-            by_map.entry(tree.map).or_default().push((i as u16, sango_ui::picker::numbered(i + 1, self.trees.0.len(), &format!("{} x{}{star}", item_name(tree.item), tree.count))));
+            by_map.entry(tree.map).or_default().push((i as u16, gen6_ui::picker::numbered(i + 1, self.trees.0.len(), &format!("{} x{}{star}", item_name(tree.item), tree.count))));
         }
-        by_map.into_iter().map(|(map, entries)| Group { title: sango_overworld::names::map_label(map as usize), entries }).collect()
+        by_map.into_iter().map(|(map, entries)| Group { title: gen6_overworld::names::map_label(map as usize), entries }).collect()
     }
 
     fn picker_ui(&mut self, ui: &mut egui::Ui) {
         let place = self.selected as usize;
         let tree = self.trees.0[place];
-        let shown = sango_ui::picker::numbered(place + 1, self.trees.0.len(), &format!("{} - {}", item_name(tree.item), sango_overworld::names::map_name(tree.map as usize)));
+        let shown = gen6_ui::picker::numbered(place + 1, self.trees.0.len(), &format!("{} - {}", item_name(tree.item), gen6_overworld::names::map_name(tree.map as usize)));
         let groups = self.groups();
         widget::card(ui, |ui| {
             ui.set_width(430.0);
@@ -175,7 +175,7 @@ impl BerryTreePage {
                 if row(ui, "Berry", "The Berry that a new game plants on this tree.", tree.item == was.item) {
                     tree.item = was.item;
                 }
-                sango_species::menus::item_menu(ui, "berry_tree_item", &mut tree.item, 260.0, false);
+                gen6_species::menus::item_menu(ui, "berry_tree_item", &mut tree.item, 260.0, false);
                 ui.end_row();
                 if row(ui, "Berries on the tree", "How many Berries the tree has when a new game starts. A save that already exists keeps its own trees.", tree.count == was.count) {
                     tree.count = was.count;
@@ -190,8 +190,8 @@ impl BerryTreePage {
                     widget::help(ui, "Where the tree stands: the map and the tile. The game puts the tree there when a new game starts.");
                 });
                 ui.vertical(|ui| {
-                    let mut fields = sango_overworld::PlaceFields { map: tree.map, x: i32::from(tree.x), z: i32::from(tree.z), height: f32::from(tree.height) };
-                    if sango_overworld::place_widget(ui, "berry_tree_place", "Berry Trees", &mut fields, None, true) {
+                    let mut fields = gen6_overworld::PlaceFields { map: tree.map, x: i32::from(tree.x), z: i32::from(tree.z), height: f32::from(tree.height) };
+                    if gen6_overworld::place_widget(ui, "berry_tree_place", "Berry Trees", &mut fields, None, true) {
                         tree.map = fields.map;
                         tree.x = fields.x.clamp(0, 65535) as u16;
                         tree.z = fields.z.clamp(0, 65535) as u16;
@@ -255,7 +255,7 @@ impl Module for BerryTreePage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Berry Trees");
-        if sango_core::game::Game::current().is_x_y() {
+        if gen6_core::game::Game::current().is_x_y() {
             widget::missing_card(ui, "X and Y have no Berry trees that a new game plants: they have only 15 wild trees that give one Berry once, and soft soil. This page is for Omega Ruby and Alpha Sapphire.");
             return;
         }
@@ -287,7 +287,7 @@ mod test {
 
     fn card() -> (std::path::PathBuf, SdCard) {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let folder = std::env::temp_dir().join(format!("sango_berry_tree_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
+        let folder = std::env::temp_dir().join(format!("gen6_berry_tree_{}_{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
@@ -341,7 +341,7 @@ mod test {
         page.trees.0[0].item = 160;
         frame(&mut page, &mut session, egui::RawInput::default());
         assert_eq!(page.trees.0[0].item, 160);
-        frame(&mut page, &mut session, sango_ui::history::test_keys(egui::Key::Z));
+        frame(&mut page, &mut session, gen6_ui::history::test_keys(egui::Key::Z));
         assert_eq!(page.trees.0[0].item, Trees::game().0[0].item, "Ctrl+Z gives the Berry back");
         let _ = std::fs::remove_dir_all(folder);
     }

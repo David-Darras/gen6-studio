@@ -27,13 +27,13 @@
 pub mod changes;
 pub mod package;
 
-use sango_core::SdCard;
-use sango_ui::theme::color;
-use sango_ui::{egui, widget, Module, Session};
+use gen6_core::SdCard;
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget, Module, Session};
 
 /// The first number of the files of the cries of the species of the packs, and the number of the first species of a pack.
-const FIRST_CRY_FILE: u32 = sango_cry::FIRST_NEW_SPECIES_FILE;
-const FIRST_PACK_SPECIES: usize = sango_pack::table::FIRST_SPECIES as usize;
+const FIRST_CRY_FILE: u32 = gen6_cry::FIRST_NEW_SPECIES_FILE;
+const FIRST_PACK_SPECIES: usize = gen6_pack::table::FIRST_SPECIES as usize;
 /// The first bytes of a script file: the size, then the magic number at the byte 4.
 const SCRIPT_MAGIC: u16 = 0xF1E0;
 
@@ -55,11 +55,11 @@ fn number_of(path: &str) -> Option<usize> {
 
 /// The species of the packs without a cry file of their own.
 fn species_problems(sd: &SdCard, found: &mut Vec<Problem>) {
-    sango_species_base::extras::refresh(Some(sd));
-    for species in sango_species_base::species_ids().into_iter().filter(|&species| species >= FIRST_PACK_SPECIES) {
+    gen6_species_base::extras::refresh(Some(sd));
+    for species in gen6_species_base::species_ids().into_iter().filter(|&species| species >= FIRST_PACK_SPECIES) {
         let file = FIRST_CRY_FILE + (species - FIRST_PACK_SPECIES) as u32;
         if sd.read(&format!("species/cry/{file}.bin")).is_none() {
-            found.push(Problem { area: "Species", subject: sango_species_base::species_name(species), text: "has no cry of its own: it uses the cry of another species.".into() });
+            found.push(Problem { area: "Species", subject: gen6_species_base::species_name(species), text: "has no cry of its own: it uses the cry of another species.".into() });
         }
     }
 }
@@ -68,7 +68,7 @@ fn species_problems(sd: &SdCard, found: &mut Vec<Problem>) {
 fn move_problems(sd: &SdCard, found: &mut Vec<Problem>) {
     for path in sd.files_in("move/custom") {
         let Some(id) = number_of(&path) else { continue };
-        if !sango_choreography::has_move_file(sd, id) {
+        if !gen6_choreography::has_move_file(sd, id) {
             let name = sd.read(&path).and_then(|bytes| name_of_move(&bytes)).unwrap_or_else(|| format!("Move {id}"));
             found.push(Problem { area: "Moves", subject: name, text: "has no choreography: it plays the choreography of Tackle.".into() });
         }
@@ -89,7 +89,7 @@ fn trainer_problems(sd: &SdCard, found: &mut Vec<Problem>) {
     for path in sd.files_in("trainer/data") {
         let Some(id) = number_of(&path) else { continue };
         let subject = format!("Trainer {id}");
-        let Some(data) = sd.read(&path).and_then(|bytes| sango_core::trainer::TrainerData::from_bytes(&bytes).ok()) else {
+        let Some(data) = sd.read(&path).and_then(|bytes| gen6_core::trainer::TrainerData::from_bytes(&bytes).ok()) else {
             found.push(Problem { area: "Trainers", subject, text: "its data file cannot be read.".into() });
             continue;
         };
@@ -98,11 +98,11 @@ fn trainer_problems(sd: &SdCard, found: &mut Vec<Problem>) {
             continue;
         }
         let Some(bytes) = sd.read(&format!("trainer/pokemon/{id}.bin")) else { continue };
-        match sango_core::trainer::Team::from_bytes(data.data_type, data.pokemon_count as usize, &bytes) {
+        match gen6_core::trainer::Team::from_bytes(data.data_type, data.pokemon_count as usize, &bytes) {
             Err(error) => found.push(Problem { area: "Trainers", subject, text: format!("its team does not fit its data: {error}") }),
             Ok(team) => {
                 for (place, pokemon) in team.pokemon.iter().enumerate() {
-                    if !sango_species_base::is_species(pokemon.species as usize) {
+                    if !gen6_species_base::is_species(pokemon.species as usize) {
                         found.push(Problem { area: "Trainers", subject: subject.clone(), text: format!("Pokémon {} has the species {}, which does not exist.", place + 1, pokemon.species) });
                     } else if pokemon.level == 0 {
                         found.push(Problem { area: "Trainers", subject: subject.clone(), text: format!("Pokémon {} has the level 0.", place + 1) });
@@ -189,7 +189,7 @@ impl Module for CheckPage {
             self.status = None;
         }
         if export {
-            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("problems.txt").add_filter("Text file", &["txt"]).save_file() {
+            if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("problems.txt").add_filter("Text file", &["txt"]).save_file() {
                 self.status = Some(match std::fs::write(&path, export_text(&self.problems)) {
                     Ok(()) => (true, "Exported.".to_string()),
                     Err(error) => (false, format!("The file was not written: {error}")),
@@ -226,7 +226,7 @@ mod test {
     fn card() -> (SdCard, std::path::PathBuf) {
         static COUNT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let number = COUNT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-        let folder = std::env::temp_dir().join(format!("sango_check_{}_{number}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_check_{}_{number}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         (SdCard::open(&folder.to_string_lossy()).unwrap(), folder)
@@ -243,7 +243,7 @@ mod test {
     #[test]
     fn a_trainer_without_pokemon_and_a_bad_script_are_found() {
         let (sd, folder) = card();
-        sd.write("trainer/data/7.bin", &sango_core::trainer::TrainerData::new(1).to_bytes()).unwrap();
+        sd.write("trainer/data/7.bin", &gen6_core::trainer::TrainerData::new(1).to_bytes()).unwrap();
         sd.write("script/zone/3.bin", &[0u8; 20]).unwrap();
         let found = check(&sd);
         assert!(found.iter().any(|p| p.area == "Trainers" && p.subject == "Trainer 7" && p.text.contains("no Pokémon")));
@@ -262,7 +262,7 @@ pub struct ChangesPage {
     done: bool,
     status: Option<(bool, String)>,
     /// The package that is being made.
-    task: Option<sango_ui::task::Task>,
+    task: Option<gen6_ui::task::Task>,
 }
 
 impl Module for ChangesPage {
@@ -299,9 +299,9 @@ impl Module for ChangesPage {
             package = widget::button(ui, "Make the package");
         });
         if package {
-            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("hack.zip").add_filter("Archive", &["zip"]).save_file() {
+            if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("hack.zip").add_filter("Archive", &["zip"]).save_file() {
                 let (files, notes) = (package::files(sd), changes::export_text(sd));
-                self.task = Some(sango_ui::task::Task::start("Making the package", move |progress| package::write(&files, &notes, &path, progress)));
+                self.task = Some(gen6_ui::task::Task::start("Making the package", move |progress| package::write(&files, &notes, &path, progress)));
             }
         }
         if again {
@@ -312,7 +312,7 @@ impl Module for ChangesPage {
             self.status = None;
         }
         if export {
-            if let Some(path) = sango_ui::dialog::FileDialog::new().set_file_name("changes.txt").add_filter("Text file", &["txt"]).save_file() {
+            if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("changes.txt").add_filter("Text file", &["txt"]).save_file() {
                 self.status = Some(match std::fs::write(&path, changes::export_text(sd)) {
                     Ok(()) => (true, "Exported.".to_string()),
                     Err(error) => (false, format!("The file was not written: {error}")),

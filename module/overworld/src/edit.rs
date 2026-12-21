@@ -270,7 +270,7 @@ impl Portable {
 
     pub fn from_bytes(data: &[u8]) -> Result<Portable, String> {
         if data.get(..5) != Some(PORTABLE_MAGIC) {
-            return Err("this is not an object of Sango Editor (or it is from an older version: copy it again)".into());
+            return Err("this is not an object of Gen6 Editor (or it is from an older version: copy it again)".into());
         }
         let mut r = Reader { data, at: 5 };
         let origin = (r.number()?, r.number()?);
@@ -490,7 +490,7 @@ impl EditableBlock {
         let files = garc::read(&crate::garc::locate(arc_dir, crate::garc::Archive::Blocks))?;
         let raw = files.get(block).and_then(|f| f.first()).ok_or("no such block")?;
         let compressed = raw.first() == Some(&0x11);
-        let pack = if compressed { sango_core::lz::decompress(raw)? } else { raw.clone() };
+        let pack = if compressed { gen6_core::lz::decompress(raw)? } else { raw.clone() };
         Self::from_pack(block, compressed, pack)
     }
 
@@ -498,12 +498,12 @@ impl EditableBlock {
     pub fn from_file(path: &Path, block: usize) -> Result<Self, String> {
         let raw = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
         let compressed = raw.first() == Some(&0x11);
-        let pack = if compressed { sango_core::lz::decompress(&raw)? } else { raw };
+        let pack = if compressed { gen6_core::lz::decompress(&raw)? } else { raw };
         Self::from_pack(block, compressed, pack)
     }
 
     fn from_pack(id: usize, compressed: bool, pack: Vec<u8>) -> Result<Self, String> {
-        let ranges = sango_core::bundle::ranges(&pack)?;
+        let ranges = gen6_core::bundle::ranges(&pack)?;
         let mut meshes = Vec::new();
         for part in MODEL_PARTS {
             let Some(&(start, end)) = ranges.get(part) else { continue };
@@ -575,8 +575,8 @@ impl EditableBlock {
             let mut part = (props.len() as u32).to_le_bytes().to_vec();
             part.resize(4 + props.len() * PROP_SIZE, 0);
             part.extend_from_slice(&old[4 + count * PROP_SIZE..]);
-            part.resize(part.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-            let made = sango_core::bundle::replace_part(&self.pack, 3, &part)?;
+            part.resize(part.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+            let made = gen6_core::bundle::replace_part(&self.pack, 3, &part)?;
             *self = Self::from_pack(self.id, self.compressed, made)?;
             if self.ranges.get(3).map_or(true, |&(s, e)| get(&self.pack[s..e], 0) != props.len()) {
                 return Err("the list of props could not change its length".into());
@@ -891,8 +891,8 @@ impl EditableBlock {
         part_bytes.extend_from_slice(&old[8..16]);
         part_bytes.extend_from_slice(&payload);
         part_bytes.extend_from_slice(&tail);
-        part_bytes.resize(part_bytes.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-        let made = sango_core::bundle::replace_part(&self.pack, part, &part_bytes)?;
+        part_bytes.resize(part_bytes.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+        let made = gen6_core::bundle::replace_part(&self.pack, part, &part_bytes)?;
         *self = Self::from_pack(self.id, self.compressed, made)?;
         Ok(())
     }
@@ -1289,8 +1289,8 @@ impl EditableBlock {
         let before = self.meshes[..like].iter().filter(|(p, _)| *p < part).count();
         let (bytes, inserted) = bch_edit::add_object(&self.pack[self.ranges[part].0..self.ranges[part].1], in_part, &geometry)?;
         let mut padded = bytes;
-        padded.resize(padded.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-        let pack = sango_core::bundle::replace_part(&self.pack, part, &padded)?;
+        padded.resize(padded.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+        let pack = gen6_core::bundle::replace_part(&self.pack, part, &padded)?;
         *self = Self::from_pack(self.id, self.compressed, pack)?;
         Ok(before + inserted)
     }
@@ -1382,8 +1382,8 @@ impl EditableBlock {
                     if has_material { None } else { Some(blob) },
                 )?;
                 let mut padded = bytes;
-                padded.resize(padded.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-                let pack = sango_core::bundle::replace_part(&self.pack, part, &padded)?;
+                padded.resize(padded.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+                let pack = gen6_core::bundle::replace_part(&self.pack, part, &padded)?;
                 *self = Self::from_pack(self.id, self.compressed, pack)?;
                 added += 1;
             }
@@ -1588,7 +1588,7 @@ impl EditableBlock {
         bytes.extend_from_slice(&data);
         bytes.resize(new_ext, 0);
         bytes.extend_from_slice(&old[reloc..reloc + reloc_len]);
-        bytes.resize(align(bytes.len(), sango_core::bundle::ALIGNMENT), 0);
+        bytes.resize(align(bytes.len(), gen6_core::bundle::ALIGNMENT), 0);
         for (at, value) in patches {
             put(&mut bytes, at, value);
         }
@@ -1596,7 +1596,7 @@ impl EditableBlock {
         put(&mut bytes, 24, new_ext);
         put(&mut bytes, 28, new_ext);
 
-        let pack = sango_core::bundle::replace_part(&self.pack, part, &bytes)?;
+        let pack = gen6_core::bundle::replace_part(&self.pack, part, &bytes)?;
         *self = Self::from_pack(self.id, self.compressed, pack)?;
         Ok(added)
     }
@@ -1605,7 +1605,7 @@ impl EditableBlock {
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
         let pack = self.compacted_pack()?;
         if self.compressed {
-            Ok(sango_core::lz::compress_lz11(&pack))
+            Ok(gen6_core::lz::compress_lz11(&pack))
         } else {
             Ok(pack)
         }
@@ -1638,21 +1638,21 @@ impl EditableBlock {
             pack[count_at..count_at + 4].copy_from_slice(&3u32.to_le_bytes());
         }
         for index in MODEL_PARTS {
-            if let Some(&(start, end)) = sango_core::bundle::ranges(&pack)?.get(index) {
+            if let Some(&(start, end)) = gen6_core::bundle::ranges(&pack)?.get(index) {
                 if pack[start..end].starts_with(b"BCH\0") {
                     crate::bch_edit::order_by_group(&mut pack[start..end]);
                 }
             }
             let smaller = {
-                let (_, parts) = sango_core::bundle::split(&pack)?;
+                let (_, parts) = gen6_core::bundle::split(&pack)?;
                 match parts.get(index).filter(|p| p.starts_with(b"BCH\0")) {
                     Some(part) => crate::bch_edit::compact(part)?,
                     None => None,
                 }
             };
             if let Some(mut smaller) = smaller {
-                smaller.resize(smaller.len().div_ceil(sango_core::bundle::ALIGNMENT) * sango_core::bundle::ALIGNMENT, 0);
-                pack = sango_core::bundle::replace_part(&pack, index, &smaller)?;
+                smaller.resize(smaller.len().div_ceil(gen6_core::bundle::ALIGNMENT) * gen6_core::bundle::ALIGNMENT, 0);
+                pack = gen6_core::bundle::replace_part(&pack, index, &smaller)?;
             }
         }
         Ok(pack)
@@ -1667,7 +1667,7 @@ impl EditableBlock {
         std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         let path = folder.join(format!("{}.bin", self.id));
         let bytes = self.to_bytes()?;
-        sango_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+        gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
 
         write_index(&folder, self.id, bytes.len())?;
         Ok(path)
@@ -1695,10 +1695,10 @@ pub fn sd_block(block: usize) -> Option<PathBuf> {
     (folder.is_absolute() && file.is_file()).then_some(file)
 }
 
-/// Adds a file to the list `index.bin` of a folder of the SD card (see `sango_core::file_lists`).
+/// Adds a file to the list `index.bin` of a folder of the SD card (see `gen6_core::file_lists`).
 pub fn write_index(folder: &Path, id: usize, size: usize) -> Result<(), String> {
     let index_path = folder.join("index.bin");
-    let mut entries: BTreeMap<u32, u32> = std::fs::read(&index_path).map(|old| sango_core::file_lists::parse_index(&old)).unwrap_or_else(|_| Ok(Vec::new()))?.into_iter().collect();
+    let mut entries: BTreeMap<u32, u32> = std::fs::read(&index_path).map(|old| gen6_core::file_lists::parse_index(&old)).unwrap_or_else(|_| Ok(Vec::new()))?.into_iter().collect();
     entries.insert(id as u32, size as u32);
     save_index(&index_path, entries)
 }
@@ -1708,7 +1708,7 @@ pub fn write_index(folder: &Path, id: usize, size: usize) -> Result<(), String> 
 pub fn remove_index(folder: &Path, id: usize) -> Result<(), String> {
     let index_path = folder.join("index.bin");
     let Ok(old) = std::fs::read(&index_path) else { return Ok(()) };
-    let mut entries: BTreeMap<u32, u32> = sango_core::file_lists::parse_index(&old)?.into_iter().collect();
+    let mut entries: BTreeMap<u32, u32> = gen6_core::file_lists::parse_index(&old)?.into_iter().collect();
     entries.remove(&(id as u32));
     if entries.is_empty() {
         LISTS_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -1720,7 +1720,7 @@ pub fn remove_index(folder: &Path, id: usize) -> Result<(), String> {
 fn save_index(path: &Path, entries: BTreeMap<u32, u32>) -> Result<(), String> {
     let files: Vec<(u32, u32)> = entries.into_iter().collect();
     LISTS_CHANGED.store(true, std::sync::atomic::Ordering::Relaxed);
-    sango_core::write_whole(path, sango_core::file_lists::index_bytes(&files)).map_err(|e| format!("{}: {e}", path.display()))
+    gen6_core::write_whole(path, gen6_core::file_lists::index_bytes(&files)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[cfg(test)]

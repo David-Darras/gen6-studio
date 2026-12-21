@@ -15,12 +15,12 @@
 
 //! The installed packs: the registry of numbers and the files that the plugin reads.
 //!
-//! On the SD card, in `sango-studio/species/`:
+//! On the SD card, in `gen6-studio/species/`:
 //!
 //! | File | Content |
 //! | --- | --- |
 //! | `registry.json` | the number of each species, in the order of installation, and the forms |
-//! | `packs/<id>.sangopack` | a copy of each installed pack, with its models |
+//! | `packs/<id>.gen6pack` | a copy of each installed pack, with its models |
 //! | `table.bin` | the table that the plugin reads (see [`crate::table`]) |
 //!
 //! The models of the packs go to `species/model` of the folder of the studio of the SD card, in the form that the plugin reads:
@@ -32,7 +32,7 @@
 
 use crate::pack::{ModelRef, ModelReplacement, Pack, PackForm, Ref, MODEL_FILES};
 use crate::table::{FormRecord, SpeciesRecord, Table, FIRST_SPECIES};
-use sango_core::{Dump, Garc, SdCard};
+use gen6_core::{Dump, Garc, SdCard};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -63,12 +63,12 @@ const BATTLE_MOTION_FILE: usize = 5;
 const SPECIES_ENTRIES: usize = 722;
 
 /// A model file of a pack as the engine of the game reads it: the first file of a model (the model and its shadow) gets the fields that
-/// the models of the game have (see `sango_core::model::normalize_for_engine`). The other files stay as they are.
+/// the models of the game have (see `gen6_core::model::normalize_for_engine`). The other files stay as they are.
 fn engine_ready(file: usize, bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     if file != 0 {
         return std::borrow::Cow::Borrowed(bytes);
     }
-    match sango_core::model::normalize_pack_for_engine(bytes) {
+    match gen6_core::model::normalize_pack_for_engine(bytes) {
         Ok(Some(changed)) => std::borrow::Cow::Owned(changed),
         _ => std::borrow::Cow::Borrowed(bytes),
     }
@@ -98,7 +98,7 @@ fn game_file(archive: &Garc, id: usize) -> Option<Vec<u8>> {
 }
 
 fn pack_path(id: &str) -> String {
-    format!("{FOLDER}/packs/{id}.sangopack")
+    format!("{FOLDER}/packs/{id}.gen6pack")
 }
 
 /// A pack that is installed (or was installed).
@@ -128,7 +128,7 @@ pub const ICON_MAP_PATH: &str = "species/icon_map.bin";
 
 /// The number of the first species of a pack.
 const FIRST_PACK_SPECIES: u16 = FIRST_SPECIES;
-/// The file of the cry of the first species of the packs (the same number as `sango_cry::FIRST_NEW_SPECIES_FILE`).
+/// The file of the cry of the first species of the packs (the same number as `gen6_cry::FIRST_NEW_SPECIES_FILE`).
 const FIRST_CRY_FILE: u32 = 5000;
 /// The file of the Pokédex picture of the first species of the packs, and the distance to the picture with the other colors (the
 /// same numbers as `FIRST_PACK_PICTURE` and `SHINY_OFFSET` of the species module).
@@ -176,25 +176,25 @@ fn write_icon_map(sd: &SdCard, map: &[(u16, u16, u16)]) -> Result<(), String> {
 }
 
 /// An icon file of a Pokémon: a picture of 40 × 30 pixels as a CLIM compressed with LZ11. A partial transparency stays (see
-/// [`sango_core::Clim::from_rgba_icon`]).
+/// [`gen6_core::Clim::from_rgba_icon`]).
 pub fn icon_file_bytes(png: &[u8]) -> Result<Vec<u8>, String> {
     let image = image::load_from_memory(png).map_err(|e| format!("icon: {e}"))?.to_rgba8();
     if image.width() != 40 || image.height() != 30 {
         return Err(format!("An icon must have 40 × 30 pixels, this one has {} × {}.", image.width(), image.height()));
     }
-    let clim = sango_core::Clim::from_rgba_icon(40, 30, image.as_raw())?;
-    Ok(sango_core::lz::compress_lz11(&clim.to_bytes()))
+    let clim = gen6_core::Clim::from_rgba_icon(40, 30, image.as_raw())?;
+    Ok(gen6_core::lz::compress_lz11(&clim.to_bytes()))
 }
 
 /// An item icon file of the game: a picture of 30 × 30 pixels as a CLIM compressed with LZ11 (as the Item page writes it).
 pub fn item_icon_file_bytes(png: &[u8]) -> Result<Vec<u8>, String> {
     let image = image::load_from_memory(png).map_err(|e| format!("item icon: {e}"))?.to_rgba8();
-    let side = sango_core::item_icons::SIZE as u32;
+    let side = gen6_core::item_icons::SIZE as u32;
     if image.width() != side || image.height() != side {
         return Err(format!("An item icon must have {side} × {side} pixels, this one has {} × {}.", image.width(), image.height()));
     }
-    let clim = sango_core::Clim::from_rgba_icon(side as usize, side as usize, image.as_raw())?;
-    Ok(sango_core::lz::compress_lz11(&clim.to_bytes()))
+    let clim = gen6_core::Clim::from_rgba_icon(side as usize, side as usize, image.as_raw())?;
+    Ok(gen6_core::lz::compress_lz11(&clim.to_bytes()))
 }
 
 /// The place of a species: its number is `FIRST_SPECIES` and its position in the list.
@@ -223,7 +223,7 @@ pub struct RegisteredModel {
     pub pack: String,
 }
 
-/// A model of a species of the game whose waiting motions keep the glow of the attacks on (see `sango_core::glow`).
+/// A model of a species of the game whose waiting motions keep the glow of the attacks on (see `gen6_core::glow`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlowChoice {
     pub species: u16,
@@ -232,20 +232,20 @@ pub struct GlowChoice {
 }
 
 /// The changes of the settings file of a model of a species of the game: its numbers (height, camera...) and the color changes of
-/// the shiny Pokémon (see `sango_core::model_settings`). A `None` keeps what the game has.
+/// the shiny Pokémon (see `gen6_core::model_settings`). A `None` keeps what the game has.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelEdit {
     pub species: u16,
     /// The model of the species (0 is the normal one).
     pub slot: u8,
-    pub numbers: Option<sango_core::model_settings::ModelNumbers>,
-    pub colors: Option<Vec<sango_core::model_settings::ColorChange>>,
+    pub numbers: Option<gen6_core::model_settings::ModelNumbers>,
+    pub colors: Option<Vec<gen6_core::model_settings::ColorChange>>,
     /// The colors of the model itself (the flames, the gas): the material, the number of its constant color and the new color.
     #[serde(default)]
     pub base_colors: Option<Vec<BaseColor>>,
     /// The shadow of the body: where it starts and how soft its edge is.
     #[serde(default)]
-    pub shadow: Option<sango_core::shading::Shadow>,
+    pub shadow: Option<gen6_core::shading::Shadow>,
 }
 
 /// A constant color of a material of a model that the user set.
@@ -305,6 +305,16 @@ impl Library {
     /// Reads the registry and the packs from the SD card. An empty library when nothing is installed.
     pub fn open(sd: &SdCard) -> Result<Library, String> {
         let Some(bytes) = sd.read(REGISTRY_PATH) else { return Ok(Library::default()) };
+        // The older versions named the files `.sangopack`.
+        for old in sd.files_in(&format!("{FOLDER}/packs")).into_iter().filter(|name| name.ends_with(".sangopack")) {
+            let new = format!("{}.gen6pack", old.trim_end_matches(".sangopack"));
+            if let Some(content) = sd.read(&old) {
+                if sd.read(&new).is_none() {
+                    sd.write(&new, &content)?;
+                }
+                let _ = sd.remove(&old);
+            }
+        }
         let registry: Registry = serde_json::from_slice(&bytes).map_err(|e| format!("{REGISTRY_PATH}: {e}"))?;
         let mut packs = Vec::new();
         for installed in &registry.packs {
@@ -686,7 +696,7 @@ impl Library {
             .iter()
             .find(|p| p.id == REPLACEMENT_PACK && p.species.iter().any(|s| s.name == name))
             .cloned()
-            .ok_or("Only a species made in Sango Studio can be deleted here: remove the pack that has it on the Pack page.")?;
+            .ok_or("Only a species made in Gen6 Studio can be deleted here: remove the pack that has it on the Pack page.")?;
         let mut pack = old.clone();
         pack.species.retain(|s| s.name != name);
         pack.forms.retain(|f| f.species != Ref::key(name));
@@ -783,7 +793,7 @@ impl Library {
         if let Some(parent) = target.parent() {
             std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
         }
-        let temporary = target.with_extension("sangopack.new");
+        let temporary = target.with_extension("gen6pack.new");
         // A note about a model that nothing uses any more (the model was taken away, or its species was deleted) goes away.
         let used: Vec<String> = pack.model_refs().into_iter().filter_map(|model| match model {
             ModelRef::File { file } => Some(file.clone()),
@@ -926,7 +936,7 @@ impl Library {
             let mut data = (bytes.len() as u32).to_le_bytes().to_vec();
             data.extend_from_slice(bytes);
             let path = folder.join(format!("{id}.pc"));
-            sango_core::write_whole(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
+            gen6_core::write_whole(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
             // A file that is written again (a replaced model over the model of the game) keeps one entry: the list of the plugin
             // looks a file up by its number and must find the size of the file that is on the SD card.
             match index.iter_mut().find(|entry| entry.0 == id as u32) {
@@ -1054,7 +1064,7 @@ impl Library {
                         None => continue,
                     },
                 };
-                if let Some(changed) = sango_core::glow::keep_on(current).map_err(|e| format!("The motions of the species {}: {e}", choice.species))? {
+                if let Some(changed) = gen6_core::glow::keep_on(current).map_err(|e| format!("The motions of the species {}: {e}", choice.species))? {
                     write(id, &changed)?;
                 }
             }
@@ -1075,9 +1085,9 @@ impl Library {
                 }
             };
             if edit.numbers.is_some() || edit.colors.is_some() {
-                let id = model_first + sango_core::model_settings::FILE_OFFSET;
+                let id = model_first + gen6_core::model_settings::FILE_OFFSET;
                 let Some(original) = current(id) else { continue };
-                let changed = sango_core::model_settings::rewrite(&original, edit.numbers.as_ref(), edit.colors.as_deref()).map_err(|e| format!("The settings of the species {}: {e}", edit.species))?;
+                let changed = gen6_core::model_settings::rewrite(&original, edit.numbers.as_ref(), edit.colors.as_deref()).map_err(|e| format!("The settings of the species {}: {e}", edit.species))?;
                 write(id, &changed)?;
             }
             if let Some(base) = edit.base_colors.as_ref().filter(|b| !b.is_empty()) {
@@ -1085,17 +1095,17 @@ impl Library {
                 let changes: Vec<(String, u8, [u8; 3])> = base.iter().map(|c| (c.material.clone(), c.constant, c.rgb)).collect();
                 let fail = |e: String| format!("The colors of the species {}: {e}", edit.species);
                 // The file of the model is a bundle: its first resource is the model.
-                let (_, resources) = sango_core::bundle::split(&original).map_err(fail)?;
-                let model = sango_core::model_colors::write(resources.first().ok_or("The file of the model is empty.")?, &changes).map_err(fail)?;
-                let changed = sango_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?;
+                let (_, resources) = gen6_core::bundle::split(&original).map_err(fail)?;
+                let model = gen6_core::model_colors::write(resources.first().ok_or("The file of the model is empty.")?, &changes).map_err(fail)?;
+                let changed = gen6_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?;
                 write(model_first, &changed)?;
             }
             if let Some(shadow) = edit.shadow {
                 let Some(original) = current(model_first) else { continue };
                 let fail = |e: String| format!("The shadow of the species {}: {e}", edit.species);
-                let (_, resources) = sango_core::bundle::split(&original).map_err(fail)?;
-                let model = sango_core::shading::write(resources.first().ok_or("The file of the model is empty.")?, shadow).map_err(fail)?;
-                write(model_first, &sango_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?)?;
+                let (_, resources) = gen6_core::bundle::split(&original).map_err(fail)?;
+                let model = gen6_core::shading::write(resources.first().ok_or("The file of the model is empty.")?, shadow).map_err(fail)?;
+                write(model_first, &gen6_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?)?;
             }
         }
 
@@ -1115,9 +1125,9 @@ impl Library {
                 },
             };
             let fail = |e: String| format!("The picture {} of the species {}: {e}", picture.name, picture.species);
-            let (_, resources) = sango_core::bundle::split(&current).map_err(fail)?;
-            let changed = sango_core::model::replace_texture(resources.first().ok_or("The file of the pictures is empty.")?, &picture.name, rgba).map_err(fail)?;
-            write(id, &sango_core::bundle::replace_part_with(&current, 0, &changed, 1).map_err(fail)?)?;
+            let (_, resources) = gen6_core::bundle::split(&current).map_err(fail)?;
+            let changed = gen6_core::model::replace_texture(resources.first().ok_or("The file of the pictures is empty.")?, &picture.name, rgba).map_err(fail)?;
+            write(id, &gen6_core::bundle::replace_part_with(&current, 0, &changed, 1).map_err(fail)?)?;
         }
 
         index.sort_unstable();
@@ -1131,7 +1141,7 @@ impl Library {
         raw.extend_from_slice(&list);
         for (name, bytes) in [("index.bin", index_bytes), ("0.raw", raw)] {
             let path = folder.join(name);
-            sango_core::write_whole(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+            gen6_core::write_whole(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
         Ok(written)
     }
@@ -1394,16 +1404,16 @@ impl Library {
     /// SD card (`game_text/<language>/<file>.bin`): the line of a species is its number. The file of the card is the base when
     /// there is one, else the file of the game. Returns the number of files that changed.
     pub fn write_texts(&self, sd: &SdCard, dump: &Dump) -> Result<usize, String> {
-        use sango_core::text::{TextFile, LANGUAGES};
+        use gen6_core::text::{TextFile, LANGUAGES};
         self.write_texts_from(sd, &|language, file| {
             let archive = Garc::open(&dump.archive(LANGUAGES[language].archive))?;
-            TextFile::from_bytes(archive.first_file(sango_core::text::native(file)).ok_or_else(|| format!("The archive {} has no file {file}.", LANGUAGES[language].archive))?)
+            TextFile::from_bytes(archive.first_file(gen6_core::text::native(file)).ok_or_else(|| format!("The archive {} has no file {file}.", LANGUAGES[language].archive))?)
         })
     }
 
     /// [`Library::write_texts`] with the function that gives the file of the game for a language and a file number.
-    fn write_texts_from(&self, sd: &SdCard, game_file: &dyn Fn(usize, usize) -> Result<sango_core::text::TextFile, String>) -> Result<usize, String> {
-        use sango_core::text::{self, TextFile, LANGUAGES};
+    fn write_texts_from(&self, sd: &SdCard, game_file: &dyn Fn(usize, usize) -> Result<gen6_core::text::TextFile, String>) -> Result<usize, String> {
+        use gen6_core::text::{self, TextFile, LANGUAGES};
         // The files that give each field: the name, the category, and the entry of both versions of the game.
         const FIELDS: [(&str, &[usize]); 3] = [("name", &[98]), ("category", &[2]), ("entry", &[6, 7])];
         let mut files: std::collections::BTreeMap<(usize, usize), (TextFile, bool)> = std::collections::BTreeMap::new();
@@ -1527,7 +1537,7 @@ mod files_test {
     /// off or that leaves goes away.
     #[test]
     fn the_files_of_the_packs_are_written_and_removed() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_files_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_files_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sd")).unwrap();
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();
@@ -1539,7 +1549,7 @@ mod files_test {
         let mut b = crate::Pack { id: "b".into(), name: "b".into(), version: "1".into(), ..crate::Pack::default() };
         b.files = vec![file(FileKind::Music, "bgm_sg_bicycle.dspadpcm.bcstm", "other.bcstm")];
         b.file_data.insert("other.bcstm".into(), b"music b".to_vec());
-        let (fa, fb) = (folder.join("a.sangopack"), folder.join("b.sangopack"));
+        let (fa, fb) = (folder.join("a.gen6pack"), folder.join("b.gen6pack"));
         a.save(&fa).unwrap();
         b.save(&fb).unwrap();
         // The bytes come back from the pack file.
@@ -1567,13 +1577,13 @@ mod files_test {
 mod texts_test {
     use super::*;
     use crate::pack::SpeciesExtras;
-    use sango_core::text::TextFile;
+    use gen6_core::text::TextFile;
 
     /// The texts of a species of a pack go to the line of its number, in the file of the card or else in the file of the game, and
     /// a second call changes nothing.
     #[test]
     fn the_texts_of_a_species_are_written_at_its_number() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_texts_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_texts_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sd")).unwrap();
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();
@@ -1589,7 +1599,7 @@ It hoots.".into());
         let number = usize::from(library.number_of("Rowlet").unwrap());
         let game = |_: usize, _: usize| Ok(TextFile::with_empty_lines(10));
         assert_eq!(library.write_texts_from(&sd, &game).unwrap(), 3, "the name in French and the entry in two files");
-        let read = |language: usize, file: usize| TextFile::from_bytes(&sd.read(&sango_core::text::sd_path(language, file)).unwrap()).unwrap();
+        let read = |language: usize, file: usize| TextFile::from_bytes(&sd.read(&gen6_core::text::sd_path(language, file)).unwrap()).unwrap();
         assert_eq!(read(3, 98).text(number).as_deref(), Some("Brindibou"));
         assert_eq!(read(2, 6).text(number).as_deref(), Some("A bird.
 It hoots."));
@@ -1602,7 +1612,7 @@ It hoots."));
     /// The cry of a species of a pack goes to the file of its place, and a second call changes nothing.
     #[test]
     fn the_cry_of_a_species_is_written_at_its_place() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_cries_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_cries_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sd")).unwrap();
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();
@@ -1620,7 +1630,7 @@ It hoots."));
     /// The two pictures of a species of a pack go to the files of its place: the normal colors and the other colors.
     #[test]
     fn the_pictures_of_a_species_are_written_at_its_place() {
-        let folder = std::env::temp_dir().join(format!("sango_pack_pictures_{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("gen6_pack_pictures_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sd")).unwrap();
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();

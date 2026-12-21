@@ -180,7 +180,7 @@ pub fn glb(objects: &[Object], textures: &HashMap<String, Texture>) -> Result<Ve
         buffer.data.push(0);
     }
     let mut file = json!({
-        "asset": { "version": "2.0", "generator": "Sango Studio" },
+        "asset": { "version": "2.0", "generator": "Gen6 Studio" },
         "scene": 0,
         "scenes": [{ "nodes": (0..nodes.len()).collect::<Vec<usize>>() }],
         "nodes": nodes,

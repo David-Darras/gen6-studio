@@ -17,7 +17,7 @@
 //!
 //! A sound effect is a sequence that plays waves of 4 bits. The page plays a wave, exports it as a WAV or an MP3 file, and replaces it
 //! by a WAV or an MP3 file. A replaced wave is written in place in a copy of the sound archive on the SD card
-//! (`sango/sound/sango_sound.bcsar`): the plugin reads that copy in place of the archive of the game. The copy has the size of the
+//! (`sango/sound/gen6_sound.bcsar`): the plugin reads that copy in place of the archive of the game. The copy has the size of the
 //! archive of the game, so a new wave must fit in the room of the old one: a longer sound is cut.
 
 use crate::bcsar::{Archive, Kind};
@@ -25,11 +25,11 @@ use crate::bcstm::Music;
 use crate::page::{play, Outcome};
 use crate::waves::{self, WaveSlot};
 use crate::{ids, wav};
-use sango_core::SdCard;
-use sango_cry::Sound;
-use sango_ui::history::{Step, Steps};
-use sango_ui::theme::color;
-use sango_ui::{egui, widget};
+use gen6_core::SdCard;
+use gen6_cry::Sound;
+use gen6_ui::history::{Step, Steps};
+use gen6_ui::theme::color;
+use gen6_ui::{egui, widget};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver};
@@ -128,7 +128,7 @@ impl Effects {
         self.entries.clear();
         self.selected = None;
         self.archive = None;
-        match std::fs::read(folder.join("sango_sound.bcsar")).map_err(|e| e.to_string()).and_then(|bytes| Archive::parse(&bytes).map(|archive| (bytes, archive))) {
+        match std::fs::read(folder.join("gen6_sound.bcsar")).map_err(|e| e.to_string()).and_then(|bytes| Archive::parse(&bytes).map(|archive| (bytes, archive))) {
             Ok((bytes, archive)) => {
                 self.entries = ids::EFFECTS
                     .iter()
@@ -267,12 +267,12 @@ impl Effects {
                 let mono = crate::bcstm::with_channels(&imported, 1);
                 let music = if mono.rate > MAX_RATE { wav::resample(&mono, MAX_RATE) } else { mono };
                 let sound = Sound { rate: music.rate, samples: music.channels[0].clone() };
-                let mut archive = std::fs::read(&target).ok().filter(|c| c.len() == slot_archive_size(&folder)).map_or_else(|| std::fs::read(folder.join("sango_sound.bcsar")).map_err(|e| e.to_string()), Ok)?;
+                let mut archive = std::fs::read(&target).ok().filter(|c| c.len() == slot_archive_size(&folder)).map_or_else(|| std::fs::read(folder.join("gen6_sound.bcsar")).map_err(|e| e.to_string()), Ok)?;
                 let written = waves::replace(&mut archive, &slot, &sound)?;
                 if let Some(parent) = target.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
                 }
-                sango_core::write_whole(&target, &archive).map_err(|e| format!("{}: {e}", target.display()))?;
+                gen6_core::write_whole(&target, &archive).map_err(|e| format!("{}: {e}", target.display()))?;
                 let cut = if written < sound.samples.len() { format!(" It was cut to {:.2} s to fit the room of the old wave.", written as f32 / sound.rate as f32) } else { String::new() };
                 Ok(format!("The wave was replaced ({:.2} s).{cut}", written as f32 / sound.rate as f32))
             })();
@@ -303,7 +303,7 @@ impl Effects {
         let Some(entry) = self.selected.and_then(|i| self.entries.get(i)) else { return };
         let name = format!("sound_effect_{}_{}", entry.id & 0xFFFF, self.wave + 1);
         let (extension, label) = if mp3 { ("mp3", "MP3 sound") } else { ("wav", "WAV sound") };
-        let Some(path) = sango_ui::dialog::FileDialog::new().add_filter(label, &[extension]).set_file_name(format!("{name}.{extension}")).save_file() else { return };
+        let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter(label, &[extension]).set_file_name(format!("{name}.{extension}")).save_file() else { return };
         let music = as_music(sound);
         let bytes = if mp3 { crate::mp3::write_mp3(&music) } else { Ok(wav::write_wav(&music)) };
         self.status = Some(match bytes.and_then(|bytes| std::fs::write(&path, bytes).map_err(|e| e.to_string())) {
@@ -408,14 +408,14 @@ impl Effects {
                 if clicks.export {
                     self.export(!self.wav);
                 }
-                let formats = sango_ui::menu::ComboBox::from_id_salt("effect_format").width(52.0).selected_text(if self.wav { "WAV" } else { "MP3" }).show_ui(ui, |ui| {
-                    sango_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
-                    sango_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
+                let formats = gen6_ui::menu::ComboBox::from_id_salt("effect_format").width(52.0).selected_text(if self.wav { "WAV" } else { "MP3" }).show_ui(ui, |ui| {
+                    gen6_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
+                    gen6_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
                 });
-                sango_ui::focus::combo_arrows(ui, &formats.response, &mut self.wav, &[false, true]);
+                gen6_ui::focus::combo_arrows(ui, &formats.response, &mut self.wav, &[false, true]);
                 formats.response.on_hover_text("The format of the file that Export writes.");
                 if clicks.import {
-                    if let Some(path) = sango_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
+                    if let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("Sound", &["wav", "mp3"]).pick_file() {
                         self.start_import(path, sd);
                     }
                 }
@@ -453,19 +453,19 @@ impl Effects {
 
 /// The size of the archive of the game: a copy of the SD card with another size is not used.
 fn slot_archive_size(folder: &Path) -> usize {
-    std::fs::metadata(folder.join("sango_sound.bcsar")).map_or(0, |m| m.len() as usize)
+    std::fs::metadata(folder.join("gen6_sound.bcsar")).map_or(0, |m| m.len() as usize)
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
 
-    /// With the dump of the game (`SANGO_DUMP`): a wave of a sound effect is replaced in a copy of the archive on the SD card, the copy
+    /// With the dump of the game (`GEN6_DUMP`): a wave of a sound effect is replaced in a copy of the archive on the SD card, the copy
     /// has the size of the archive of the game, and putting the wave back removes the copy.
     #[test]
     fn a_wave_is_replaced_in_a_copy_of_the_archive_and_comes_back() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let folder = std::env::temp_dir().join(format!("sango_effects_{}", std::process::id()));
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_effects_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("sdmc")).unwrap();
         let sd = SdCard::open(folder.join("sdmc").to_str().unwrap()).unwrap();
         let sound_folder = Path::new(&root).join("sound");

@@ -268,10 +268,10 @@ mod test {
     /// With the dump of the game: the extreme species are the ones of Bulbapedia.
     #[test]
     fn the_extremes_of_the_dump_are_the_ones_of_bulbapedia() {
-        let Ok(root) = std::env::var("SANGO_DUMP") else { return };
-        let dump = sango_core::Dump::open(&root).unwrap();
-        let garc = sango_core::Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
-        let pokedex = sango_core::Garc::open(&dump.archive(crate::pokedex_data::ARCHIVE)).unwrap();
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(crate::ARCHIVE)).unwrap();
+        let pokedex = gen6_core::Garc::open(&dump.archive(crate::pokedex_data::ARCHIVE)).unwrap();
         let pokedex = crate::pokedex_data::PokedexData::from_bytes(pokedex.first_file(crate::pokedex_data::FILE).unwrap().to_vec()).unwrap();
         let index = crate::build_index(&garc, &pokedex);
         let e = index.examples(Field::Hp, 100, 1);
