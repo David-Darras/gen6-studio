@@ -255,6 +255,10 @@ impl Module for BerryTreePage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Berry Trees");
+        if sango_core::game::Game::current().is_x_y() {
+            widget::missing_card(ui, "X and Y have no Berry trees that a new game plants: they have only 15 wild trees that give one Berry once, and soft soil. This page is for Omega Ruby and Alpha Sapphire.");
+            return;
+        }
         let Some(sd) = session.sd.clone() else {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the Berry trees.");
             return;
