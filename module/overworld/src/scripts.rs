@@ -63,9 +63,9 @@ pub fn refresh_created(sd: &gen6_core::SdCard) {
 /// characters use, with how many times and an example. Takes a second or two: use it in a thread.
 pub fn find_game_scripts(arc_dir: &str) {
     let mut found: std::collections::BTreeMap<u16, (usize, String)> = Default::default();
-    for map in 0..crate::names::MAP_NAMES.len() {
+    for map in 0..crate::names::game_map_names().len() {
         let Ok(events) = crate::events::read_map_events(arc_dir, map) else { continue };
-        let place = crate::names::MAP_NAMES.get(map).copied().unwrap_or("?");
+        let place = crate::names::game_map_names().get(map).copied().unwrap_or("?");
         let mut note = |id: u16, what: String| {
             if id == 65535 {
                 return;

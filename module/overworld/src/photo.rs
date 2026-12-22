@@ -200,7 +200,7 @@ pub fn place_widget_with(ui: &mut egui::Ui, id: &str, back: &str, place: &mut Pl
                 let shown = crate::names::map_label(usize::from(place.map));
                 let all = || vec![Group { title: String::new(), entries: match maps {
                     Some(list) => list.to_vec(),
-                    None => (0..crate::names::MAP_NAMES.len()).map(|m| (m as u16, crate::names::map_label(m))).collect(),
+                    None => (0..crate::names::game_map_names().len()).map(|m| (m as u16, crate::names::map_label(m))).collect(),
                 } }];
                 let shown = maps.and_then(|list| list.iter().find(|(m, _)| *m == place.map)).map_or(shown, |(_, name)| name.clone());
                 if shows.lock_map {

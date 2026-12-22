@@ -64,5 +64,7 @@ impl Archive {
 /// The file of an archive in the dump of the RomFS: `dir` is the folder of the
 /// dump, and the files are `a/0/1/3`, `a/0/3/9`...
 pub fn locate(dir: &str, archive: Archive) -> std::path::PathBuf {
-    gen6_core::archive_path(Path::new(dir), archive.number())
+    // The number of the archive is the one of Omega Ruby and Alpha Sapphire: X and Y number their archives in another way.
+    let number = gen6_core::game::Game::current().archive(archive.number()).unwrap_or(archive.number());
+    gen6_core::archive_path(Path::new(dir), number)
 }

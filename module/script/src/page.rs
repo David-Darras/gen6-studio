@@ -310,9 +310,10 @@ impl ScriptPage {
         for (kind, (_, _, group)) in KINDS.iter().enumerate().skip(1) {
             let Some(garc) = self.garcs[kind].as_ref() else { continue };
             if let Some(part) = map_part(kind) {
-                // The maps of the game (the two last files of the archive are not maps), then those of the studio.
+                // The maps of the game (the last files of the archive are not maps: two, or one in X and Y), then those of the studio.
+                let others = if gen6_core::game::Game::current().is_x_y() { 1 } else { 2 };
                 let made = sd.map_or_else(Vec::new, |sd| gen6_overworld::names::made_maps(&sd.overworld_folder().join("zone")));
-                for map in (0..garc.file_count().saturating_sub(2)).chain(made) {
+                for map in (0..garc.file_count().saturating_sub(others)).chain(made) {
                     if zone::script(garc, sd, map, part).is_some() {
                         self.items.push(Item { kind, index: map, label: gen6_overworld::names::map_label(map), group });
                     }

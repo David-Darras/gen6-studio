@@ -2127,7 +2127,7 @@ fn model_options() -> Vec<(u16, String)> {
 }
 
 fn map_options() -> Vec<(u16, String)> {
-    (0..crate::names::MAP_NAMES.len()).chain(crate::names::new_map_numbers()).map(|i| (i as u16, crate::names::map_label(i))).collect()
+    (0..crate::names::game_map_names().len()).chain(crate::names::new_map_numbers()).map(|i| (i as u16, crate::names::map_label(i))).collect()
 }
 
 fn sign_fields(ui: &mut egui::Ui, s: &mut Sign) -> bool {

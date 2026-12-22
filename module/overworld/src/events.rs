@@ -362,9 +362,26 @@ pub fn set_sd_dir(folder: &str) {
 
 /// The number of blocks of the game. A new block takes a number after them: the game reads its blocks one by one through the
 /// functions that the plugin replaces, so it takes the file of the SD card.
-pub const GAME_BLOCKS: usize = 857;
-/// The numbers of the new blocks end here: the room of the list of the blocks of the plugin.
-const BLOCK_NUMBERS_END: usize = 1024;
+pub fn game_blocks() -> usize {
+    if is_x_y() {
+        1030
+    } else {
+        857
+    }
+}
+
+/// The numbers of the new blocks end here. The plugin has room for 1024 files of blocks.
+fn block_numbers_end() -> usize {
+    if is_x_y() {
+        2048
+    } else {
+        1024
+    }
+}
+
+fn is_x_y() -> bool {
+    gen6_core::game::Game::current().is_x_y()
+}
 
 /// True for the number of a block in a cell of a world (65535 is an empty cell).
 pub fn is_block(id: usize) -> bool {
@@ -625,8 +642,14 @@ pub fn write_matrix_override(arc_dir: &str, sd_dir: &str, matrix: usize, layout:
 }
 
 /// The number of the first map that a new map can have: the archive of the maps has the maps 0 to 535, then the table of the
-/// settings of all the maps (file 536) and one more file.
-pub const FIRST_NEW_MAP: usize = 538;
+/// settings of all the maps (file 536) and one more file. X and Y have the maps 0 to 359, then the table (file 360).
+pub fn first_new_map() -> usize {
+    if is_x_y() {
+        361
+    } else {
+        538
+    }
+}
 /// One more than the number of the last map: the table of the settings of the maps has room for so many maps, and the plugin
 /// patches the game to accept them.
 pub const MAP_LIMIT: usize = 1024;
@@ -634,7 +657,7 @@ pub const MAP_LIMIT: usize = 1024;
 /// The numbers for a new map, in the order in which they are taken: the ones after the maps of the game.
 pub fn new_map_numbers(sd_dir: &str) -> Vec<usize> {
     let zone = crate::plugin_dir::maps(sd_dir, "zone");
-    (FIRST_NEW_MAP..MAP_LIMIT).filter(|map| !zone.join(format!("{map}.bin")).exists()).collect()
+    (first_new_map()..MAP_LIMIT).filter(|map| !zone.join(format!("{map}.bin")).exists()).collect()
 }
 
 /// The numbers that a new block can take: first the blocks that only the test world (matrix 0) uses, then the numbers
@@ -654,14 +677,14 @@ pub fn recyclable_blocks(arc_dir: &str) -> Vec<usize> {
             }
         }
     }
-    test_world.into_iter().filter(|b| (*b as usize) < GAME_BLOCKS && !real_worlds.contains(b)).map(|b| b as usize).collect()
+    test_world.into_iter().filter(|b| (*b as usize) < game_blocks() && !real_worlds.contains(b)).map(|b| b as usize).collect()
 }
 
 /// The numbers for a new block, in the order in which they are taken: the ones after the last block of the game. A block
 /// of the game is never taken, also not one that only the test world has (block 0 is the one of the first test maps).
 pub fn new_block_numbers(sd_dir: &str) -> Vec<usize> {
     let land = crate::plugin_dir::maps(sd_dir, "land");
-    (GAME_BLOCKS..BLOCK_NUMBERS_END).filter(|id| !land.join(format!("{id}.bin")).exists()).collect()
+    (game_blocks()..block_numbers_end()).filter(|id| !land.join(format!("{id}.bin")).exists()).collect()
 }
 
 /// Writes the file of a map (a zone) on the SD card for a map that the tool makes. It is a copy of the
@@ -793,7 +816,7 @@ pub fn set_place_name(arc_dir: &str, sd_dir: &str, map: usize, name: &str) -> Re
 pub fn write_zone_table(arc_dir: &str, sd_dir: &str, map: usize) -> Result<(), String> {
     const SIZE: usize = 56;
     let maps = garc::read(&crate::garc::locate(arc_dir, crate::garc::Archive::Maps))?;
-    let number = maps.len().checked_sub(2).ok_or("the archive of the maps has no table")?;
+    let number = maps.len().checked_sub(if is_x_y() { 1 } else { 2 }).ok_or("the archive of the maps has no table")?;
     let game = maps[number].first().ok_or("the table of the maps is empty")?;
     let folder = crate::plugin_dir::maps(sd_dir, "zone");
     let pack = std::fs::read(folder.join(format!("{map}.bin"))).map_err(|e| format!("the file of the map {map}: {e}"))?;
@@ -1404,13 +1427,13 @@ mod new_block_test {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let sd = std::env::temp_dir().join(format!("gen6_new_block_{}", std::process::id()));
         let numbers = new_block_numbers(sd.to_str().unwrap());
-        assert_eq!(numbers[..2], [GAME_BLOCKS, GAME_BLOCKS + 1]);
+        assert_eq!(numbers[..2], [game_blocks(), game_blocks() + 1]);
         let mut copy = crate::edit::EditableBlock::load_game(&dir, 1).unwrap();
-        copy.id = GAME_BLOCKS;
+        copy.id = game_blocks();
         let file = copy.save(sd.to_str().unwrap()).unwrap();
-        let again = crate::edit::EditableBlock::from_file(&file, GAME_BLOCKS).unwrap();
+        let again = crate::edit::EditableBlock::from_file(&file, game_blocks()).unwrap();
         assert_eq!(again.to_bytes().unwrap(), copy.to_bytes().unwrap());
-        assert!(!new_block_numbers(sd.to_str().unwrap()).contains(&GAME_BLOCKS));
+        assert!(!new_block_numbers(sd.to_str().unwrap()).contains(&game_blocks()));
         std::fs::remove_dir_all(sd).unwrap();
     }
 }
@@ -1445,16 +1468,16 @@ mod map_after_the_game_test {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         let sd = std::env::temp_dir().join(format!("gen6_new_map_{}", std::process::id()));
         let sd_text = sd.to_str().unwrap();
-        assert_eq!(new_map_numbers(sd_text)[0], FIRST_NEW_MAP);
-        write_zone_pack(&dir, sd_text, FIRST_NEW_MAP, 6, 6, &MapEvents::default()).unwrap();
-        write_zone_table(&dir, sd_text, FIRST_NEW_MAP).unwrap();
+        assert_eq!(new_map_numbers(sd_text)[0], first_new_map());
+        write_zone_pack(&dir, sd_text, first_new_map(), 6, 6, &MapEvents::default()).unwrap();
+        write_zone_table(&dir, sd_text, first_new_map()).unwrap();
         let table = std::fs::read(sd.join("zone/536.bin")).unwrap();
         assert_eq!(table.len(), MAP_LIMIT * 56);
         let pack = unpack(&std::fs::read(sd.join("zone/538.bin")).unwrap()).unwrap();
         let (_, parts) = gen6_core::bundle::split(&pack).unwrap();
-        assert_eq!(&table[FIRST_NEW_MAP * 56..FIRST_NEW_MAP * 56 + 56], &parts[0][..56]);
+        assert_eq!(&table[first_new_map() * 56..first_new_map() * 56 + 56], &parts[0][..56]);
         // The map before it is the one of the game.
-        assert_eq!(new_map_numbers(sd_text)[0], FIRST_NEW_MAP + 1);
+        assert_eq!(new_map_numbers(sd_text)[0], first_new_map() + 1);
         let index = std::fs::read(sd.join("zone/index.bin")).unwrap();
         assert!(gen6_core::file_lists::parse_index(&index).unwrap().contains(&(536, (MAP_LIMIT * 56) as u32)));
         std::fs::remove_dir_all(sd).unwrap();
