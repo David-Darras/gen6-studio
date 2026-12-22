@@ -139,7 +139,7 @@ if len(arguments) > 1:
         bpy.ops.render.render(write_still=True)
     # The export is written with the materials of the file, and the preview comes back.
     written = os.path.join(folder, "addon_studio.glb")
-    bpy.ops.gen6.export(filepath=written, animations_only=True)
+    bpy.ops.gen6.export(filepath=written)
     assert scene.gen6_toon and scene.gen6_shiny
     data = open(written, "rb").read()
     document = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])

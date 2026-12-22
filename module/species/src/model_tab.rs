@@ -1725,15 +1725,6 @@ impl ModelTab {
                         });
                     }
                 }
-                if widget::button(ui, "Import animations") {
-                    if let Some(file) = (self.pick_model_file)() {
-                        let owner = match target {
-                            Target::Pack(species, form) => crate::model_import::Owner::Pack { species: species.clone(), form: *form, model_name: model_name.clone() },
-                            Target::Game(species, slot) => crate::model_import::Owner::Game { species: *species, slot: *slot },
-                        };
-                        request = Some(crate::model_import::Request::Motions { file, owner });
-                    }
-                }
                 if widget::button(ui, "Reset") {
                     request = Some(match target {
                         Target::Pack(species, form) => crate::model_import::Request::Reset { species: species.clone(), form: *form },
@@ -1745,7 +1736,7 @@ impl ModelTab {
             }
         });
         if let Some(request) = request {
-            let is_import = matches!(request, crate::model_import::Request::Import { .. } | crate::model_import::Request::ImportGame { .. } | crate::model_import::Request::Motions { .. });
+            let is_import = matches!(request, crate::model_import::Request::Import { .. } | crate::model_import::Request::ImportGame { .. });
             self.import_for = is_import.then_some((species, self.top_form, self.female));
             let (sender, receiver) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -2351,8 +2342,8 @@ mod test {
         assert!(tab.error.is_none(), "{:?}", tab.error);
         assert_eq!(tab.loaded.as_ref().map(|loaded| loaded.model.bones.len()), Some(4), "the skeleton of the file and the root of the game");
 
-        // Reset: the fourth button of the row.
-        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, ArrowRight, egui::Key::Enter]);
+        // Reset: the third button of the row.
+        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, egui::Key::Enter]);
         // The reset is short: it can be done before this line.
         assert!(tab.job.is_some() || tab.status.as_ref().is_some_and(|(_, message)| message.starts_with("The first model is back")), "the keys start the reset: {:?}", tab.status);
         wait(&mut tab);

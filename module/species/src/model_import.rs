@@ -34,8 +34,6 @@ pub enum Request {
     Import { file: PathBuf, species: Ref, form: u16, model_name: String, scale: f64 },
     /// Keeps a picture of a model of the game that the user painted again (`None` goes back to the picture of the game).
     Picture { picture: gen6_pack::library::ModelPicture, rgba: Option<Vec<u8>> },
-    /// Replaces only the motions of a model by the animations of a glTF file with the same skeleton.
-    Motions { file: PathBuf, owner: Owner },
     /// Changes one motion of a model: its speed, its size, its loop, a sway, the motion of another place.
     ChangeMotion { owner: Owner, battle: bool, index: usize, change: gen6_modelport::edit::Edit, bones: String },
     /// Puts the model that the pack shipped back.
@@ -174,7 +172,7 @@ fn game_colours(archive: &Garc, species: u32, slot: usize) -> Result<Colours, St
     Ok(Colours { model: game_file(archive, base + SHAPE)?, pictures: game_file(archive, base + PICTURES)?, shiny: game_file(archive, base + SHINY_PICTURES)? })
 }
 
-/// The model that an import of animations goes to.
+/// The model that a change goes to.
 pub enum Owner {
     /// A model of the packs (a species or a form that Studio added, or a form of a species of the game).
     Pack { species: Ref, form: u16, model_name: String },
@@ -262,27 +260,6 @@ fn apply_settings(files: &mut [Vec<u8>], edit: &gen6_pack::library::ModelEdit) -
 /// The places of the motion files among the files of a model.
 const MOTION_FILES: [(usize, bool); 2] = [(5, true), (6, false)];
 
-/// Replaces the motions of a model by the animations of a glTF file. Gives the files and the names of the motions that changed.
-fn with_motions(mut files: Vec<Vec<u8>>, source: &gen6_modelport::gltf::Source) -> Result<(Vec<Vec<u8>>, Vec<String>), String> {
-    let mut changed = Vec::new();
-    for (place, battle) in MOTION_FILES {
-        let file = files.get(place).ok_or("The model has no motions.")?;
-        let prefix = if battle { "Battle · " } else { "Pokémon-Amie · " };
-        if !source.animations.iter().any(|a| a.name.rsplit('|').next().is_some_and(|n| n.starts_with(prefix))) {
-            continue;
-        }
-        let mut entries: Vec<Vec<u8>> = gen6_modelport::pc::entries(file)?.into_iter().map(<[u8]>::to_vec).collect();
-        let first = entries.first_mut().ok_or("A motion file of the model is empty.")?;
-        let merged = gen6_modelport::merge::merge(first, source, battle)?;
-        if !merged.changed.is_empty() {
-            *first = merged.bytes;
-            files[place] = gen6_modelport::pc::pack(&entries);
-            changed.extend(merged.changed);
-        }
-    }
-    Ok((files, changed))
-}
-
 /// Does the work and writes everything on the SD card (the pack, the registry, the table and the model files of the plugin).
 pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, String> {
     let sd = SdCard::open(sd_root)?;
@@ -324,17 +301,6 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
             };
             let notes = if notes.is_empty() { String::new() } else { format!(" Check: {}", notes.join(" ")) };
             format!("Imported {}. {colours}{notes}", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
-        }
-        Request::Motions { file, owner } => {
-            let source = gen6_modelport::gltf::read(file)?;
-            let archive = Garc::open(&dump.archive(8))?;
-            let files = files_before(&library, &archive, owner).into_iter().next().ok_or("This model was not found.")?;
-            let (files, changed) = with_motions(files, &source)?;
-            if changed.is_empty() {
-                return Ok("Nothing changed: no animation of the file differs from a motion of this model. The animations have the names of the motions, as in an exported file.".to_string());
-            }
-            write_owner(&mut library, &sd, owner, files)?;
-            format!("{} motion(s) changed: {}.", changed.len(), changed.join(", "))
         }
         Request::ChangeMotion { owner, battle, index, change, bones } => {
             let archive = Garc::open(&dump.archive(8))?;
@@ -402,9 +368,9 @@ mod test {
         }
     }
 
-    /// With the dump of the game: animations that do not change a model leave it, and a changed one changes its motion file only.
+    /// With the dump of the game: an exported file keeps its shiny pictures and its shadows.
     #[test]
-    fn the_motions_of_an_export_change_nothing() {
+    fn an_export_keeps_what_the_add_on_reads() {
         let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
         let archive = Garc::open(&Dump::open(&dump_root).unwrap().archive(8)).unwrap();
         let base = first_file(&archive, 25).unwrap();
@@ -428,20 +394,6 @@ mod test {
             assert!(made.materials.iter().any(|m| m.shiny_image.is_some()));
             let files = gen6_modelport::files::model_files(&made, &templates, &packs, "pm0025_81", 1.0).unwrap();
             assert!(files[PICTURES] != files[SHINY_PICTURES]);
-        }
-        let (after, changed) = with_motions(files.clone(), &source).unwrap();
-        assert!(changed.is_empty(), "{changed:?}");
-        assert!(after == files);
-        // A motion that moves a bone differently.
-        let mut edited = source.clone();
-        let animation = edited.animations.iter_mut().find(|a| a.name == "Battle · Idle A").unwrap();
-        let waist = source.nodes.iter().position(|n| n.name == "Waist").unwrap();
-        let channel = animation.channels.iter_mut().find(|c| c.node == waist && c.path == gen6_modelport::gltf::Path3::Translation).unwrap();
-        channel.values.chunks_mut(3).for_each(|v| v[1] += 3.0);
-        let (after, changed) = with_motions(files.clone(), &edited).unwrap();
-        assert_eq!(changed, ["Battle · Idle A"]);
-        for k in 0..8 {
-            assert_eq!(after[k] == files[k], k != 5, "file {k}");
         }
     }
 

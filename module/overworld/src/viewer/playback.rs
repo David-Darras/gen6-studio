@@ -16,6 +16,7 @@
 //! A map that is only looked at, from a camera that the caller gives (the preview of the scenes).
 
 use crate::events::{self, BLOCK_TILES};
+use super::events_view::ALL_BLOCKS;
 use super::{Frame, Gpus, SceneCallback, Viewer, BLOCK_HALF, TILE};
 use crate::{Actor, Cast, Person, Shot};
 use eframe::{egui, egui_wgpu};
@@ -43,7 +44,14 @@ impl Viewer {
             }
             self.fit_map_iso();
         }
+        // The whole world is drawn around the map: a camera of a scene sees farther than its own map.
+        self.ev.only_map = false;
+        self.ev.neigh_radius = ALL_BLOCKS;
         self.refresh_neighbours(&frame);
+        if self.ev.neigh_key.is_none() {
+            // Some blocks of the world are still to be opened.
+            ui.ctx().request_repaint();
+        }
         // The first block of the view is at the middle of the editor: the camera of the game moves with it.
         let origin = self.ev.at().map_or(Vec3::ZERO, |at| Vec3::new(at.column as f32, 0.0, at.row as f32) * (BLOCK_TILES as f32 * TILE));
         let shift = origin + Vec3::new(BLOCK_HALF, 0.0, BLOCK_HALF);

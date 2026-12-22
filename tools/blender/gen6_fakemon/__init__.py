@@ -363,7 +363,6 @@ class GEN6_OT_export(bpy.types.Operator):
 
     filepath: bpy.props.StringProperty(subtype="FILE_PATH")
     filter_glob: bpy.props.StringProperty(default="*.glb", options={"HIDDEN"})
-    animations_only: bpy.props.BoolProperty(name="For Import animations", description="Only the skeleton and the motions matter", default=False)
 
     def invoke(self, context, event):
         self.filepath = self.filepath or "model.glb"
@@ -373,7 +372,7 @@ class GEN6_OT_export(bpy.types.Operator):
     def execute(self, context):
         armature, meshes = armature_of(context), meshes_of(context)
         errors = [i for i in rules.check(armature, meshes, bpy.data.actions) if i[0] == "ERROR"]
-        if errors and not self.animations_only:
+        if errors:
             bpy.ops.gen6.check()
             self.report({"ERROR"}, f"{len(errors)} error(s): see the list of the panel Gen6.")
             return {"CANCELLED"}
@@ -392,7 +391,7 @@ class GEN6_OT_export(bpy.types.Operator):
         scene.gen6_toon, scene.gen6_shiny = toon, shiny
         path = bpy.path.ensure_ext(self.filepath, ".glb")
         look.add_shiny(path, materials_of(context))
-        self.report({"INFO"}, "Written. In Studio: Import (or Import animations).")
+        self.report({"INFO"}, "Written. In Studio: Import.")
         return {"FINISHED"}
 
 

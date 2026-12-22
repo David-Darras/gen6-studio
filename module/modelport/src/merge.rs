@@ -13,27 +13,11 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Replaces motions of a model that exists by the animations of a glTF file. The model, its skeleton, its pictures and the
-//! motions that the file does not change stay byte for byte.
+//! The motions of a model as poses at each frame, to change them and to write them again in the motion file.
 
-use crate::animate::{self, Animation, BoneCurves, Curve};
-use crate::gltf::Source;
+use crate::animate::{BoneCurves, Curve};
 use crate::skeleton::euler_zyx;
 use gen6_core::motion::{Motion, MotionPack};
-use std::collections::HashMap;
-
-/// Two poses nearer than this are the same: a motion that is the same keeps its bytes.
-const SAME_ROTATION: f64 = 0.01;
-const SAME_POSITION: f64 = 0.25;
-const SAME_SCALE: f64 = 0.01;
-
-/// What a merge did to a motion file.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Merged {
-    pub bytes: Vec<u8>,
-    /// The names of the motions that changed.
-    pub changed: Vec<String>,
-}
 
 type Matrix = [[f64; 3]; 3];
 
@@ -84,47 +68,6 @@ pub(crate) fn curves(values: &[[[f64; 3]; 3]]) -> BoneCurves {
     BoneCurves { translation: three(0), rotation: three(1), scale: Some(three(2)) }
 }
 
-fn value(curve: &Curve, frame: usize) -> f64 {
-    match curve {
-        Curve::Const(v) => *v,
-        Curve::Keys(values) => values[frame],
-    }
-}
-
-fn same_pose(old: &[[[f64; 3]; 3]], new: &BoneCurves) -> bool {
-    old.iter().enumerate().all(|(f, pose)| {
-        let angles: [f64; 3] = std::array::from_fn(|k| value(&new.rotation[k], f));
-        let a = crate::motion::rot_zyx(pose[1][0], pose[1][1], pose[1][2]);
-        let b = crate::motion::rot_zyx(angles[0], angles[1], angles[2]);
-        (0..3).all(|k| {
-            (pose[0][k] - value(&new.translation[k], f)).abs() < SAME_POSITION
-                && (pose[2][k] - new.scale.as_ref().map_or(1.0, |s| value(&s[k], f))).abs() < SAME_SCALE
-                && (0..3).all(|c| (a[k][c] - b[k][c]).abs() < SAME_ROTATION)
-        })
-    })
-}
-
-/// The factor from the positions of the file to the units of the model: the median of the ratios of the lengths of the bones.
-fn scale_of(source: &Source, pack: &MotionPack, names: &HashMap<usize, String>) -> f64 {
-    let length = |v: [f32; 3]| v.iter().map(|&x| f64::from(x) * f64::from(x)).sum::<f64>().sqrt();
-    let mut ratios: Vec<f64> = names
-        .iter()
-        .filter_map(|(&k, name)| {
-            let joint = pack.joints.iter().skip(1).find(|j| &j.name == name)?;
-            let (ours, theirs) = (length(joint.translation), length(source.nodes[source.joints[k]].translation));
-            (ours > 1.0 && theirs > 1e-6).then(|| ours / theirs)
-        })
-        .collect();
-    ratios.sort_by(f64::total_cmp);
-    ratios.get(ratios.len() / 2).copied().unwrap_or_else(|| 100.0 * crate::files::metres_per_unit(source))
-}
-
-/// The joints of the skin of the file that the model has, by their name (the case does not matter).
-fn joint_names(source: &Source, pack: &MotionPack) -> HashMap<usize, String> {
-    let by_name: HashMap<String, &str> = pack.joints.iter().skip(1).map(|j| (j.name.to_lowercase(), j.name.as_str())).collect();
-    source.joints.iter().enumerate().filter_map(|(k, &node)| by_name.get(&source.nodes[node].name.to_lowercase()).map(|&name| (k, name.to_string()))).collect()
-}
-
 /// The keys of the picture channels of a motion (eyes, mouth), moved to a motion of `frames` frames.
 pub(crate) fn channels(data: &[u8], count: usize, frames: usize) -> Result<Vec<(Vec<u16>, Vec<u8>)>, String> {
     let short = "A motion of the model is cut.";
@@ -160,45 +103,6 @@ pub(crate) fn channels(data: &[u8], count: usize, frames: usize) -> Result<Vec<(
         out.push((keys, values));
     }
     Ok(out)
-}
-
-/// The motion file `original` with the animations of the file that `battle` says (battle or Pokémon-Amie motions).
-pub fn merge(original: &[u8], source: &Source, battle: bool) -> Result<Merged, String> {
-    let pack = MotionPack::parse(original)?;
-    let names = joint_names(source, &pack);
-    if names.len() * 2 < pack.joints.len().saturating_sub(1) {
-        return Err(format!("The skeleton of the file is not the one of this model: {} bones of {} have the same name.", names.len(), pack.joints.len() - 1));
-    }
-    let prefix = if battle { "Battle · " } else { "Pokémon-Amie · " };
-    let own: Vec<Animation> = animate::animations(source, &names, scale_of(source, &pack, &names)).into_iter().filter(|a| a.name.starts_with(prefix)).collect();
-    let rest = rest_angles(&pack);
-    let order: Vec<(String, Option<usize>)> = pack.joints.iter().enumerate().map(|(i, j)| (if i == 0 { String::new() } else { j.name.clone() }, j.parent)).collect();
-
-    let mut entries = split(original)?;
-
-    let mut changed = Vec::new();
-    for animation in &own {
-        let Some(index) = animate::motion_index(battle, &animation.name) else { continue };
-        let Some(entry) = entries.get(index + 1).filter(|e| !e.is_empty()) else { continue };
-        let motion = pack.motion(index)?;
-        let frames = animation.frames;
-        let old = sampled(&pack, &rest, &motion, frames);
-        let moved: HashMap<&str, &BoneCurves> = order.iter().skip(1).filter_map(|(n, _)| animation.bones.get(n).map(|c| (n.as_str(), c))).collect();
-        if frames == usize::from(motion.frames) && order.iter().enumerate().all(|(j, (n, _))| moved.get(n.as_str()).is_none_or(|c| same_pose(&old[j], c))) {
-            continue;
-        }
-        // A bone that the file does not have keeps what it did. The first joint keeps the pose of rest, as in the game.
-        let bones: HashMap<String, BoneCurves> = order.iter().enumerate().skip(1).map(|(j, (n, _))| (n.clone(), moved.get(n.as_str()).map_or_else(|| curves(&old[j]), |&c| c.clone()))).collect();
-        let keys = channels(entry, pack.channel_kinds.len(), frames)?;
-        let bytes = animate::write_motion_with(&order, frames, &bones, &keys);
-        entries[index + 1] = bytes;
-        changed.push(animation.name.clone());
-    }
-    if changed.is_empty() {
-        return Ok(Merged { bytes: original.to_vec(), changed });
-    }
-
-    Ok(Merged { bytes: join(&entries), changed })
 }
 
 /// The entries of a motion file, one for each place of its list.
@@ -240,6 +144,8 @@ pub(crate) fn join(entries: &[Vec<u8>]) -> Vec<u8> {
 #[cfg(test)]
 mod test {
     use super::*;
+    use std::collections::HashMap;
+    use crate::animate;
     use gen6_core::{Dump, Garc};
 
     /// With the dump of the game: a motion written again reads back as the game motion.
