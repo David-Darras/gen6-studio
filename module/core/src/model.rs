@@ -263,6 +263,14 @@ pub struct Layout {
 }
 
 impl Layout {
+    /// True when the word of the picture number `unit` of a material names a picture. A word of 0 is no name, except for the
+    /// first picture of an older file, where the name can be the first one of the table of the names.
+    pub fn names_picture(&self, unit: usize, offset: u32) -> bool {
+        offset != 0 || (unit == 0 && self.raw_second.is_none())
+    }
+}
+
+impl Layout {
     pub fn of(data: &[u8]) -> Layout {
         if data.get(4).is_some_and(|&version| version < 0x21) {
             Layout { raw_second: None, relocation: 24, strings_length: 32, relocation_length: 44, material_size: 0x58, material_pictures: 0x48 }
@@ -772,7 +780,7 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
         let name = file.name(file.u32(name_table + 12 * (i + 1) + 8)?);
         let (unit, texture) = (0..3)
             .filter_map(|unit| file.u32(material_table + stride * i + pictures + 4 * unit).ok().map(|offset| (unit, offset)))
-            .filter(|&(_, offset)| offset != 0)
+            .filter(|&(unit, offset)| file.layout.names_picture(unit, offset))
             .map(|(unit, offset)| (unit, file.name(offset)))
             .find(|(_, name)| !name.is_empty() && !name.to_lowercase().contains("dummy"))
             .unwrap_or((0, String::new()));
@@ -796,7 +804,7 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
         let params = content + file.u32(material_table + stride * i)? as usize;
         let units = std::array::from_fn(|unit| {
             let offset = file.u32(material_table + stride * i + pictures + 4 * unit).unwrap_or(0);
-            let name = if offset == 0 { String::new() } else { file.name(offset) };
+            let name = if file.layout.names_picture(unit, offset) { file.name(offset) } else { String::new() };
             let transform = params + 0x0c + 24 * unit;
             let (scale, translation) = match (file.vec3(transform + 4), file.f32(transform + 16), file.f32(transform + 20)) {
                 (Ok(s), Ok(tx), Ok(ty)) => ([finite(s[0]), finite(s[1])], [finite(tx), finite(ty)]),

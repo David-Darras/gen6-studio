@@ -326,9 +326,9 @@ impl<'a> Bch<'a> {
         let texture_names: Vec<String> = (0..material_count)
             .map(|i| {
                 (0..3)
-                    .filter_map(|unit| self.u32(material_table + layout.material_size * i + layout.material_pictures + 4 * unit).ok())
-                    .filter(|&offset| offset != 0)
-                    .map(|offset| self.text_at(self.strings + offset as usize))
+                    .filter_map(|unit| self.u32(material_table + layout.material_size * i + layout.material_pictures + 4 * unit).ok().map(|offset| (unit, offset)))
+                    .filter(|&(unit, offset)| layout.names_picture(unit, offset))
+                    .map(|(_, offset)| self.text_at(self.strings + offset as usize))
                     .find(|name| !name.is_empty() && !name.contains("dummy"))
                     .unwrap_or_default()
             })

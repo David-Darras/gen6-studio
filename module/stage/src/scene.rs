@@ -43,8 +43,18 @@ const fn place(name: &'static str, ground: usize, plate: usize, far: usize, open
     Surroundings { name, ground, plate, far, open }
 }
 
-/// The places, matched by the names of their pictures. The first one is the one that the viewer starts with.
-pub const PLACES: [Surroundings; 34] = [
+/// The places of the battles of the open game, matched by the names of their pictures. The first one is the one that the
+/// viewer starts with.
+pub fn places() -> &'static [Surroundings] {
+    if gen6_core::game::Game::current().is_x_y() {
+        PLACES_XY
+    } else {
+        PLACES_ORAS
+    }
+}
+
+/// The places of Omega Ruby and Alpha Sapphire.
+const PLACES_ORAS: &[Surroundings] = &[
     place("Grass", 94, 150, 11, true),
     place("Forest", 97, 151, 13, true),
     place("Town", 107, 146, 11, true),
@@ -81,9 +91,47 @@ pub const PLACES: [Surroundings; 34] = [
     place("No place", 0, 0, 0, false),
 ];
 
+/// The places of X and Y.
+const PLACES_XY: &[Surroundings] = &[
+    place("Grass", 26, 123, 3, true),
+    place("Forest", 57, 125, 11, true),
+    place("Town", 39, 102, 7, true),
+    place("City", 38, 101, 6, true),
+    place("Beach", 55, 113, 10, true),
+    place("Pond", 52, 110, 8, true),
+    place("Sea", 27, 90, 4, true),
+    place("Snow", 54, 112, 9, true),
+    place("Autumn", 64, 124, 13, true),
+    place("Mountain", 33, 96, 5, true),
+    place("Red rocks", 58, 115, 12, true),
+    place("Sky", 71, 0, 0, true),
+    place("Cave 1", 35, 98, 0, false),
+    place("Cave 2", 36, 98, 0, false),
+    place("Cave 3", 37, 100, 0, false),
+    place("Cave 4", 51, 109, 0, false),
+    place("Room", 32, 95, 0, false),
+    place("Factory", 56, 114, 0, false),
+    place("Palace", 53, 111, 0, false),
+    place("Gym 1", 40, 103, 0, false),
+    place("Gym 2", 41, 104, 0, false),
+    place("Gym 3", 49, 120, 0, false),
+    place("Gym 4", 42, 105, 0, false),
+    place("Gym 5", 50, 121, 0, false),
+    place("Gym 6", 43, 106, 0, false),
+    place("Gym 7", 44, 107, 0, false),
+    place("Gym 8", 45, 108, 0, false),
+    place("Champion room", 59, 0, 0, false),
+    place("Elite Four room 1", 29, 92, 0, false),
+    place("Elite Four room 2", 46, 92, 0, false),
+    place("Elite Four room 3", 47, 92, 0, false),
+    place("Elite Four room 4", 48, 92, 0, false),
+    place("Link battle", 34, 97, 0, false),
+    place("No place", 0, 0, 0, false),
+];
+
 impl Default for Surroundings {
     fn default() -> Self {
-        PLACES[0]
+        places()[0]
     }
 }
 
@@ -211,9 +259,17 @@ pub enum PieceKind {
 
 /// What the file `number` of the archive of the places is, when it is a piece of a place of a battle: a plate, a far side or a ground.
 pub fn piece_kind(number: usize) -> Option<PieceKind> {
+    if gen6_core::game::Game::current().is_x_y() {
+        return match number {
+            90..=125 => Some(PieceKind::Plate),
+            3..=15 => Some(PieceKind::Far),
+            26..=74 => Some(PieceKind::Ground),
+            _ => None,
+        };
+    }
     match number {
         114..=151 => Some(PieceKind::Plate),
-        35..=113 if PLACES.iter().any(|place| place.far == number) => Some(PieceKind::Far),
+        35..=113 if places().iter().any(|place| place.far == number) => Some(PieceKind::Far),
         35..=113 => Some(PieceKind::Ground),
         _ => None,
     }

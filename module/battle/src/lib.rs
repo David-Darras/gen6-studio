@@ -66,6 +66,10 @@ struct Entry {
 impl Entry {
     /// A plain English name for the file, when there is one.
     fn name(&self) -> Option<&'static str> {
+        // X and Y: the names of the places of the battles that use the file.
+        if gen6_core::game::Game::current().is_x_y() {
+            return gen6_stage::places().iter().find(|place| self.id != 0 && (place.ground == self.id || place.plate == self.id)).map(|place| place.name);
+        }
         match self.id {
             35..=113 => labels::GROUNDS.get(self.id - 35).copied().filter(|n| !n.is_empty()),
             114..=151 => labels::PLATES.get(self.id - 114).copied().filter(|n| !n.is_empty()),
@@ -74,6 +78,14 @@ impl Entry {
     }
 
     fn group(&self) -> &'static str {
+        if gen6_core::game::Game::current().is_x_y() {
+            return match (gen6_stage::piece_kind(self.id), self.kind) {
+                (Some(gen6_stage::PieceKind::Ground), _) => "Grounds",
+                (Some(gen6_stage::PieceKind::Plate), _) => "Plates and other pieces",
+                (_, Kind::Effect) => "Effects (CGFX)",
+                _ => "3D models",
+            };
+        }
         match (self.id, self.kind) {
             (35..=113, _) => "Grounds",
             (114..=152, _) => "Plates and other pieces",
@@ -691,7 +703,7 @@ mod test {
         let Ok(path) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&path).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        assert_eq!(garc.file_count(), 158);
+        assert!([131, 158].contains(&garc.file_count()), "X and Y or Omega Ruby and Alpha Sapphire");
         let (mut models, mut pictures, mut replaced, mut unwritable) = (0, 0, 0, 0);
         for id in 0..garc.file_count() {
             let (raw, _) = unpack(garc.file(id, 0).unwrap()).unwrap();

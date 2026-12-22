@@ -64,7 +64,7 @@ fn some_moves_play_on_the_stage() {
     let mut library = Library::default();
     let moves: Vec<usize> = std::env::var("GEN6_STAGE_MOVES").map_or_else(|_| vec![1, 53, 85], |list| list.split(',').filter_map(|n| n.parse().ok()).collect());
     for move_id in moves {
-        let file = 119 + move_id;
+        let file = gen6_choreography::file_of_no_move() + move_id;
         let setup = Setup { attacker_is_opponent: std::env::var("GEN6_STAGE_OPPONENT").is_ok(), ..Setup::default() };
         let mut run = run(&mut library, &session, file, [257, 254], setup);
         let (first, last) = (run.first, run.last);
@@ -120,7 +120,7 @@ fn the_places_of_the_list_have_their_files() {
     let Some(session) = session() else { return };
     let mut library = Library::default();
     library.use_session(&session);
-    for place in crate::scene::PLACES {
+    for &place in crate::scene::places() {
         for number in [place.ground, place.plate, place.far].into_iter().filter(|&n| n != 0) {
             assert!(library.place(None, number).is_some_and(|p| !p.model.meshes.is_empty() && !p.textures.is_empty()), "{}: {number}", place.name);
         }

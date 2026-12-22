@@ -17,7 +17,7 @@
 
 use crate::assets::{Choice, Library};
 use crate::clip::Shot;
-use crate::scene::{picture, PLACES};
+use crate::scene::{picture, places};
 use crate::sim::{Run, Setup};
 use crate::viewer::StageViewer;
 use gen6_choreography::{MoveChoreography, file_of_no_move};
@@ -116,7 +116,7 @@ impl CameraPreview {
             if shot.angle > 0.0 {
                 run.state.camera.angle = shot.angle;
             }
-            let canvas = picture(run, &mut self.library, session.sd.as_ref(), &PLACES[0], width, width * SCREEN.1 / SCREEN.0);
+            let canvas = picture(run, &mut self.library, session.sd.as_ref(), &places()[0], width, width * SCREEN.1 / SCREEN.0);
             let rgba = canvas.rgba();
             self.hash = rgba.iter().fold(0xcbf2_9ce4_8422_2325_u64, |h, &v| (h ^ u64::from(v)).wrapping_mul(0x0100_0000_01b3));
             let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &rgba);

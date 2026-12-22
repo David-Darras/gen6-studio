@@ -32,7 +32,7 @@ pub use clip::{CameraClip, Shot};
 pub use assets::{place_from_bytes, Choice, Library, Place};
 pub use cutscene::{Cutscene, CutsceneViewer, BOTTOM, TOP};
 pub use raster::Canvas;
-pub use scene::{picture, piece_kind, piece_picture, piece_start, PieceKind, Surroundings, PLACES};
+pub use scene::{picture, piece_kind, piece_picture, piece_start, PieceKind, Surroundings, places};
 pub use sim::{default_camera, Run, Setup, State, ATTACKER, TARGET};
 pub use rest::CameraPreview;
 pub use viewer::StageViewer;

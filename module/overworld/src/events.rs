@@ -851,6 +851,7 @@ pub fn write_zone_table(arc_dir: &str, sd_dir: &str, map: usize) -> Result<(), S
 const MAP_NAMES: &str = "names.csv";
 
 fn put_map_name(folder: &std::path::Path, map: usize, name: &str) -> Result<(), String> {
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(MAP_NAMES);
     let start = format!("{map},");
     let mut lines: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default().lines().filter(|l| !l.starts_with(&start)).map(str::to_string).collect();
@@ -1471,14 +1472,16 @@ mod map_after_the_game_test {
         assert_eq!(new_map_numbers(sd_text)[0], first_new_map());
         write_zone_pack(&dir, sd_text, first_new_map(), 6, 6, &MapEvents::default()).unwrap();
         write_zone_table(&dir, sd_text, first_new_map()).unwrap();
-        let table = std::fs::read(sd.join("zone/536.bin")).unwrap();
+        // The card puts its files in the folder of the game.
+        let files = sd.join(gen6_core::game::Game::current().title_id());
+        let table = std::fs::read(files.join("zone/536.bin")).unwrap();
         assert_eq!(table.len(), MAP_LIMIT * 56);
-        let pack = unpack(&std::fs::read(sd.join("zone/538.bin")).unwrap()).unwrap();
+        let pack = unpack(&std::fs::read(files.join("zone/538.bin")).unwrap()).unwrap();
         let (_, parts) = gen6_core::bundle::split(&pack).unwrap();
         assert_eq!(&table[first_new_map() * 56..first_new_map() * 56 + 56], &parts[0][..56]);
         // The map before it is the one of the game.
-        assert_eq!(new_map_numbers(sd_text)[0], first_new_map() + 1);
-        let index = std::fs::read(sd.join("zone/index.bin")).unwrap();
+        assert_eq!(new_map_numbers(files.to_str().unwrap())[0], first_new_map() + 1);
+        let index = std::fs::read(files.join("zone/index.bin")).unwrap();
         assert!(gen6_core::file_lists::parse_index(&index).unwrap().contains(&(536, (MAP_LIMIT * 56) as u32)));
         std::fs::remove_dir_all(sd).unwrap();
     }

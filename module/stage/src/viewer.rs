@@ -20,7 +20,7 @@
 //! on the picture and on the bar under it.
 
 use crate::assets::{Choice, Library};
-use crate::scene::{picture, Surroundings, PLACES};
+use crate::scene::{picture, places, Surroundings};
 use crate::sim::{self, Run, Setup};
 use gen6_choreography::{kind_of, MoveChoreography, Shown, Viewer, file_of_no_move};
 use gen6_core::{Garc, Session};
@@ -108,7 +108,7 @@ impl Default for StageViewer {
 fn aims_at_user(session: &Session, file: usize) -> bool {
     let Some(move_id) = file.checked_sub(file_of_no_move()).filter(|&id| id > 0) else { return false };
     let Some(garc) = session.dump.as_ref().and_then(|dump| Garc::open(&dump.archive(MOVES)).ok()) else { return false };
-    let Some(Ok(moves)) = garc.first_file(0).map(|bytes| gen6_core::Bundle::parse(bytes.to_vec())) else { return false };
+    let Some(Ok(moves)) = gen6_core::moves::bundle_bytes(&garc).map(gen6_core::Bundle::parse) else { return false };
     moves.resource(move_id).and_then(|data| data.get(TARGET_BYTE)).is_some_and(|target| ON_THE_USER.contains(target))
 }
 
@@ -242,7 +242,7 @@ impl StageViewer {
             return;
         }
         run.seek(&mut self.library, session.sd.as_ref(), self.frame);
-        let surroundings: Surroundings = PLACES[self.place.min(PLACES.len() - 1)];
+        let surroundings: Surroundings = places()[self.place.min(places().len() - 1)];
         let canvas = picture(run, &mut self.library, session.sd.as_ref(), &surroundings, width, width * SCREEN.1 / SCREEN.0);
         let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &canvas.rgba());
         let texture = gen6_ui::textures::load(ctx, "choreography/stage", image, egui::TextureOptions::LINEAR);
@@ -386,15 +386,15 @@ impl StageViewer {
         ui.horizontal_wrapped(|ui| {
             ui.label("Place");
             let response = gen6_ui::menu::ComboBox::from_id_salt("stage_place")
-                .selected_text(PLACES[self.place].name)
+                .selected_text(places()[self.place.min(places().len() - 1)].name)
                 .height(320.0)
                 .show_ui(ui, |ui| {
-                    for (number, place) in PLACES.iter().enumerate() {
+                    for (number, place) in places().iter().enumerate() {
                         gen6_ui::widget::menu_value(ui, &mut self.place, number, place.name);
                     }
                 })
                 .response;
-            let values: Vec<usize> = (0..PLACES.len()).collect();
+            let values: Vec<usize> = (0..places().len()).collect();
             focus::combo_arrows(ui, &response, &mut self.place, &values);
             widget::checkbox(ui, &mut self.smooth, "Smoother edges (slower)");
             if widget::button(ui, "Read the files again") {
