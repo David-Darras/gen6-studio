@@ -386,6 +386,11 @@ enum Data {
 
 /// The bytes of a motion of `frames` frames. A bone without curves keeps its pose of rest.
 pub fn write_motion(order: &[(String, Option<usize>)], frames: usize, bones: &HashMap<String, BoneCurves>) -> Vec<u8> {
+    write_motion_with(order, frames, bones, &[])
+}
+
+/// The same with the keys of the picture channels (eyes, mouth): for each one the frames of the keys after the first and the values.
+pub fn write_motion_with(order: &[(String, Option<usize>)], frames: usize, bones: &HashMap<String, BoneCurves>, channels: &[(Vec<u16>, Vec<u8>)]) -> Vec<u8> {
     let mut curves: Vec<(u32, Data)> = vec![(CURVE_CONSTANT_ZERO, Data::None), (CURVE_CONSTANT_ZERO, Data::None)];
     for (name, _) in order {
         let Some(bone) = bones.get(name) else {
@@ -451,6 +456,22 @@ pub fn write_motion(order: &[(String, Option<usize>)], frames: usize, bones: &Ha
         out.extend_from_slice(&v.to_le_bytes()[..3]);
     }
     let wide = frames > 255;
+    if wide && out.len() % 2 != 0 {
+        out.push(0);
+    }
+    let number = |out: &mut Vec<u8>, v: u16| if wide {
+        if out.len() % 2 != 0 {
+            out.push(0);
+        }
+        out.extend_from_slice(&v.to_le_bytes());
+    } else {
+        out.push(v as u8);
+    };
+    for (keys, values) in channels {
+        number(&mut out, values.len() as u16);
+        keys.iter().for_each(|&k| number(&mut out, k));
+        out.extend_from_slice(values);
+    }
     if wide && out.len() % 2 != 0 {
         out.push(0);
     }

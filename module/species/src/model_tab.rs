@@ -300,6 +300,8 @@ pub struct ModelTab {
     dump_root: Option<String>,
     /// The size factor of an imported model.
     import_scale: f32,
+    /// The change of a motion that the card of the motions proposes.
+    change: MotionChange,
     /// The species, the form and the gender of the import that runs, and of the last import that ended well (the page takes it).
     import_for: Option<(usize, usize, bool)>,
     imported: Option<(usize, usize, bool)>,
@@ -417,7 +419,7 @@ fn save_picture_file(name: &str) -> Option<PathBuf> {
 
 impl Default for ModelTab {
     fn default() -> Self {
-        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
+        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
     }
 }
 
@@ -519,12 +521,95 @@ fn glb_of(loaded: &Loaded) -> Result<Vec<u8>, String> {
 }
 
 /// The .glb file of the model that starts at a file: the model, its pictures and its motions.
-fn glb_of_files(files: &dyn Files, species: usize, slot: u8, first: usize) -> Result<Vec<u8>, String> {
+pub(crate) fn glb_of_files(files: &dyn Files, species: usize, slot: u8, first: usize) -> Result<Vec<u8>, String> {
     let (model, textures) = read_model(files, first, false)?;
     let by_name = textures.iter().map(|texture| (texture.name.clone(), texture.clone())).collect();
     let (battle, amie) = (read_motion_file(files, first + BATTLE_MOTION_OFFSET), read_motion_file(files, first + AMIE_MOTION_OFFSET));
     let endless = read_endless(files, first);
     glb_of(&Loaded { species, form: slot, shiny: false, model, textures, by_name, battle, amie, endless, base_steps: Vec::new(), painted: Vec::new(), base_gpu: Vec::new() })
+}
+
+/// The names of the changes of a motion, and what the number of each one means.
+const CHANGES: [(&str, &str); 5] = [
+    ("Speed", "2 is twice as fast, 0.5 twice as slow."),
+    ("Size of the movements", "0.5 moves half as much, 1.5 half as much again."),
+    ("Smooth the loop", "The end goes back to the start without a jump."),
+    ("Sway", "The bones with this text in their name follow late, like a soft tail. The number is the stiffness, 0 to 1."),
+    ("Copy another motion", "This motion becomes the one that is chosen here."),
+];
+
+/// What the row of the changes of a motion holds.
+struct MotionChange {
+    kind: usize,
+    speed: f32,
+    size: f32,
+    stiffness: f32,
+    bones: String,
+    from: (bool, usize),
+}
+
+impl Default for MotionChange {
+    fn default() -> Self {
+        MotionChange { kind: 0, speed: 1.5, size: 0.7, stiffness: 0.3, bones: "tail".to_string(), from: (true, 0) }
+    }
+}
+
+/// The row that changes the motion that plays. Gives the change when the user asks for it.
+fn change_row(ui: &mut egui::Ui, change: &mut MotionChange, motion: (bool, usize), entries: &[(bool, usize)]) -> Option<(bool, usize, gen6_modelport::edit::Edit)> {
+    use gen6_modelport::edit::Edit;
+    let mut asked = None;
+    ui.horizontal(|ui| {
+        let values: Vec<usize> = (0..CHANGES.len()).collect();
+        let combo = gen6_ui::menu::ComboBox::from_id_salt("motion_change").width(150.0).selected_text(CHANGES[change.kind].0).show_ui(ui, |ui| {
+            for (kind, (name, _)) in CHANGES.iter().enumerate() {
+                if gen6_ui::widget::menu_row(ui, change.kind == kind, *name).clicked() {
+                    change.kind = kind;
+                }
+            }
+        });
+        gen6_ui::focus::combo_arrows(ui, &combo.response, &mut change.kind, &values);
+        match change.kind {
+            0 => {
+                widget::decimal(ui, &mut change.speed, 0.1, 0.1..=4.0);
+            }
+            1 => {
+                widget::decimal(ui, &mut change.size, 0.1, 0.0..=2.0);
+            }
+            3 => {
+                let field = ui.add(egui::TextEdit::singleline(&mut change.bones).desired_width(70.0));
+                widget::register_focusable(ui, field.id, field.rect);
+                widget::decimal(ui, &mut change.stiffness, 0.05, 0.05..=1.0);
+            }
+            4 => {
+                // Only a motion of the same file can be copied.
+                let others: Vec<(bool, usize)> = entries.iter().copied().filter(|e| e.0 == motion.0 && e.1 != motion.1).collect();
+                if !others.contains(&change.from) {
+                    change.from = others.first().copied().unwrap_or(motion);
+                }
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("motion_copy").width(150.0).height(300.0).selected_text(short_motion(change.from.0, change.from.1)).show_ui(ui, |ui| {
+                    for &(battle, index) in &others {
+                        if gen6_ui::widget::menu_row(ui, change.from == (battle, index), short_motion(battle, index)).clicked() {
+                            change.from = (battle, index);
+                        }
+                    }
+                });
+                gen6_ui::focus::combo_arrows(ui, &combo.response, &mut change.from, &others);
+            }
+            _ => {}
+        }
+        if widget::button(ui, "Apply") {
+            let edit = match change.kind {
+                0 => Edit::Speed(f64::from(change.speed)),
+                1 => Edit::Size(f64::from(change.size)),
+                2 => Edit::SmoothLoop,
+                3 => Edit::Sway(f64::from(change.stiffness)),
+                _ => Edit::CopyFrom(change.from.1),
+            };
+            asked = Some((motion.0, motion.1, edit));
+        }
+    });
+    ui.label(widget::hint(CHANGES[change.kind].1));
+    asked
 }
 
 /// The species and the slot of the name of a model file of an export, as in `pm0025_0.glb`.
@@ -1617,6 +1702,15 @@ impl ModelTab {
                         });
                     }
                 }
+                if widget::button(ui, "Import animations") {
+                    if let Some(file) = (self.pick_model_file)() {
+                        let owner = match target {
+                            Target::Pack(species, form) => crate::model_import::Owner::Pack { species: species.clone(), form: *form, model_name: model_name.clone() },
+                            Target::Game(species, slot) => crate::model_import::Owner::Game { species: *species, slot: *slot },
+                        };
+                        request = Some(crate::model_import::Request::Motions { file, owner });
+                    }
+                }
                 if widget::button(ui, "Reset") {
                     request = Some(match target {
                         Target::Pack(species, form) => crate::model_import::Request::Reset { species: species.clone(), form: *form },
@@ -1628,7 +1722,7 @@ impl ModelTab {
             }
         });
         if let Some(request) = request {
-            let is_import = matches!(request, crate::model_import::Request::Import { .. } | crate::model_import::Request::ImportGame { .. });
+            let is_import = matches!(request, crate::model_import::Request::Import { .. } | crate::model_import::Request::ImportGame { .. } | crate::model_import::Request::Motions { .. });
             self.import_for = is_import.then_some((species, self.top_form, self.female));
             let (sender, receiver) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
@@ -1662,6 +1756,7 @@ impl ModelTab {
             }
         }
         let mut chosen: Option<Option<(bool, usize)>> = None;
+        let mut ask = None;
         widget::card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(widget::title("Motion"));
@@ -1714,6 +1809,11 @@ impl ModelTab {
                 });
                 ui.label(widget::hint(&format!("{} frames, {:.1} seconds", playing.motion.frames, playing.motion.frames as f32 / 30.0)));
             }
+            if let Some(playing) = &self.playing {
+                if self.sd_root.is_some() && self.dump_root.is_some() && self.job.is_none() {
+                    ask = change_row(ui, &mut self.change, (playing.battle, playing.index), &entries);
+                }
+            }
         });
         if let Some(choice) = chosen {
             self.playing = choice.and_then(|(battle, index)| {
@@ -1727,6 +1827,27 @@ impl ModelTab {
             self.dirty = true;
             self.refocus();
         }
+        if let Some((battle, index, change)) = ask {
+            self.change_motion(battle, index, change);
+        }
+    }
+
+    /// Changes a motion of the model and writes it in the packs.
+    fn change_motion(&mut self, battle: bool, index: usize, change: gen6_modelport::edit::Edit) {
+        let (Some(sd_root), Some(dump_root), Some(species)) = (self.sd_root.clone(), self.dump_root.clone(), self.loaded.as_ref().map(|l| l.species)) else { return };
+        let Some((target, model_name)) = self.import_target(species) else { return };
+        let owner = match target {
+            Target::Pack(species, form) => crate::model_import::Owner::Pack { species, form, model_name },
+            Target::Game(species, slot) => crate::model_import::Owner::Game { species, slot },
+        };
+        let request = crate::model_import::Request::ChangeMotion { owner, battle, index, change, bones: self.change.bones.clone() };
+        self.import_for = Some((species, self.top_form, self.female));
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(crate::model_import::run(&sd_root, &dump_root, &request));
+        });
+        self.job = Some(receiver);
+        self.status = None;
     }
 
     /// Chooses the frame of the picture: the one that holds the model in 16 poses of the motion that plays.
@@ -2139,7 +2260,7 @@ mod test {
         assert!(reached && tab.zones.as_ref().is_some_and(|(_, present)| !present.is_empty()), "the keys show the touch zones");
         (tab.show_zones, tab.show_uv, tab.show_box, tab.show_skeleton, tab.show_relief) = (false, false, false, false, true);
         // The scale: down past the two rows of check boxes to the row of the buttons, then right to the number.
-        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, ArrowRight, ArrowUp]);
+        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, ArrowRight, ArrowRight, ArrowUp]);
         assert!((tab.import_scale - 1.01).abs() < 0.001, "the keys change the scale: {}", tab.import_scale);
         tab.import_scale = 1.0;
 
@@ -2188,8 +2309,8 @@ mod test {
         assert!(tab.error.is_none(), "{:?}", tab.error);
         assert_eq!(tab.loaded.as_ref().map(|loaded| loaded.model.bones.len()), Some(4), "the skeleton of the file and the root of the game");
 
-        // Reset: the third button of the row.
-        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, egui::Key::Enter]);
+        // Reset: the fourth button of the row.
+        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, ArrowRight, egui::Key::Enter]);
         // The reset is short: it can be done before this line.
         assert!(tab.job.is_some() || tab.status.as_ref().is_some_and(|(_, message)| message.starts_with("The first model is back")), "the keys start the reset: {:?}", tab.status);
         wait(&mut tab);
@@ -2347,5 +2468,44 @@ mod test {
         assert!(!normal.is_empty());
         assert!(normal.iter().any(|c| c[0] > c[2]), "orange: {normal:?}");
         assert!(shiny.iter().any(|c| c[2] > c[0]), "blue: {shiny:?}");
+    }
+}
+
+#[cfg(test)]
+mod change_row_test {
+    use super::*;
+
+    /// With the keys only: the list, the number and the button "Apply" are all reached.
+    #[test]
+    fn the_keys_change_a_motion() {
+        use egui::Key::{ArrowRight, ArrowUp, Enter};
+        let mut change = MotionChange::default();
+        let ctx = egui::Context::default();
+        let press = |change: &mut MotionChange, key: Option<egui::Key>, modifiers: egui::Modifiers| {
+            let mut input = egui::RawInput { modifiers, screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0))), ..Default::default() };
+            input.events.extend(key.map(|key| egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers }));
+            let mut asked = None;
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    widget::set_page_focus(ctx, true);
+                    widget::update_navigation(ui);
+                    asked = change_row(ui, change, (true, 0), &[(true, 0), (true, 1)]);
+                });
+            });
+            asked
+        };
+        let (none, control) = (egui::Modifiers::NONE, egui::Modifiers::COMMAND);
+        press(&mut change, None, none);
+        press(&mut change, None, none);
+        // Control and right go to the number, up adds a step.
+        for (key, modifiers) in [(ArrowRight, control), (ArrowUp, none)] {
+            press(&mut change, Some(key), modifiers);
+            press(&mut change, None, none);
+        }
+        assert!((change.speed - 1.6).abs() < 0.001, "the keys change the speed: {}", change.speed);
+        press(&mut change, Some(ArrowRight), control);
+        press(&mut change, None, none);
+        let asked = press(&mut change, Some(Enter), none);
+        assert!(matches!(asked, Some((true, 0, gen6_modelport::edit::Edit::Speed(_)))), "{asked:?}");
     }
 }

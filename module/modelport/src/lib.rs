@@ -31,9 +31,11 @@
 pub mod animate;
 pub mod bch;
 pub mod convert;
+pub mod edit;
 pub mod files;
 pub mod geometry;
 pub mod gltf;
+pub mod merge;
 pub mod model;
 pub mod motion;
 pub mod outline;

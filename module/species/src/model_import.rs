@@ -34,6 +34,10 @@ pub enum Request {
     Import { file: PathBuf, species: Ref, form: u16, model_name: String, scale: f64 },
     /// Keeps a picture of a model of the game that the user painted again (`None` goes back to the picture of the game).
     Picture { picture: gen6_pack::library::ModelPicture, rgba: Option<Vec<u8>> },
+    /// Replaces only the motions of a model by the animations of a glTF file with the same skeleton.
+    Motions { file: PathBuf, owner: Owner },
+    /// Changes one motion of a model: its speed, its size, its loop, a sway, the motion of another place.
+    ChangeMotion { owner: Owner, battle: bool, index: usize, change: gen6_modelport::edit::Edit, bones: String },
     /// Puts the model that the pack shipped back.
     Reset { species: Ref, form: u16 },
     /// Replaces a model of a species of the game (`slot` 0 is the normal model).
@@ -162,34 +166,45 @@ fn keep_shiny(files: &mut [Vec<u8>], before: &Colours) -> Result<usize, String> 
 }
 
 /// The files of a model of the game that hold its colors.
+#[cfg(test)]
 fn game_colours(archive: &Garc, species: u32, slot: usize) -> Result<Colours, String> {
     let base = first_file(archive, species)? + slot * 8;
     Ok(Colours { model: game_file(archive, base + SHAPE)?, pictures: game_file(archive, base + PICTURES)?, shiny: game_file(archive, base + SHINY_PICTURES)? })
 }
 
-/// The colors of the models that the target of an import has: the models of the packs first (the newest first), then the model of
-/// the game.
-fn colours_before(library: &Library, archive: &Garc, request: &Request) -> Vec<Colours> {
-    let of_files = |files: Vec<Vec<u8>>| Some(Colours { model: files.get(SHAPE)?.clone(), pictures: files.get(PICTURES)?.clone(), shiny: files.get(SHINY_PICTURES)?.clone() });
-    let of_game = |species: u32, slot: usize| game_colours(archive, species, slot).ok();
+/// The model that an import of animations goes to.
+pub enum Owner {
+    /// A model of the packs (a species or a form that Studio added, or a form of a species of the game).
+    Pack { species: Ref, form: u16, model_name: String },
+    /// A model of a species of the game.
+    Game { species: u16, slot: u8 },
+}
+
+/// The files of the models that a model of the packs or of the game has: the models of the packs first (the newest first), then
+/// the model of the game. The first one is the model that the game shows.
+fn files_before(library: &Library, archive: &Garc, owner: &Owner) -> Vec<Vec<Vec<u8>>> {
+    let of_game = |species: u32, slot: usize| -> Option<Vec<Vec<u8>>> {
+        let base = first_file(archive, species).ok()? + slot * 8;
+        (0..8).map(|k| game_file(archive, base + k).ok()).collect()
+    };
     let mut found = Vec::new();
-    match request {
-        Request::ImportGame { species, slot, .. } => {
+    match owner {
+        Owner::Game { species, slot } => {
             for pack in library.packs.iter().rev() {
                 for replacement in pack.replacements.iter().filter(|r| r.species == *species && r.slot == *slot) {
-                    found.extend(pack.read_model(&replacement.model).ok().and_then(of_files));
+                    found.extend(pack.read_model(&replacement.model).ok());
                 }
             }
             found.extend(of_game(u32::from(*species), usize::from(*slot)));
         }
-        Request::Import { species, form, .. } => {
+        Owner::Pack { species, form, .. } => {
             for pack in library.packs.iter().rev() {
                 let own = match (species, *form) {
                     (Ref::Key(name), 0) => pack.species.iter().find(|s| s.name == *name).map(|s| Some(&s.model)),
                     _ => pack.forms.iter().find(|f| f.species == *species && f.form == *form).map(|f| f.model.as_ref()),
                 };
                 match own.flatten() {
-                    Some(ModelRef::File { file }) => found.extend(pack.read_model(file).ok().and_then(of_files)),
+                    Some(ModelRef::File { file }) => found.extend(pack.read_model(file).ok()),
                     Some(ModelRef::Native { native }) => found.extend(of_game(u32::from(*native), 0)),
                     None => {}
                 }
@@ -198,9 +213,51 @@ fn colours_before(library: &Library, archive: &Garc, request: &Request) -> Vec<C
                 found.extend(of_game(u32::from(*number), usize::from(*form)));
             }
         }
-        _ => {}
     }
     found
+}
+
+/// The colors of the models that the target of an import has.
+fn colours_before(library: &Library, archive: &Garc, request: &Request) -> Vec<Colours> {
+    let owner = match request {
+        Request::ImportGame { species, slot, .. } => Owner::Game { species: *species, slot: *slot },
+        Request::Import { species, form, model_name, .. } => Owner::Pack { species: species.clone(), form: *form, model_name: model_name.clone() },
+        _ => return Vec::new(),
+    };
+    let of_files = |files: Vec<Vec<u8>>| Some(Colours { model: files.get(SHAPE)?.clone(), pictures: files.get(PICTURES)?.clone(), shiny: files.get(SHINY_PICTURES)?.clone() });
+    files_before(library, archive, &owner).into_iter().filter_map(of_files).collect()
+}
+
+/// Writes the files of a model in the packs.
+fn write_owner(library: &mut Library, sd: &SdCard, owner: &Owner, files: Vec<Vec<u8>>) -> Result<(), String> {
+    match owner {
+        Owner::Pack { species, form, model_name } => library.set_form_model(sd, species, *form, Some(files), model_name),
+        Owner::Game { species, slot } => library.replace_game_model(sd, *species, *slot, Some(files)),
+    }
+}
+
+/// The places of the motion files among the files of a model.
+const MOTION_FILES: [(usize, bool); 2] = [(5, true), (6, false)];
+
+/// Replaces the motions of a model by the animations of a glTF file. Gives the files and the names of the motions that changed.
+fn with_motions(mut files: Vec<Vec<u8>>, source: &gen6_modelport::gltf::Source) -> Result<(Vec<Vec<u8>>, Vec<String>), String> {
+    let mut changed = Vec::new();
+    for (place, battle) in MOTION_FILES {
+        let file = files.get(place).ok_or("The model has no motions.")?;
+        let prefix = if battle { "Battle · " } else { "Pokémon-Amie · " };
+        if !source.animations.iter().any(|a| a.name.rsplit('|').next().is_some_and(|n| n.starts_with(prefix))) {
+            continue;
+        }
+        let mut entries: Vec<Vec<u8>> = gen6_modelport::pc::entries(file)?.into_iter().map(<[u8]>::to_vec).collect();
+        let first = entries.first_mut().ok_or("A motion file of the model is empty.")?;
+        let merged = gen6_modelport::merge::merge(first, source, battle)?;
+        if !merged.changed.is_empty() {
+            *first = merged.bytes;
+            files[place] = gen6_modelport::pc::pack(&entries);
+            changed.extend(merged.changed);
+        }
+    }
+    Ok((files, changed))
 }
 
 /// Does the work and writes everything on the SD card (the pack, the registry, the table and the model files of the plugin).
@@ -241,6 +298,29 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
             };
             let notes = if notes.is_empty() { String::new() } else { format!(" Check: {}", notes.join(" ")) };
             format!("Imported {}. {colours}{notes}", file.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default())
+        }
+        Request::Motions { file, owner } => {
+            let source = gen6_modelport::gltf::read(file)?;
+            let archive = Garc::open(&dump.archive(8))?;
+            let files = files_before(&library, &archive, owner).into_iter().next().ok_or("This model was not found.")?;
+            let (files, changed) = with_motions(files, &source)?;
+            if changed.is_empty() {
+                return Ok("Nothing changed: no animation of the file differs from a motion of this model. The animations have the names of the motions, as in an exported file.".to_string());
+            }
+            write_owner(&mut library, &sd, owner, files)?;
+            format!("{} motion(s) changed: {}.", changed.len(), changed.join(", "))
+        }
+        Request::ChangeMotion { owner, battle, index, change, bones } => {
+            let archive = Garc::open(&dump.archive(8))?;
+            let mut files = files_before(&library, &archive, owner).into_iter().next().ok_or("This model was not found.")?;
+            let place = MOTION_FILES.iter().find(|m| m.1 == *battle).map_or(5, |m| m.0);
+            let file = files.get(place).ok_or("The model has no motions.")?;
+            let mut entries: Vec<Vec<u8>> = gen6_modelport::pc::entries(file)?.into_iter().map(<[u8]>::to_vec).collect();
+            let first = entries.first_mut().ok_or("A motion file of the model is empty.")?;
+            *first = gen6_modelport::edit::edit(first, *index, *change, bones)?;
+            files[place] = gen6_modelport::pc::pack(&entries);
+            write_owner(&mut library, &sd, owner, files)?;
+            format!("{} is changed.", gen6_modelport::animate::motion_name(*battle, *index))
         }
         Request::Reset { species, form } => {
             library.set_form_model(&sd, species, *form, None, "")?;
@@ -287,6 +367,56 @@ mod test {
         fn get(&self, id: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
             self.0.get(id).map(|f| std::borrow::Cow::Borrowed(f.as_slice()))
         }
+    }
+
+    /// With the dump of the game: animations that do not change a model leave it, and a changed one changes its motion file only.
+    #[test]
+    fn the_motions_of_an_export_change_nothing() {
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
+        let archive = Garc::open(&Dump::open(&dump_root).unwrap().archive(8)).unwrap();
+        let base = first_file(&archive, 25).unwrap();
+        let files: Vec<Vec<u8>> = (0..8).map(|k| game_file(&archive, base + k).unwrap()).collect();
+        let glb = crate::model_tab::glb_of_files(&VecFiles(files.clone()), 25, 0, 0).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
+        let (after, changed) = with_motions(files.clone(), &source).unwrap();
+        assert!(changed.is_empty(), "{changed:?}");
+        assert!(after == files);
+        // A motion that moves a bone differently.
+        let mut edited = source.clone();
+        let animation = edited.animations.iter_mut().find(|a| a.name == "Battle · Idle A").unwrap();
+        let waist = source.nodes.iter().position(|n| n.name == "Waist").unwrap();
+        let channel = animation.channels.iter_mut().find(|c| c.node == waist && c.path == gen6_modelport::gltf::Path3::Translation).unwrap();
+        channel.values.chunks_mut(3).for_each(|v| v[1] += 3.0);
+        let (after, changed) = with_motions(files.clone(), &edited).unwrap();
+        assert_eq!(changed, ["Battle · Idle A"]);
+        for k in 0..8 {
+            assert_eq!(after[k] == files[k], k != 5, "file {k}");
+        }
+    }
+
+    /// With the dump of the game: a change of a motion of a species of the game is written in the packs.
+    #[test]
+    fn a_changed_motion_is_written() {
+        let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
+        let root = std::env::temp_dir().join(format!("gen6_changed_motion_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("sd")).unwrap();
+        let sd = SdCard::open(root.join("sd").to_str().unwrap()).unwrap();
+        let change = gen6_modelport::edit::Edit::Speed(2.0);
+        let request = Request::ChangeMotion { owner: Owner::Game { species: 25, slot: 0 }, battle: true, index: 0, change, bones: String::new() };
+        let message = run(sd.root().to_str().unwrap(), &dump_root, &request).unwrap();
+        assert!(message.ends_with("is changed."), "{message}");
+        let archive = Garc::open(&Dump::open(&dump_root).unwrap().archive(8)).unwrap();
+        let library = Library::open(&sd).unwrap();
+        let files = files_before(&library, &archive, &Owner::Game { species: 25, slot: 0 }).remove(0);
+        let frames = |file: &[u8]| {
+            let data = gen6_modelport::pc::entries(file).unwrap()[0].to_vec();
+            gen6_core::motion::MotionPack::parse(&data).unwrap().motion(0).unwrap().frames
+        };
+        let base = first_file(&archive, 25).unwrap();
+        let before = frames(&game_file(&archive, base + 5).unwrap());
+        assert_eq!(frames(&files[5]), (f32::from(before) / 2.0).round() as u16);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     fn rotation_matrix(e: [f32; 3]) -> [[f32; 3]; 3] {

@@ -153,6 +153,49 @@ fn scale_nodes(model: &Model, clips: &[Clip], first: usize) -> Vec<Option<usize>
         .collect()
 }
 
+/// The frames of the keys to keep: a line between two kept keys is nearer than `tolerance` to every value between them. The
+/// first and the last frame are always kept.
+fn keys_to_keep<const N: usize>(values: &[[f32; N]], tolerance: f32) -> Vec<usize> {
+    let fits = |from: usize, to: usize| {
+        (from + 1..to).all(|f| {
+            let t = (f - from) as f32 / (to - from) as f32;
+            (0..N).all(|k| (values[from][k] + (values[to][k] - values[from][k]) * t - values[f][k]).abs() <= tolerance)
+        })
+    };
+    let mut kept = vec![0];
+    let mut from = 0;
+    for to in 2..values.len() {
+        if !fits(from, to) {
+            from = to - 1;
+            kept.push(from);
+        }
+    }
+    if values.len() > 1 {
+        kept.push(values.len() - 1);
+    }
+    kept
+}
+
+/// The keys of a channel: the times and the values, with only the keys that are needed when `tolerance` is given.
+fn keys<const N: usize>(values: &[[f32; N]], tolerance: Option<f32>, buffer: &mut Buffer, all: usize) -> (usize, usize, Vec<u8>) {
+    let kept: Vec<usize> = match tolerance {
+        Some(tolerance) => keys_to_keep(values, tolerance),
+        None => (0..values.len()).collect(),
+    };
+    let data = bytes_of_f32(kept.iter().flat_map(|&f| values[f]));
+    if kept.len() == values.len() {
+        return (all, kept.len(), data);
+    }
+    let view = buffer.view(&bytes_of_f32(kept.iter().map(|&f| f as f32 / 30.0)), None);
+    let last = (values.len() - 1) as f32 / 30.0;
+    let input = buffer.accessor(view, 5126, kept.len(), "SCALAR", &format!(",\"min\":[0],\"max\":[{last}]"));
+    (input, kept.len(), data)
+}
+
+/// How far a line between two keys can be from the motion: positions in units of the model, quaternions, scales. Small enough
+/// that a file that is exported and imported without a change changes no motion.
+const KEY_TOLERANCES: [f32; 3] = [0.003, 0.00006, 0.0002];
+
 /// The animations of the file: for each clip and each bone that it moves, a channel for its translation, its rotation and its
 /// scale. A bone with a node above it (`above`) gives its translation to that node, which also takes the scale of the parent out.
 fn animations(model: &Model, clips: &[Clip], above: &[Option<usize>], buffer: &mut Buffer) -> Vec<String> {
@@ -168,31 +211,41 @@ fn animations(model: &Model, clips: &[Clip], above: &[Option<usize>], buffer: &m
                 continue;
             }
             let at = |frame: &Vec<Option<BoneValues>>| frame.get(bone).copied().flatten().unwrap_or(BoneValues { translation: model.bones[bone].translation, rotation: gen6_core::posing::rotation_zyx(model.bones[bone].rotation), scale: model.bones[bone].scale });
-            let translations = bytes_of_f32(clip.frames.iter().flat_map(|f| at(f).translation));
-            let scales = bytes_of_f32(clip.frames.iter().flat_map(|f| at(f).scale));
+            let translations: Vec<[f32; 3]> = clip.frames.iter().map(|f| at(f).translation).collect();
+            let scales: Vec<[f32; 3]> = clip.frames.iter().map(|f| at(f).scale).collect();
             // The quaternions keep the same sign from one frame to the next (else the viewers turn the long way).
             let mut previous: Option<[f32; 4]> = None;
-            let rotations = bytes_of_f32(clip.frames.iter().flat_map(|f| {
+            let rotations: Vec<[f32; 4]> = clip.frames.iter().map(|f| {
                 let mut q = quaternion(&Affine::new([0.0; 3], at(f).rotation, [1.0; 3]).0);
                 if previous.is_some_and(|p| p.iter().zip(&q).map(|(a, b)| a * b).sum::<f32>() < 0.0) {
                     q = q.map(|v| -v);
                 }
                 previous = Some(q);
                 q
-            }));
+            }).collect();
             let holder = above[bone].unwrap_or(bone);
-            let mut outputs = vec![(holder, "translation", translations, "VEC3"), (bone, "rotation", rotations, "VEC4"), (bone, "scale", scales, "VEC3")];
+            // A bone with a node above it keeps every key: the reader puts the two nodes together key by key.
+            let tolerance = |k: usize| above[bone].is_none().then_some(KEY_TOLERANCES[k]);
+            let count = clip.frames.len();
+            let mut outputs = Vec::new();
+            for (node, path, (input, count, data), kind) in [
+                (holder, "translation", keys(&translations, tolerance(0), buffer, input), "VEC3"),
+                (bone, "rotation", keys(&rotations, tolerance(1), buffer, input), "VEC4"),
+                (bone, "scale", keys(&scales, tolerance(2), buffer, input), "VEC3"),
+            ] {
+                outputs.push((node, path, input, count, data, kind));
+            }
             if let (Some(node), Some(parent)) = (above[bone], model.bones[bone].parent) {
                 // The scale of the parent at each frame. A bone that the motion does not move keeps the scale of the rest pose.
                 let undone = bytes_of_f32(clip.frames.iter().flat_map(|f| {
                     let moved = f.get(bone).copied().flatten().and(f.get(parent).copied().flatten());
                     opposite(moved.map_or(model.bones[parent].scale, |v| v.scale))
                 }));
-                outputs.push((node, "scale", undone, "VEC3"));
+                outputs.push((node, "scale", input, count, undone, "VEC3"));
             }
-            for (node, path, data, kind) in outputs {
+            for (node, path, input, count, data, kind) in outputs {
                 let view = buffer.view(&data, None);
-                let output = buffer.accessor(view, 5126, clip.frames.len(), kind, "");
+                let output = buffer.accessor(view, 5126, count, kind, "");
                 samplers.push(format!("{{\"input\":{input},\"output\":{output},\"interpolation\":\"LINEAR\"}}"));
                 channels.push(format!("{{\"sampler\":{},\"target\":{{\"node\":{node},\"path\":\"{path}\"}}}}", samplers.len() - 1));
             }
@@ -695,7 +748,8 @@ mod test {
                         worst = (0..3).fold(worst, |w, k| w.max((vertex.position[k] - position[k]).abs()));
                     }
                 }
-                assert!(worst < 0.01, "species {species} frame {frame}: a vertex is {worst} away");
+                // The units are centimetres. The export keeps only the keys that are needed, so a fifth of a millimetre is allowed.
+                assert!(worst < 0.02, "species {species} frame {frame}: a vertex is {worst} away");
             }
         }
     }
@@ -743,14 +797,27 @@ mod test {
             let mut values: Vec<[[f32; 4]; 3]> = nodes.iter().map(|n| [read(n, "translation", [0.0; 4]), read(n, "rotation", [0.0, 0.0, 0.0, 1.0]), read(n, "scale", [1.0; 4])]).collect();
             let animation = self.json["animations"].as_array().unwrap().iter().find(|a| a["name"] == name).expect("the animation");
             for channel in animation["channels"].as_array().unwrap() {
-                let output = self.numbers(&animation["samplers"][channel["sampler"].as_u64().unwrap() as usize]["output"]);
+                let sampler = &animation["samplers"][channel["sampler"].as_u64().unwrap() as usize];
+                let output = self.numbers(&sampler["output"]);
+                // The file keeps only the keys that are needed: a line goes from one to the next.
+                let times = self.numbers(&sampler["input"]);
                 let (path, width) = match channel["target"]["path"].as_str().unwrap() {
                     "translation" => (0, 3),
                     "rotation" => (1, 4),
                     _ => (2, 3),
                 };
                 let target = &mut values[channel["target"]["node"].as_u64().unwrap() as usize][path];
-                target[..width].copy_from_slice(&output[frame * width..(frame + 1) * width]);
+                let time = frame as f32 / 30.0;
+                let after = times.iter().position(|&t| t >= time - 1e-4).unwrap_or(times.len() - 1);
+                let before = if times[after] - time < 1e-4 { after } else { after - 1 };
+                let part = if before == after { 0.0 } else { (time - times[before]) / (times[after] - times[before]) };
+                for k in 0..width {
+                    target[k] = output[before * width + k] * (1.0 - part) + output[after * width + k] * part;
+                }
+                if path == 1 {
+                    let length = target.iter().map(|v| v * v).sum::<f32>().sqrt();
+                    target.iter_mut().for_each(|v| *v /= length);
+                }
             }
             let mut parents = vec![None; nodes.len()];
             for (parent, node) in nodes.iter().enumerate() {
