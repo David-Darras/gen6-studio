@@ -514,6 +514,10 @@ mod test {
     fn the_title_screens_are_drawn() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
+        // The numbers of the files of the title screens are the ones of Omega Ruby and Alpha Sapphire.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let session = Session { dump: Some(dump.clone()), ..Session::default() };
         let garc = Garc::open(&dump.archive(162)).unwrap();
         let mut library = Library::default();

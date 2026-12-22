@@ -51,6 +51,8 @@ pub struct MoveChoreography {
     tail: Vec<u8>,
     /// The file has the numbers of X and Y.
     x_y: bool,
+    /// The file is a cutscene, not the choreography of a move.
+    cutscene: bool,
 }
 
 /// A value of a parameter.
@@ -82,9 +84,19 @@ pub fn kinds() -> &'static [StepKind] {
     }
 }
 
-/// The choreographies of the current game have the numbers of X and Y. The cutscenes do not use them.
+/// The files of the current game have the numbers of X and Y.
 fn is_x_y() -> bool {
-    !demo::active() && gen6_core::game::Game::current().is_x_y()
+    gen6_core::game::Game::current().is_x_y()
+}
+
+/// The type and the size of the values of a number of a file of X and Y.
+fn read_x_y(cutscene: bool, file_kind: u16) -> Option<(u16, usize)> {
+    if cutscene { demo::read_x_y(file_kind) } else { xy::read(file_kind) }
+}
+
+/// The number in a file of X and Y and the size of the values of a type.
+fn written_x_y(cutscene: bool, kind: u16) -> Option<(u16, usize)> {
+    if cutscene { demo::written_x_y(kind) } else { xy::written(kind) }
 }
 
 /// The size of the values of a type of step.
@@ -102,7 +114,7 @@ impl MoveChoreography {
         let mut header = [0u8; FILE_HEADER];
         header[..4].copy_from_slice(&0x4453_4553u32.to_le_bytes());
         header[4..8].copy_from_slice(&2i32.to_le_bytes());
-        MoveChoreography { header, steps: Vec::new(), tail: (-1i32).to_le_bytes().to_vec(), x_y: is_x_y() }
+        MoveChoreography { header, steps: Vec::new(), tail: (-1i32).to_le_bytes().to_vec(), x_y: is_x_y(), cutscene: demo::active() }
     }
 
     /// Reads a file.
@@ -130,7 +142,7 @@ impl MoveChoreography {
             }
             let kind = u16::from_le_bytes([bytes[at + 12], bytes[at + 13]]);
             let unknown = || format!("The type of step {kind} is not known (byte {at}).");
-            let (kind, size) = if x_y { xy::read(kind).ok_or_else(unknown)? } else { (kind, size_of(kind).ok_or_else(unknown)?) };
+            let (kind, size) = if x_y { read_x_y(demo::active(), kind).ok_or_else(unknown)? } else { (kind, size_of(kind).ok_or_else(unknown)?) };
             let end = at + STEP_HEADER + size;
             if end > bytes.len() {
                 return Err(format!("A step of the type {kind} is cut at the byte {at}."));
@@ -142,7 +154,7 @@ impl MoveChoreography {
             }
             at = end;
         }
-        Ok(MoveChoreography { header, steps, tail: bytes[at..].to_vec(), x_y })
+        Ok(MoveChoreography { header, steps, tail: bytes[at..].to_vec(), x_y, cutscene: demo::active() })
     }
 
     /// The bytes of the file.
@@ -154,7 +166,7 @@ impl MoveChoreography {
             out.extend_from_slice(&step.group.to_le_bytes());
             out.extend_from_slice(&step.condition.to_le_bytes());
             // `new_step` makes no step that the game does not have.
-            let (kind, size) = self.x_y.then(|| xy::written(step.kind)).flatten().unwrap_or((step.kind, step.data.len()));
+            let (kind, size) = self.x_y.then(|| written_x_y(self.cutscene, step.kind)).flatten().unwrap_or((step.kind, step.data.len()));
             out.extend_from_slice(&kind.to_le_bytes());
             out.extend_from_slice(&step.data[..size.min(step.data.len())]);
         }
@@ -220,7 +232,7 @@ impl MoveChoreography {
     /// A new step of a type, with the parameters at 0 (a bool at false, a float at 0).
     pub fn new_step(kind: u16, start: i32, end: i32) -> Option<Step> {
         let size = size_of(kind)?;
-        if is_x_y() && xy::written(kind).is_none() {
+        if is_x_y() && written_x_y(demo::active(), kind).is_none() {
             return None;
         }
         Some(Step { start, end, group: 0, condition: 0, kind, data: vec![0; size] })
@@ -277,7 +289,7 @@ mod test {
         let kind = schema::KINDS.iter().find(|k| k.name == "Effect Spawn").unwrap();
         let mut step = MoveChoreography::new_step(kind.number, 15, 60).unwrap();
         step.set_value(&kind.params[0], &Value::Int(123));
-        let choreography = MoveChoreography { header: bytes.clone().try_into().unwrap(), steps: vec![step], tail: Vec::new(), x_y: false };
+        let choreography = MoveChoreography { header: bytes.clone().try_into().unwrap(), steps: vec![step], tail: Vec::new(), x_y: false, cutscene: false };
         let mut written = choreography.to_bytes();
         written.extend_from_slice(&(-1i32).to_le_bytes());
         let read = MoveChoreography::parse(&written).unwrap();
@@ -306,7 +318,7 @@ mod test {
     fn a_step_goes_to_the_place_of_its_first_frame() {
         let starts = |c: &MoveChoreography| c.steps.iter().map(|s| (s.start, s.group)).collect::<Vec<_>>();
         let step = |start, group| Step { group, ..MoveChoreography::new_step(0, start, start).unwrap() };
-        let mut choreography = MoveChoreography { header: [0; FILE_HEADER], steps: vec![step(0, 1), step(5, 2), step(5, 3), step(10, 4), step(5, 5)], tail: Vec::new(), x_y: false };
+        let mut choreography = MoveChoreography { header: [0; FILE_HEADER], steps: vec![step(0, 1), step(5, 2), step(5, 3), step(10, 4), step(5, 5)], tail: Vec::new(), x_y: false, cutscene: false };
         // A step added at the end goes after the steps of its frame.
         assert_eq!(choreography.put_in_order(4), 3);
         assert_eq!(starts(&choreography), [(0, 1), (5, 2), (5, 3), (5, 5), (10, 4)]);

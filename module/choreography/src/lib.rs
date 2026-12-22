@@ -406,7 +406,7 @@ impl Choreography {
         // The menu counts from 1: the name at the place n is the one of the file n + 1.
         if self.demo {
             // The first file of the sequences is the number 0.
-            self.names = (0..garc.file_count()).map(|file| demo::FILE_NAMES.get(file).map_or_else(|| format!("Cutscene {file}"), |name| name.to_string())).collect();
+            self.names = (0..garc.file_count()).map(|file| demo::file_name(file).map_or_else(|| format!("Cutscene {file}"), str::to_string)).collect();
             return;
         }
         self.names = (1..garc.file_count()).map(file_label).collect();
@@ -1901,13 +1901,13 @@ mod sequence_test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(demo::ARCHIVE)).unwrap();
-        assert_eq!(garc.file_count(), demo::FILE_NAMES.len());
+        assert_eq!(garc.file_count(), if gen6_core::game::Game::current().is_x_y() { 66 } else { demo::FILE_NAMES.len() });
         let _mode = demo::Mode::enter(true);
         let mut unknown = std::collections::BTreeSet::new();
         for file in 0..garc.file_count() {
             let bytes = garc.first_file_decompressed(file).unwrap();
-            let sequence = MoveChoreography::parse(&bytes).unwrap_or_else(|e| panic!("{} ({file}): {e}", demo::FILE_NAMES[file]));
-            assert_eq!(sequence.to_bytes(), bytes, "{} is written again with the same bytes", demo::FILE_NAMES[file]);
+            let sequence = MoveChoreography::parse(&bytes).unwrap_or_else(|e| panic!("{} ({file}): {e}", demo::file_name(file).unwrap_or("a cutscene")));
+            assert_eq!(sequence.to_bytes(), bytes, "{} is written again with the same bytes", demo::file_name(file).unwrap_or("a cutscene"));
             unknown.extend(sequence.steps.iter().filter(|s| move_choreography::kind_of(s.kind).is_some_and(|k| k.name.starts_with("Step "))).map(|s| s.kind));
         }
         eprintln!("SEQUENCE unnamed types used: {unknown:?}");

@@ -98,6 +98,85 @@ pub fn size_of(kind: u16) -> Option<usize> {
     SIZES.get(kind as usize).copied()
 }
 
+/// The number that no type has: a type of step that no cutscene file of X and Y uses.
+const X_Y_NONE: u8 = 255;
+
+/// For each number of a cutscene file of X and Y, the number of the type in the list of Omega Ruby and Alpha Sapphire.
+const X_Y_KINDS: &[u8] = &[
+    0, 1, 2, 255, 255, 5, 6, 7, 8, 10, 255, 255, 13, 14, 15, 16, 255, 20, 255, 22, 24, 255, 255, 255, 28, 29, 30, 31,
+    255, 33, 34, 255, 36, 37, 255, 39, 40, 41, 255, 48, 49, 50, 255, 255, 255, 255, 255, 255, 255, 58, 59, 60, 61, 62,
+    63, 64, 255, 66, 67, 255, 69, 255, 71, 72, 73, 255, 75, 76, 77, 78, 255, 81, 255, 255, 255, 85, 86, 255, 89, 255,
+    255, 255, 93, 94, 95, 255, 255, 98, 255, 255, 101, 102, 103, 104, 255, 106, 255, 108, 109, 255, 111, 112, 114, 115,
+    116, 117, 118, 119, 120, 255, 122, 124, 125, 255, 255, 255, 255, 255, 131, 255, 255, 135, 136, 137, 138, 139, 255,
+    255, 255, 143, 255, 148, 255, 150, 255,
+];
+
+/// For each number of a cutscene file of X and Y, the size of the values. It is the start of the values of Omega Ruby and Alpha
+/// Sapphire: some types have more values there.
+const X_Y_SIZES: &[u8] = &[
+    0, 12, 12, 0, 0, 12, 12, 12, 12, 12, 0, 0, 12, 12, 4, 20, 0, 20, 0, 28, 12, 0, 0, 0, 12, 0, 4, 12, 0, 12, 20, 0,
+    28, 16, 0, 48, 20, 20, 0, 8, 8, 8, 0, 0, 0, 0, 0, 0, 0, 12, 8, 8, 4, 8, 12, 12, 0, 12, 4, 0, 32, 0, 16, 12, 12, 0,
+    28, 12, 4, 24, 0, 12, 0, 0, 0, 12, 68, 0, 20, 0, 0, 0, 16, 12, 8, 0, 0, 12, 0, 0, 8, 4, 8, 4, 0, 0, 0, 4, 16, 0,
+    24, 12, 8, 8, 8, 24, 8, 8, 8, 0, 4, 24, 24, 0, 0, 0, 0, 0, 16, 0, 0, 8, 16, 24, 4, 48, 0, 0, 0, 8, 0, 8, 0, 0, 0,
+];
+
+/// The type and the size of the values of a number of a cutscene file of X and Y.
+pub fn read_x_y(file_kind: u16) -> Option<(u16, usize)> {
+    let at = usize::from(file_kind);
+    let kind = *X_Y_KINDS.get(at)?;
+    (kind != X_Y_NONE).then(|| (u16::from(kind), usize::from(X_Y_SIZES[at])))
+}
+
+/// The number in a cutscene file of X and Y and the size of the values of a type, when X and Y have this type.
+pub fn written_x_y(kind: u16) -> Option<(u16, usize)> {
+    let at = X_Y_KINDS.iter().position(|&k| k != X_Y_NONE && u16::from(k) == kind)?;
+    Some((at as u16, usize::from(X_Y_SIZES[at])))
+}
+
+/// The files of X and Y whose content tells what they are.
+const X_Y_FILE_NAMES: &[(usize, &str)] = &[
+    (0, "Pokémon display 1"),
+    (1, "Pokémon display 2"),
+    (2, "Pokémon display 3"),
+    (3, "Pokémon display 4"),
+    (5, "Gym 1 (field)"),
+    (6, "Gym 2 (field)"),
+    (7, "Gym 3 (field)"),
+    (8, "Gym 4 (field)"),
+    (9, "Gym 5 (field)"),
+    (10, "Gym 6 (field)"),
+    (11, "Gym 7 (field)"),
+    (12, "Gym 8 (field)"),
+    (32, "Trade: download"),
+    (33, "Trade: upload"),
+    (34, "Trade: infrared"),
+    (35, "Trade: normal"),
+    (43, "Gym 1 entrance"),
+    (44, "Gym 2 entrance"),
+    (45, "Gym 3 entrance"),
+    (46, "Gym 4 entrance"),
+    (47, "Gym 5 entrance"),
+    (48, "Gym 6 entrance"),
+    (49, "Gym 7 entrance"),
+    (50, "Gym 8 entrance"),
+    (52, "Hatching an egg"),
+    (53, "Evolution"),
+    (54, "Evolution: before"),
+    (55, "Evolution: after"),
+    (56, "Field cut-in"),
+    (57, "Field cut-in with a flash"),
+    (65, "Trade: exchange"),
+];
+
+/// The name of a file of the archive of the cutscenes in the current game, when it is known.
+pub fn file_name(file: usize) -> Option<&'static str> {
+    if gen6_core::game::Game::current().is_x_y() {
+        X_Y_FILE_NAMES.iter().find(|(number, _)| *number == file).map(|&(_, name)| name)
+    } else {
+        FILE_NAMES.get(file).copied()
+    }
+}
+
 /// The names of the files of the archive of the cutscenes, by their number.
 pub const FILE_NAMES: [&str; 87] = [
     "Opening, Omega Ruby",
