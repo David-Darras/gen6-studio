@@ -115,7 +115,11 @@ pub fn render_framed_at(model: &Model, textures: &HashMap<String, Texture>, came
     if factor <= 1 {
         return draw(model, textures, camera, frame, width, height, OUTLINE_PIXELS as usize);
     }
-    let big = draw(model, textures, camera, frame, width * 2, height * 2, OUTLINE_PIXELS as usize * 2);
+    half_size(&draw(model, textures, camera, frame, width * 2, height * 2, OUTLINE_PIXELS as usize * 2), width, height)
+}
+
+/// A picture two times smaller: each pixel is the mean of four.
+fn half_size(big: &[u8], width: usize, height: usize) -> Vec<u8> {
     let mut pixels = vec![0u8; width * height * 4];
     for y in 0..height {
         for x in 0..width {
@@ -141,6 +145,71 @@ pub fn render_framed_at(model: &Model, textures: &HashMap<String, Texture>, came
         }
     }
     pixels
+}
+
+/// Draws each mesh in the colors of the picture of its material, read at the nearest pixel: no light, no mix of the
+/// pictures, no relief. It is for pictures whose colors are values (the touch zones), where a mix of two pixels says
+/// something else. The pictures cover the model as the texture positions of the mesh say, without the transform of the
+/// material. A mesh whose material has no picture in `textures` is not drawn, nor a pixel with no opacity.
+pub fn render_flat(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize) -> Vec<u8> {
+    let (big_width, big_height) = (width * 2, height * 2);
+    let mut pixels = vec![0u8; big_width * big_height * 4];
+    let mut depth = vec![f32::MAX; big_width * big_height];
+    let (centre, radius) = frame;
+    let scale = big_width.min(big_height) as f32 * 0.46 / radius * camera.zoom;
+    let (sin_yaw, cos_yaw) = camera.yaw.sin_cos();
+    let (sin_pitch, cos_pitch) = camera.pitch.sin_cos();
+    let screen_of = |p: [f32; 3]| -> [f32; 3] {
+        let (x, y, z) = (p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]);
+        let (x, z) = (x * cos_yaw + z * sin_yaw, -x * sin_yaw + z * cos_yaw);
+        let (y, z) = (y * cos_pitch - z * sin_pitch, y * sin_pitch + z * cos_pitch);
+        [big_width as f32 / 2.0 - x * scale, big_height as f32 / 2.0 - y * scale, z]
+    };
+    let mut meshes: Vec<_> = model.meshes.iter().filter(|mesh| !mesh.hidden).collect();
+    meshes.sort_by_key(|mesh| mesh.order);
+    for mesh in meshes {
+        let Some(material) = model.materials.get(mesh.material) else { continue };
+        let Some(texture) = textures.get(&material.texture) else { continue };
+        let points: Vec<[f32; 3]> = mesh.vertices.iter().map(|v| screen_of(v.position)).collect();
+        for triangle in &mesh.triangles {
+            let corners = triangle.map(|k| k as usize);
+            if corners.iter().any(|&k| k >= points.len()) {
+                continue;
+            }
+            let [a, b, c] = corners.map(|k| points[k]);
+            let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+            if area.abs() < 1e-6 {
+                continue;
+            }
+            let low = |axis: usize| a[axis].min(b[axis]).min(c[axis]).floor().max(0.0) as usize;
+            let high = |axis: usize, side: usize| a[axis].max(b[axis]).max(c[axis]).ceil().max(0.0).min(side as f32 - 1.0) as usize;
+            for y in low(1)..=high(1, big_height) {
+                for x in low(0)..=high(0, big_width) {
+                    let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                    let w0 = ((b[0] - px) * (c[1] - py) - (c[0] - px) * (b[1] - py)) / area;
+                    let w1 = ((c[0] - px) * (a[1] - py) - (a[0] - px) * (c[1] - py)) / area;
+                    let weights = [w0, w1, 1.0 - w0 - w1];
+                    if weights.iter().any(|&w| w < 0.0) {
+                        continue;
+                    }
+                    let z = weights[0] * a[2] + weights[1] * b[2] + weights[2] * c[2];
+                    let at = y * big_width + x;
+                    // Equal depths too: a part laid on the body (an iris on its eye) comes after it.
+                    if z > depth[at] {
+                        continue;
+                    }
+                    let uv: [f32; 2] = std::array::from_fn(|k| (0..3).map(|corner| weights[corner] * mesh.vertices[corners[corner]].uv[k]).sum());
+                    let color = sample_wrapped(texture, uv[0], uv[1], [2, 2]);
+                    if color[3] < 128 {
+                        continue;
+                    }
+                    depth[at] = z;
+                    pixels[at * 4..at * 4 + 4].copy_from_slice(&[color[0], color[1], color[2], 255]);
+                }
+            }
+        }
+    }
+    half_size(&pixels, width, height)
 }
 
 /// Where a point of the model is in a square picture of `size` pixels (a point of view outside the model). `frame` is the one that the

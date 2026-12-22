@@ -23,9 +23,10 @@ use crate::egg_design::{self, Entry as EggEntry, List as EggList};
 use crate::idle_effect::{self, Entry as IdleEntry, List as IdleList, Played};
 use gen6_core::animation::Look;
 use gen6_core::model::{first_bone_name, parse_model, parse_textures, Model, Texture};
+use crate::touch_zones;
 use gen6_core::motion::{Motion, MotionPack};
 use gen6_core::posing::{posed, posed_worlds, rest_worlds};
-use gen6_core::render::{frame_of, render, render_framed_at, Camera};
+use gen6_core::render::{frame_of, render, render_framed_at, Camera, render_flat};
 use gen6_core::{lz, Bundle, Dump, Garc, SdCard};
 use gen6_ui::task::{Outcome, Progress};
 use gen6_ui::theme::color;
@@ -251,6 +252,10 @@ pub struct ModelTab {
     show_uv: bool,
     /// False to draw the model without the effect of its normal maps.
     show_relief: bool,
+    /// True to show the touch zones of Pokémon-Amie in place of the colors.
+    show_zones: bool,
+    /// The zone pictures of the model that is shown, ready to draw, and the zones that it has. Made when they are shown.
+    zones: Option<(HashMap<String, Texture>, std::collections::BTreeSet<u8>)>,
     /// The pictures of the model with the grid in place of the colors, and what they were made for.
     uv_pictures: Option<(String, HashMap<String, Texture>)>,
     camera: Camera,
@@ -412,7 +417,7 @@ fn save_picture_file(name: &str) -> Option<PathBuf> {
 
 impl Default for ModelTab {
     fn default() -> Self {
-        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
+        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
     }
 }
 
@@ -779,6 +784,7 @@ impl ModelTab {
         }
         let only_shiny = self.loaded.as_ref().is_some_and(|l| l.species == species && l.form == form);
         self.forget_thumbnails();
+        self.zones = None;
         self.dirty = true;
         self.error = None;
         let Some(variant) = self.variants.iter().find(|v| v.slot == form).cloned() else {
@@ -818,6 +824,25 @@ impl ModelTab {
         }
     }
 
+    /// Reads the zone pictures of the model that is shown, when they are asked and not yet read.
+    fn read_zones(&mut self) {
+        if !self.show_zones || self.zones.is_some() {
+            return;
+        }
+        let Some(loaded) = &self.loaded else { return };
+        let Some(variant) = self.variants.iter().find(|v| v.slot == loaded.form) else { return };
+        let Some(archive) = self.files_of(variant.sd) else { return };
+        let zones: HashMap<String, Texture> = parts(archive, variant.file + touch_zones::FILE_OFFSET)
+            .unwrap_or_default()
+            .iter()
+            .flat_map(|part| parse_textures(part).unwrap_or_default())
+            .filter(|texture| texture.name.ends_with(touch_zones::SUFFIX))
+            .map(|texture| (texture.name.clone(), texture))
+            .collect();
+        self.zones = Some(touch_zones::pictures(&loaded.model, &zones));
+        self.dirty = true;
+    }
+
     /// Draws the tab. `form` is the form of the species that the page shows: the model of that form is shown first.
     pub fn ui(&mut self, ui: &mut egui::Ui, species: usize, form: usize) {
         self.retired.tick(ui.ctx());
@@ -846,6 +871,7 @@ impl ModelTab {
         self.top_form = form;
         self.form = own.or(available.first()).map_or(0, |v| v.slot);
         self.load(species, self.form);
+        self.read_zones();
         // Three columns when the window has the room: the picture with what plays and paints the model, the model and what goes
         // with it, then its colors and numbers. A narrower window has the two groups of cards in one column.
         let wide = ui.available_width() >= VIEW_SIZE as f32 + 2.0 * (SIDE_WIDTH + COLUMN_GAP);
@@ -947,12 +973,16 @@ impl ModelTab {
                         }
                     }
                 }
+                let zones = self.zones.as_ref().filter(|_| self.show_zones);
                 let (pixels, frame, height) = match moved {
                     Some(moved) => {
                         let start = std::time::Instant::now();
                         let frame = self.focus.unwrap_or_else(|| frame_of(std::slice::from_ref(&moved)));
                         self.rough = self.slow && self.running;
-                        let pixels = render_framed_at(&moved, shown_pictures, &self.camera, frame, size, size, if self.rough { 1 } else { 2 });
+                        let pixels = match zones {
+                            Some((pictures, _)) => render_flat(&moved, pictures, &self.camera, frame, size, size),
+                            None => render_framed_at(&moved, shown_pictures, &self.camera, frame, size, size, if self.rough { 1 } else { 2 }),
+                        };
                         // A motion with pictures that take too long (the gas of Gastly and Koffing) loses the smoothing, and
                         // gets it again when the pictures are fast enough for it (it costs about four times as much).
                         let took = start.elapsed().as_millis();
@@ -961,11 +991,18 @@ impl ModelTab {
                         }
                         (pixels, frame, idle_effect::model_height(&moved))
                     }
-                    _ => (render(&loaded.model, shown_pictures, &self.camera, size, size), frame_of(std::slice::from_ref(&loaded.model)), idle_effect::model_height(&loaded.model)),
+                    _ => {
+                        let frame = frame_of(std::slice::from_ref(&loaded.model));
+                        let pixels = match zones {
+                            Some((pictures, _)) => render_flat(&loaded.model, pictures, &self.camera, frame, size, size),
+                            None => render(&loaded.model, shown_pictures, &self.camera, size, size),
+                        };
+                        (pixels, frame, idle_effect::model_height(&loaded.model))
+                    }
                 };
                 // The idle effect plays with the model.
                 let pixels = match (&self.idle_played, idle) {
-                    (Some(played), Some(entry)) => {
+                    (Some(played), Some(entry)) if !self.show_zones => {
                         let at = idle_effect::frame_at(self.idle_time, entry.frames, played.length);
                         let surface = color::surface();
                         idle_effect::over_model(&pixels, size, &self.camera, frame, height, played, &entry, at, [surface.r(), surface.g(), surface.b()])
@@ -1019,7 +1056,7 @@ impl ModelTab {
             if self.form <= 1 && available.iter().any(|v| v.slot == 1 && v.label == "Female") {
                 widget::checkbox(ui, &mut self.female, "Female model").on_hover_text("Shows the female model of the normal form.");
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if widget::checkbox(ui, &mut self.shiny, "Shiny").changed() {
                     self.dirty = true;
                 }
@@ -1038,6 +1075,9 @@ impl ModelTab {
                 if widget::checkbox(ui, &mut self.show_skeleton, "Skeleton").on_hover_text("Draws the bones of the model, and a point at each one.").changed() {
                     self.dirty = true;
                 }
+                if widget::checkbox(ui, &mut self.show_zones, "Touch zones").on_hover_text("Colors the model by the parts that Pokémon-Amie knows when the player pets it.").changed() {
+                    self.dirty = true;
+                }
             });
             self.actions_row(ui, species);
         });
@@ -1045,12 +1085,39 @@ impl ModelTab {
             ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }).size(13.5));
         }
         ui.add_space(8.0);
+        self.zone_card(ui);
         self.idle_card(ui, species);
         ui.add_space(8.0);
         self.egg_card(ui, species);
         ui.add_space(8.0);
         self.glow_card(ui, species);
         self.pictures(ui);
+    }
+
+    /// The legend of the touch zones: the zones of the model that is shown, each with its color and what it does.
+    fn zone_card(&mut self, ui: &mut egui::Ui) {
+        if !self.show_zones {
+            return;
+        }
+        let Some((_, present)) = &self.zones else { return };
+        widget::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(widget::title("Touch zones"));
+            let known: Vec<&touch_zones::Zone> = present.iter().filter_map(|&number| touch_zones::ZONES.get(usize::from(number))).collect();
+            if known.is_empty() {
+                ui.label(widget::hint("This model has no touch zones."));
+            }
+            for zone in known {
+                ui.horizontal(|ui| {
+                    let (swatch, _) = ui.allocate_exact_size(egui::Vec2::splat(14.0), egui::Sense::hover());
+                    ui.painter().rect_filled(swatch, egui::Rounding::same(3.0), egui::Color32::from_rgb(zone.color[0], zone.color[1], zone.color[2]));
+                    ui.painter().rect_stroke(swatch, egui::Rounding::same(3.0), egui::Stroke::new(1.0_f32, color::border()));
+                    ui.label(zone.name).on_hover_text(zone.note);
+                });
+                ui.label(widget::hint(zone.note));
+            }
+        });
+        ui.add_space(8.0);
     }
 
     /// The attack of a model of the game that lights a part (a tail, a flame) which the waiting motions leave dark.
@@ -2061,13 +2128,23 @@ mod test {
         press(&mut tab, &[Space]);
         assert!(!tab.shiny && tab.job.is_none());
         assert!(!tab.variants[0].sd, "the model of the game at first");
-        // The scale: down to the row of the buttons, then right to the number.
-        press(&mut tab, &[ArrowDown, ArrowRight, ArrowRight, ArrowRight, ArrowUp]);
+        // The touch zones: in the second row of check boxes.
+        let reached = (0..6).any(|right| {
+            let mut keys = vec![ArrowDown];
+            keys.extend(std::iter::repeat(ArrowRight).take(right));
+            keys.push(Space);
+            press(&mut tab, &keys);
+            tab.show_zones
+        });
+        assert!(reached && tab.zones.as_ref().is_some_and(|(_, present)| !present.is_empty()), "the keys show the touch zones");
+        (tab.show_zones, tab.show_uv, tab.show_box, tab.show_skeleton, tab.show_relief) = (false, false, false, false, true);
+        // The scale: down past the two rows of check boxes to the row of the buttons, then right to the number.
+        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, ArrowRight, ArrowUp]);
         assert!((tab.import_scale - 1.01).abs() < 0.001, "the keys change the scale: {}", tab.import_scale);
         tab.import_scale = 1.0;
 
         // Import: Export, then Import at its right.
-        press(&mut tab, &[ArrowDown, ArrowRight, egui::Key::Enter]);
+        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, egui::Key::Enter]);
         assert!(tab.job.is_some() || tab.status.as_ref().is_some_and(|(_, message)| message.starts_with("Imported")), "the keys start the import: {:?}", tab.status);
         wait(&mut tab);
         assert!(tab.status.as_ref().is_some_and(|(ok, message)| *ok && message.starts_with("Imported")), "{:?}", tab.status);
@@ -2112,7 +2189,7 @@ mod test {
         assert_eq!(tab.loaded.as_ref().map(|loaded| loaded.model.bones.len()), Some(4), "the skeleton of the file and the root of the game");
 
         // Reset: the third button of the row.
-        press(&mut tab, &[ArrowDown, ArrowRight, ArrowRight, egui::Key::Enter]);
+        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, egui::Key::Enter]);
         // The reset is short: it can be done before this line.
         assert!(tab.job.is_some() || tab.status.as_ref().is_some_and(|(_, message)| message.starts_with("The first model is back")), "the keys start the reset: {:?}", tab.status);
         wait(&mut tab);

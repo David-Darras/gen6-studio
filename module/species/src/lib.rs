@@ -53,6 +53,7 @@ mod pokedex_data;
 mod table;
 mod text_csv;
 mod text_tab;
+mod touch_zones;
 pub mod menus;
 
 /// The names of the 18 types, in the order of the game: Normal to Fairy.
