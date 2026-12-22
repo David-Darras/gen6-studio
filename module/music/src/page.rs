@@ -142,6 +142,14 @@ pub struct MusicPage {
     status: Option<(bool, String)>,
 }
 
+/// The musics of the game of a dump (`folder` is the folder `sound`), each with the number that the scripts give to play it.
+pub fn musics(folder: &Path) -> Vec<(u32, String)> {
+    let mut found: Vec<(u32, String)> = read_entries(folder).unwrap_or_default().into_iter().filter(|e| !e.jingle && e.id != 0).map(|e| (e.id, e.name)).collect();
+    found.sort_by_key(|m| m.0);
+    found.dedup_by_key(|m| m.0);
+    found
+}
+
 /// Reads the list of the musics and the jingles of the dump.
 fn read_entries(folder: &Path) -> Result<Vec<Entry>, String> {
     let archive = Archive::parse(&std::fs::read(folder.join(gen6_core::game::Game::sound_archive())).map_err(|e| format!("{}: {e}", gen6_core::game::Game::sound_archive()))?)?;

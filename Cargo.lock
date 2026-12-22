@@ -1613,6 +1613,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "gen6-scene"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-music",
+ "gen6-overworld",
+ "gen6-script",
+ "gen6-species-base",
+ "gen6-trainer",
+ "gen6-ui",
+ "gen6-zone",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "gen6-script"
 version = "0.1.0"
 dependencies = [
@@ -1764,6 +1780,7 @@ dependencies = [
  "gen6-packs",
  "gen6-player",
  "gen6-save",
+ "gen6-scene",
  "gen6-script",
  "gen6-shop",
  "gen6-soaring",

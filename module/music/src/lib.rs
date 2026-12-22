@@ -31,7 +31,7 @@ pub mod wav;
 pub mod xy;
 pub mod waves;
 
-pub use page::MusicPage;
+pub use page::{musics, MusicPage};
 
 #[cfg(test)]
 mod test {

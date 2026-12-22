@@ -150,6 +150,10 @@ pub fn changed(garc: &Garc, sd: &SdCard, map: usize, part: Part) -> bool {
 pub fn save(garc: &Garc, sd: &SdCard, map: usize, part: Part, script: &[u8]) -> Result<usize, String> {
     let (now, compressed) = pack(garc, Some(sd), map).ok_or("This map is not in the archive.")?;
     let new = with_script(&now, part, script)?;
+    write_pack(sd, map, new, compressed)
+}
+
+fn write_pack(sd: &SdCard, map: usize, new: Vec<u8>, compressed: bool) -> Result<usize, String> {
     let bytes = if compressed { lz::compress_lz11(&new) } else { new };
     let folder = folder(sd);
     std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -158,6 +162,25 @@ pub fn save(garc: &Garc, sd: &SdCard, map: usize, part: Part, script: &[u8]) -> 
     gen6_overworld::write_index(&folder, map, bytes.len())?;
     sd.mark_changed(&format!("overworld/zone/{map}.bin"))?;
     Ok(bytes.len())
+}
+
+/// Gives the character `number` of a map the script that talking to it starts. Gives the script that it had.
+pub fn set_character_script(garc: &Garc, sd: &SdCard, map: usize, number: u16, script: u16) -> Result<u16, String> {
+    let (now, compressed) = pack(garc, Some(sd), map).ok_or("This map is not in the archive.")?;
+    let (_, parts) = bundle::split(&now)?;
+    let mut events = parts.get(EVENTS).filter(|e| e.len() >= 12).ok_or("This map has no events.")?.to_vec();
+    // The characters come after the signs.
+    let first = 12 + 20 * usize::from(events[4]);
+    let record = (0..usize::from(events[5]))
+        .map(|k| first + 48 * k)
+        .find(|&at| events.get(at..at + 2) == Some(&number.to_le_bytes()[..]))
+        .ok_or_else(|| format!("The map has no character {number}."))?;
+    let field = events.get_mut(record + 10..record + 12).ok_or("The events of this map are damaged.")?;
+    let before = u16::from_le_bytes([field[0], field[1]]);
+    field.copy_from_slice(&script.to_le_bytes());
+    let new = bundle::replace_part_with(&now, EVENTS, &events, 4)?;
+    write_pack(sd, map, new, compressed)?;
+    Ok(before)
 }
 
 /// Gives a map its script of the game again. When the rest of the file is the one of the game, the file leaves the SD card.

@@ -46,6 +46,7 @@ gen6-maison = { path = "module/maison" }
 gen6-training-battle = { path = "module/training_battle" }
 gen6-contest = { path = "module/contest" }
 gen6-story = { path = "module/story" }
+gen6-scene = { path = "module/scene" }
 gen6-fixed = { path = "module/fixed" }
 gen6-script = { path = "module/script" }
 gen6-encounter = { path = "module/encounter" }

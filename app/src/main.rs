@@ -222,6 +222,7 @@ impl App {
             ("Overworld", Box::new(gen6_weather::WeatherPage::overworld())),
             ("Overworld", Box::new(gen6_script::ScriptPage::default())),
             ("Overworld", Box::new(gen6_story::StoryPage::default())),
+            ("Overworld", Box::new(gen6_scene::ScenePage::default())),
             ("Overworld", Box::new(gen6_hidden_item::HiddenItemPage::default())),
             ("Overworld", Box::new(gen6_berry_tree::BerryTreePage::default())),
             ("Overworld", Box::new(gen6_shop::ShopPage::default())),

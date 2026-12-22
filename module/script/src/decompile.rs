@@ -706,9 +706,8 @@ pub fn scripts(amx: &Amx) -> Vec<(u16, usize)> {
     let Ok(list) = decode(&amx.code) else { return Vec::new() };
     let entry = amx.entry.max(0) as usize;
     let name = |at: &Instruction| opcode(at.number).map_or("", |(name, _)| name);
-    let Some(start) = list.iter().position(|at| at.at >= entry) else { return Vec::new() };
-    // The table of the first function: it ends where the next one starts.
-    let Some(table) = list[start..].iter().enumerate().take_while(|(k, at)| *k == 0 || name(at) != "proc").map(|(_, at)| at).find(|at| name(at) == "casetbl") else { return Vec::new() };
+    let Some((_, table)) = crate::build::case_table(&list, entry) else { return Vec::new() };
+    let table = &list[table];
     let c = &table.cells;
     let count = c.first().map_or(0, |&n| n as usize);
     let mut found: Vec<(u16, usize)> = (0..count)

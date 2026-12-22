@@ -329,7 +329,7 @@ impl Viewer {
     }
 
     /// The height of the ground at a place, if there is ground.
-    fn ground_at(&self, x: f32, z: f32) -> Option<f32> {
+    pub(super) fn ground_at(&self, x: f32, z: f32) -> Option<f32> {
         self.pick(Vec3::new(x, 4000.0, z), Vec3::NEG_Y, true).map(|h| h.point.y)
     }
 
@@ -699,6 +699,13 @@ impl Viewer {
             }
         }
         out.extend(prop_parts);
+        out.extend(self.character_meshes(list));
+        out
+    }
+
+    /// The models of characters: for each one its place in the block, its height, its model and its facing.
+    pub(super) fn character_meshes(&mut self, list: Vec<([f32; 2], f32, u16, u8)>) -> Vec<PlacedMesh> {
+        let mut out = Vec::new();
         for (centre, ground, model_id, facing) in list {
             let Some(model) = self.models.load(model_id) else { continue };
             // The model looks toward +z. The numbers are the ones of the plugin:
@@ -1246,7 +1253,7 @@ impl Viewer {
         }
         {
             let mut renderer = state.renderer.write();
-            let Some(gpu) = renderer.callback_resources.get_mut::<Gpu>() else { return };
+            let Some(gpu) = renderer.callback_resources.get_mut::<super::Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
             gpu.neighbours = make_gpu_meshes(&state.device, &state.queue, &gpu.picture_layout, &shifted, &textures);
         }
         // The marks of the objects of the blocks around come with the blocks.

@@ -262,6 +262,7 @@ mod plan;
 mod events_view;
 mod gizmo;
 mod modes;
+mod playback;
 mod transform;
 
 /// What the functions of the viewer need of the window: the graphics.
@@ -455,6 +456,10 @@ impl Gpu {
 }
 
 struct SceneCallback {
+    /// The characters are drawn also without the marks of the events.
+    show_characters: bool,
+    /// The viewer whose map is drawn.
+    key: u32,
     matrix: Mat4,
     visible: Vec<bool>,
     direct_v: bool,
@@ -472,7 +477,7 @@ impl egui_wgpu::CallbackTrait for SceneCallback {
         _encoder: &mut wgpu::CommandEncoder,
         resources: &mut egui_wgpu::CallbackResources,
     ) -> Vec<wgpu::CommandBuffer> {
-        if let Some(gpu) = resources.get::<Gpu>() {
+        if let Some(gpu) = resources.get::<Gpus>().and_then(|all| all.0.get(&self.key)) {
             let mut values = [0f32; 20];
             values[..16].copy_from_slice(&self.matrix.to_cols_array());
             values[16] = if self.direct_v { 1.0 } else { 0.0 };
@@ -489,7 +494,7 @@ impl egui_wgpu::CallbackTrait for SceneCallback {
         pass: &mut wgpu::RenderPass<'static>,
         resources: &egui_wgpu::CallbackResources,
     ) {
-        let Some(gpu) = resources.get::<Gpu>() else { return };
+        let Some(gpu) = resources.get::<Gpus>().and_then(|all| all.0.get(&self.key)) else { return };
         let shown = |i: usize| self.visible.get(i).copied().unwrap_or(true);
         pass.set_bind_group(0, &gpu.uniform_group, &[]);
         // The opaque meshes first: the others are mixed with what is already there.
@@ -526,7 +531,7 @@ impl egui_wgpu::CallbackTrait for SceneCallback {
                 pass.draw(0..*count, 0..1);
             }
         }
-        if self.show_events {
+        if self.show_events || self.show_characters {
             pass.set_pipeline(&gpu.pipeline);
             pass.set_bind_group(0, &gpu.uniform_group, &[]);
             for item in &gpu.placed {
@@ -536,7 +541,7 @@ impl egui_wgpu::CallbackTrait for SceneCallback {
                 pass.set_index_buffer(item.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..item.index_count, 0, 0..1);
             }
-            if let Some((buffer, count)) = &gpu.events {
+            if let Some((buffer, count)) = gpu.events.as_ref().filter(|_| self.show_events) {
                 pass.set_pipeline(&gpu.tiles_pipeline);
                 pass.set_bind_group(0, &gpu.uniform_group, &[]);
                 pass.set_vertex_buffer(0, buffer.slice(..));
@@ -569,6 +574,10 @@ fn name_colour(name: &str) -> [u8; 4] {
     }
     [96 + (h & 0x7f) as u8, 96 + ((h >> 8) & 0x7f) as u8, 96 + ((h >> 16) & 0x7f) as u8, 255]
 }
+
+/// What each viewer has on the graphics card.
+#[derive(Default)]
+struct Gpus(HashMap<u32, Gpu>);
 
 fn build_gpu(state: &egui_wgpu::RenderState, meshes: &[(usize, Mesh)], textures: &HashMap<String, Texture>) -> Gpu {
     let device = &state.device;
@@ -1116,6 +1125,10 @@ enum Action {
 }
 
 pub struct Viewer {
+    /// The place of its meshes on the graphics card.
+    key: u32,
+    /// The camera and the rectangle of the last view of a preview.
+    seen: Option<(Mat4, egui::Rect)>,
     /// The graphics of the window.
     state: egui_wgpu::RenderState,
     editor: Editor,
@@ -1448,7 +1461,9 @@ impl Viewer {
         arc_dir: String,
     ) -> Result<Self, String> {
         let gpu = build_gpu(state, editor.meshes(), &textures);
-        state.renderer.write().callback_resources.insert(gpu);
+        static VIEWERS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let key = VIEWERS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        state.renderer.write().callback_resources.entry::<Gpus>().or_insert_with(Gpus::default).0.insert(key, gpu);
         let rows: Vec<Row> = editor
             .meshes()
             .iter()
@@ -1479,6 +1494,8 @@ impl Viewer {
         events::set_sd_dir(&early_dir);
         let default_dir = early_dir.clone();
         Ok(Viewer {
+            key,
+            seen: None,
             state: state.clone(),
             visible: vec![true; rows.len()],
             rows,
@@ -1599,7 +1616,7 @@ impl Viewer {
         let Some(state) = frame.wgpu_render_state() else { return };
         {
             let mut renderer = state.renderer.write();
-            let Some(gpu) = renderer.callback_resources.get_mut::<Gpu>() else { return };
+            let Some(gpu) = renderer.callback_resources.get_mut::<Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
             let made = make_gpu_meshes(&state.device, &state.queue, &gpu.picture_layout, self.editor.meshes(), &self.textures);
             gpu.meshes = made;
         }
@@ -3060,7 +3077,7 @@ impl Viewer {
         let vertices = self.event_vertices();
         let placed = self.placed_meshes();
         let mut renderer = state.renderer.write();
-        let Some(gpu) = renderer.callback_resources.get_mut::<Gpu>() else { return };
+        let Some(gpu) = renderer.callback_resources.get_mut::<Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
         gpu.set_events(&state.device, &vertices);
         gpu.set_placed_models(&state.device, &state.queue, &placed);
     }
@@ -3089,7 +3106,7 @@ impl Viewer {
         let Some(state) = frame.wgpu_render_state() else { return };
         let placed = self.placed_meshes();
         let mut renderer = state.renderer.write();
-        let Some(gpu) = renderer.callback_resources.get_mut::<Gpu>() else { return };
+        let Some(gpu) = renderer.callback_resources.get_mut::<Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
         gpu.set_geometry(&state.device, self.editor.meshes());
         gpu.set_tiles(&state.device, &self.tile_vertices());
         gpu.set_events(&state.device, &self.event_vertices());
@@ -3995,6 +4012,8 @@ impl Viewer {
             ui.painter().add(egui_wgpu::Callback::new_paint_callback(
                 rect,
                 SceneCallback {
+                    show_characters: false,
+                    key: self.key,
                     matrix: self.matrix,
                     visible: self.visible.clone(),
                     direct_v: self.direct_v,

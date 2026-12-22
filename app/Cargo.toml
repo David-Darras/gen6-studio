@@ -36,6 +36,7 @@ gen6-maison.workspace = true
 gen6-training-battle.workspace = true
 gen6-contest.workspace = true
 gen6-story.workspace = true
+gen6-scene.workspace = true
 gen6-fixed.workspace = true
 gen6-check.workspace = true
 gen6-stage.workspace = true

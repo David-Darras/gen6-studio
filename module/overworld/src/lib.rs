@@ -51,6 +51,94 @@ use std::path::{Path, PathBuf};
 /// The key where the application keeps the graphics of the window, for the pages that draw in 3D.
 pub const RENDER_STATE_KEY: &str = "gen6_wgpu_render_state";
 
+/// A camera of the game: where it is and what it looks at, in the units of the world, and its angle of view in degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shot {
+    pub eye: [f32; 3],
+    pub target: [f32; 3],
+    pub field: f32,
+}
+
+/// A character to draw on a map: its model, its place in tiles of the world and its facing.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Actor {
+    pub model: u16,
+    pub x: f32,
+    pub z: f32,
+    pub facing: u8,
+}
+
+/// A character of the events of a map.
+#[derive(Clone, Copy, Debug)]
+pub struct Person {
+    /// Its number on the map, as the scripts name it.
+    pub number: u16,
+    pub model: u16,
+    pub x: u16,
+    pub z: u16,
+    /// The height of its feet, in units.
+    pub height: f32,
+    pub facing: u8,
+    /// The script that talking to it starts.
+    pub script: u16,
+    pub hide_flag: u16,
+}
+
+/// Who is on a map.
+#[derive(Clone, Debug)]
+pub struct Cast {
+    pub map: usize,
+    pub people: Vec<Person>,
+    /// The places that start a script when the player walks on them: the script, the column and the row.
+    pub starts: Vec<(u16, u16, u16)>,
+    /// The model of the player.
+    pub player: u16,
+}
+
+/// A view of a map that is only looked at, for the pages that play something on it.
+#[derive(Default)]
+pub struct MapPreview {
+    viewer: Option<viewer::Viewer>,
+    error: Option<String>,
+    root: Option<PathBuf>,
+}
+
+impl MapPreview {
+    /// Draws the map in `rect`. Says what happens when the map is not there yet.
+    pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, rect: egui::Rect, map: usize, shot: Option<Shot>, actors: &[Actor]) -> Result<bool, String> {
+        let (Some(dump), Some(sd)) = (session.dump.as_ref(), session.sd.as_ref()) else { return Ok(false) };
+        let root = dump.root().to_path_buf();
+        if self.root.as_deref() != Some(root.as_path()) {
+            *self = MapPreview { root: Some(root.clone()), ..MapPreview::default() };
+        }
+        if self.viewer.is_none() && self.error.is_none() {
+            let gen6 = sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"));
+            let state = ui.ctx().data(|d| d.get_temp::<eframe::egui_wgpu::RenderState>(egui::Id::new(RENDER_STATE_KEY)));
+            match state {
+                Some(state) => match open(&state, &root, &gen6, &sd.overworld_folder(), &sd.local().join("overworld")) {
+                    Ok(viewer) => self.viewer = Some(viewer),
+                    Err(message) => self.error = Some(message),
+                },
+                None => self.error = Some("The graphics card is not available.".into()),
+            }
+        }
+        if let Some(message) = &self.error {
+            return Err(message.clone());
+        }
+        Ok(self.viewer.as_mut().is_some_and(|viewer| viewer.playback(ui, rect, map, shot, actors)))
+    }
+
+    /// The place of the ground under a point of the view: the column, the height in units and the row.
+    pub fn ground_at(&self, at: eframe::egui::Pos2) -> Option<(f32, f32, f32)> {
+        self.viewer.as_ref()?.ground_under(at)
+    }
+
+    /// Who is on the map that is shown.
+    pub fn cast(&self) -> Option<Cast> {
+        self.viewer.as_ref()?.cast()
+    }
+}
+
 /// The World page: the maps of the game, their ground, their objects, their events and their models.
 #[derive(Default)]
 pub struct Overworld {
