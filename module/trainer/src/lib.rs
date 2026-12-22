@@ -265,7 +265,7 @@ impl Trainer {
             self.rows.push(Row { id, name, class });
         }
         // The pictures of the classes, for the menu of the pictures: the classes that use each one.
-        let mut users: Vec<Vec<String>> = vec![Vec::new(); data::PICTURE_COUNT / 3];
+        let mut users: Vec<Vec<String>> = vec![Vec::new(); data::picture_count() / 3];
         for class in 1..data::class_count() {
             if let (Ok(record), Some(name)) = (store.class(sd, class), class_names.get(class)) {
                 if let Some(list) = users.get_mut(record.picture_2d as usize) {
@@ -714,7 +714,7 @@ impl Trainer {
                 ui.end_row();
                 name!(ui, "3D model of the battle", open, game, class.model_3d);
                 let mut model = u32::from(open.class.model_3d);
-                let models: Vec<(u32, String)> = lists::MODELS_3D.iter().map(|&(value, name)| (u32::from(value), name.to_string())).chain([(255, "None (a 2D picture)".to_string())]).collect();
+                let models: Vec<(u32, String)> = lists::models_3d().iter().map(|&(value, name)| (u32::from(value), name.to_string())).chain([(255, "None (a 2D picture)".to_string())]).collect();
                 named_menu(ui, "class_model", &mut model, &models, 260.0);
                 open.class.model_3d = model as u8;
                 ui.end_row();
@@ -1118,11 +1118,16 @@ mod test {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
         }
-        assert_eq!(page.rows.len(), data::TRAINER_COUNT - 1);
-        assert_eq!(page.rows[0].name, "Brendan");
+        let x_y = gen6_core::game::Game::current().is_x_y();
+        assert_eq!(page.rows.len(), data::trainer_count() - 1);
+        if !x_y {
+            assert_eq!(page.rows[0].name, "Brendan");
+        }
         let open = page.open.as_ref().expect("the first trainer is open");
-        assert_eq!((open.id, open.trainer.class, open.team.pokemon.len()), (1, 127, 1));
-        assert_eq!(open.team.pokemon[0].species, 252);
+        if !x_y {
+            assert_eq!((open.id, open.trainer.class, open.team.pokemon.len()), (1, 127, 1));
+            assert_eq!(open.team.pokemon[0].species, 252);
+        }
         assert!(!page.dirty());
     }
 
@@ -1142,6 +1147,7 @@ mod test {
         };
         frames(&mut page, &mut session);
         let first = page.open.as_ref().unwrap().class_names[2].clone();
+        let first_class = page.open.as_ref().unwrap().trainer.class;
         // A class with another name than the one of the first trainer.
         let other = (2..data::CLASS_COUNT).find(|&class| page.store.as_mut().unwrap().game_line(2, data::CLASS_NAMES, class) != first).unwrap();
         page.open.as_mut().unwrap().trainer.class = other as _;
@@ -1153,7 +1159,7 @@ mod test {
         let saved = page.saved.as_ref().unwrap();
         assert!(saved.class == open.class && saved.class_names == open.class_names, "the class itself did not change");
         assert!(page.dirty(), "the trainer changed");
-        page.open.as_mut().unwrap().trainer.class = 127;
+        page.open.as_mut().unwrap().trainer.class = first_class;
         frames(&mut page, &mut session);
         assert!(!page.dirty(), "the first class is back");
     }
@@ -1169,7 +1175,7 @@ mod test {
             if !lists::BATTLE_EFFECTS.iter().any(|(v, _)| *v == c.battle_effect) {
                 unknown.push(format!("class {class}: effect {}", c.battle_effect));
             }
-            if c.model_3d != 255 && !lists::MODELS_3D.iter().any(|(v, _)| *v == c.model_3d) {
+            if c.model_3d != 255 && !lists::models_3d().iter().any(|(v, _)| *v == c.model_3d) {
                 unknown.push(format!("class {class}: model {}", c.model_3d));
             }
             if !lists::MUSIC.iter().any(|(v, _)| u32::from(*v) == c.eye_music & 0xFFFF) {
@@ -1178,7 +1184,7 @@ mod test {
             if c.overworld_model as usize >= gen6_overworld::names::MODEL_NAMES.len() {
                 unknown.push(format!("class {class}: character {}", c.overworld_model));
             }
-            if c.picture_2d as usize >= data::PICTURE_COUNT / 3 {
+            if c.picture_2d as usize >= data::picture_count() / 3 {
                 unknown.push(format!("class {class}: picture {}", c.picture_2d));
             }
         }
@@ -1245,6 +1251,10 @@ Timid Nature
             });
         };
         frame(&mut page, &mut session);
+        let (first_class, first_count, first_level, first_team, first_moves) = {
+            let open = page.open.as_ref().unwrap();
+            (open.trainer.class as usize, open.team.pokemon.len(), open.team.pokemon[0].level, open.team.pokemon.len() + 1, open.team.moves)
+        };
         {
             let open = page.open.as_mut().unwrap();
             open.team.pokemon[0].level = 12;
@@ -1269,7 +1279,7 @@ Timid Nature
         assert!(!page.dirty(), "{:?}", page.status);
         let sd = session.sd.as_ref().unwrap();
         let (trainer, team) = page.store.as_ref().unwrap().trainer(Some(sd), 1).unwrap();
-        assert_eq!((trainer.money, trainer.pokemon_count, trainer.data_type, team.pokemon[1].item), (99, 2, 3, 0x10E));
+        assert_eq!((trainer.money, trainer.pokemon_count, trainer.data_type, team.pokemon[1].item), (99, first_team as u8, 2 + u8::from(first_moves), 0x10E));
         assert_eq!(page.store.as_mut().unwrap().line(Some(sd), 2, data::TRAINER_NAMES, 1), "Ash");
         assert_eq!(Store::changed_trainers(Some(sd)), HashSet::from([1]));
         // The game files that the plugin reads are the ones of the SD card, with their list.
@@ -1281,12 +1291,16 @@ Timid Nature
         assert_eq!(extras.pokemon[1].evs, [0, 252, 0, 0, 4, 252]);
         assert_eq!(page.store.as_mut().unwrap().line(Some(sd), 2, data::MESSAGE_TEXT, 0), "Let us battle!");
         // The class change was written too.
-        assert_eq!(page.store.as_ref().unwrap().class(Some(sd), 127).unwrap().group, 1);
+        assert_eq!(page.store.as_ref().unwrap().class(Some(sd), first_class).unwrap().group, 1);
         let sd = session.sd.clone().unwrap();
         page.reset(&sd);
         let (trainer, team) = page.store.as_ref().unwrap().trainer(Some(&sd), 1).unwrap();
-        assert_eq!((trainer.pokemon_count, team.pokemon[0].level), (1, 5));
-        assert!(Store::changed_trainers(Some(&sd)).is_empty() && Store::changed_classes(Some(&sd)).is_empty(), "the extras go with the trainer");
+        assert_eq!((usize::from(trainer.pokemon_count), team.pokemon[0].level), (first_count, first_level));
+        assert!(Store::changed_trainers(Some(&sd)).is_empty(), "the extras go with the trainer");
+        // The class stays changed until the user asks for it too.
+        page.reset_class = true;
+        page.reset(&sd);
+        assert!(Store::changed_classes(Some(&sd)).is_empty());
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -1301,7 +1315,10 @@ Timid Nature
             image::RgbaImage::from_raw(width as u32, height as u32, rgba).unwrap()
         };
         let apart = |a: &image::RgbaImage, b: &image::RgbaImage| a.pixels().zip(b.pixels()).map(|(a, b)| (f32::from(a[3]) - f32::from(b[3])).abs() / 255.0).sum::<f32>() / (a.width() * a.height()) as f32;
-        for class in [2usize, 10, 40, 100] {
+        // Some pictures are empty files (X and Y have many): four of the others.
+        let drawn: Vec<usize> = (0..data::picture_count() / 3).filter(|&number| store.picture(None, number * 3).is_ok_and(|(_, _, rgba)| rgba.chunks(4).any(|pixel| pixel[3] >= 128))).skip(2).step_by(20).take(4).collect();
+        assert_eq!(drawn.len(), 4);
+        for class in drawn {
             let (body, upper, shadow) = (picture(class * 3), picture(class * 3 + 1), picture(class * 3 + 2));
             // The shadow from the upper body of the game.
             let made = crate::pictures::shadow(&upper);

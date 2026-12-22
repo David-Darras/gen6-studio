@@ -399,6 +399,9 @@ pub const MESSAGE_KINDS: [&str; 21] = [
 /// file 1 of the archive 135. The trainer has a place in the list (a number of 16 bits, 0 for an entry that is not used, else the kind plus
 /// one); the game reads at most 21 entries from there and takes the first entry of each kind. The line of a message is its place in the list.
 pub fn message_lines(offsets: &[u8], table: &[u8], trainer: usize) -> Vec<(usize, usize)> {
+    if crate::game::Game::current().is_x_y() {
+        return message_lines_x_y(offsets, table, trainer);
+    }
     let entry = |bytes: &[u8], at: usize| bytes.get(at * 2..at * 2 + 2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize);
     let Some(start) = entry(offsets, trainer).map(|bytes| bytes / 2) else { return Vec::new() };
     let mut found: Vec<(usize, usize)> = Vec::new();
@@ -412,19 +415,47 @@ pub fn message_lines(offsets: &[u8], table: &[u8], trainer: usize) -> Vec<(usize
     found
 }
 
+/// [`message_lines`] in X and Y: each line of the list has two numbers, the trainer and the kind, and the index of the trainer
+/// is a number of bytes. The lines of a trainer follow each other.
+fn message_lines_x_y(offsets: &[u8], table: &[u8], trainer: usize) -> Vec<(usize, usize)> {
+    let number = |bytes: &[u8], at: usize| bytes.get(at..at + 2).map(|b| usize::from(u16::from_le_bytes([b[0], b[1]])));
+    let Some(start) = number(offsets, trainer * 2).map(|bytes| bytes / 4) else { return Vec::new() };
+    let mut found: Vec<(usize, usize)> = Vec::new();
+    for place in start..table.len() / 4 {
+        if number(table, place * 4) != Some(trainer) {
+            break;
+        }
+        let Some(kind) = number(table, place * 4 + 2) else { break };
+        if kind < MESSAGE_KINDS.len() && !found.iter().any(|(known, _)| *known == kind) {
+            found.push((kind, place));
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
 /// The archive of the 3D models of the battles (five files for each model).
 pub const MODEL_ARCHIVE: usize = 133;
 /// The archive of the pictures of the trainers and their number of files. Each class has three pictures (the whole body and two upper
 /// bodies): the files `3 * picture` to `3 * picture + 2`, where `picture` is [`TrainerClass::picture_2d`].
 pub const PICTURE_ARCHIVE: usize = 160;
 pub const PICTURE_COUNT: usize = 684;
+
+/// The number of files of the pictures in the game that is open.
+pub fn picture_count() -> usize {
+    if crate::game::Game::current().is_x_y() {
+        345
+    } else {
+        PICTURE_COUNT
+    }
+}
 /// The kinds of pictures of a class.
 pub const PICTURE_KINDS: [&str; 3] = ["Whole body", "Upper body", "Shadow"];
 
 /// The file of a picture of a class, when the class has it.
 pub fn picture_file(class: &TrainerClass, kind: usize) -> Option<usize> {
     let file = class.picture_2d as usize * 3 + kind;
-    (kind < 3 && file < PICTURE_COUNT).then_some(file)
+    (kind < 3 && file < picture_count()).then_some(file)
 }
 
 /// The weathers that a team can start with: the value of the file and the name. 255 keeps the weather of the place.
@@ -625,18 +656,18 @@ mod test {
         let data = crate::Garc::open(&dump.archive(DATA_ARCHIVE)).unwrap();
         let teams = crate::Garc::open(&dump.archive(TEAM_ARCHIVE)).unwrap();
         let classes = crate::Garc::open(&dump.archive(CLASS_ARCHIVE)).unwrap();
-        assert_eq!((data.file_count(), teams.file_count(), classes.file_count()), (TRAINER_COUNT, TRAINER_COUNT, CLASS_COUNT));
-        for id in 1..TRAINER_COUNT {
+        assert_eq!((data.file_count(), teams.file_count(), classes.file_count()), (trainer_count(), trainer_count(), class_count()));
+        for id in 1..trainer_count() {
             let bytes = data.first_file(id).unwrap();
             let trainer = TrainerData::from_bytes(bytes).unwrap();
-            assert_eq!(trainer.to_bytes(), &bytes[..DATA_SIZE], "trainer {id}");
-            assert!((trainer.class as usize) < CLASS_COUNT, "trainer {id}");
+            assert_eq!(trainer.to_bytes(), &bytes[..data_size()], "trainer {id}");
+            assert!((trainer.class as usize) < class_count(), "trainer {id}");
             let team_bytes = teams.first_file(id).unwrap();
             let team = Team::from_bytes(trainer.data_type, trainer.pokemon_count as usize, team_bytes).unwrap();
             assert_eq!(team.data_type(), trainer.data_type, "trainer {id}");
             assert_eq!(team.to_bytes(), &team_bytes[..team.pokemon.len() * POKEMON_SIZE[trainer.data_type as usize]], "team {id}");
         }
-        for id in 0..CLASS_COUNT {
+        for id in 0..class_count() {
             let bytes = classes.first_file(id).unwrap();
             assert_eq!(TrainerClass::from_bytes(bytes).unwrap().to_bytes(), bytes, "class {id}");
         }
@@ -676,12 +707,13 @@ mod test {
         // The first trainer has a message before the battle, one when it loses and one after the battle.
         assert_eq!(message_lines(offsets, table, 1), vec![(0, 0), (1, 1), (2, 2)]);
         let en = crate::Garc::open(&dump.archive(crate::text::LANGUAGES[2].archive)).unwrap();
-        let texts = crate::text::TextFile::from_bytes(en.first_file(MESSAGE_TEXT).unwrap()).unwrap();
-        assert!(texts.len() + 1 >= table.len() / 2, "one line for each place of the list (the last place has none)");
+        let texts = crate::text::TextFile::from_bytes(en.first_file(crate::text::native(MESSAGE_TEXT)).unwrap()).unwrap();
+        let entry = if crate::game::Game::current().is_x_y() { 4 } else { 2 };
+        assert!(texts.len() + 1 >= table.len() / entry, "one line for each place of the list (the last place has none)");
         let pictures = crate::Garc::open(&dump.archive(PICTURE_ARCHIVE)).unwrap();
-        assert_eq!(pictures.file_count(), PICTURE_COUNT);
+        assert_eq!(pictures.file_count(), picture_count());
         let classes = crate::Garc::open(&dump.archive(CLASS_ARCHIVE)).unwrap();
-        for id in 0..CLASS_COUNT {
+        for id in 0..class_count() {
             let class = TrainerClass::from_bytes(classes.first_file(id).unwrap()).unwrap();
             for kind in 0..3 {
                 assert!(picture_file(&class, kind).is_some(), "class {id} has no picture {kind}");

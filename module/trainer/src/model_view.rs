@@ -146,7 +146,9 @@ impl ModelView {
                     self.export(number);
                 }
             });
-            ui.add_enabled_ui(can_write, |ui| {
+            // The tool writes only the newer form of the model files, which X and Y cannot read.
+            let importable = !gen6_core::game::Game::current().is_x_y();
+            ui.add_enabled_ui(can_write && importable, |ui| {
                 if widget::button(ui, "Import") {
                     if let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() {
                         action = Some(Action::Import(file, f64::from(self.scale)));
@@ -160,6 +162,9 @@ impl ModelView {
             ui.label(widget::hint("Scale"));
             ui.add(egui::DragValue::new(&mut self.scale).speed(0.01).range(0.05..=20.0)).on_hover_text("The size of an imported model");
         });
+        if gen6_core::game::Game::current().is_x_y() {
+            ui.label(widget::hint("A model cannot be imported in X and Y yet."));
+        }
         if let Some((good, message)) = &self.status {
             ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));
         }
@@ -195,6 +200,10 @@ mod test {
     #[test]
     fn a_trainer_model_is_imported_and_read_again() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y cannot take an imported model yet.
+        if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_trainer_model_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();

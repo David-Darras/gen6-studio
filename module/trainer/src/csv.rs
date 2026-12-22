@@ -182,22 +182,25 @@ mod test {
         let (trainers, teams) = export(&mut store, None).unwrap();
         assert!(trainers.starts_with(TRAINERS_HEADER) && teams.starts_with(TEAMS_HEADER));
         let imported = parse(&store, None, &trainers, &teams).unwrap();
-        assert_eq!(imported.trainers.len(), data::TRAINER_COUNT - 1);
+        assert_eq!(imported.trainers.len(), data::trainer_count() - 1);
         for (id, _, trainer, team) in &imported.trainers {
             let (game, game_team) = store.game_trainer(*id).unwrap();
             assert_eq!((trainer.class, trainer.ai, trainer.items, trainer.money), (game.class, game.ai, game.items, game.money), "trainer {id}");
             assert_eq!(team.pokemon, game_team.pokemon, "team {id}");
         }
         // A wrong number is refused with its place.
-        let broken = trainers.replacen("\n1,Brendan,127,0", "\n1,Brendan,x,0", 1);
+        let first = &imported.trainers[0];
+        let (name, class) = (trainers.lines().nth(1).unwrap().split(',').nth(1).unwrap().to_string(), first.2.class);
+        let broken = trainers.replacen(&format!("\n1,{name},{class},"), &format!("\n1,{name},x,"), 1);
         assert!(parse(&store, None, &broken, &teams).unwrap_err().contains("column class"));
         // A folder with the files: the write on a card then reads back the same trainers.
         let folder = std::env::temp_dir().join(format!("gen6_trainer_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
-        let changed_teams = teams.replacen("\n1,1,252,0,5,", "\n1,1,252,0,9,", 1);
+        let lead = store.game_trainer(1).unwrap().1.pokemon[0];
+        let changed_teams = teams.replacen(&format!("\n1,1,{},0,{},", lead.species, lead.level), &format!("\n1,1,{},0,9,", lead.species), 1);
         let imported = parse(&store, Some(&sd), &trainers, &changed_teams).unwrap();
-        assert_eq!(write(&mut store, &sd, imported).unwrap(), data::TRAINER_COUNT - 1);
+        assert_eq!(write(&mut store, &sd, imported).unwrap(), data::trainer_count() - 1);
         let (_, team) = store.trainer(Some(&sd), 1).unwrap();
         assert_eq!(team.pokemon[0].level, 9);
         assert_eq!(Store::changed_trainers(Some(&sd)).len(), 1, "only the trainer that changed is written");

@@ -96,6 +96,38 @@ pub const MODELS_3D: [(u8, &str); 15] = [
     (14, "Trevor"),
 ];
 
+/// The 3D models of the battles of X and Y.
+pub const MODELS_3D_X_Y: &[(u8, &str)] = &[
+    (0, "Serena"),
+    (1, "Calem"),
+    (2, "Shauna"),
+    (3, "Tierno"),
+    (4, "Trevor"),
+    (5, "Professor Sycamore"),
+    (6, "Malva"),
+    (7, "Lysandre"),
+    (8, "Team Flare Admin"),
+    (9, "Team Flare Admin 2"),
+    (10, "Mable"),
+    (11, "Xerosic"),
+    (12, "Team Flare Grunt"),
+    (13, "Team Flare Grunt 2"),
+    (14, "Celosia"),
+    (15, "Bryony"),
+    (16, "Aliana"),
+    (17, "AZ"),
+    (18, "Lysandre with his gear"),
+];
+
+/// The 3D models of the battles of the game that is open.
+pub fn models_3d() -> &'static [(u8, &'static str)] {
+    if gen6_core::game::Game::current().is_x_y() {
+        MODELS_3D_X_Y
+    } else {
+        &MODELS_3D
+    }
+}
+
 pub const MUSIC: [(u16, &str); 216] = [
     (0, "Pokemon Theme"),
     (1, "Evolution"),
