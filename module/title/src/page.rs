@@ -1006,6 +1006,16 @@ impl Module for TitlePage {
             self.opened_for = Some(now);
             self.open(dump, sd.as_ref());
         }
+        // The sequences of the title screen of X and Y are not read: only the option that works on these games shows.
+        if gen6_core::game::Game::current().is_x_y() {
+            ui.label(widget::hint("The title screen of X and Y has no video, and its pictures are not edited here. It can be skipped."));
+            ui.add_space(8.0);
+            self.options.ui(ui);
+            if let Some((false, message)) = &self.status {
+                ui.label(egui::RichText::new(message).color(color::ROSE));
+            }
+            return;
+        }
         if let Some(message) = &self.error {
             ui.label(egui::RichText::new(message).color(color::ROSE));
             return;
@@ -1066,6 +1076,10 @@ mod test {
     #[test]
     fn the_page_draws_every_tab_and_undoes_a_change() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y: see `x_and_y_show_the_option_that_skips_the_screen`.
+        if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_title_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -1127,6 +1141,10 @@ mod test {
     #[test]
     fn the_keys_reach_the_tabs_and_the_lists() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y: see `x_and_y_show_the_option_that_skips_the_screen`.
+        if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_title_keys_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -1206,6 +1224,38 @@ mod test {
         frame(&mut page, None);
         assert!(page.unsaved(), "an arrow changes the first list");
         assert!(page.discard_changes() && !page.unsaved());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// With a dump of X or Y: the page draws its option in place of the editor, and changes nothing by itself.
+    #[test]
+    fn x_and_y_show_the_option_that_skips_the_screen() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = Dump::open(&root).unwrap();
+        if !gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
+        let folder = std::env::temp_dir().join(format!("gen6_title_x_y_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
+        let mut session = Session { dump: Some(dump), sd: Some(sd), focus_page: true, ..Session::default() };
+        let mut page = TitlePage::default();
+        let ctx = egui::Context::default();
+        let mut drawn = Vec::new();
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 900.0))), ..Default::default() };
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
+            });
+            drawn = output.shapes.iter().filter_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_string()),
+                _ => None,
+            }).collect();
+        }
+        assert!(drawn.iter().any(|text| text == "Skip the title screen"), "{drawn:?}");
+        assert!(!drawn.iter().any(|text| text == "Video of the top screen"));
+        assert!(!page.unsaved());
         let _ = std::fs::remove_dir_all(&folder);
     }
 }

@@ -99,6 +99,14 @@ pub struct Setting {
     pub kind: Kind,
 }
 
+impl Setting {
+    /// False for a setting that does nothing in the game that is open: the title screen of X and Y has no video, and the plugin
+    /// can only skip it.
+    pub fn is_used(&self) -> bool {
+        !(gen6_core::game::Game::current().is_x_y() && self.key.starts_with(TITLE_KEYS) && self.key != "title.skip_screen")
+    }
+}
+
 const fn setting(tab: usize, group: &'static str, key: &'static str, name: &'static str, note: &'static str, kind: Kind) -> Setting {
     Setting { tab, group, key, name, note, kind }
 }

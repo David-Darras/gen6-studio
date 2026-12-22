@@ -481,6 +481,11 @@ mod test {
 
     fn setup(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
         let root = std::env::var("GEN6_DUMP").ok()?;
+        // The editor of the title screen is for Omega Ruby and Alpha Sapphire.
+        Dump::open(&root).unwrap();
+        if gen6_core::game::Game::current().is_x_y() {
+            return None;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_title_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();

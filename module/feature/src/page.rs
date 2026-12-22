@@ -320,7 +320,8 @@ fn other_mount(key: &str) -> Option<&'static str> {
 
 /// The cards of a list of settings: one for each group.
 pub(crate) fn setting_cards(ui: &mut egui::Ui, settings: &[&Setting], choices: &mut Choices, maps: &[StartMap]) {
-    for group in settings.chunk_by(|a, b| a.group == b.group) {
+    let used: Vec<&Setting> = settings.iter().copied().filter(|setting| setting.is_used()).collect();
+    for group in used.chunk_by(|a, b| a.group == b.group) {
         widget::card(ui, |ui| {
             ui.set_width(720.0_f32.min(ui.available_width()));
             ui.label(widget::title(group[0].group));
