@@ -656,7 +656,7 @@ mod test {
         assert!(pack.fields.windows(2).all(|w| w[0].end <= w[1].start));
         // The model of Charizard: the container, then the model inside it.
         let list = Garc::open(&dump.archive(8)).unwrap().first_file(0).unwrap().to_vec();
-        let first = usize::from(u16::from_le_bytes([list[20], list[21]])) * 8 + 3;
+        let first = gen6_core::game::Game::model_file(usize::from(u16::from_le_bytes([list[20], list[21]])));
         let model = layout(8, first, None);
         assert_eq!(model.format, "Container of several files");
         assert!(model.fields.iter().any(|f| f.value == "\"BCH\""));

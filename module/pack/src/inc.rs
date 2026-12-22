@@ -299,7 +299,7 @@ impl OldModels {
     pub fn files_of_slot(&self, slot: usize) -> Result<Vec<Vec<u8>>, String> {
         (0..MODEL_FILES)
             .map(|file| {
-                let path = self.folder.join(format!("{}.pc", slot * 8 + 3 + file));
+                let path = self.folder.join(format!("{}.pc", gen6_core::game::Game::model_file(slot) + file));
                 let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
                 bytes.get(4..).map(|data| data.to_vec()).ok_or_else(|| format!("{} is too short.", path.display()))
             })

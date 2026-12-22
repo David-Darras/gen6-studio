@@ -178,6 +178,7 @@ pub fn metres_per_unit(source: &Source) -> f64 {
 /// `model_name` is the name inside the files (for example `pm0724_00`: it must differ from the names of the other models of the game),
 /// `scale` makes the model bigger or smaller. The units of the file are found by `metres_per_unit`.
 pub fn model_files(source: &Source, templates: &crate::convert::Templates, packs: &TemplatePacks, model_name: &str, scale: f64) -> Result<Vec<Vec<u8>>, String> {
+    crate::check_game()?;
     let (box_cm, height) = box_of(source);
     let scale = scale * metres_per_unit(source);
     let converted = crate::convert::convert_with(source, templates, model_name, scale, true)?;

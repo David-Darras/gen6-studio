@@ -31,7 +31,7 @@ mod test {
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let (mut models, mut dictionaries) = (0, 0);
         for slot in (0..1008).step_by(7) {
-            let Some(bytes) = archive.first_file(slot * 8 + 3) else { continue };
+            let Some(bytes) = archive.first_file(gen6_core::game::Game::model_file(slot)) else { continue };
             let bytes = if gen6_core::lz::is_compressed(bytes) { gen6_core::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
             let Ok(entries) = crate::pc::entries(&bytes) else { continue };
             let Some(bch) = entries.first().filter(|e| e.starts_with(b"BCH")) else { continue };

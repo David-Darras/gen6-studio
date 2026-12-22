@@ -968,8 +968,8 @@ impl Library {
             let own = [slot_entries[2 * first], slot_entries[2 * first + 1]];
             slot_entries[2 * next..2 * next + 2].copy_from_slice(&own);
             for file in 0..MODEL_FILES {
-                let bytes = game_file(&archive, first * 8 + 3 + file).ok_or_else(|| format!("The model of the species {species} is cut."))?;
-                write(next * 8 + 3 + file, &bytes)?;
+                let bytes = game_file(&archive, gen6_core::game::Game::model_file(first) + file).ok_or_else(|| format!("The model of the species {species} is cut."))?;
+                write(gen6_core::game::Game::model_file(next) + file, &bytes)?;
             }
             next += 1 + used;
         }
@@ -1001,8 +1001,8 @@ impl Library {
             for slot in 0..count {
                 slot_entries.copy_within(2 * (first + slot)..2 * (first + slot) + 2, 2 * (start + slot));
                 for file in 0..MODEL_FILES {
-                    let bytes = game_file(&archive, (first + slot) * 8 + 3 + file).ok_or_else(|| format!("The model of the species {species} is cut."))?;
-                    write((start + slot) * 8 + 3 + file, &bytes)?;
+                    let bytes = game_file(&archive, gen6_core::game::Game::model_file(first + slot) + file).ok_or_else(|| format!("The model of the species {species} is cut."))?;
+                    write(gen6_core::game::Game::model_file(start + slot) + file, &bytes)?;
                 }
             }
             let at = (species as usize - 1) * 4;
@@ -1016,7 +1016,7 @@ impl Library {
                     for (place, model) in [form.model.as_ref(), form.female_model.as_ref()].into_iter().flatten().enumerate() {
                         let ModelRef::File { file: name } = model else { continue };
                         for (file, bytes) in pack.read_model(name)?.iter().enumerate() {
-                            write((start + offset + place) * 8 + 3 + file, &engine_ready(file, bytes))?;
+                            write(gen6_core::game::Game::model_file(start + offset + place) + file, &engine_ready(file, bytes))?;
                         }
                         written += 1;
                     }
@@ -1026,7 +1026,7 @@ impl Library {
             // The models that replace the models of the game: they come last, so they win over the models of the forms.
             for (pack, replacement) in replacements.iter().filter(|(_, r)| r.species == species && (r.slot as usize) < total) {
                 for (file, bytes) in pack.read_model(&replacement.model)?.iter().enumerate() {
-                    write((start + replacement.slot as usize) * 8 + 3 + file, &engine_ready(file, bytes))?;
+                    write(gen6_core::game::Game::model_file(start + replacement.slot as usize) + file, &engine_ready(file, bytes))?;
                 }
                 written += 1;
             }
@@ -1042,7 +1042,7 @@ impl Library {
             let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
             let files = pack.read_model(&model.name)?;
             for (file, bytes) in files.iter().enumerate() {
-                write((block_start[carrier] + form) * 8 + 3 + file, &engine_ready(file, bytes))?;
+                write(gen6_core::game::Game::model_file(block_start[carrier] + form) + file, &engine_ready(file, bytes))?;
             }
             written += 1;
         }
@@ -1056,7 +1056,7 @@ impl Library {
                 Err(_) => (0..count).collect(),
             };
             for slot in slots {
-                let id = (first + slot) * 8 + 3 + BATTLE_MOTION_FILE;
+                let id = gen6_core::game::Game::model_file(first + slot) + BATTLE_MOTION_FILE;
                 let current = match std::fs::read(folder.join(format!("{id}.pc"))) {
                     Ok(raw) if raw.len() > 4 => raw[4..].to_vec(),
                     _ => match game_file(&archive, id) {
@@ -1077,7 +1077,7 @@ impl Library {
             if usize::from(edit.slot) >= count {
                 continue;
             }
-            let model_first = (first + usize::from(edit.slot)) * 8 + 3;
+            let model_first = gen6_core::game::Game::model_file(first + usize::from(edit.slot));
             let current = |id: usize| -> Option<Vec<u8>> {
                 match std::fs::read(folder.join(format!("{id}.pc"))) {
                     Ok(raw) if raw.len() > 4 => Some(raw[4..].to_vec()),
@@ -1116,7 +1116,7 @@ impl Library {
             if usize::from(picture.slot) >= count {
                 continue;
             }
-            let id = (first + usize::from(picture.slot)) * 8 + 3 + 2 + usize::from(picture.shiny);
+            let id = gen6_core::game::Game::model_file(first + usize::from(picture.slot)) + 2 + usize::from(picture.shiny);
             let current = match std::fs::read(folder.join(format!("{id}.pc"))) {
                 Ok(raw) if raw.len() > 4 => raw[4..].to_vec(),
                 _ => match game_file(&archive, id) {

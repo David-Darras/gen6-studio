@@ -329,7 +329,7 @@ impl<'a> File<'a> {
     /// address, from the start of the commands.
     fn raw_block(&self, word: usize) -> usize {
         match self.marked.get(&word) {
-            Some(&kind) if is_second_block(kind) => self.raw_second,
+            Some(&kind) if is_second_block(kind) && self.layout.raw_second.is_some() => self.raw_second,
             _ => self.raw,
         }
     }
@@ -419,6 +419,9 @@ fn buffer_alignment(kind: u32) -> usize {
 /// bytes, as the models of the game do. The graphics chip of the console can lock up on a buffer that is not aligned, where an emulator does
 /// not care. Returns `None` when the file is already right.
 pub fn align_buffers(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    if Layout::of(data).raw_second.is_none() {
+        return Ok(None);
+    }
     let file = File::new(data)?;
     let word = |index: usize| file.u32(4 * index);
     let (commands, raw, reloc_table) = (file.commands, file.raw, word(7)? as usize);
@@ -515,6 +518,10 @@ const BONE_SEGMENT_SCALE_COMPENSATE: u32 = 0x0040_0000;
 ///   texture unit 1 or 2 needs the bit 13 or 14, as in every model of the game (a material can have more bits than units, never
 ///   fewer). A texture unit that is on without its coordinates reads values that nobody wrote. The bits that are set stay.
 pub fn normalize_for_engine(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    // The files of X and Y are only those of the game (the tool makes none), which are right.
+    if Layout::of(data).raw_second.is_none() {
+        return Ok(None);
+    }
     let lists = align_command_lists(data)?;
     let base = lists.as_deref().unwrap_or(data);
     let fields = normalize_fields(base)?;

@@ -36,6 +36,7 @@ pub fn trainer_model(source: &Source, original: &[u8], joints: &[Joint], scale: 
 /// The same, with a limit for the weight of all the pictures, in bytes (a model that is bigger than the old one can freeze the game), and
 /// the pictures written in 16 bits for a pixel when `compress` is true.
 pub fn trainer_model_within(source: &Source, original: &[u8], joints: &[Joint], scale: f64, budget: usize, compress: bool) -> Result<Vec<u8>, String> {
+    crate::check_game()?;
     let model_name = joints.first().map(|j| j.name.clone()).ok_or("The original model has no joints.")?;
     let model_name = model_name.as_str();
     let scale = scale * metres_per_unit(source);

@@ -317,10 +317,10 @@ impl Library {
                     0 => usize::from(choice.female) * female,
                     form => (form + female).min(count - 1),
                 };
-                let mut first = (start + slot) * 8 + 3;
+                let mut first = gen6_core::game::Game::model_file(start + slot);
                 // A form that shares the model of the species has no model of its own.
                 if parts(&archive, first).ok().and_then(|p| first_bone_name(p.first()?)).is_none() {
-                    first = start * 8 + 3;
+                    first = gen6_core::game::Game::model_file(start);
                 }
                 (Vec::new(), first)
             }
@@ -380,7 +380,7 @@ impl Library {
         if count == 0 {
             return Err("This species has no model on the SD card.".to_string());
         }
-        let first = (start + choice.form.min(count - 1)) * 8 + 3;
+        let first = gen6_core::game::Game::model_file(start + choice.form.min(count - 1));
         Ok((0..8).map(|offset| sd.read(&format!("species/model/{}.pc", first + offset)).and_then(|b| b.get(4..).map(<[u8]>::to_vec)).unwrap_or_default()).collect())
     }
 

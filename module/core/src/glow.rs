@@ -131,7 +131,7 @@ mod test {
         let archive = crate::Garc::open(&crate::archive_path(std::path::Path::new(&root), 8)).unwrap();
         let list = archive.first_file_decompressed(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[(species - 1) * 4], list[(species - 1) * 4 + 1]]));
-        archive.first_file_decompressed(first * 8 + 3 + 5)
+        archive.first_file_decompressed(crate::game::Game::model_file(first) + 5)
     }
 
     fn parts(bytes: Vec<u8>) -> Vec<Vec<u8>> {
@@ -175,7 +175,7 @@ mod test {
         let mut text = String::new();
         for species in 1..=721usize {
             let first = usize::from(u16::from_le_bytes([list[(species - 1) * 4], list[(species - 1) * 4 + 1]]));
-            let Some(bytes) = archive.first_file_decompressed(first * 8 + 3 + 5) else { continue };
+            let Some(bytes) = archive.first_file_decompressed(crate::game::Game::model_file(first) + 5) else { continue };
             let Ok(bundle) = Bundle::parse(bytes.clone()) else { continue };
             let parts: Vec<Vec<u8>> = (0..bundle.resource_count()).filter_map(|i| bundle.resource(i).map(<[u8]>::to_vec)).collect();
             if let Some(plan) = plan(&parts) {

@@ -407,7 +407,7 @@ mod test {
         let at = (494 - 1) * 4 + 4;
         let (first, count) = (u16::from_le_bytes([raw[at], raw[at + 1]]) as usize, raw[at + 2]);
         assert_eq!(count, 3, "the own model of the carrier and the two models of the pack");
-        let slot_file = |slot: usize, file: usize| std::fs::read(folder.join(format!("{}.pc", (first + slot) * 8 + 3 + file))).unwrap();
+        let slot_file = |slot: usize, file: usize| std::fs::read(folder.join(format!("{}.pc", gen6_core::game::Game::model_file(first + slot) + file))).unwrap();
         assert_eq!(&slot_file(1, 0)[4..], files_of("Alpha")[0].as_slice());
         assert_eq!(&slot_file(2, 7)[4..], files_of("Beta")[7].as_slice());
         assert_eq!(u32::from_le_bytes(slot_file(2, 7)[..4].try_into().unwrap()) as usize, 4);
@@ -423,7 +423,7 @@ mod test {
                 bytes.to_vec()
             }
         };
-        assert_eq!(&slot_file(0, 0)[4..], plain(victini_first * 8 + 3).as_slice());
+        assert_eq!(&slot_file(0, 0)[4..], plain(gen6_core::game::Game::model_file(victini_first)).as_slice());
         let index = std::fs::read(folder.join("index.bin")).unwrap();
         let entries = u32::from_le_bytes(index[..4].try_into().unwrap()) as usize;
         assert_eq!(index.len(), 4 + 8 * entries);
@@ -434,10 +434,10 @@ mod test {
         assert_eq!(v_count, 4, "the three models of the game and the model of the form");
         assert!(v_first >= first_slot + 3, "the list of Venusaur is after the carrier");
         assert_eq!(v_flags & 4, 4);
-        let v_file = |slot: usize, file: usize| std::fs::read(folder.join(format!("{}.pc", (v_first + slot) * 8 + 3 + file))).unwrap();
+        let v_file = |slot: usize, file: usize| std::fs::read(folder.join(format!("{}.pc", gen6_core::game::Game::model_file(v_first + slot) + file))).unwrap();
         assert_eq!(&v_file(3, 2)[4..], files_of("Gigantamax")[2].as_slice());
         let game_first = u16::from_le_bytes([archive.first_file(0).unwrap()[2 * 4], archive.first_file(0).unwrap()[2 * 4 + 1]]) as usize;
-        assert_eq!(&v_file(1, 0)[4..], plain((game_first + 1) * 8 + 3).as_slice(), "the models of the game are copied, not compressed");
+        assert_eq!(&v_file(1, 0)[4..], plain(gen6_core::game::Game::model_file(game_first + 1)).as_slice(), "the models of the game are copied, not compressed");
         // A model of a removed pack has its place but no files.
         library.remove("modeled").unwrap();
         assert_eq!(library.write_models(&sd.models_folder(), &dump).unwrap(), 0);
@@ -454,7 +454,7 @@ mod test {
         let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[642 * 4], list[642 * 4 + 1]]));
-        let id = first * 8 + 3 + 5;
+        let id = gen6_core::game::Game::model_file(first) + 5;
         let mut library = Library::default();
         library.set_glow(643, -1, true);
         assert!(library.glow_on(643, 0) && !library.glow_on(644, 0));
@@ -480,7 +480,7 @@ mod test {
         let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[76 * 4], list[76 * 4 + 1]]));
-        let id = first * 8 + 3 + gen6_core::model_settings::FILE_OFFSET;
+        let id = gen6_core::game::Game::model_file(first) + gen6_core::model_settings::FILE_OFFSET;
         let original = archive.first_file_decompressed(id).unwrap();
         let (mut numbers, mut colors) = gen6_core::model_settings::read(&original).unwrap();
         numbers.height += 10;
@@ -507,7 +507,7 @@ mod test {
         let archive = gen6_core::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[76 * 4], list[76 * 4 + 1]]));
-        let id = first * 8 + 3;
+        let id = gen6_core::game::Game::model_file(first);
         let original = archive.first_file_decompressed(id).unwrap();
         let mut library = Library::default();
         let edit = library::ModelEdit { species: 77, slot: 0, numbers: None, colors: None, base_colors: Some(vec![library::BaseColor { material: "FireStenA".into(), constant: 3, rgb: [1, 2, 3] }]), shadow: None };

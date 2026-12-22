@@ -679,7 +679,7 @@ mod test {
         // Bulbasaur, Pikachu, Muk and Chandelure: their motions scale bones that have children.
         for species in [1usize, 25, 89, 609] {
             let list = archive.first_file(0).unwrap();
-            let first = u16::from_le_bytes([list[(species - 1) * 4], list[(species - 1) * 4 + 1]]) as usize * 8 + 3;
+            let first = gen6_core::game::Game::model_file(u16::from_le_bytes([list[(species - 1) * 4], list[(species - 1) * 4 + 1]]) as usize);
             let (model, _) = crate::model_tab::read_model_for_test(&archive, first, false).unwrap();
             let pack = crate::model_tab::battle_motions_for_test(&archive, first).unwrap();
             let motion = pack.motion(0).unwrap();

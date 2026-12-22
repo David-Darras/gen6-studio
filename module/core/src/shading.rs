@@ -148,7 +148,7 @@ mod test {
         let list = archive.first_file(0).unwrap();
         for species in [6usize, 25] {
             let first = usize::from(u16::from_le_bytes([list[(species - 1) * 4], list[(species - 1) * 4 + 1]]));
-            let bundle = archive.first_file_decompressed(first * 8 + 3).unwrap();
+            let bundle = archive.first_file_decompressed(crate::game::Game::model_file(first)).unwrap();
             let model = crate::bundle::split(&bundle).unwrap().1[0];
             // The format of the words, on the tables of the game.
             let file = File::new(model).unwrap();

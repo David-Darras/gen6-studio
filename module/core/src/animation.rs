@@ -514,7 +514,7 @@ mod test {
         assert!(Look::read_loop(&parts(3 + 1)).tracks.is_empty(), "Bulbasaur has no endless animation");
         // The gas of Gastly (its first model starts at the file given by the list) moves for ever.
         let list = archive.first_file(0).unwrap();
-        let gastly = usize::from(u16::from_le_bytes([list[91 * 4], list[91 * 4 + 1]])) * 8 + 3;
+        let gastly = crate::game::Game::model_file(usize::from(u16::from_le_bytes([list[91 * 4], list[91 * 4 + 1]])));
         let endless = Look::read_loop(&parts(gastly + 1));
         assert_eq!(endless.length, 768.0);
         let gas = endless.tracks.iter().find(|t| t.material == "FireStenA" && t.property == Property::Translation(0)).unwrap();

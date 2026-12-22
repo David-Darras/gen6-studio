@@ -56,7 +56,7 @@ fn first_file(archive: &Garc, species: u32) -> Result<usize, String> {
     let list = archive.first_file(0).ok_or("The list of the models is missing.")?;
     let at = (species as usize - 1) * 4;
     let entry = list.get(at..at + 4).ok_or("The list of the models is cut.")?;
-    Ok(u16::from_le_bytes([entry[0], entry[1]]) as usize * 8 + 3)
+    Ok(gen6_core::game::Game::model_file(u16::from_le_bytes([entry[0], entry[1]]) as usize))
 }
 
 /// The templates that the importer clones the materials and the packs from, read from the archive of the game.

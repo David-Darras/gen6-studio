@@ -109,7 +109,7 @@ mod test {
         let archive = crate::Garc::open(&dump.archive(8)).unwrap();
         let list = archive.first_file(0).unwrap();
         let first = usize::from(u16::from_le_bytes([list[76 * 4], list[76 * 4 + 1]]));
-        let parts = archive.first_file_decompressed(first * 8 + 3).unwrap();
+        let parts = archive.first_file_decompressed(crate::game::Game::model_file(first)).unwrap();
         let (_, pieces) = crate::bundle::split(&parts).unwrap();
         let model = pieces[0];
         let colors = read(model).unwrap();

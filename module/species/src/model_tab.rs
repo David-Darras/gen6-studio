@@ -143,11 +143,11 @@ fn variants_in(archive: &dyn Files, species: usize, sd: bool) -> Vec<Variant> {
     let Some((first, count, flags)) = model_list(archive, species) else { return Vec::new() };
     (0..count)
         .map(|slot| {
-            let mut file = (first + slot) * 8 + 3;
+            let mut file = gen6_core::game::Game::model_file(first + slot);
             let name = parts(archive, file).ok().and_then(|p| first_bone_name(p.first()?));
             // A form that shares the model of the species (the sizes of Pumpkaboo and Gourgeist) has no model of its own.
             if name.is_none() {
-                file = first * 8 + 3;
+                file = gen6_core::game::Game::model_file(first);
             }
             let form: Option<u32> = name.and_then(|name| name.split('_').nth(1)?.get(..2)?.parse().ok());
             let label = match (slot, form) {
@@ -766,7 +766,7 @@ impl ModelTab {
                 let sd = sd.as_ref()?;
                 let carrier = [494usize, 721].get((model_form / 256) as usize).copied()?;
                 let first = sd.entry(carrier)?.0 + (model_form % 256) as usize;
-                Some(Variant { slot, file: first * 8 + 3, label, sd: true })
+                Some(Variant { slot, file: gen6_core::game::Game::model_file(first), label, sd: true })
             })
             .collect()
     }
@@ -2091,7 +2091,7 @@ mod test {
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let template = variants(&archive, 25)[0].file;
         for part in 0..8 {
-            let id = (first + 1) * 8 + 3 + part;
+            let id = gen6_core::game::Game::model_file(first + 1) + part;
             let file = std::fs::read(folder.join(format!("{id}.pc"))).unwrap();
             let size = u32::from_le_bytes(file[..4].try_into().unwrap());
             assert_eq!(size as usize, file.len() - 4, "file {part}");

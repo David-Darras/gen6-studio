@@ -42,6 +42,12 @@ impl Game {
         Game::ALL[usize::from(CURRENT.load(Ordering::Relaxed)).min(3)]
     }
 
+    /// The first file of the model number `model` in the archive of the Pokémon models of the open game. Each model has 8
+    /// files. They start after the list of the species (file 0) and the two files of all the models, three in X and Y.
+    pub fn model_file(model: usize) -> usize {
+        model * 8 + if Game::current().is_x_y() { 4 } else { 3 }
+    }
+
     /// Takes this game as the open one. A dump does it when it opens.
     pub fn set_current(game: Game) {
         CURRENT.store(Game::ALL.iter().position(|&g| g == game).unwrap_or(3) as u8, Ordering::Relaxed);
