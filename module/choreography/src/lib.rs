@@ -26,6 +26,7 @@ mod move_choreography;
 mod placement;
 mod schema;
 mod variants;
+mod xy;
 
 pub use link::{new_effect_names, set_new_effect_name, animations, create as create_for_move, Start, Template, TEMPLATES, file_of_move, has_file as has_move_file, path_of_file, read as read_move_choreography, remove as remove_for_move, request_file, write as write_move_choreography};
 pub use placement::{screen_placements, ScreenPlacement};
@@ -57,8 +58,14 @@ use gen6_ui::picker::{picker, Group};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, focus, widget, Module, Session};
 
-/// The file of the choreography of the move 1 is the file after this one.
-pub const FILE_OF_NO_MOVE: usize = 119;
+/// The file of the choreography of the move 1 is the file after this one. The move `n` has the file `file_of_no_move() + n`.
+pub fn file_of_no_move() -> usize {
+    if gen6_core::game::Game::current().is_x_y() {
+        116
+    } else {
+        119
+    }
+}
 
 /// The choreography that a viewer shows, as the page has it (with the changes that are not saved).
 pub struct Shown<'a> {
@@ -165,7 +172,7 @@ struct NewChoreography {
 
 impl Default for Choreography {
     fn default() -> Self {
-        Choreography { reset_open: false, garc: None, root: None, error: None, names: Vec::new(), sounds: Vec::new(), effect_sounds: Vec::new(), names_generation: 0, file: FILE_OF_NO_MOVE + 1, choreography: None, baseline: Vec::new(), selected: None, zoom: 6.0, status: None, new_kind: 1, pending_file: None, history: Default::default(), viewer: None, shown_step: None, cut_frames: (0, 0), extra: Vec::new(), species_variants: Vec::new(), extra_for: None, effect_count: 0, new_effects: Vec::new(), new_window: None, template_window: None, demo: false }
+        Choreography { reset_open: false, garc: None, root: None, error: None, names: Vec::new(), sounds: Vec::new(), effect_sounds: Vec::new(), names_generation: 0, file: file_of_no_move() + 1, choreography: None, baseline: Vec::new(), selected: None, zoom: 6.0, status: None, new_kind: 1, pending_file: None, history: Default::default(), viewer: None, shown_step: None, cut_frames: (0, 0), extra: Vec::new(), species_variants: Vec::new(), extra_for: None, effect_count: 0, new_effects: Vec::new(), new_window: None, template_window: None, demo: false }
     }
 }
 
@@ -307,13 +314,13 @@ fn family_color(name: &str) -> egui::Color32 {
     }
 }
 
-/// The file of the choreography of the move 0: the move `n` has the file `MOVE_FILES + n`.
-const MOVE_FILES: usize = 119;
-
 /// The label of a choreography file. The label of a move has the name that the move has now.
 fn file_label(file: usize) -> String {
-    let label = schema::FILE_LABELS.get(file).copied().unwrap_or("Choreography");
-    let number = file.saturating_sub(MOVE_FILES);
+    // The labels are the ones of the files of Omega Ruby and Alpha Sapphire. X and Y have the same moves, 3 files before.
+    let first = file_of_no_move();
+    let at = if first == 119 { Some(file) } else { (file > first && file <= first + 617).then_some(file + 119 - first) };
+    let label = at.and_then(|at| schema::FILE_LABELS.get(at)).copied().unwrap_or("Choreography");
+    let number = file.saturating_sub(first);
     if let Some(game) = number.checked_sub(1).and_then(|at| gen6_species_base::MOVE_NAMES.get(at)) {
         // The label is the name of the move, sometimes with a word between brackets after it.
         if let Some(rest) = label.strip_prefix(*game).filter(|rest| rest.is_empty() || rest.starts_with(" (")) {
@@ -528,7 +535,7 @@ impl Choreography {
                 let clicks = widget::action_bar(ui, widget::ActionBar { new: (!self.demo).then_some(("+ New", has_card)), delete: variant.map(|_| has_card), export: Some(self.choreography.is_some()), import: Some(true), reset: Some(has_card && from_card), notes, ..Default::default() });
                 if clicks.new {
                     // The variant of a species starts with the move that is open.
-                    let open_move = self.file.saturating_sub(FILE_OF_NO_MOVE);
+                    let open_move = self.file.saturating_sub(file_of_no_move());
                     let known = open_move >= 1 && open_move <= gen6_species_base::live::moves().len();
                     let move_id = variant.map_or(if known { open_move } else { 1 }, |v| v.move_id);
                     self.new_window = Some(NewChoreography { id: 0, start: link::Start::default(), kind: 0, move_id, species: 25, form: 0, forms: (0, 0) });
@@ -1451,7 +1458,7 @@ mod test {
 
     #[test]
     fn the_file_of_a_move_has_the_name_of_the_move() {
-        assert_eq!((file_label(120), file_label(MOVE_FILES + 503)), ("Pound".to_string(), "Scald".to_string()));
+        assert_eq!((file_label(120), file_label(file_of_no_move() + 503)), ("Pound".to_string(), "Scald".to_string()));
         assert_eq!(file_label(1), "Battle Scene 1");
     }
 
@@ -1642,7 +1649,7 @@ mod order_test {
     impl Page {
         fn new(root: &str) -> Page {
             let session = Session { dump: Some(Dump::open(root).unwrap()), focus_page: true, ..Session::default() };
-            let mut page = Page { page: Choreography { file: FILE_OF_NO_MOVE + 53, ..Choreography::default() }, session, ctx: egui::Context::default() };
+            let mut page = Page { page: Choreography { file: file_of_no_move() + 53, ..Choreography::default() }, session, ctx: egui::Context::default() };
             page.draw(None);
             let steps = &page.page.choreography.as_ref().unwrap().steps;
             let alone = (1..steps.len() - 1).find(|&k| steps[k - 1].start < steps[k].start && steps[k].start < steps[k + 1].start);

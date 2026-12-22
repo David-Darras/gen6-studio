@@ -20,7 +20,7 @@
 //! module makes, reads and removes that file, and reads and changes the animation that the Pokémon plays.
 
 use crate::move_choreography::{kind_of, MoveChoreography, Step, Value};
-use crate::{schema, ARCHIVE, FILE_OF_NO_MOVE, FOLDER};
+use crate::{file_of_no_move, schema, ARCHIVE, FOLDER};
 use gen6_core::{Dump, Garc, SdCard};
 
 /// The kinds of steps that make a Pokémon play an animation of its own, the first one first: the animation of an attack, the usual one
@@ -29,7 +29,7 @@ const POSE_KINDS: [u16; 3] = [13, 12, 207];
 
 /// The number of the file of the choreography of a move.
 pub fn file_of_move(id: usize) -> usize {
-    FILE_OF_NO_MOVE + id
+    file_of_no_move() + id
 }
 
 /// Where the file of a choreography is on the SD card.
