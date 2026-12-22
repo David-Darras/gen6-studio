@@ -1491,8 +1491,13 @@ impl EditableBlock {
     ) -> Result<Vec<(usize, AddedVertices)>, String> {
         let (start, end) = self.ranges[part];
         let old = self.pack[start..end].to_vec();
-        let (raw, raw_ext, reloc) = (get(&old, 20), get(&old, 24), get(&old, 28));
-        let (ext_len, reloc_len) = (get(&old, 48), get(&old, 52));
+        // The files of X and Y have no second block of raw data: the table of places follows the first one, and the
+        // header is one word shorter.
+        let form = gen6_core::model::Layout::of(&old);
+        let older = form.raw_second.is_none();
+        let (raw, reloc) = (get(&old, 20), get(&old, form.relocation));
+        let (raw_ext, ext_len) = if older { (reloc, 0) } else { (get(&old, 24), get(&old, 48)) };
+        let reloc_len = get(&old, form.relocation_length);
         if raw_ext != reloc || ext_len != 0 {
             return Err("this model has a layout that the tool cannot grow".into());
         }
@@ -1592,9 +1597,11 @@ impl EditableBlock {
         for (at, value) in patches {
             put(&mut bytes, at, value);
         }
-        put(&mut bytes, 44, new_raw_len);
+        put(&mut bytes, if older { 40 } else { 44 }, new_raw_len);
         put(&mut bytes, 24, new_ext);
-        put(&mut bytes, 28, new_ext);
+        if !older {
+            put(&mut bytes, 28, new_ext);
+        }
 
         let pack = gen6_core::bundle::replace_part(&self.pack, part, &bytes)?;
         *self = Self::from_pack(self.id, self.compressed, pack)?;

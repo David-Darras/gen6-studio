@@ -66,7 +66,7 @@ pub struct MaterialBlob {
     pub label: String,
     /// Where the block of the parameters was in the file that it comes from.
     pub params_at: usize,
-    /// The 0x2c bytes of the material in the table of the model.
+    /// The bytes of the material in the table of the model.
     pub header: Vec<u8>,
     /// The words of the header that the game corrects: the kind and the place.
     pub header_entries: Vec<(u8, usize)>,
@@ -80,6 +80,27 @@ pub struct MaterialBlob {
     pub commands: Vec<u8>,
     /// The number of words of the second list.
     pub second_words: usize,
+}
+
+/// Where a material of a model and its block of parameters have their parts.
+struct MaterialForm {
+    /// The size of the material in the table of the model, and the place of its name in it.
+    header: usize,
+    name_at: usize,
+    /// The size of the block of parameters, and the bytes of it that come before the address that the material has
+    /// (the files of X and Y keep there a value that the block points to).
+    region: usize,
+    inside: usize,
+}
+
+impl MaterialForm {
+    fn of(older: bool) -> MaterialForm {
+        if older {
+            MaterialForm { header: 0x58, name_at: 0x54, region: 0x3e8, inside: 8 }
+        } else {
+            MaterialForm { header: MATERIAL_SIZE, name_at: 0x28, region: MATERIAL_REGION, inside: 0 }
+        }
+    }
 }
 
 /// The geometry of the new object.
@@ -119,8 +140,11 @@ struct Builder {
     strings: usize,
     commands: usize,
     raw: usize,
+    /// The end of the first block of raw data: the second block, or the table of places in X and Y.
     raw_ext: usize,
     reloc: usize,
+    /// The older form of the files, the one of X and Y.
+    older: bool,
     entries: Vec<u32>,
     content_extra: Vec<u8>,
     commands_extra: Vec<u8>,
@@ -139,14 +163,15 @@ impl Builder {
         if part.get(..4) != Some(b"BCH\0") || part.len() < 0x44 {
             return Err("not a model file".into());
         }
-        if is_older_form(part) {
-            return Err("the tool cannot add to the models of X and Y yet: it can only change what they have".into());
-        }
-        let (raw_ext, reloc) = (read(part, 24), read(part, 28));
-        if raw_ext != reloc || read(part, 48) != 0 {
+        let older = is_older_form(part);
+        let form = gen6_core::model::Layout::of(part);
+        let reloc = read(part, form.relocation);
+        let raw_ext = if older { reloc } else { read(part, 24) };
+        // The newer form has a second block of raw data: the tool can grow a file where it is empty.
+        if !older && (raw_ext != reloc || read(part, 48) != 0) {
             return Err("this model has a layout that the tool cannot grow".into());
         }
-        let reloc_length = read(part, 52);
+        let reloc_length = read(part, form.relocation_length);
         let entries = (0..reloc_length / 4).map(|i| read(part, reloc + 4 * i) as u32).collect();
         Ok(Builder {
             bytes: part.to_vec(),
@@ -156,6 +181,7 @@ impl Builder {
             raw: read(part, 20),
             raw_ext,
             reloc,
+            older,
             entries,
             content_extra: Vec::new(),
             commands_extra: Vec::new(),
@@ -322,15 +348,19 @@ impl Builder {
         write(&mut out, 12, strings);
         write(&mut out, 16, commands);
         write(&mut out, 20, raw);
+        // The places of the header: the older form has one word less, for the second block of raw data.
+        let older = usize::from(self.older);
         write(&mut out, 24, reloc);
-        write(&mut out, 28, reloc);
-        write(&mut out, 32, self.content_span() + content_pad);
-        if !self.strings_extra.is_empty() {
-            write(&mut out, 36, self.strings_span() + self.strings_extra.len());
+        if !self.older {
+            write(&mut out, 28, reloc);
         }
-        write(&mut out, 40, self.commands_span() + commands_pad);
-        write(&mut out, 44, raw_length);
-        write(&mut out, 52, reloc_length);
+        write(&mut out, 32 - 4 * older, self.content_span() + content_pad);
+        if !self.strings_extra.is_empty() {
+            write(&mut out, 36 - 4 * older, self.strings_span() + self.strings_extra.len());
+        }
+        write(&mut out, 40 - 4 * older, self.commands_span() + commands_pad);
+        write(&mut out, 44 - 4 * older, raw_length);
+        write(&mut out, 52 - 8 * older, reloc_length);
         let _ = self.reloc;
         out
     }
@@ -499,10 +529,13 @@ pub fn add_object_with(
     // header says how much (8 bytes) and how many addresses (2). Both grow with
     // the number of objects. If they do not, the game writes outside its
     // memory.
-    let memory = read(&b.bytes, 56);
-    write(&mut b.bytes, 56, memory + 8);
-    let addresses = u16::from_le_bytes([b.bytes[66], b.bytes[67]]);
-    b.bytes[66..68].copy_from_slice(&(addresses + 2).to_le_bytes());
+    // The maps of X and Y keep no such sizes in their header (it is shorter: these places are in the content).
+    if !b.older {
+        let memory = read(&b.bytes, 56);
+        write(&mut b.bytes, 56, memory + 8);
+        let addresses = u16::from_le_bytes([b.bytes[66], b.bytes[67]]);
+        b.bytes[66..68].copy_from_slice(&(addresses + 2).to_le_bytes());
+    }
     b.set_content_word(model + 0x40, new_table);
     b.set_content_word(model + 0x44, count + 1);
     for (k, &p) in bounds.iter().enumerate() {
@@ -548,7 +581,8 @@ fn add_material(b: &mut Builder, model: usize, blob: &MaterialBlob) -> Result<us
     if top_count != n {
         return Err("the model has two different numbers of materials".into());
     }
-    if blob.region.len() != MATERIAL_REGION {
+    let form = MaterialForm::of(b.older);
+    if blob.region.len() != form.region || blob.header.len() != form.header {
         return Err("the material has a size that the tool does not know".into());
     }
 
@@ -561,7 +595,7 @@ fn add_material(b: &mut Builder, model: usize, blob: &MaterialBlob) -> Result<us
         let value = read(&region, at);
         match kind {
             0 => {
-                if value < blob.params_at || value >= blob.params_at + MATERIAL_REGION {
+                if value < blob.params_at || value >= blob.params_at + form.region {
                     return Err("a pointer of the material goes outside of its block".into());
                 }
                 write(&mut region, at, value - blob.params_at + region_at);
@@ -571,7 +605,8 @@ fn add_material(b: &mut Builder, model: usize, blob: &MaterialBlob) -> Result<us
         }
     }
     for (at, text) in &blob.region_strings {
-        let offset = if read(&region, *at) == 0 { 0 } else { b.string_offset(text) };
+        // The name of a picture of X and Y can be the first of the table, at 0.
+        let offset = if read(&region, *at) == 0 && !b.older { 0 } else { b.string_offset(text) };
         write(&mut region, *at, offset);
     }
     let placed = b.push_content(&region);
@@ -584,28 +619,31 @@ fn add_material(b: &mut Builder, model: usize, blob: &MaterialBlob) -> Result<us
 
     // The entry of the material in the table of the model.
     let mut header = blob.header.clone();
-    write(&mut header, 0, region_at);
+    write(&mut header, 0, region_at + form.inside);
     write(&mut header, 0x10, main_at);
-    write(&mut header, 0x18, region_at + 0x110);
+    // The older form keeps the settings of its pictures in the material itself.
+    if !b.older {
+        write(&mut header, 0x18, region_at + 0x110);
+    }
     for (at, text) in &blob.header_strings {
-        let offset = if read(&header, *at) == 0 { 0 } else { b.string_offset(text) };
+        let offset = if read(&header, *at) == 0 && !b.older { 0 } else { b.string_offset(text) };
         write(&mut header, *at, offset);
     }
 
     // The table of the materials of the model, with the new one at the end.
-    let mut table: Vec<u8> = b.bytes[b.content + old_headers..b.content + old_headers + n * MATERIAL_SIZE].to_vec();
+    let mut table: Vec<u8> = b.bytes[b.content + old_headers..b.content + old_headers + n * form.header].to_vec();
     table.extend_from_slice(&header);
     let new_headers = b.push_content(&table);
-    for (kind, place) in b.entries_in(false, old_headers, old_headers + n * MATERIAL_SIZE) {
+    for (kind, place) in b.entries_in(false, old_headers, old_headers + n * form.header) {
         b.add_entry(kind, new_headers + (place - old_headers));
     }
     for &(kind, at) in &blob.header_entries {
-        b.add_entry(kind, new_headers + n * MATERIAL_SIZE + at);
+        b.add_entry(kind, new_headers + n * form.header + at);
     }
 
     // The table of pointers at the top: the old blocks, then the new one.
     let mut pointers: Vec<u32> = (0..n).map(|i| b.content_word(top_pointers + 4 * i) as u32).collect();
-    pointers.push(region_at as u32);
+    pointers.push((region_at + form.inside) as u32);
     let new_pointers = b.push_content(&to_bytes(&pointers));
     for i in 0..pointers.len() {
         b.add_entry(0, new_pointers + 4 * i);
@@ -645,16 +683,35 @@ pub struct TextureBlob {
     pub raw: Vec<u8>,
 }
 
-/// The size of a list of commands of a picture, in bytes and in words.
-const TEXTURE_LIST: usize = 0x30;
-const TEXTURE_LIST_WORDS: usize = 12;
-/// The word of a list that holds the place of the data, counted from the
-/// start of the list, in bytes.
-const TEXTURE_ADDRESS_AT: usize = 16;
+/// How a picture of a file of pictures is described: the words of each of its three lists of commands, and the place
+/// (in bytes, from the start of a list) of the word that holds the place of the data.
+struct TextureForm {
+    words: usize,
+    address_at: usize,
+    /// The kind of the mark of this word in the table of relocation.
+    kind: u8,
+}
+
+impl TextureForm {
+    /// The files of X and Y have shorter lists.
+    fn of(older: bool) -> TextureForm {
+        if older {
+            TextureForm { words: 8, address_at: 8, kind: 0x24 }
+        } else {
+            TextureForm { words: 12, address_at: 16, kind: 0x25 }
+        }
+    }
+
+    /// The size of one list, in bytes.
+    fn size(&self) -> usize {
+        4 * self.words
+    }
+}
 
 /// Takes the pictures with these names out of a file of pictures.
 pub fn read_textures(part: &[u8], wanted: &[String]) -> Result<Vec<TextureBlob>, String> {
     let b = Builder::new(part)?;
+    let form = TextureForm::of(b.older);
     let table = b.content_word(0x24);
     let count = b.content_word(0x28);
     let raw_length = b.raw_ext - b.raw;
@@ -663,7 +720,7 @@ pub fn read_textures(part: &[u8], wanted: &[String]) -> Result<Vec<TextureBlob>,
     for i in 0..count {
         let desc = b.content_word(table + 4 * i);
         let list = b.commands + b.content_word(desc);
-        places.push(read(&b.bytes, list + TEXTURE_ADDRESS_AT));
+        places.push(read(&b.bytes, list + form.address_at));
     }
     let mut found = Vec::new();
     for i in 0..count {
@@ -674,11 +731,11 @@ pub fn read_textures(part: &[u8], wanted: &[String]) -> Result<Vec<TextureBlob>,
         }
         let mut commands = Vec::new();
         for k in 0..3 {
-            if b.content_word(desc + 8 * k + 4) != TEXTURE_LIST_WORDS {
+            if b.content_word(desc + 8 * k + 4) != form.words {
                 return Err(format!("the picture {name} has a list of commands of another size"));
             }
             let at = b.commands + b.content_word(desc + 8 * k);
-            commands.extend_from_slice(b.bytes.get(at..at + TEXTURE_LIST).ok_or("a list of commands is cut")?);
+            commands.extend_from_slice(b.bytes.get(at..at + form.size()).ok_or("a list of commands is cut")?);
         }
         let start = places[i];
         let end = places.iter().copied().filter(|&p| p > start).min().unwrap_or(raw_length);
@@ -698,6 +755,7 @@ pub fn texture_names(part: &[u8]) -> Result<Vec<String>, String> {
 /// Gives a file of pictures the pictures that it does not have.
 pub fn add_textures(part: &[u8], blobs: &[TextureBlob]) -> Result<Vec<u8>, String> {
     let mut b = Builder::new(part)?;
+    let form = TextureForm::of(b.older);
     let count = b.content_word(0x28);
     let old_table = b.content_word(0x24);
     let mut names = read_dictionary(&b, b.content_word(0x2c), count);
@@ -707,7 +765,7 @@ pub fn add_textures(part: &[u8], blobs: &[TextureBlob]) -> Result<Vec<u8>, Strin
         if names.iter().any(|(n, _)| *n == blob.name) {
             continue;
         }
-        if blob.commands.len() != 3 * TEXTURE_LIST {
+        if blob.commands.len() != 3 * form.size() {
             return Err(format!("the picture {} has no lists of commands", blob.name));
         }
         // The data of the picture, with the alignment that the graphics chip likes.
@@ -717,20 +775,20 @@ pub fn add_textures(part: &[u8], blobs: &[TextureBlob]) -> Result<Vec<u8>, Strin
         let raw_at = b.push_raw(&blob.raw);
         let mut commands = blob.commands.clone();
         for k in 0..3 {
-            write(&mut commands, TEXTURE_LIST * k + TEXTURE_ADDRESS_AT, raw_at);
+            write(&mut commands, form.size() * k + form.address_at, raw_at);
         }
         let commands_at = b.push_commands(&commands);
         for k in 0..3 {
-            b.add_entry(0x25, commands_at + TEXTURE_LIST * k + TEXTURE_ADDRESS_AT);
+            b.add_entry(form.kind, commands_at + form.size() * k + form.address_at);
         }
         let name_at = b.string_offset(&blob.name);
         let words = [
             commands_at as u32,
-            TEXTURE_LIST_WORDS as u32,
-            (commands_at + TEXTURE_LIST) as u32,
-            TEXTURE_LIST_WORDS as u32,
-            (commands_at + 2 * TEXTURE_LIST) as u32,
-            TEXTURE_LIST_WORDS as u32,
+            form.words as u32,
+            (commands_at + form.size()) as u32,
+            form.words as u32,
+            (commands_at + 2 * form.size()) as u32,
+            form.words as u32,
             blob.kind_word,
             name_at as u32,
         ];
@@ -754,7 +812,12 @@ pub fn add_textures(part: &[u8], blobs: &[TextureBlob]) -> Result<Vec<u8>, Strin
     b.set_content_word(0x24, new_table);
     b.set_content_word(0x28, table.len());
     b.set_content_word(0x2c, new_dictionary);
+    let older = b.older;
     let mut out = b.finish();
+    // The header of the files of X and Y does not give these numbers.
+    if older {
+        return Ok(out);
+    }
     // Two numbers of the header grow with the pictures: 12 for each (word 56)
     // and 3 for each (half word 66). The game reads them when it loads the file.
     let words = read(&out, 56) + 12 * added;
@@ -774,7 +837,8 @@ pub fn use_texture(part: &mut [u8], from: usize, like: usize) -> Result<(), Stri
         if from >= count || like >= count {
             return Err("no such material".into());
         }
-        let place = |index: usize| b.content + b.content_word(model + 0x34) + MATERIAL_SIZE * index + 0x1c;
+        let form = gen6_core::model::Layout::of(part);
+        let place = |index: usize| b.content + b.content_word(model + 0x34) + form.material_size * index + form.material_pictures;
         (place(from), place(like))
     };
     if from_at.max(like_at) + 4 > part.len() {
@@ -793,35 +857,38 @@ pub fn read_material(part: &[u8], index: usize) -> Result<MaterialBlob, String> 
     if index >= n {
         return Err("no such material".into());
     }
-    let place = b.content_word(model + 0x34) + MATERIAL_SIZE * index;
-    let header: Vec<u8> = b.bytes[b.content + place..b.content + place + MATERIAL_SIZE].to_vec();
+    let form = MaterialForm::of(b.older);
+    let place = b.content_word(model + 0x34) + form.header * index;
+    let header: Vec<u8> = b.bytes[b.content + place..b.content + place + form.header].to_vec();
     if read(&header, 0x14) != MATERIAL_COMMAND_WORDS {
         return Err("this material is not one of the buildings (it has another list of commands)".into());
     }
-    let params = read(&header, 0);
-    if params + MATERIAL_REGION > b.content_span() {
+    let params = read(&header, 0).checked_sub(form.inside).ok_or("the block of the material is cut")?;
+    if params + form.region > b.content_span() {
         return Err("the block of the material is cut".into());
     }
-    let region: Vec<u8> = b.bytes[b.content + params..b.content + params + MATERIAL_REGION].to_vec();
-    let (second_off, second_words) = (read(&region, 0xc8), read(&region, 0xcc));
+    let region: Vec<u8> = b.bytes[b.content + params..b.content + params + form.region].to_vec();
+    let (second_off, second_words) = (read(&region, form.inside + 0xc8), read(&region, form.inside + 0xcc));
     let main_off = read(&header, 0x10);
-    if second_off + 4 * second_words != main_off {
+    // The two lists of X and Y are in two places: the copy puts them one after the other.
+    if !b.older && second_off + 4 * second_words != main_off {
         return Err("the two lists of commands of the material do not follow each other".into());
     }
     let end = main_off + 4 * MATERIAL_COMMAND_WORDS;
-    if b.commands + end > b.raw {
+    if b.commands + end > b.raw || b.commands + second_off + 4 * second_words > b.raw {
         return Err("the commands of the material are cut".into());
     }
-    let commands = b.bytes[b.commands + second_off..b.commands + end].to_vec();
+    let mut commands = b.bytes[b.commands + second_off..b.commands + second_off + 4 * second_words].to_vec();
+    commands.extend_from_slice(&b.bytes[b.commands + main_off..b.commands + end]);
 
     let text_of = |word: usize| b.text_at(word);
     let header_entries: Vec<(u8, usize)> = b
-        .entries_in(false, place, place + MATERIAL_SIZE)
+        .entries_in(false, place, place + form.header)
         .into_iter()
         .map(|(k, p)| (k, p - place))
         .collect();
     let region_entries: Vec<(u8, usize)> = b
-        .entries_in(false, params, params + MATERIAL_REGION)
+        .entries_in(false, params, params + form.region)
         .into_iter()
         .map(|(k, p)| (k, p - params))
         .collect();
@@ -829,8 +896,8 @@ pub fn read_material(part: &[u8], index: usize) -> Result<MaterialBlob, String> 
         entries.iter().filter(|(k, _)| *k == STRING_KIND).map(|(_, at)| (*at, text_of(read(bytes, *at)))).collect()
     };
     Ok(MaterialBlob {
-        name: text_of(read(&header, 0x28)),
-        label: text_of(read(&region, 0x108)),
+        name: text_of(read(&header, form.name_at)),
+        label: text_of(read(&region, form.inside + 0x108)),
         params_at: params,
         header_strings: strings_of(&header_entries, &header),
         header_entries,
@@ -912,7 +979,10 @@ pub fn compact(part: &[u8]) -> Result<Option<Vec<u8>>, String> {
 /// Gives a material that was taken from a file another name, so that it can go beside the one that it comes from.
 pub fn rename_material(blob: &mut MaterialBlob, name: &str) {
     let label = blob.label.replace(&blob.name, name);
-    for (_, text) in blob.header_strings.iter_mut().chain(blob.region_strings.iter_mut()) {
+    // In the header, only the name of the material changes: a picture can have the same name and keeps it.
+    let name_at = MaterialForm::of(blob.header.len() != MATERIAL_SIZE).name_at;
+    let header = blob.header_strings.iter_mut().filter(|(at, _)| *at == name_at);
+    for (_, text) in header.chain(blob.region_strings.iter_mut()) {
         if *text == blob.name {
             *text = name.to_string();
         } else if *text == blob.label {
@@ -970,8 +1040,10 @@ pub fn validate(part: &[u8]) -> Vec<String> {
         Err(message) => return vec![message],
     };
     let (content_span, commands_span) = (b.content_span(), b.commands_span());
-    let raw_length = read(part, 44);
-    if read(part, 32) > content_span || read(part, 40) > commands_span {
+    // The lengths of the header: one word sooner in X and Y.
+    let older = 4 * usize::from(b.older);
+    let raw_length = read(part, 44 - older);
+    if read(part, 32 - older) > content_span || read(part, 40 - older) > commands_span {
         problems.push("a length in the header is bigger than its section".into());
     }
     for &e in &b.entries {
@@ -994,8 +1066,8 @@ pub fn validate(part: &[u8]) -> Vec<String> {
             problems.push(format!("a word of kind {kind:#x} at {name}+{place:#x} points outside: {word:#x}"));
         }
     }
-    // The memory that the header gives for the objects.
-    {
+    // The memory that the header gives for the objects (the maps of X and Y give none).
+    if !b.older {
         let table = b.content_word(0);
         let model = b.content_word(table);
         let objects = b.content_word(model + 0x44);
@@ -1019,8 +1091,13 @@ pub fn validate(part: &[u8]) -> Vec<String> {
         if top_count != n {
             problems.push(format!("the model has {n} materials and the table at the top {top_count}"));
         } else {
+            let size = gen6_core::model::Layout::of(part).material_size;
             for i in 0..n {
-                let (top, local) = (b.content_word(top_pointers + 4 * i), b.content_word(headers + MATERIAL_SIZE * i));
+                let (top, local) = (b.content_word(top_pointers + 4 * i), b.content_word(headers + size * i));
+                // A material of X and Y has no place of its parameters at its start.
+                if b.older {
+                    break;
+                }
                 if top != local {
                     problems.push(format!("material {i}: the table at the top says {top:#x}, the table of the model {local:#x}"));
                     break;
@@ -1064,8 +1141,10 @@ pub fn validate(part: &[u8]) -> Vec<String> {
         // Each object must have its three entries for the commands of the
         // vertices (the place of the vertices) and one for the indices.
         let (vc, vw) = (entry[2], entry[3]);
-        if b.entries_in(true, vc, vc + 4 * vw).len() != 2 {
-            problems.push(format!("object {i}: its vertex commands have {} relocated words, not 2", b.entries_in(true, vc, vc + 4 * vw).len()));
+        // The files of X and Y have one such word, the other ones two.
+        let expected = if b.older { 1 } else { 2 };
+        if b.entries_in(true, vc, vc + 4 * vw).len() != expected {
+            problems.push(format!("object {i}: its vertex commands have {} relocated words, not {expected}", b.entries_in(true, vc, vc + 4 * vw).len()));
         }
         let face = b.content_word(entry[4] + 0x2c);
         let words = b.content_word(entry[4] + 0x30);
@@ -1075,4 +1154,135 @@ pub fn validate(part: &[u8]) -> Vec<String> {
         }
     }
     problems
+}
+
+#[cfg(test)]
+mod older_form_test {
+    use super::*;
+
+    /// With a dump of X or Y: an object of each map block is copied, and the file that grew is read with the new object.
+    #[test]
+    fn an_object_is_added_to_the_maps_of_x_and_y() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        if !dump.game().is_x_y() {
+            return;
+        }
+        let blocks = crate::garc::read(&crate::garc::locate(&root, crate::garc::Archive::Blocks)).unwrap();
+        let (mut done, mut wrong) = (0, Vec::new());
+        for (number, files) in blocks.iter().enumerate().step_by(7) {
+            let Some(raw) = files.first() else { continue };
+            let data = if gen6_core::lz::is_compressed(raw) { gen6_core::lz::decompress(raw).unwrap() } else { raw.clone() };
+            let Ok((_, parts)) = gen6_core::bundle::split(&data) else { continue };
+            let Some(model) = parts.iter().find(|p| p.starts_with(b"BCH\0")) else { continue };
+            let Ok(meshes) = crate::bch::Bch::parse(model).and_then(|bch| bch.meshes()) else { continue };
+            let Some(mesh) = meshes.first().filter(|m| !m.indices.is_empty()) else { continue };
+            let stride: usize = mesh.places.layout.split(':').next().unwrap().parse().unwrap();
+            let at = mesh.places.vertices_at;
+            let geometry = NewGeometry { vertices: model[at..at + 3 * stride].to_vec(), indices: vec![0, 1, 2], width: 1, centre: [0.0; 3] };
+            match add_object(model, 0, &geometry) {
+                Ok((made, _)) => {
+                    let again = crate::bch::Bch::parse(&made).and_then(|bch| bch.meshes()).unwrap_or_else(|e| panic!("block {number}: {e}"));
+                    assert_eq!(again.len(), meshes.len() + 1, "block {number}");
+                    for (old, new) in meshes.iter().zip(again.iter().filter(|m| m.indices.len() != 3 || m.positions.len() != 3)) {
+                        assert_eq!(old.material, new.material, "block {number}");
+                    }
+                    let (before, after) = (validate(model), validate(&made));
+                    assert!(after.len() <= before.len(), "block {number}: {after:?}");
+                    done += 1;
+                }
+                Err(error) => wrong.push((number, error)),
+            }
+        }
+        assert!(done > 50 && wrong.is_empty(), "{done} done, wrong: {:?}", &wrong[..wrong.len().min(5)]);
+    }
+}
+
+#[cfg(test)]
+mod older_pictures_test {
+    use super::*;
+
+    /// With a dump of X or Y: the pictures of a tileset go in another one, and come out as they were.
+    #[test]
+    fn pictures_go_from_a_tileset_of_x_and_y_to_another() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        if !dump.game().is_x_y() {
+            return;
+        }
+        let (first, second) = (crate::data::tileset_textures(&root, 1).unwrap(), crate::data::tileset_textures(&root, 4).unwrap());
+        let names: Vec<String> = first.keys().filter(|name| !second.contains_key(*name)).take(3).cloned().collect();
+        assert!(!names.is_empty());
+        let blobs = crate::data::tileset_texture_blobs(&root, 1, &names).unwrap();
+        let (pack, _) = crate::data::tileset_pack(&root, 4).unwrap();
+        let part = gen6_core::bundle::split(&pack).unwrap().1[crate::data::TILESET_PICTURES].to_vec();
+        let made = add_textures(&part, &blobs).unwrap();
+        let back = read_textures(&made, &names).unwrap();
+        assert_eq!(back.len(), blobs.len());
+        for (blob, again) in blobs.iter().zip(&back) {
+            assert_eq!(blob.name, again.name);
+            assert!(again.raw.starts_with(&blob.raw[..blob.raw.len().min(again.raw.len())]), "{}", blob.name);
+        }
+        // The new words of data are marked as the ones of the game.
+        let kinds = |part: &[u8]| Builder::new(part).unwrap().entries.iter().map(|e| (e >> 25) as u8).collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(kinds(&part), kinds(&made));
+    }
+}
+
+#[cfg(test)]
+mod older_material_test {
+    use super::*;
+
+    /// With a dump of X or Y: a material of a map goes in another map, and its names and pictures go with it.
+    #[test]
+    fn a_material_goes_from_a_map_of_x_and_y_to_another() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        if !dump.game().is_x_y() {
+            return;
+        }
+        let blocks = crate::garc::read(&crate::garc::locate(&root, crate::garc::Archive::Blocks)).unwrap();
+        let model = |number: usize| -> Option<Vec<u8>> {
+            let raw = blocks[number].first()?;
+            let data = if gen6_core::lz::is_compressed(raw) { gen6_core::lz::decompress(raw).unwrap() } else { raw.clone() };
+            let (_, parts) = gen6_core::bundle::split(&data).ok()?;
+            parts.iter().find(|p| p.starts_with(b"BCH\0")).map(|p| p.to_vec())
+        };
+        let (mut done, mut wrong) = (0, Vec::new());
+        let target = model(4).unwrap();
+        for number in (100..blocks.len()).step_by(23) {
+            let Some(source) = model(number) else { continue };
+            let blob = match read_material(&source, 0) {
+                Ok(blob) => blob,
+                Err(error) => {
+                    wrong.push((number, error));
+                    continue;
+                }
+            };
+            let mut blob = blob;
+            rename_material(&mut blob, "gen6_copy");
+            let mesh = &crate::bch::Bch::parse(&target).unwrap().meshes().unwrap()[0];
+            let stride: usize = mesh.places.layout.split(':').next().unwrap().parse().unwrap();
+            let at = mesh.places.vertices_at;
+            let geometry = NewGeometry { vertices: target[at..at + 3 * stride].to_vec(), indices: vec![0, 1, 2], width: 1, centre: [0.0; 3] };
+            let (made, object) = add_object_with(&target, 0, None, &geometry, Some(&blob)).unwrap();
+            assert_eq!(validate(&made), validate(&target), "block {number}");
+            let meshes = crate::bch::Bch::parse(&made).unwrap().meshes().unwrap();
+            let copy = meshes.iter().find(|m| m.material == "gen6_copy").unwrap_or_else(|| panic!("block {number}, object {object}"));
+            let n = crate::bch::Bch::parse(&target).unwrap().meshes().unwrap().len();
+            assert_eq!(meshes.len(), n + 1, "block {number}");
+            let original = crate::bch::Bch::parse(&source).unwrap().meshes().unwrap().into_iter().find(|m| m.material == blob_source_name(&source));
+            // A material with no picture has a zero there, which reads as the first name of the file.
+            let with_picture = read_material(&source, 0).unwrap().header_strings.iter().any(|(at, _)| *at == 0x48);
+            if let Some(original) = original.filter(|_| with_picture) {
+                assert_eq!(copy.texture, original.texture, "block {number}");
+            }
+            done += 1;
+        }
+        assert!(done > 30 && wrong.len() * 20 < done, "{done} done, wrong: {:?}", &wrong[..wrong.len().min(5)]);
+    }
+
+    fn blob_source_name(source: &[u8]) -> String {
+        read_material(source, 0).unwrap().name
+    }
 }
