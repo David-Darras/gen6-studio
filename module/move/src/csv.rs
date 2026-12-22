@@ -151,7 +151,7 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = gen6_core::Garc::open(&dump.archive(crate::data::ARCHIVE)).unwrap();
-        let bundle = gen6_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
+        let bundle = gen6_core::Bundle::parse(gen6_core::moves::bundle_bytes(&garc).unwrap()).unwrap();
         let folder = std::env::temp_dir().join(format!("gen6_move_csv_{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

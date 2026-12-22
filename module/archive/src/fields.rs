@@ -85,7 +85,7 @@ impl Names {
             found.map_or_else(Vec::new, |f| (0..f.len()).map(|i| f.text(i).unwrap_or_default()).collect())
         };
         let trainers = Garc::open(&dump.archive(gen6_core::trainer::DATA_ARCHIVE)).ok();
-        let teams = trainers.map_or_else(Vec::new, |g| (0..g.file_count()).map(|i| g.first_file(i).filter(|b| b.len() >= 8).map_or((0, 0), |b| (b[0], b[7]))).collect());
+        let teams = trainers.map_or_else(Vec::new, |g| (0..g.file_count()).map(|i| g.first_file(i).and_then(|b| gen6_core::trainer::TrainerData::from_bytes(b).ok()).map_or((0, 0), |data| (data.data_type, data.pokemon_count))).collect());
         Names { species: lines(98), moves: lines(15), items: lines(116), abilities: lines(37), places: lines(90), classes: lines(21), trainers: lines(22), messages: lines(gen6_core::trainer::MESSAGE_TEXT), teams }
     }
 
@@ -484,9 +484,10 @@ fn describe_into(r: &mut Reader, origin: Option<Origin>, depth: usize) -> String
                 definitions!(r, 0, gen6_item::data::DEFS, item_value);
                 return format!("Item data of {}", Names::named(&r.names.items, origin.file));
             }
-            189 if origin.part.is_some() && size == 36 => {
+            // Omega Ruby and Alpha Sapphire keep the moves in one bundle, X and Y in one file for each move.
+            189 if size == 36 && (origin.part.is_some() || gen6_core::game::Game::current().is_x_y()) => {
                 definitions!(r, 0, gen6_move::data::DEFS, move_value);
-                return format!("Move data of {}", Names::named(&r.names.moves, origin.part.unwrap_or(0)));
+                return format!("Move data of {}", Names::named(&r.names.moves, origin.part.unwrap_or(origin.file)));
             }
             _ => {}
         }
@@ -600,13 +601,30 @@ mod test {
         let names = Names::read(&dump);
         let cases: [(usize, usize, Option<usize>); 25] = [(101, 0, None), (31, 1, None), (31, 300, None), (3, 0, None), (8, 0, None), (13, 25, Some(0)), (13, 25, Some(1)), (13, 25, Some(2)), (13, 25, Some(3)), (13, 536, None), (34, 120, None), (162, 1, None), (36, 1, None), (37, 1, None), (38, 1, None), (40, 1, Some(0)), (132, 1, Some(1)), (135, 1, None), (192, 133, None), (193, 6, None), (194, 0, None), (195, 25, None), (196, 25, None), (198, 0, None), (262, 0, None)];
         for (archive, file, part) in cases {
-            let garc = Garc::open(&dump.archive(archive)).unwrap();
-            let mut bytes = garc.first_file(file).unwrap().to_vec();
+            // X and Y: a map has no cameras.
+            if dump.game().is_x_y() && (archive, part) == (13, Some(3)) {
+                continue;
+            }
+            // X and Y do not have some of these archives and files.
+            let Ok(garc) = Garc::open(&dump.archive(archive)) else {
+                assert!(dump.game().is_x_y(), "{archive}");
+                continue;
+            };
+            let Some(first) = garc.first_file(file) else {
+                assert!(dump.game().is_x_y(), "{archive}/{file}");
+                continue;
+            };
+            let mut bytes = first.to_vec();
             if lz::is_compressed(&bytes) && lz::decompress(&bytes).is_ok() {
                 bytes = lz::decompress(&bytes).unwrap();
             }
             if let Some(part) = part {
-                bytes = bundle::split(&bytes).unwrap().1[part].to_vec();
+                let parts = bundle::split(&bytes).map(|split| split.1.iter().map(|one| one.to_vec()).collect::<Vec<_>>()).unwrap_or_default();
+                let Some(one) = parts.get(part) else {
+                    assert!(dump.game().is_x_y(), "{archive}/{file}/{part}");
+                    continue;
+                };
+                bytes = one.clone();
             }
             let layout = describe(&bytes, Some(Origin { archive, file, part }), &names);
             println!("== {archive}/{file}/{part:?} ({} bytes): {} [{} fields]", bytes.len(), layout.format, layout.fields.len());
@@ -640,6 +658,11 @@ mod test {
         assert_eq!(field(&layout(192, 25, None), "Evolution 1: becomes").value, "26 (Raichu)");
         assert!(field(&layout(191, 25, None), "Move 1").value.contains('('));
         assert_eq!(layout(197, 1, None).format, "Item data of 1 (Master Ball)");
+        // X and Y have one file for each move, and their other files are not the ones of the rest of this test.
+        if dump.game().is_x_y() {
+            assert_eq!(layout(189, 33, None).format, "Move data of 33 (Tackle)");
+            return;
+        }
         assert_eq!(layout(189, 0, Some(33)).format, "Move data of 33 (Tackle)");
         let texts = layout(73, 98, None);
         assert_eq!(field(&texts, "Line 25").value, "\"Pikachu\"");

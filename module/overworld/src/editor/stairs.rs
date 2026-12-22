@@ -249,6 +249,8 @@ mod tests {
     #[test]
     fn stairs_go_up_a_cliff() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let (wall, steps) = (wall_piece(&dir).unwrap(), stair_piece(&dir).unwrap());
         assert!(is_stair(MATERIAL, (steps.low, steps.high)), "{:?} {:?}", steps.low, steps.high);
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();

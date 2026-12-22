@@ -1605,8 +1605,9 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        // Fire Spin: the effects 719 and 720.
-        let bytes = garc.first_file_decompressed(719).unwrap();
+        // Fire Spin: the effects 719 and 720, or 371 and 372 in X and Y.
+        let fire_spin = if dump.game().is_x_y() { 371 } else { 719 };
+        let bytes = garc.first_file_decompressed(fire_spin).unwrap();
         let mut effect = Effect::parse(&bytes).unwrap();
         let layer = (0..effect.layer_count()).find(|&layer| matches!(effect.form_kind(layer), Some(FormKind::Cylinder | FormKind::Sphere | FormKind::Disc))).expect("a layer with a shape that has numbers");
         let kind = effect.form_kind(layer).unwrap();
@@ -1791,7 +1792,9 @@ mod test {
             });
         };
         frame(&mut page, &[]);
-        for (file, mode) in [(464, SCREEN), (0, FREE)] {
+        // The effect of the screen has another number in X and Y, which is not known: they open the first effect only.
+        let screen: &[(usize, _)] = if gen6_core::game::Game::current().is_x_y() { &[(0, FREE)] } else { &[(464, SCREEN), (0, FREE)] };
+        for &(file, mode) in screen {
             page.file = file;
             page.effect = None;
             page.load(None);
@@ -1837,8 +1840,14 @@ mod test {
             });
         };
         frame(&mut page, Default::default());
-        // The thunder 337 makes child particles, and its materials have colors.
-        page.file = 337;
+        // The thunder 337 makes child particles, and its materials have colors. X and Y take the first effect that makes some.
+        let with_children = |effect: &Effect| (0..effect.layer_count()).any(|layer| !effect.child_groups(effect.group_of(layer).unwrap()).is_empty());
+        page.file = if gen6_core::game::Game::current().is_x_y() {
+            let garc = Garc::open(&Dump::open(&root).unwrap().archive(ARCHIVE)).unwrap();
+            (0..garc.file_count()).find(|&id| garc.first_file_decompressed(id).and_then(|bytes| Effect::parse(&bytes).ok()).is_some_and(|effect| with_children(&effect))).expect("an effect with child particles")
+        } else {
+            337
+        };
         page.effect = None;
         page.load(None);
         let effect = page.effect.as_ref().expect("the effect is open");

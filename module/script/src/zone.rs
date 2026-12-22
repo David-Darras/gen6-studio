@@ -193,7 +193,9 @@ mod test {
         let dump = Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(ARCHIVE)).unwrap();
         let (mut read, mut wrong) = (0, Vec::new());
-        for map in 0..garc.file_count() - 2 {
+        // The last files of the archive are not maps: two, or one in X and Y.
+        let x_y = dump.game().is_x_y();
+        for map in 0..garc.file_count() - if x_y { 1 } else { 2 } {
             for part in [Part::Map, Part::Entry] {
                 let Some(bytes) = script(&garc, None, map, part) else { continue };
                 let built = Amx::parse(&bytes).and_then(|amx| assembly::from_text(&assembly::to_text_named(&amx, &|_| None, None)?)).map(|amx| amx.to_bytes());
@@ -204,17 +206,20 @@ mod test {
                 }
             }
         }
-        assert!(read > 900, "{read}");
+        assert!(read > if x_y { 600 } else { 900 }, "{read}");
         assert!(wrong.is_empty(), "{} of {read}: {:?}", wrong.len(), &wrong[..wrong.len().min(5)]);
 
-        // Littleroot Town: its characters, signs and squares start scripts of the file, by their number.
-        let amx = Amx::parse(&script(&garc, None, 6, Part::Map).unwrap()).unwrap();
-        let numbers: Vec<u16> = crate::decompile::scripts(&amx).iter().map(|s| s.0).collect();
-        assert_eq!(numbers, (1..=19).collect::<Vec<u16>>());
-        let starters = starters(&garc, None, 6);
-        assert_eq!(starters[&12].len(), 1);
-        assert!(starters[&12][0].starts_with("square (99, 164) when variable 0x4070 is 5"), "{starters:?}");
-        assert!(starters[&16].iter().any(|s| s.starts_with("sign ")) && starters[&14].iter().any(|s| s.starts_with("character ")), "{starters:?}");
+        // The names and the numbers of Littleroot Town are the ones of Omega Ruby and Alpha Sapphire.
+        if !x_y {
+            // Littleroot Town: its characters, signs and squares start scripts of the file, by their number.
+            let amx = Amx::parse(&script(&garc, None, 6, Part::Map).unwrap()).unwrap();
+            let numbers: Vec<u16> = crate::decompile::scripts(&amx).iter().map(|s| s.0).collect();
+            assert_eq!(numbers, (1..=19).collect::<Vec<u16>>());
+            let starters = starters(&garc, None, 6);
+            assert_eq!(starters[&12].len(), 1);
+            assert!(starters[&12][0].starts_with("square (99, 164) when variable 0x4070 is 5"), "{starters:?}");
+            assert!(starters[&16].iter().any(|s| s.starts_with("sign ")) && starters[&14].iter().any(|s| s.starts_with("character ")), "{starters:?}");
+        }
 
         let folder = std::env::temp_dir().join(format!("gen6_map_script_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);

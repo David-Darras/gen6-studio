@@ -1203,7 +1203,7 @@ mod test {
         // Save writes the files of the two rates that changed, and a new page reads them.
         page.save(&session);
         assert!(!page.changed(0) && !page.changed(1));
-        let written = |rate: usize| folder.join("leveling_rate").join(format!("{rate}.bin"));
+        let written = |rate: usize| session.sd.as_ref().unwrap().root().join("leveling_rate").join(format!("{rate}.bin"));
         assert!(written(0).exists() && written(1).exists() && !written(2).exists());
         let mut again = LevelingRate::default();
         again.load_tables(&session);

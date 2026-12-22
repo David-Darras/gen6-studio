@@ -426,6 +426,8 @@ mod tests {
     #[test]
     fn a_square_goes_up_and_down() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let wall = wall_piece(&dir).unwrap();
         assert!(is_wall(MATERIAL, (wall.low, wall.high)), "{:?} {:?}", wall.low, wall.high);
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();

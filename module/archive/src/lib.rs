@@ -1147,6 +1147,11 @@ mod test {
         for _ in 0..3 {
             frame(&mut page, &mut session, Vec::new());
         }
+        // X and Y open their first archive: the test starts further in the list.
+        if session.dump.as_ref().unwrap().game().is_x_y() {
+            page.open(session.dump.as_ref().unwrap(), 189);
+            frame(&mut page, &mut session, Vec::new());
+        }
         let start = page.loaded.as_ref().map(|l| l.number).expect("an archive is open");
         let place = page.numbers.iter().position(|&n| n == start).unwrap();
         // The list is open: the page that draws it has the id of its button.
@@ -1207,6 +1212,11 @@ mod test {
         let key = |key| vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }];
         frame(&mut page, &mut session, Vec::new());
         let open_now = |page: &Archive| page.loaded.as_ref().map(|l| l.number);
+        // X and Y open their first archive: the test starts further in the list.
+        if session.dump.as_ref().unwrap().game().is_x_y() {
+            page.open(session.dump.as_ref().unwrap(), 189);
+            frame(&mut page, &mut session, Vec::new());
+        }
         let start = open_now(&page).expect("an archive is open");
         let place = page.numbers.iter().position(|&n| n == start).unwrap();
         assert!(place > 1, "the test needs archives before the open one");
@@ -1240,7 +1250,8 @@ mod test {
         let game = dump.game();
         dump.set_layer(Some(mods::romfs_folder(&folder, game)));
         let mut page = Archive::default();
-        page.open(&dump, 277);
+        // An archive that both games have when the game is X or Y.
+        page.open(&dump, if game.is_x_y() { 189 } else { 277 });
         let before = page.loaded.as_ref().unwrap().garc.first_file(0).unwrap().to_vec();
         let new = replace::plain(&before).iter().map(|byte| byte ^ 1).collect::<Vec<_>>();
         let from = folder.join("new.bin");
@@ -1278,7 +1289,9 @@ mod test {
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open_with(folder.to_str().unwrap(), None).unwrap()), focus_page: true, ..Session::default() };
         // The archive 189 holds bundles (the data of the moves).
         let mut page = Archive::default();
-        page.open(session.dump.as_ref().unwrap(), 189);
+        // X and Y keep the moves in files of their own: a bundle there is in the archive 13 (the maps).
+        let bundles = if session.dump.as_ref().unwrap().game().is_x_y() { 13 } else { 189 };
+        page.open(session.dump.as_ref().unwrap(), bundles);
         page.dump_root = Some(session.dump.as_ref().unwrap().root().to_path_buf());
         page.numbers = session.dump.as_ref().unwrap().archive_numbers();
         let ctx = egui::Context::default();

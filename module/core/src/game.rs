@@ -132,6 +132,10 @@ impl Game {
         if !self.is_x_y() {
             return Some(oras);
         }
+        // Each game of the pair has its own descriptions of the Pokédex, in two files that both have.
+        if oras == POKEDEX_ENTRY_FILE {
+            return Some(if self == Game::Y { 6 } else { 7 });
+        }
         let index = TEXTS_XY_FROM_ORAS.binary_search_by_key(&oras, |&(from, _)| usize::from(from)).ok()?;
         Some(usize::from(TEXTS_XY_FROM_ORAS[index].1))
     }
@@ -154,9 +158,17 @@ impl Game {
     }
 }
 
+/// The text file of the descriptions of the Pokédex in Omega Ruby and Alpha Sapphire.
+const POKEDEX_ENTRY_FILE: usize = 6;
+
 #[cfg(test)]
 mod test {
     use super::Game;
+
+    #[test]
+    fn x_and_y_each_have_their_descriptions() {
+        assert_eq!((Game::X.text_file(6), Game::Y.text_file(6), Game::AlphaSapphire.text_file(6)), (Some(7), Some(6), Some(6)));
+    }
 
     #[test]
     fn omega_ruby_and_alpha_sapphire_keep_the_numbers() {

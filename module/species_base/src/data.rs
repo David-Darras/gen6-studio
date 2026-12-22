@@ -296,7 +296,7 @@ mod test {
     #[test]
     fn writing_gives_the_same_bytes() {
         let d = SpeciesData::from_bytes(&IVYSAUR).unwrap();
-        assert_eq!(d.to_bytes(), IVYSAUR.to_vec());
+        assert_eq!(d.to_bytes_sized(FILE_SIZE), IVYSAUR.to_vec());
     }
 
     #[test]
@@ -319,16 +319,19 @@ mod test {
     #[test]
     fn every_file_of_the_dump_is_written_back_the_same() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
-        let garc = gen6_core::Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
-        assert_eq!(garc.file_count(), 827);
-        // The last file is the whole table in one piece: the 826 files before it, one after the other.
+        let dump = gen6_core::Dump::open(&root).unwrap();
+        let garc = gen6_core::Garc::open(&dump.archive(195)).unwrap();
+        // X and Y: fewer species and forms, and shorter files.
+        let (files, size) = if dump.game().is_x_y() { (800, FILE_SIZE_X_Y) } else { (827, FILE_SIZE) };
+        assert_eq!(garc.file_count(), files);
+        // The last file is the whole table in one piece: the files before it, one after the other.
         let last = garc.file_count() - 1;
         let table = garc.first_file(last).unwrap();
-        assert_eq!(table.len(), last * FILE_SIZE);
+        assert_eq!(table.len(), last * size);
         for id in 0..last {
             let bytes = garc.first_file(id).unwrap();
-            assert_eq!(SpeciesData::from_bytes(bytes).unwrap().to_bytes(), bytes, "file {id}");
-            assert_eq!(&table[id * FILE_SIZE..(id + 1) * FILE_SIZE], bytes, "file {id} in the table");
+            assert_eq!(SpeciesData::from_bytes(bytes).unwrap().to_bytes_sized(size), bytes, "file {id}");
+            assert_eq!(&table[id * size..(id + 1) * size], bytes, "file {id} in the table");
         }
     }
 

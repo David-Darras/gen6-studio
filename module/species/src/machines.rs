@@ -246,6 +246,11 @@ x,3
 
     #[test]
     fn the_machines_have_the_names_of_bulbapedia() {
+        // These are the machines of Omega Ruby and Alpha Sapphire: X and Y put their five HMs before TM93.
+        if gen6_core::game::Game::current().is_x_y() {
+            assert_eq!((machine_name(91).as_str(), machine_name(92).as_str(), machine_name(97).as_str()), ("TM92", "HM01", "TM93"));
+            return;
+        }
         assert_eq!(name(MACHINES[0]), "Hone Claws"); // TM01
         assert_eq!(name(MACHINES[5]), "Toxic"); // TM06
         assert_eq!(name(MACHINES[93]), "Secret Power"); // TM94
@@ -263,7 +268,11 @@ x,3
     #[test]
     fn the_machines_and_tutors_of_bulbasaur_are_the_ones_of_bulbapedia() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
-        let garc = gen6_core::Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
+        // The expected list is the one of Omega Ruby and Alpha Sapphire.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
+        let garc = gen6_core::Garc::open(&gen6_core::Dump::open(&root).unwrap().archive(195)).unwrap();
         let d = SpeciesData::from_bytes(garc.first_file(1).unwrap()).unwrap();
         let known: Vec<String> = (0..MACHINES.len())
             .filter(|bit| d.tm_hm_moves[bit / 32] >> (bit % 32) & 1 == 1)

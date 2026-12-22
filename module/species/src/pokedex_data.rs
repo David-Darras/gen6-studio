@@ -150,7 +150,7 @@ mod test {
     #[test]
     fn the_shapes_of_the_dump_are_the_ones_of_bulbapedia() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
-        let garc = gen6_core::Garc::open(&std::path::Path::new(&root).join("a/1/3/2")).unwrap();
+        let garc = gen6_core::Garc::open(&gen6_core::Dump::open(&root).unwrap().archive(ARCHIVE)).unwrap();
         let d = PokedexData::from_bytes(garc.first_file(FILE).unwrap().to_vec()).unwrap();
         assert_eq!(d.to_bytes(), garc.first_file(FILE).unwrap());
         assert_eq!(d.shape(1, 0), Some(4)); // Bulbasaur: four-legged

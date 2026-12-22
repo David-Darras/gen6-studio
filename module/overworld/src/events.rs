@@ -1388,8 +1388,13 @@ mod matrix_test {
     #[test]
     fn only_a_world_of_several_maps_has_a_grid_of_maps() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
-        let city = super::read_matrix(&dir, "", 13).unwrap();
-        assert_eq!((city.width, city.height, city.zones.len()), (2, 2, 0));
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
+        // The matrix 13 is the one of Slateport City in Omega Ruby and Alpha Sapphire.
+        if !gen6_core::game::Game::current().is_x_y() {
+            let city = super::read_matrix(&dir, "", 13).unwrap();
+            assert_eq!((city.width, city.height, city.zones.len()), (2, 2, 0));
+        }
         let worlds = super::list_worlds(&dir).unwrap();
         let grids = (0..worlds.len().min(40)).filter_map(|m| super::read_matrix(&dir, "", m).ok()).filter(|m| !m.zones.is_empty()).count();
         assert!(grids > 0);
@@ -1467,22 +1472,25 @@ mod map_after_the_game_test {
     #[test]
     fn a_map_after_the_game_makes_the_table_grow() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        gen6_core::Dump::open(&dir).unwrap();
+        // The table of the settings is the file after the maps of the game.
+        let table_file = if is_x_y() { 360 } else { 536 };
         let sd = std::env::temp_dir().join(format!("gen6_new_map_{}", std::process::id()));
         let sd_text = sd.to_str().unwrap();
         assert_eq!(new_map_numbers(sd_text)[0], first_new_map());
         write_zone_pack(&dir, sd_text, first_new_map(), 6, 6, &MapEvents::default()).unwrap();
         write_zone_table(&dir, sd_text, first_new_map()).unwrap();
-        // The card puts its files in the folder of the game.
-        let files = sd.join(gen6_core::game::Game::current().title_id());
-        let table = std::fs::read(files.join("zone/536.bin")).unwrap();
+        // The card puts the files of Omega Ruby and Alpha Sapphire in the folder of the game. It does not move them for X and Y.
+        let files = if is_x_y() { sd.clone() } else { sd.join(gen6_core::game::Game::current().title_id()) };
+        let table = std::fs::read(files.join(format!("zone/{table_file}.bin"))).unwrap();
         assert_eq!(table.len(), MAP_LIMIT * 56);
-        let pack = unpack(&std::fs::read(files.join("zone/538.bin")).unwrap()).unwrap();
+        let pack = unpack(&std::fs::read(files.join(format!("zone/{}.bin", first_new_map()))).unwrap()).unwrap();
         let (_, parts) = gen6_core::bundle::split(&pack).unwrap();
         assert_eq!(&table[first_new_map() * 56..first_new_map() * 56 + 56], &parts[0][..56]);
         // The map before it is the one of the game.
         assert_eq!(new_map_numbers(files.to_str().unwrap())[0], first_new_map() + 1);
         let index = std::fs::read(files.join("zone/index.bin")).unwrap();
-        assert!(gen6_core::file_lists::parse_index(&index).unwrap().contains(&(536, (MAP_LIMIT * 56) as u32)));
+        assert!(gen6_core::file_lists::parse_index(&index).unwrap().contains(&(table_file, (MAP_LIMIT * 56) as u32)));
         std::fs::remove_dir_all(sd).unwrap();
     }
 }

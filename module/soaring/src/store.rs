@@ -332,6 +332,10 @@ mod test {
 
     fn setup(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
         let root = std::env::var("GEN6_DUMP").ok()?;
+        // X and Y have no flight over the region.
+        if Dump::open(&root).ok()?.game().is_x_y() {
+            return None;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_soaring_{name}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();

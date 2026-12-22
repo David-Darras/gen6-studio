@@ -558,7 +558,9 @@ mod test {
             done += 1;
         }
         println!("{done} effects, {} refused: {:?}", refused.len(), &refused[..refused.len().min(10)]);
-        assert!(done > 1900 && refused.len() < 60, "{done} done, {} refused", refused.len());
+        // X and Y have fewer effects.
+        let least = if dump.game().is_x_y() { 1650 } else { 1900 };
+        assert!(done > least && refused.len() < 60, "{done} done, {} refused", refused.len());
     }
 
     /// With the dump: the dictionaries of the effects are built again node for node from their names.
@@ -579,7 +581,8 @@ mod test {
                 checked += 1;
             }
         }
-        assert!(checked > 1900, "{checked}");
+        let least = if dump.game().is_x_y() { 1650 } else { 1900 };
+        assert!(checked > least, "{checked}");
     }
 
     /// With the dump: a picture that only the deleted layer used goes out of the effect.

@@ -238,21 +238,24 @@ use gen6_core::item_icons::decode;
 #[cfg(test)]
 mod test {
     use super::*;
-    use gen6_core::item_icons::{ICON_FILES, NO_ICON};
+    use gen6_core::item_icons::{ICON_FILES, ICON_FILES_X_Y, NO_ICON, NO_ICON_X_Y};
 
     #[test]
     fn the_pictures_of_the_items_are_found_changed_and_saved() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let mut icons = ItemIcons::default();
         icons.open(&Dump::open(&root).unwrap());
-        // The Master Ball and the Potion have a picture of 30 × 30 pixels with some pixels that show.
-        for item in [1, 17, 50, 775] {
+        // The Master Ball and the Potion have a picture of 30 × 30 pixels with some pixels that show. The last item is one of the
+        // newest of each game.
+        let newest = if gen6_core::game::Game::current().is_x_y() { 700 } else { 775 };
+        for item in [1, 17, 50, newest] {
             let rgba = icons.rgba(item).unwrap_or_else(|| panic!("the item {item} has a picture"));
             assert_eq!(rgba.len(), SIZE * SIZE * 4);
             assert!(rgba.chunks(4).filter(|p| p[3] > 200).count() > 100, "the picture of the item {item} is not empty");
         }
         assert!(icons.rgba(0).is_none(), "no item, no picture");
-        let missing = (1..=775).filter(|&i| ICON_FILES[i] != NO_ICON && icons.rgba(i).is_none()).count();
+        let (table, none): (&[u16], u16) = if gen6_core::game::Game::current().is_x_y() { (&ICON_FILES_X_Y, NO_ICON_X_Y) } else { (&ICON_FILES, NO_ICON) };
+        let missing = (1..table.len()).filter(|&i| table[i] != none && icons.rgba(i).is_none()).count();
         assert_eq!(missing, 0, "every picture of the table is in the archive");
 
         // Export, change a pixel, import, save, read the SD card again.

@@ -380,15 +380,18 @@ mod test {
         let _ = std::fs::remove_dir_all(&outer);
         let models = outer.join("models");
         std::fs::create_dir_all(&models).unwrap();
-        let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
+        // The card has its own folder: Studio moves the loose files of a card into the folder of a game.
+        std::fs::create_dir_all(outer.join("card")).unwrap();
+        let sd = SdCard::open(outer.join("card").to_str().unwrap()).unwrap();
         let store = Store::open(&gen6_core::Dump::open(&root).unwrap()).unwrap();
         assert_eq!(store.pack_of(std::path::Path::new(&Store::file_name(172, "May (2)"))), Some(172));
         assert_eq!(store.pack_of(std::path::Path::new("may.glb")), None);
+        let person = if gen6_core::game::Game::current().is_x_y() { 34 } else { 172 };
         // One character is enough to check the way back: the others take the same code.
-        std::fs::write(models.join(Store::file_name(172, "May")), store.export(Some(&sd), 172).unwrap()).unwrap();
+        std::fs::write(models.join(Store::file_name(person, "May")), store.export(Some(&sd), person).unwrap()).unwrap();
         let progress = gen6_ui::task::Progress::default();
         assert_eq!(store.import_all(&sd, &models, 1.0, &progress).unwrap(), "0 characters changed.");
-        assert_eq!((progress.fraction(), Store::card_file(&sd, 172)), (1.0, None));
+        assert_eq!((progress.fraction(), Store::card_file(&sd, person)), (1.0, None));
         let _ = std::fs::remove_dir_all(&outer);
     }
 

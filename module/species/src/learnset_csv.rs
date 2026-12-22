@@ -421,25 +421,28 @@ mod test {
 
         let text = export(&library);
         let bulbasaur = |group: &str| text.lines().filter(|l| l.starts_with("1,0,") && l.split(',').nth(3) == Some(group)).count();
-        assert_eq!((bulbasaur("level_up"), bulbasaur("egg"), bulbasaur("tm"), bulbasaur("tutor")), (14, 15, 30, 9));
+        // X and Y have no Nature Power among the machines and only the special tutors (the Pledge move for Bulbasaur).
+        let (machines, tutors) = if gen6_core::game::Game::current().is_x_y() { (29, 1) } else { (30, 9) };
+        assert_eq!((bulbasaur("level_up"), bulbasaur("egg"), bulbasaur("tm"), bulbasaur("tutor")), (14, 15, machines, tutors));
         assert!(text.contains("\n1,0,Bulbasaur,level_up,1,33,Tackle\n"));
         assert!(text.contains("\n1,0,Bulbasaur,tm,,92,Toxic\n"));
         // The same file gives no change.
         let rows = parse(&text).unwrap();
         assert_eq!(apply(&rows, &library, &sd).unwrap(), Report::default());
 
-        // A change: Bulbasaur loses Tackle and a TM, and gets a tutor move and an egg move.
+        // A change: Bulbasaur loses Tackle and a TM, and gets a tutor move and an egg move. X and Y have other tutors.
+        let tutor = if gen6_core::game::Game::current().is_x_y() { "1,0,Bulbasaur,tutor,,338,Frenzy Plant" } else { "1,0,Bulbasaur,tutor,,162,Super Fang" };
         let edited: String = text
             .lines()
             .filter(|l| !l.starts_with("1,0,Bulbasaur,level_up,1,33,") && !l.starts_with("1,0,Bulbasaur,tm,,92,"))
-            .chain(["1,0,Bulbasaur,tutor,,162,Super Fang", "1,0,Bulbasaur,egg,,1,Pound"])
+            .chain([tutor, "1,0,Bulbasaur,egg,,1,Pound"])
             .map(|l| format!("{l}\n"))
             .collect();
         let report = apply(&parse(&edited).unwrap(), &library, &sd).unwrap();
         assert_eq!(report, Report { level_up_files: 1, egg_files: 1, data_files: 1 });
         let changed = export(&library);
         assert!(!changed.contains("\n1,0,Bulbasaur,level_up,1,33,"));
-        assert!(changed.contains("\n1,0,Bulbasaur,tutor,,162,Super Fang\n"));
+        assert!(changed.contains(&format!("\n{tutor}\n")));
         assert!(changed.contains("\n1,0,Bulbasaur,egg,,1,Pound\n"));
         assert!(!changed.contains("\n1,0,Bulbasaur,tm,,92,"));
         // The other species did not change.

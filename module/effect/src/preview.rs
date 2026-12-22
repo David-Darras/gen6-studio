@@ -1587,6 +1587,10 @@ mod test {
     fn the_particles_follow_the_file() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
+        // The effects of this test have the numbers of Omega Ruby and Alpha Sapphire.
+        if dump.game().is_x_y() {
+            return;
+        }
         let garc = Garc::open(&dump.archive(31)).unwrap();
         let read = |id: usize| Effect::parse(&garc.first_file_decompressed(id).unwrap()).unwrap();
         // Each material of the thunder 337 names its own picture.

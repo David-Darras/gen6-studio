@@ -79,7 +79,9 @@ mod tests {
         }
         println!("{bundles} bundles, {layouts} layouts");
         assert!(bad.is_empty(), "{} files changed:\n{}", bad.len(), bad.iter().take(10).cloned().collect::<Vec<_>>().join("\n"));
-        assert!(bundles > 300 && layouts > 380);
+        // X and Y have fewer screens.
+        let (least_bundles, least_layouts) = if gen6_core::game::Game::current().is_x_y() { (250, 280) } else { (300, 380) };
+        assert!(bundles > least_bundles && layouts > least_layouts, "{bundles} bundles, {layouts} layouts");
     }
 }
 
@@ -220,7 +222,9 @@ mod animations {
 "
             )
         );
-        assert!(count > 2900);
-        assert!(green_found, "the green animation of the Bag is read");
+        let x_y = gen6_core::game::Game::current().is_x_y();
+        assert!(count > if x_y { 2400 } else { 2900 }, "{count}");
+        // The Bag of X and Y has no background of a color for each pocket.
+        assert!(green_found || x_y, "the green animation of the Bag is read");
     }
 }

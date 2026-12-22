@@ -234,7 +234,8 @@ mod test {
         let dump = gen6_core::Dump::open(&root).unwrap();
         let mut checked = 0;
         for archive in [7usize, 29, 89] {
-            let garc = gen6_core::Garc::open(&dump.archive(archive)).unwrap();
+            // X and Y have no scripts of the trainer AI.
+            let Ok(garc) = gen6_core::Garc::open(&dump.archive(archive)) else { continue };
             for id in 0..garc.file_count() {
                 let Some(bytes) = garc.first_file_decompressed(id) else { continue };
                 if bytes.len() < 8 || u16::from_le_bytes([bytes[4], bytes[5]]) != MAGIC {
@@ -245,6 +246,6 @@ mod test {
                 checked += 1;
             }
         }
-        assert!(checked >= 90, "{checked}");
+        assert!(checked >= if dump.game().is_x_y() { 50 } else { 90 }, "{checked}");
     }
 }

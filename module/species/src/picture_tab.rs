@@ -31,6 +31,11 @@ use std::collections::{HashMap, HashSet};
 
 /// The archive of the pictures.
 pub const ARCHIVE: usize = 263;
+
+/// True when the open game has pictures of the Pokédex: X and Y have none, their Pokédex draws the model.
+pub(crate) fn in_game() -> bool {
+    !gen6_core::game::Game::current().is_x_y()
+}
 /// The size of a picture, in pixels.
 pub const SIZE: usize = 120;
 
@@ -86,6 +91,9 @@ pub fn sd_path(file: usize) -> String {
 pub fn make_pack_pictures(pack_file: &std::path::Path, dump_root: &str, out_file: &std::path::Path) -> Result<usize, String> {
     let mut pack = gen6_pack::Pack::open(pack_file)?;
     let dump = Dump::open(dump_root)?;
+    if !in_game() {
+        return Ok(0);
+    }
     let archive = Garc::open(&dump.archive(ARCHIVE))?;
     let template = Clim::parse(&lz::decompress(archive.first_file(1).ok_or("The picture 1 of the game is not there.")?)?)?;
     let mut count = 0;
@@ -446,6 +454,10 @@ mod test {
     #[test]
     fn a_picture_of_the_game_is_changed_and_read_again() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y have no Pokédex pictures.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let dump = Dump::open(&root).unwrap();
         let mut tab = PictureTab::default();
         tab.open(&dump);
@@ -492,6 +504,10 @@ mod test {
     #[test]
     fn the_pictures_are_made_from_the_model() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y have no Pokédex pictures.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let dump = Dump::open(&root).unwrap();
         let mut models = ModelTab::default();
         models.open(&dump);
@@ -516,7 +532,7 @@ mod test {
             }
         }
         // A species that the Pokédex does not show gets no file.
-        assert_eq!(tab.from_model(&models, Some(&sd), 724, 0, false).0, true);
+        assert_eq!(tab.from_model(&models, Some(&sd), 0, 0, false).0, true);
         assert!(sd.read(&sd_path(0)).is_none());
         let _ = std::fs::remove_dir_all(&folder);
     }
@@ -549,6 +565,10 @@ mod test {
     #[test]
     fn the_card_is_used_with_the_keys_only() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y have no Pokédex pictures.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let dump = Dump::open(&root).unwrap();
         std::fs::create_dir_all(test_folder().join("sd")).unwrap();
         let session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(SdCard::open(test_folder().join("sd").to_str().unwrap()).unwrap()), ..Session::default() };

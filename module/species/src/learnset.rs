@@ -1557,7 +1557,7 @@ mod test {
         assert!(!learnset.changed() && !learnset.from_card());
 
         // Every group draws, with the move data of the game.
-        let garc = Garc::open(&std::path::Path::new(&root).join("a/1/9/5")).unwrap();
+        let garc = Garc::open(&Dump::open(&root).unwrap().archive(crate::ARCHIVE)).unwrap();
         let mut data = SpeciesData::from_bytes(garc.first_file(1).unwrap()).unwrap();
         let ctx = egui::Context::default();
         let frame = |learnset: &mut Learnset, data: &mut SpeciesData| {

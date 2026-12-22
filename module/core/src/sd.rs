@@ -188,6 +188,11 @@ pub fn write_whole(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::
     std::fs::write(path, bytes)
 }
 
+/// True for the name of the folder of one game: its number.
+fn is_game_folder(name: &str) -> bool {
+    name.len() == 16 && crate::game::Game::from_title_id(name).is_some()
+}
+
 /// The files of the studio.
 ///
 /// The studio keeps all its files in a folder of the computer (the workspace, see [`set_workspace`]). The folder of the SD card, in the
@@ -202,8 +207,8 @@ pub struct SdCard {
 }
 
 impl SdCard {
-    /// Checks a folder. It can be the folder of Gen6 Studio itself, or the folder `sdmc`:
-    /// then the folder of Gen6 Studio is made inside it.
+    /// Checks a folder. It can be the folder of Gen6 Studio itself, the folder `sdmc` (then the folder of Gen6 Studio is made
+    /// inside it), or the folder of a game in the folder of Gen6 Studio, as [`SdCard::root`] gives it.
     pub fn open(path: &str) -> Result<SdCard, String> {
         Self::open_with(path, WORKSPACE.get().cloned())
     }
@@ -219,6 +224,12 @@ impl SdCard {
         let renamed = given.with_file_name(SD_FOLDER_NAME);
         if !given.exists() && given.file_name().is_some_and(|name| name.eq_ignore_ascii_case(OLD_SD_FOLDER_NAME)) && renamed.is_dir() {
             given = renamed.as_path();
+        }
+        // The folder of a game stands for the folder that holds it: [`SdCard::root`] adds the game again.
+        if given.file_name().and_then(|name| name.to_str()).is_some_and(is_game_folder) {
+            if let Some(parent) = given.parent().filter(|parent| parent.is_dir()) {
+                given = parent;
+            }
         }
         if given.is_file() {
             return Err("This is a file, not a folder.".into());
@@ -778,6 +789,22 @@ mod test {
     }
 
     use super::*;
+
+    /// The folder that [`SdCard::root`] gives opens the same files: no folder of the game inside the folder of the game.
+    #[test]
+    fn the_folder_of_a_game_opens_the_same_card() {
+        let folder = std::env::temp_dir().join(format!("gen6_game_folder_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let card = SdCard::open_with(folder.to_str().unwrap(), None).unwrap();
+        // The folder of the game is not there yet, then it is.
+        for _ in 0..2 {
+            let again = SdCard::open_with(card.root().to_str().unwrap(), None).unwrap();
+            assert_eq!(again.root(), card.root());
+            std::fs::create_dir_all(card.root()).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
     use std::fs;
 
     fn folder(name: &str) -> PathBuf {

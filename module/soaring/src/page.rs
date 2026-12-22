@@ -543,6 +543,10 @@ mod test {
     #[test]
     fn every_model_draws_and_an_animation_plays() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y have no flight over the region.
+        if gen6_core::Dump::open(&root).is_ok_and(|dump| dump.game().is_x_y()) {
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_soaring_page_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -582,6 +586,10 @@ mod test {
     #[test]
     fn the_keys_reach_the_buttons_and_the_animations() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // X and Y have no flight over the region.
+        if gen6_core::Dump::open(&root).is_ok_and(|dump| dump.game().is_x_y()) {
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_soaring_keys_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();

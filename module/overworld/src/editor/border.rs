@@ -155,6 +155,8 @@ mod tests {
     #[test]
     fn a_saved_border_can_be_erased() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let strip = border_piece(&dir).unwrap();
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();
         let (width, height) = editor.grid;
@@ -190,6 +192,8 @@ mod tests {
     #[test]
     fn the_strip_is_taken_from_the_game() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let piece = border_piece(&dir).unwrap();
         let (length, width) = (piece.high[0] - piece.low[0], piece.high[2] - piece.low[2]);
         assert!((length - 18.0).abs() < 0.5 && width > 6.0 && width < 13.0, "{length} {width}");

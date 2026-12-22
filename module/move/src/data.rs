@@ -421,7 +421,7 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = gen6_core::Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        let bundle = gen6_core::Bundle::parse(garc.first_file(0).unwrap().to_vec()).unwrap();
+        let bundle = gen6_core::Bundle::parse(gen6_core::moves::bundle_bytes(&garc).unwrap()).unwrap();
         let status = DEFS.iter().find(|d| d.key == "status").unwrap();
         for id in 1..=count() {
             let value = status.get(&MoveData::from_bytes(bundle.resource(id).unwrap()).unwrap().bytes);

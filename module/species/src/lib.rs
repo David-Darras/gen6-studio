@@ -2550,7 +2550,7 @@ impl Module for Species {
         self.model_tab.set_sd_root(session.sd.as_ref().map(|sd| sd.root().to_string_lossy().to_string()));
         // A model was imported: the Pokédex shows its picture.
         if let Some((species, form, female)) = self.model_tab.take_imported() {
-            if self.picture_tab.is_automatic() {
+            if self.picture_tab.is_automatic() && picture_tab::in_game() {
                 let status = self.picture_tab.from_model(&self.model_tab, session.sd.as_ref(), species, form, female);
                 self.picture_tab.set_status(status);
             }
@@ -2724,7 +2724,8 @@ impl Module for Species {
                         0 => self.text.compact_ui(ui, session, self.species, self.form, place),
                         1 => self.icon_tab.ui(ui, session, &self.model_tab, self.species, asset_form),
                         2 => self.cry_tab.ui(ui, session, self.species, self.form),
-                        _ => self.picture_tab.ui(ui, session, &self.model_tab, self.species, asset_form),
+                        _ if picture_tab::in_game() => self.picture_tab.ui(ui, session, &self.model_tab, self.species, asset_form),
+                        _ => {}
                     });
                     if let (Some(key), Some(game)) = (ui.ctx().data_mut(|d| d.remove_temp::<String>(egui::Id::new(REVERT_ID))), &self.game) {
                         if let Some(value) = field_value(&key, game) {
@@ -3143,8 +3144,8 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = gen6_core::Dump::open(&root).unwrap();
         let garc = Garc::open(&dump.archive(icons::ICON_ARCHIVE)).unwrap();
-        for species in 1..icons::ICON_FILES.len() {
-            let file = icons::ICON_FILES[species] as usize;
+        for species in 1..icons::files().len() {
+            let file = icons::files()[species] as usize;
             let bytes = garc.first_file(file).unwrap_or_else(|| panic!("species {species}: no file {file}"));
             let bytes = if gen6_core::lz::is_compressed(bytes) {
                 gen6_core::lz::decompress(bytes).unwrap_or_else(|e| panic!("species {species}: {e}"))

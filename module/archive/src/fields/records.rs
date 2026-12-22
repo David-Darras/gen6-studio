@@ -160,6 +160,21 @@ fn mega(r: &mut Reader) {
 }
 
 fn trainer_data(r: &mut Reader) {
+    // X and Y: the class has one byte, and the values after it come sooner.
+    if gen6_core::game::Game::current().is_x_y() {
+        r.choice(0, 1, "Content of the team", &["Level moves", "Chosen moves", "Held items", "Held items and chosen moves"]);
+        r.shown(1, 1, "Class", "u8, trainer class", |n, names| Names::named(&names.classes, n as usize));
+        r.choice(2, 1, "Kind of battle", &trainer::FIGHT_TYPES);
+        r.unit(3, 1, "Number of Pokémon", "Pokémon");
+        for k in 0..4 {
+            r.field(4 + 2 * k, format!("Item {} of the trainer", k + 1), Value::Item);
+        }
+        r.shown(12, 4, "AI", "u32, bits", |n, _| flags(n, trainer::AI_BITS.iter().map(|&(bit, name, _)| (u32::from(bit), name))));
+        r.shown(16, 1, "Heals the Pokémon after the battle", "u8, bit 0", |n, _| yes_no(n & 1));
+        r.shown(17, 1, "Prize money", "u8", |n, _| format!("{n} × level of the last Pokémon"));
+        r.field(18, "Gift item", Value::Item);
+        return;
+    }
     r.choice(0, 1, "Content of the team", &["Level moves", "Chosen moves", "Held items", "Held items and chosen moves"]);
     r.shown(2, 2, "Class", "u16, trainer class", |n, names| Names::named(&names.classes, n as usize));
     r.choice(6, 1, "Kind of battle", &trainer::FIGHT_TYPES);

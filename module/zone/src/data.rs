@@ -684,6 +684,10 @@ mod test {
 
     #[test]
     fn a_value_changes_only_its_bits() {
+        // The places of the bits are the ones of Omega Ruby and Alpha Sapphire.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let mut settings = Settings([0xFF; SETTINGS_SIZE]);
         settings.set(WEATHER, 3);
         assert_eq!((settings.get(WEATHER), settings.get(SKY), settings.get(BATTLE_BACKGROUND)), (3, 1, 127));

@@ -108,6 +108,10 @@ mod tests {
             return;
         };
         let dump = Dump::open(&path).unwrap();
+        // The Bag of X and Y is another screen, without these animations.
+        if dump.game().is_x_y() {
+            return;
+        }
         let garc = Garc::open(&dump.archive(61)).unwrap();
         let bundle = Bundle::parse(garc.file(0, 0).unwrap()).unwrap();
         let mut layout = Bclyt::parse(&bundle.darc.find("bag_upper.bclyt").unwrap().data).unwrap();

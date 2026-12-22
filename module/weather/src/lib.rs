@@ -57,7 +57,7 @@ struct Weather {
 }
 
 /// The weathers of a battle, in the order of the rules of the abilities (the number of the weather is the place + 1).
-const BATTLE: [Weather; 7] = [
+const BATTLE: &[Weather] = &[
     Weather { name: "Harsh sunlight", files: &[(20, "Sunlight", Kind::Effect)] },
     Weather { name: "Rain", files: &[(22, "Rain", Kind::Effect)] },
     Weather {
@@ -76,6 +76,27 @@ const BATTLE: [Weather; 7] = [
     Weather { name: "Strong winds", files: &[(24, "Wind and sand", Kind::Effect)] },
 ];
 
+/// The weathers of a battle in X and Y. The files have other numbers, and there are no weathers of the Primal Pokémon or of Mega
+/// Rayquaza. The order is the one of the rules of the abilities too.
+const BATTLE_X_Y: &[Weather] = &[
+    Weather { name: "Harsh sunlight", files: &[(23, "Sunlight", Kind::Effect)] },
+    Weather { name: "Rain", files: &[(25, "Rain", Kind::Effect)] },
+    Weather {
+        name: "Hail",
+        files: &[(0, "Ice chunk (model)", Kind::Model), (1, "Ice chunk (material)", Kind::Model)],
+    },
+    Weather { name: "Sandstorm", files: &[(24, "Sandstorm", Kind::Effect)] },
+];
+
+/// The weathers of a battle of the open game.
+fn battle_weathers() -> &'static [Weather] {
+    if gen6_core::game::Game::current().is_x_y() {
+        BATTLE_X_Y
+    } else {
+        BATTLE
+    }
+}
+
 /// A weather of the world: its name is the one of the Zone page. The pack of the weather is a file of the archive `a/0/6/0`.
 struct WorldWeather {
     name: &'static str,
@@ -84,7 +105,7 @@ struct WorldWeather {
 }
 
 /// The weathers of the world, in the order of the Zone page (the number of the weather is the place).
-const WORLD: [WorldWeather; 9] = [
+const WORLD: &[WorldWeather] = &[
     WorldWeather { name: "Sunny", file: None },
     WorldWeather { name: "Rain", file: Some(4) },
     WorldWeather { name: "Thunderstorm", file: Some(7) },
@@ -95,6 +116,28 @@ const WORLD: [WorldWeather; 9] = [
     WorldWeather { name: "Downpour", file: Some(6) },
     WorldWeather { name: "Harsh sunlight", file: Some(2) },
 ];
+
+/// The files of the weather of the world in X and Y: each one is a pack of rain, of snow or of wind, as the names inside it say.
+const WORLD_X_Y: &[WorldWeather] = &[
+    WorldWeather { name: "Rain 1", file: Some(0) },
+    WorldWeather { name: "Rain 2", file: Some(1) },
+    WorldWeather { name: "Rain 3", file: Some(2) },
+    WorldWeather { name: "Snow 1", file: Some(3) },
+    WorldWeather { name: "Snow 2", file: Some(4) },
+    WorldWeather { name: "Snow 3", file: Some(5) },
+    WorldWeather { name: "Snow 4", file: Some(6) },
+    WorldWeather { name: "Snow 5", file: Some(7) },
+    WorldWeather { name: "Wind", file: Some(8) },
+];
+
+/// The weathers of the world of the open game.
+fn world_weathers() -> &'static [WorldWeather] {
+    if gen6_core::game::Game::current().is_x_y() {
+        WORLD_X_Y
+    } else {
+        WORLD
+    }
+}
 
 /// What each part of a pack of the world weather is, from the part 1 (the part 0 is the effect).
 const WORLD_PARTS: [&str; 6] = ["Screen layer (3D model)", "Screen layer (material)", "Screen layer (motion)", "Ground splash (3D model)", "Ground splash (material)", "Ground splash (motion)"];
@@ -144,7 +187,7 @@ impl System {
         let mut list = Vec::new();
         match self {
             System::Battle => {
-                for weather in &BATTLE {
+                for weather in battle_weathers() {
                     let effects: Vec<_> = weather.files.iter().filter(|f| f.2 == Kind::Effect).collect();
                     for &&(file, what, _) in &effects {
                         let label = if effects.len() > 1 { format!("{} - {what}", weather.name) } else { weather.name.to_string() };
@@ -153,7 +196,7 @@ impl System {
                 }
             }
             System::Overworld => {
-                for weather in &WORLD {
+                for weather in world_weathers() {
                     if let Some(file) = weather.file {
                         list.push(Entry { file, label: weather.name.to_string() });
                     }
@@ -381,7 +424,7 @@ mod test {
 
     #[test]
     fn the_names_are_the_ones_of_the_rules() {
-        for (place, weather) in BATTLE.iter().enumerate() {
+        for (place, weather) in battle_weathers().iter().enumerate() {
             let (number, name) = gen6_rules::WEATHERS[place];
             assert_eq!(number as usize, place + 1);
             assert_eq!(weather.name, name);
@@ -395,7 +438,7 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
         let battle = Garc::open(&dump.archive(BATTLE_ARCHIVE)).unwrap();
-        for weather in &BATTLE {
+        for weather in battle_weathers() {
             for &(file, label, kind) in weather.files {
                 let bytes = battle.first_file_decompressed(file).unwrap();
                 match kind {
@@ -406,18 +449,22 @@ mod test {
         }
         let world = Garc::open(&dump.archive(WORLD_ARCHIVE)).unwrap();
         let mut checked = 0;
-        for weather in &WORLD {
+        for weather in world_weathers() {
             let Some(file) = weather.file else { continue };
             let pack = world.first_file_decompressed(file).unwrap();
             let parts = gen6_effect::pack_parts(&pack).unwrap();
-            assert!(parts.len() == 4 || parts.len() == 7, "{}: {} parts", weather.name, parts.len());
+            // X and Y: a pack has the effect, and for rain the model and the material of the splashes.
+            let x_y = dump.game().is_x_y();
+            assert!(if x_y { !parts.is_empty() } else { parts.len() == 4 || parts.len() == 7 }, "{}: {} parts", weather.name, parts.len());
             assert!(gen6_effect::Effect::parse(&pack[parts[0].0..parts[0].1]).is_ok(), "{}", weather.name);
-            assert_eq!(&pack[parts[1].0..parts[1].0 + 4], b"BCH\0");
+            if parts.len() > 1 {
+                assert_eq!(&pack[parts[1].0..parts[1].0 + 4], b"BCH\0");
+            }
             // The same bytes in the first part give the same pack.
             assert_eq!(gen6_effect::with_first_part(&pack, &pack[parts[0].0..parts[0].1]).unwrap(), pack);
             checked += 1;
         }
-        assert_eq!(checked, 8, "the eight packs of the world weather were checked");
+        assert_eq!(checked, if dump.game().is_x_y() { 9 } else { 8 }, "the packs of the world weather were checked");
     }
 
     /// With the dump: with the keys alone, the list of each page opens the files of its weathers.

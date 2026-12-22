@@ -15,7 +15,7 @@
 
 //! The Special Motions page: a character of a file in the viewer on the left, its motions and what starts them on the right.
 
-use crate::store::{motion_name, Store, COUNT, MOTION_NAMES};
+use crate::store::{count, motion_name, Store, MOTION_NAMES};
 use crate::uses::USES;
 use gen6_character::store::Loaded as CharacterModel;
 use gen6_core::model::Texture;
@@ -121,22 +121,34 @@ impl Default for SpecialMotionPage {
 /// The text of a file in the lists: its motions, then its characters.
 fn label_of(file: usize, models: &[usize], names: &[String]) -> String {
     let characters: Vec<&str> = models.iter().map(|&m| names.get(m).map_or("?", |n| n.as_str())).collect();
+    if gen6_core::game::Game::current().is_x_y() {
+        // The names of the motions of X and Y are not known.
+        return characters.join(", ");
+    }
     format!("{} ({})", MOTION_NAMES[file].join(", "), characters.join(", "))
 }
 
 /// The lists of the files: the ones where the player is, and the ones of the other characters.
 fn groups(models: &[Vec<usize>], names: &[String], changed: &[usize]) -> Vec<Group> {
-    let entry = |n: usize| (n as u16, format!("{}{}", numbered(n, COUNT, &label_of(n, &models[n], names)), if changed.contains(&n) { " (changed)" } else { "" }));
+    let entry = |n: usize| (n as u16, format!("{}{}", numbered(n, count(), &label_of(n, &models[n], names)), if changed.contains(&n) { " (changed)" } else { "" }));
+    // X and Y: the models of the player are not known.
+    if gen6_core::game::Game::current().is_x_y() {
+        return vec![Group { title: "Characters".to_string(), entries: (0..count()).map(entry).collect() }];
+    }
     let player = |n: usize| models[n].iter().any(|m| PLAYER_MODELS.contains(m));
     vec![
-        Group { title: "The player".to_string(), entries: (0..COUNT).filter(|&n| player(n)).map(entry).collect() },
-        Group { title: "Other characters".to_string(), entries: (0..COUNT).filter(|&n| !player(n)).map(entry).collect() },
+        Group { title: "The player".to_string(), entries: (0..count()).filter(|&n| player(n)).map(entry).collect() },
+        Group { title: "Other characters".to_string(), entries: (0..count()).filter(|&n| !player(n)).map(entry).collect() },
     ]
 }
 
 /// What starts a file, as lines of text: the scripts that the game has, then the code of the game.
 fn used_by(file: usize) -> Vec<String> {
     let mut lines = Vec::new();
+    // The scripts that start the files are known for Omega Ruby and Alpha Sapphire only.
+    if gen6_core::game::Game::current().is_x_y() {
+        return lines;
+    }
     for found in USES.iter().filter(|u| u.file == file) {
         let place = match found.map {
             Some(map) => format!("{}{}", gen6_overworld::names::map_label(map), if found.place.is_empty() { String::new() } else { format!(" ({})", found.place) }),
@@ -173,7 +185,7 @@ impl SpecialMotionPage {
         match Store::open(dump) {
             Ok(store) => {
                 self.names = store.model_names();
-                self.models = (0..COUNT).map(|n| store.load(None, n).map(|f| f.characters.iter().map(|c| c.model).collect()).unwrap_or_default()).collect();
+                self.models = (0..count()).map(|n| store.load(None, n).map(|f| f.characters.iter().map(|c| c.model).collect()).unwrap_or_default()).collect();
                 (self.store, self.error) = (Some(store), None);
             }
             Err(message) => (self.store, self.error) = (None, Some(message)),
@@ -182,7 +194,7 @@ impl SpecialMotionPage {
 
     /// Reads the character that is chosen, when it is not read yet.
     fn load(&mut self, sd: Option<&SdCard>) {
-        let file = usize::from(self.chosen).min(COUNT - 1);
+        let file = usize::from(self.chosen).min(count() - 1);
         if self.shown.as_ref().is_some_and(|shown| shown.file == file && shown.character == self.character) {
             return;
         }
@@ -282,7 +294,7 @@ impl SpecialMotionPage {
 
     /// What the file is: its characters, what starts it, where it is.
     fn data(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
-        let file = usize::from(self.chosen).min(COUNT - 1);
+        let file = usize::from(self.chosen).min(count() - 1);
         widget::card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(widget::title(&format!("Special motions {file}")));
@@ -397,7 +409,7 @@ impl SpecialMotionPage {
     }
 
     fn character_label(&self) -> String {
-        let file = usize::from(self.chosen).min(COUNT - 1);
+        let file = usize::from(self.chosen).min(count() - 1);
         self.models.get(file).and_then(|m| m.get(self.character)).and_then(|&m| self.names.get(m)).cloned().unwrap_or_default()
     }
 
@@ -531,7 +543,7 @@ impl Module for SpecialMotionPage {
             ui.horizontal_wrapped(|ui| {
                 ui.label(widget::hint("File"));
                 let now = usize::from(self.chosen);
-                let text = format!("{}{}", numbered(now, COUNT, &label_of(now, self.models.get(now).map_or(&[][..], |m| m.as_slice()), &self.names)), if changed.contains(&now) { " (changed)" } else { "" });
+                let text = format!("{}{}", numbered(now, count(), &label_of(now, self.models.get(now).map_or(&[][..], |m| m.as_slice()), &self.names)), if changed.contains(&now) { " (changed)" } else { "" });
                 let mut value = self.chosen;
                 picker(ui, "special_motion_file", &text, 420.0, &mut value, None, || groups(&self.models, &self.names, &changed));
                 self.chosen = value;
@@ -614,7 +626,7 @@ mod test {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             })
         };
-        for number in 0..COUNT {
+        for number in 0..count() {
             page.chosen = number as u16;
             for _ in 0..3 {
                 frame(&mut page, Default::default());
@@ -638,7 +650,10 @@ mod test {
     /// Every file of the game has its list of motions and a line that says what starts it.
     #[test]
     fn the_lists_have_a_line_for_each_file() {
-        for file in 0..COUNT {
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
+        for file in 0..count() {
             assert!(!MOTION_NAMES[file].is_empty());
             assert!(!used_by(file).is_empty());
         }
@@ -649,6 +664,8 @@ mod test {
     #[test]
     fn an_export_is_imported_through_the_page_without_change() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // A file with two characters: one of Mossdeep City, or the first one of X and Y.
+        let two: usize = if gen6_core::Dump::open(&root).is_ok_and(|dump| dump.game().is_x_y()) { 2 } else { 6 };
         let folder = std::env::temp_dir().join(format!("gen6_special_motion_import_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -656,15 +673,15 @@ mod test {
         let (dump, sd) = (session.dump.clone().unwrap(), session.sd.clone().unwrap());
         let store = Store::open(&dump).unwrap();
         let path = folder.join("export.glb");
-        std::fs::write(&path, store.export(None, 6, 1).unwrap()).unwrap();
+        std::fs::write(&path, store.export(None, two, 1).unwrap()).unwrap();
         let mut page = SpecialMotionPage::default();
         page.open(&dump);
-        page.chosen = 6;
+        page.chosen = two as u16;
         page.character = 1;
         page.import_file(&sd, &path);
         let (good, message) = page.status.clone().unwrap();
         assert!(good, "{message}");
-        assert!(!store.changed(Some(&sd), 6), "nothing is written");
+        assert!(!store.changed(Some(&sd), two), "nothing is written");
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -672,6 +689,8 @@ mod test {
     #[test]
     fn the_second_character_stays_chosen() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // A file with two characters: one of Mossdeep City, or the first one of X and Y.
+        let two: usize = if gen6_core::Dump::open(&root).is_ok_and(|dump| dump.game().is_x_y()) { 2 } else { 6 };
         let folder = std::env::temp_dir().join(format!("gen6_special_motion_second_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -683,7 +702,7 @@ mod test {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
         };
-        page.chosen = 27;
+        page.chosen = if gen6_core::game::Game::current().is_x_y() { two as u16 } else { 27 };
         for _ in 0..3 {
             frame(&mut page);
         }

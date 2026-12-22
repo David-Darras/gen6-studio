@@ -503,7 +503,9 @@ mod test {
             });
         };
         frame(&mut page, &mut session, egui::RawInput::default());
-        assert!(page.entries.len() > 400, "{} files", page.entries.len());
+        // X and Y have fewer files of story texts.
+        let least = if gen6_core::game::Game::current().is_x_y() { 300 } else { 400 };
+        assert!(page.entries.len() > least, "{} files", page.entries.len());
         // The biggest file draws without trouble, and the keys undo a change.
         let biggest = page.entries.iter().max_by_key(|entry| entry.lines).unwrap().clone();
         println!("biggest file: {} with {} lines", biggest.file, biggest.lines);
@@ -542,6 +544,10 @@ mod test {
     fn the_files_of_the_game_are_listed() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
+        // The file and its words are the ones of Alpha Sapphire.
+        if dump.game().is_x_y() {
+            return;
+        }
         let english = Garc::open(&dump.archive(text::story_archive(2))).unwrap();
         let mut zones = BTreeMap::new();
         zones.insert(5, 12);

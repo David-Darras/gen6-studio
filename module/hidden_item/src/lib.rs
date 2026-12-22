@@ -384,8 +384,10 @@ impl Module for HiddenItemPage {
         }
         self.bar(ui);
         ui.add_space(6.0);
-        // X and Y have no random hidden items.
-        if !self.tables.random.is_empty() {
+        // X and Y have no random hidden items. The tab of another game does not stay open.
+        if self.tables.random.is_empty() {
+            self.tab = 0;
+        } else {
             widget::tabs(ui, "hidden_item_tabs", &["Hidden items", "Random hidden items"], &mut self.tab);
             ui.add_space(6.0);
         }
@@ -411,18 +413,31 @@ mod test {
     #[test]
     fn the_tables_of_the_game_have_the_numbers_of_the_game() {
         let game = Tables::game();
-        assert_eq!((game.hidden.len(), game.random.len()), (171, 33));
-        assert_eq!(game.hidden[0], Hidden { item: 20, map: 9, x: 83, height: 74, z: 132, respawn: 0, placed: true });
+        if gen6_core::game::Game::current().is_x_y() {
+            assert_eq!((game.hidden.len(), game.random.len()), (game_xy::HIDDEN.len(), 0));
+        } else {
+            assert_eq!((game.hidden.len(), game.random.len()), (171, 33));
+            assert_eq!(game.hidden[0], Hidden { item: 20, map: 9, x: 83, height: 74, z: 132, respawn: 0, placed: true });
+        }
         assert!(game.is_game());
     }
 
     #[test]
     fn a_change_is_written_as_one_line_and_read_again() {
         let (folder, sd) = card();
+        // X and Y write the items in a script of the game: they need the dump.
+        let dump = std::env::var("GEN6_DUMP").ok().and_then(|root| Dump::open(&root).ok());
+        if gen6_core::game::Game::current().is_x_y() && dump.is_none() {
+            return;
+        }
         let mut page = HiddenItemPage::default();
         page.tables.hidden[4].item = 1;
-        page.tables.random[2].items[5] = 17;
-        page.save(&sd, None);
+        // X and Y have no random hidden items.
+        let random = !page.tables.random.is_empty();
+        if random {
+            page.tables.random[2].items[5] = 17;
+        }
+        page.save(&sd, dump.as_ref());
         assert!(!page.changed());
         let text = String::from_utf8(sd.read(ITEMS_PATH).unwrap()).unwrap();
         assert_eq!(text.lines().count(), 2, "the header and one line");
@@ -430,7 +445,7 @@ mod test {
         assert_eq!(back, page.tables);
         // The tables of the game remove the files.
         page.tables = Tables::game();
-        page.save(&sd, None);
+        page.save(&sd, dump.as_ref());
         assert!(sd.read(ITEMS_PATH).is_none() && sd.read(RANDOM_PATH).is_none());
         let _ = std::fs::remove_dir_all(folder);
     }

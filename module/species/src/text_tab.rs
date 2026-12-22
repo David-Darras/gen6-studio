@@ -109,7 +109,7 @@ const ENTRY: Limit = Limit { characters: 256, lines: 6, warn: 180, why: "The Pok
 pub(crate) const FIELDS: [Field; 6] = [
     Field { label: "Name", key: "name", file: 98, line: Line::Species, rows: 1, hint: "", limit: Some(NAME) },
     Field { label: "Category", key: "category", file: 2, line: Line::Species, rows: 1, hint: "The Pokédex shows it with the word Pokémon, as in Seed Pokémon.", limit: Some(CATEGORY) },
-    Field { label: "Description", key: "entry", file: 6, line: Line::Species, rows: 5, hint: "The text that Alpha Sapphire shows. A line break is a line break of the text.", limit: Some(ENTRY) },
+    Field { label: "Description", key: "entry", file: 6, line: Line::Species, rows: 5, hint: "The text of the Pokédex in the open game. A line break is a line break of the text.", limit: Some(ENTRY) },
     Field { label: "Form name", key: "form_name", file: 5, line: Line::Place, rows: 1, hint: "The name that the Pokédex gives to this form. The first form has none.", limit: None },
     Field { label: "Height", key: "height", file: 4, line: Line::Place, rows: 1, hint: "The height as the Pokédex writes it. It does not change with the height of the data.", limit: None },
     Field { label: "Weight", key: "weight", file: 1, line: Line::Place, rows: 1, hint: "The weight as the Pokédex writes it. It does not change with the weight of the data.", limit: None },
@@ -375,7 +375,12 @@ mod test {
         }
         let name = |tab: &TextTab, language: usize| tab.files[&(language, 98)].text(1).unwrap();
         assert_eq!((name(&tab, 2), name(&tab, 3), name(&tab, 5)), ("Bulbasaur".to_string(), "Bulbizarre".to_string(), "Bisasam".to_string()));
-        assert!(tab.files[&(2, 6)].text(1).unwrap().starts_with("Bulbasaur can be seen napping"));
+        let entry = match gen6_core::game::Game::current() {
+            gen6_core::game::Game::X => "A strange seed was planted",
+            gen6_core::game::Game::Y => "For some time after its birth",
+            _ => "Bulbasaur can be seen napping",
+        };
+        assert!(tab.files[&(2, 6)].text(1).unwrap().starts_with(entry));
         assert!(!tab.changed() && !tab.from_card());
 
         // A form shows the name of its species: Hoopa Unbound shows "Hoopa", and its form name (place 912, file 5) stays for the CSV.
@@ -394,7 +399,7 @@ mod test {
 
         // Only the file that changed is written, and it comes back.
         let written = tab.save(&sd).unwrap();
-        assert_eq!(written, ["game_text/fr/98.bin"]);
+        assert_eq!(written, [format!("game_text/fr/{}.bin", gen6_core::text::native(98))]);
         assert!(!tab.changed() && tab.from_card());
         assert_eq!(tab.save(&sd).unwrap(), Vec::<String>::new());
         let mut again = TextTab::default();

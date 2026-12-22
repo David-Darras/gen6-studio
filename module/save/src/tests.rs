@@ -29,6 +29,15 @@ fn dump() -> Option<Dump> {
     Dump::open(&std::env::var("GEN6_DUMP").ok()?).ok()
 }
 
+/// A save with no data of the open game.
+fn empty_save() -> Save {
+    if gen6_core::game::Game::current().is_x_y() {
+        format::empty_x_y_for_test()
+    } else {
+        format::empty_for_test()
+    }
+}
+
 /// A folder for one test. The copies of the save and the settings go next to it, never in the folders of the user.
 fn folder(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("gen6_save_page_{name}_{}", std::process::id()));
@@ -98,7 +107,7 @@ impl Window {
 fn the_keys_reach_the_tabs_and_the_places() {
     let Some(dump) = dump() else { return };
     let folder = folder("keys");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     assert!(!window.page.unsaved());
     window.focus(widget::tab_id("save", 0));
@@ -138,7 +147,7 @@ fn the_keys_reach_the_tabs_and_the_places() {
 fn the_keys_write_a_nickname() {
     let Some(dump) = dump() else { return };
     let folder = folder("nickname");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     window.focus(controls::grid_id("party"));
     window.frame(gen6_ui::history::test_keys(egui::Key::N));
@@ -165,7 +174,7 @@ fn the_keys_write_a_nickname() {
 fn the_keys_turn_the_player_to_a_diagonal() {
     let Some(dump) = dump() else { return };
     let folder = folder("facing");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     window.page.tab = 1;
     window.frame(Default::default());
@@ -193,7 +202,7 @@ fn the_keys_turn_the_player_to_a_diagonal() {
 fn an_item_of_the_bag_moves_with_the_keys_and_the_mouse() {
     let Some(dump) = dump() else { return };
     let folder = folder("bag_order");
-    let mut save = format::empty_for_test();
+    let mut save = empty_save();
     data::set_pocket(&mut save, 0, &[(1, 1), (2, 2), (3, 3)]);
     let mut window = Window::new(&folder, &save.to_bytes(), dump);
     window.frame(Default::default());
@@ -237,9 +246,9 @@ fn an_item_of_the_bag_moves_with_the_keys_and_the_mouse() {
 fn the_keys_choose_the_language() {
     let Some(dump) = dump() else { return };
     let folder = folder("language");
-    let mut save = format::empty_for_test();
+    let mut save = empty_save();
     let mut trainer = data::Trainer::read(&save);
-    trainer.language = 2;
+    trainer.language = 3;
     trainer.write(&mut save);
     let mut window = Window::new(&folder, &save.to_bytes(), dump);
     window.frame(Default::default());
@@ -255,7 +264,8 @@ fn the_keys_choose_the_language() {
         window.key(egui::Key::ArrowDown);
         window.frame(Default::default());
         let trainer = data::Trainer::read(window.save());
-        chosen = trainer.language == 3 && (trainer.options >> 4) & 0xF == 3;
+        // The menu has English first, then the order of the game: the language after French is Italian.
+        chosen = trainer.language == 4 && (trainer.options >> 4) & 0xF == 4;
         if chosen {
             break;
         }
@@ -269,7 +279,7 @@ fn the_keys_choose_the_language() {
 fn the_keys_choose_the_wallpaper_of_a_box() {
     let Some(dump) = dump() else { return };
     let folder = folder("wallpaper");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     window.page.tab = 4;
     window.page.box_number = 2;
@@ -299,7 +309,7 @@ fn the_keys_choose_the_wallpaper_of_a_box() {
 fn the_keys_set_an_event() {
     let Some(dump) = dump() else { return };
     let folder = folder("events");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     window.page.tab = 2;
     window.focus(widget::tab_id("save", 2));
@@ -325,7 +335,7 @@ fn the_keys_set_an_event() {
 fn the_names_of_the_other_pages_are_read_again() {
     let Some(dump) = dump() else { return };
     let folder = folder("names");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     let edited = window.page.edited.as_mut().unwrap();
     let mut trainer = Trainer::read(edited);
@@ -355,12 +365,12 @@ fn the_new_names_of_the_game_show_in_the_menus() {
     let Some(dump) = dump() else { return };
     let folder = folder("renames");
     let archive = gen6_core::Garc::open(&dump.archive(gen6_core::text::LANGUAGES[2].archive)).unwrap();
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     assert_eq!(window.page.items.lock().unwrap().rows[1].name, "Master Ball");
     // The files of the names: the items in the file 116, the abilities in the file 37.
     for (file, name) in [(116, "Two"), (37, "Smell")] {
-        let mut texts = gen6_core::text::TextFile::from_bytes(archive.first_file(file).unwrap()).unwrap();
+        let mut texts = gen6_core::text::TextFile::from_bytes(archive.first_file(gen6_core::text::native(file)).unwrap()).unwrap();
         texts.set_text(1, name).unwrap();
         window.session.sd.as_ref().unwrap().write(&gen6_core::text::sd_path(2, file), &texts.to_bytes()).unwrap();
     }
@@ -388,7 +398,7 @@ fn the_icon_of_a_pokemon_follows_its_form() {
 fn save_writes_the_file_and_asks_the_game() {
     let Some(dump) = dump() else { return };
     let folder = folder("write");
-    let mut window = Window::new(&folder, &format::empty_for_test().to_bytes(), dump);
+    let mut window = Window::new(&folder, &empty_save().to_bytes(), dump);
     window.frame(Default::default());
     let edited = window.page.edited.as_mut().unwrap();
     let mut trainer = Trainer::read(edited);
@@ -402,7 +412,7 @@ fn save_writes_the_file_and_asks_the_game() {
     let written = Save::read(&folder.join("main")).unwrap();
     assert_eq!(Trainer::read(&written).money, 5000);
     assert!(data::moves_at_continue(&written));
-    let changes = live::Changes::parse(&std::fs::read(folder.join("card").join(live::FILE)).unwrap()).unwrap();
+    let changes = live::Changes::parse(&window.session.sd.as_ref().unwrap().read(live::FILE).unwrap()).unwrap();
     assert_eq!(changes.place.map(|p| p.map), Some(7));
     assert_eq!(changes.blocks.iter().map(|b| b.0).collect::<Vec<_>>(), [format::MISC]);
     let _ = std::fs::remove_dir_all(folder);
@@ -412,6 +422,10 @@ fn save_writes_the_file_and_asks_the_game() {
 fn the_maps_have_a_name_and_an_arrival_point() {
     let Some(dump) = dump() else { return };
     let data = GameData::open(&dump, None).unwrap();
+    if gen6_core::game::Game::current().is_x_y() {
+        assert!(data.maps.len() > 300);
+        return;
+    }
     assert!(data.maps.len() > 500);
     let town = data.map(224).unwrap();
     assert_eq!((town.name.as_str(), town.start.x, town.start.z, town.start.map), ("Littleroot Town", 153.0, 243.0, 224));
@@ -463,7 +477,7 @@ fn a_save_of_the_game_is_read_and_written_as_it_is() {
 fn a_showdown_set_is_applied_and_exported() {
     let Some(dump) = dump() else { return };
     let mut game = GameData::open(&dump, None).unwrap();
-    let mut pokemon = crate::editor::new_pokemon(&mut game, &Trainer::read(&format::empty_for_test()), crate::editor::Origin::default(), 25);
+    let mut pokemon = crate::editor::new_pokemon(&mut game, &Trainer::read(&empty_save()), crate::editor::Origin::default(), 25);
     let text = "Garchomp (F) @ Choice Band\nAbility: Rough Skin\nLevel: 50\nEVs: 252 Atk / 252 Spe\nJolly Nature\nIVs: 30 SpA\n- Earthquake\n- Outrage\n- Hidden Power Fire\n";
     let problems = crate::sets::import(&mut game, &mut pokemon, text).unwrap();
     assert!(problems.is_empty(), "{problems:?}");

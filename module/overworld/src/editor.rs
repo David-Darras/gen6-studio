@@ -2288,6 +2288,8 @@ mod tests {
     #[test]
     fn a_resized_object_is_written_bigger_and_kept_in_the_project() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let tall = |e: &super::Editor, i: usize| {
             let (low, high) = e.instance_bounds(i);
             high[1] - low[1]
@@ -2306,6 +2308,8 @@ mod tests {
     #[test]
     fn the_border_of_a_path_takes_the_shape_of_the_vertices_of_the_block() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let piece = super::border_piece(&dir).unwrap();
         // A block that has the decoration of the border, with its vertices made another way than the strip.
         let mut editor = (0..857)
@@ -2324,6 +2328,8 @@ mod tests {
     #[test]
     fn what_was_deleted_is_not_an_object_when_the_block_is_opened_again() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let count = |e: &super::Editor| e.instances.iter().filter(|i| !i.deleted && i.replaces.is_none()).count();
         let mut editor = (0..857).filter_map(|id| super::Editor::new_from_game(&dir, id).ok()).find(|e| count(e) > 5).unwrap();
         let block = editor.block_id();
@@ -2341,6 +2347,8 @@ mod tests {
     #[test]
     fn a_tileset_whose_added_pictures_no_block_shows_goes_back_to_the_game() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let out = std::env::temp_dir().join("gen6_unused_pictures");
         let _ = std::fs::remove_dir_all(&out);
         let out_dir = out.to_str().unwrap();
@@ -2366,6 +2374,8 @@ mod tests {
     #[test]
     fn tall_grass_takes_the_shape_of_the_grass_of_the_block() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let grass = |e: &super::Editor| e.meshes().iter().filter(|(_, m)| is_grass_material(&m.material)).map(|(_, m)| m.indices.len() / 3).sum::<usize>();
         let layout = |e: &super::Editor| e.meshes().iter().find(|(_, m)| is_grass_material(&m.material)).map(|(_, m)| m.places.layout.clone());
         let blocks = || (0..857).filter_map(|id| super::Editor::new_from_game(&dir, id).ok());
@@ -2380,6 +2390,8 @@ mod tests {
     #[test]
     fn tall_grass_goes_on_past_a_full_mesh() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let blocks = || (0..400).filter_map(|block| super::Editor::new_from_game(&dir, block).ok());
         let sample = blocks().find_map(|e| e.grass_sample()).unwrap();
         // A block with a mesh of grass of small indices: it holds a few tiles only.
@@ -2412,6 +2424,8 @@ mod tests {
     #[test]
     fn a_picture_that_the_tileset_lacks_is_added_at_save() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let piece = super::stair_piece(&dir).unwrap();
         let out = std::env::temp_dir().join("gen6_missing_picture");
         let _ = std::fs::remove_dir_all(&out);
@@ -2432,6 +2446,8 @@ mod tests {
     #[test]
     fn a_block_has_nothing_to_save_until_it_changes() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let mut editor = super::Editor::new(&dir, 4).unwrap();
         editor.set_tileset(Some(8));
         assert!(!editor.pending(), "a block that only opens has no change");
@@ -2444,6 +2460,8 @@ mod tests {
     #[test]
     fn the_plain_grass_removes_the_shade_and_can_be_undone() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         // The first block of the game whose grass has shade painted on it.
         let shaded = |editor: &super::Editor| editor.meshes().iter().any(|(_, m)| m.texture == "chip_kusa_a" && !m.indices.is_empty() && m.colors.iter().any(|&c| c != [255; 4]));
         let has_pale = |editor: &super::Editor| editor.meshes().iter().any(|(_, m)| m.texture == "chip_kusa_b" && !m.indices.is_empty());

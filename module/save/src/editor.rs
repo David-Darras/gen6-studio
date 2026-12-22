@@ -679,7 +679,9 @@ fn statistics(ui: &mut egui::Ui, data: &mut GameData, pokemon: &mut Pokemon, fil
 /// [`pokemon::NAME_LENGTH`] characters, without a color or another code.
 fn name_of(typed: &str) -> Result<Option<String>, ()> {
     let units = gen6_core::text::text_to_chars(typed).map_err(|_| ())?;
-    let plain = units.len() <= pokemon::NAME_LENGTH && units.iter().all(|&unit| unit >= 0x20);
+    // A color of the plugin is one character: it is a code too.
+    let is_color = |unit: u16| (0xDD01..=0xDD0E).contains(&unit) || (0xE800..=0xF7FF).contains(&unit);
+    let plain = units.len() <= pokemon::NAME_LENGTH && units.iter().all(|&unit| unit >= 0x20 && !is_color(unit));
     Ok(plain.then(|| String::from_utf16_lossy(&units)))
 }
 

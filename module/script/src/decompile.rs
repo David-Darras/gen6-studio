@@ -892,7 +892,8 @@ mod test {
         let names = crate::natives::display_names();
         let (mut scripts, mut lines, mut calls) = (0, 0, 0);
         for archive in [7usize, 29, 89] {
-            let garc = gen6_core::Garc::open(&dump.archive(archive)).unwrap();
+            // X and Y have no scripts of the trainer AI.
+            let Ok(garc) = gen6_core::Garc::open(&dump.archive(archive)) else { continue };
             for id in 0..garc.file_count() {
                 let Some(bytes) = garc.first_file_decompressed(id) else { continue };
                 if bytes.len() < 8 || u16::from_le_bytes([bytes[4], bytes[5]]) != crate::amx::MAGIC {
@@ -905,7 +906,7 @@ mod test {
                 calls += ["WorkGet", "FlagGet", "MsgWinOpen"].iter().map(|n| text.matches(&format!("{}(", crate::natives::find(n).map_or(*n, |x| x.alias))).count()).sum::<usize>();
             }
         }
-        assert!(scripts >= 90 && lines > 10_000, "{scripts} scripts, {lines} lines");
+        assert!(scripts >= if dump.game().is_x_y() { 50 } else { 90 } && lines > 10_000, "{scripts} scripts, {lines} lines");
         assert!(calls > 100, "the natives are named in the calls: {calls}");
         if let Ok(file) = std::env::var("GEN6_PAWN_SAMPLE") {
             let garc = gen6_core::Garc::open(&dump.archive(29)).unwrap();

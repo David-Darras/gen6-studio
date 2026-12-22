@@ -1859,13 +1859,14 @@ mod test {
         let dump = Dump::open(&root).unwrap();
         let archive = Garc::open(&dump.archive(8)).unwrap();
         let labels = |species: usize| variants(&archive, species).iter().map(|v| v.label.clone()).collect::<Vec<_>>();
-        assert_eq!(variants(&archive, 1).iter().map(|v| (v.slot, v.file)).collect::<Vec<_>>(), [(0, 3)]);
+        assert_eq!(variants(&archive, 1).iter().map(|v| (v.slot, v.file)).collect::<Vec<_>>(), [(0, gen6_core::game::Game::model_file(0))]);
         assert_eq!(labels(3), ["Normal", "Female", "Mega Evolution or Primal Reversion"]);
         assert_eq!(labels(6), ["Normal", "Mega Evolution or Primal Reversion", "Mega Evolution Y"]);
         assert!(variants(&archive, 9999).is_empty());
         // Yveltal, Hawlucha, Furfrou and Fennekin have their own models (the files are not in the order of the Pokédex).
         let file = |species: usize| variants(&archive, species)[0].file;
-        assert_eq!((file(717), file(701), file(676), file(653)), (8003, 7827, 7539, 7091));
+        let expected = if gen6_core::game::Game::current().is_x_y() { (7804, 7628, 7340, 6892) } else { (8003, 7827, 7539, 7091) };
+        assert_eq!((file(717), file(701), file(676), file(653)), expected);
         let (mut read, mut without_pictures, mut failed) = (0, 0, Vec::new());
         for species in 1..=721usize {
             for variant in variants(&archive, species) {
@@ -1881,7 +1882,8 @@ mod test {
         }
         eprintln!("models read: {read}, without pictures: {without_pictures}, failed: {} {:?}", failed.len(), failed.iter().take(5).collect::<Vec<_>>());
         assert!(failed.is_empty(), "{failed:?}");
-        assert!(read >= 1000);
+        // X and Y have fewer Mega Evolutions, so fewer models.
+        assert!(read >= if gen6_core::game::Game::current().is_x_y() { 900 } else { 1000 });
 
         let mut tab = ModelTab::default();
         tab.open(&dump);
@@ -2126,7 +2128,7 @@ mod test {
     #[test]
     fn the_glow_that_stays_on_changes_the_picture() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
-        let garc = Garc::open(&gen6_core::archive_path(Path::new(&root), 8)).unwrap();
+        let garc = Garc::open(&Dump::open(&root).unwrap().archive(8)).unwrap();
         for species in [643usize, 644] {
             let (model, textures) = read_game_model(&garc, species, 0).unwrap();
             let by_name: HashMap<String, Texture> = textures.iter().map(|t| (t.name.clone(), t.clone())).collect();

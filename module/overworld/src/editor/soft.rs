@@ -243,6 +243,8 @@ mod tests {
     #[test]
     fn the_path_is_drawn_saved_and_found_again() {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        // The dump tells the game, and so the numbers of the archives.
+        gen6_core::Dump::open(&dir).unwrap();
         let piece = soft_piece(&dir).unwrap();
         let mut editor = Editor::new_from_game(&dir, DONOR_BLOCK).unwrap();
         let tiles = square(10, 14);

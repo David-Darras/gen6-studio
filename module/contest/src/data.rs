@@ -350,6 +350,10 @@ mod tests {
     fn the_archive_of_the_game_has_the_sizes_of_the_records() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = Dump::open(&root).unwrap();
+        // X and Y have no contests.
+        if dump.game().is_x_y() {
+            return;
+        }
         let tables = tables();
         let game = Contests::from_dump(&dump, &tables).unwrap();
         for (t, table) in tables.iter().enumerate() {

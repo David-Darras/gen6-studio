@@ -23,8 +23,6 @@
 //!   number comes from `icons::ICON_FILES` and `icon_files::FORMS` (the form 0 and the Mega Evolutions).
 
 use crate::icon_files::{female_icons, form_icons};
-#[cfg(test)]
-use crate::icons::ICON_FILES;
 use crate::icons::files;
 use gen6_pack::{pack::PackIcon, Pack, Ref};
 use serde::Deserialize;
@@ -178,15 +176,22 @@ mod test {
 
     #[test]
     fn game_files_follow_the_tables() {
-        assert_eq!(game_file(1, ""), Some(ICON_FILES[1]));
+        // X and Y number the icons their own way.
+        let x_y = gen6_core::game::Game::current().is_x_y();
+        assert_eq!(game_file(1, ""), Some(files()[1]));
         assert_eq!(game_file(3, "Mega"), Some(3));
         assert_eq!(game_file(6, "Mega Y"), Some(8));
         assert_eq!(game_file(3, "Gigantamax"), None);
         assert_eq!(game_file(1, "Mega"), None);
-        assert_eq!(game_file(521, "Female"), Some(675));
-        assert_eq!(game_file(668, "Female"), Some(860));
-        assert_eq!(game_file(678, "Female"), Some(923));
         assert_eq!(game_file(25, "Female"), None);
+        for female in [521, 668, 678] {
+            assert!(game_file(female, "Female").is_some(), "{female}");
+        }
+        if !x_y {
+            assert_eq!(game_file(521, "Female"), Some(675));
+            assert_eq!(game_file(668, "Female"), Some(860));
+            assert_eq!(game_file(678, "Female"), Some(923));
+        }
     }
 
     #[test]

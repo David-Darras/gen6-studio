@@ -147,7 +147,9 @@ mod test {
         let outer = std::env::temp_dir().join(format!("gen6_cry_bulk_{}", std::process::id()));
         let sounds = outer.join("sounds");
         std::fs::create_dir_all(&sounds).unwrap();
-        let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
+        // The card has its own folder: Studio moves the loose files of a card into the folder of a game.
+        std::fs::create_dir_all(outer.join("card")).unwrap();
+        let sd = SdCard::open(outer.join("card").to_str().unwrap()).unwrap();
         let progress = Progress::default();
         let message = export_all(&dump, Some(&sd), &sounds, true, &progress).unwrap();
         assert!(sounds.join("cry_0001_0.wav").is_file() && sounds.join("cry_0721_0.wav").is_file(), "{message}");

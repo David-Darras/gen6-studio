@@ -19,7 +19,7 @@
 //! (part 1: walk, run, jump, wave...) and a small model (part 2). The page changes a model by writing a whole pack on the SD card, in
 //! `overworld/model/<pack>.bin`: the plugin gives this file to the game in place of the pack. The files are compressed (LZ11) like the files of the archive: the plugin gives them to the game as they are.
 
-use crate::names::NAMES;
+use crate::names::{NAMES, NAMES_X_Y};
 use gen6_core::bundle;
 use gen6_core::model::{parse_model, parse_textures};
 use gen6_core::motion::MotionPack;
@@ -56,7 +56,8 @@ impl Store {
 
     /// The names of the packs for the lists: the name of the model, and a number when two models have the same name.
     pub fn labels(&self) -> Vec<String> {
-        let names: HashMap<u16, &str> = NAMES.iter().copied().collect();
+        let table = if gen6_core::game::Game::current().is_x_y() { NAMES_X_Y } else { &NAMES[..] };
+        let names: HashMap<u16, &str> = table.iter().copied().collect();
         let base: Vec<String> = (0..self.count()).map(|n| names.get(&(n as u16)).map_or_else(|| format!("Model {}", n + 1), |s| (*s).to_string())).collect();
         let mut total: HashMap<&str, usize> = HashMap::new();
         for name in &base {
@@ -277,19 +278,28 @@ mod test {
         Store::open(&Dump::open(&root).unwrap()).ok()
     }
 
+    /// A person of the open game: Brendan in Omega Ruby and Alpha Sapphire, a noble of the Battle Chateau in X and Y.
+    fn person() -> usize {
+        if gen6_core::game::Game::current().is_x_y() {
+            34
+        } else {
+            172
+        }
+    }
+
     /// With the dump: the models have names, and Brendan exports as a GLB file with animations.
     #[test]
     fn a_character_is_exported_with_its_motions() {
         let Some(store) = store() else { return };
-        assert_eq!(store.count(), 544);
+        assert_eq!(store.count(), if gen6_core::game::Game::current().is_x_y() { 286 } else { 544 });
         let labels = store.labels();
-        assert_eq!(labels[172], "Brendan");
-        let glb = store.export(None, 172).unwrap();
+        assert_eq!(labels[person()], if person() == 172 { "Brendan" } else { "Battle Chateau Noble A" });
+        let glb = store.export(None, person()).unwrap();
         assert_eq!(&glb[..4], b"glTF");
         let json_len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
         let json = String::from_utf8_lossy(&glb[20..20 + json_len]);
         assert!(json.contains("\"animations\""), "the file has animations");
-        assert!(json.contains("motion 12"));
+        assert!(json.contains(if person() == 172 { "motion 12" } else { "motion " }));
         assert!(glb.len() > 200_000);
     }
 
@@ -301,20 +311,20 @@ mod test {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
         let sd = SdCard::open_with(&folder.to_string_lossy(), Some(folder.join("work"))).unwrap();
-        let original = Store::read(&store.game_pack(172).unwrap()).unwrap();
+        let original = Store::read(&store.game_pack(person()).unwrap()).unwrap();
         let file = folder.join("brendan.glb");
-        std::fs::write(&file, store.export(None, 172).unwrap()).unwrap();
-        store.import(&sd, 172, &file, 1.0).unwrap();
-        assert!(Store::changed(Some(&sd), 172));
+        std::fs::write(&file, store.export(None, person()).unwrap()).unwrap();
+        store.import(&sd, person(), &file, 1.0).unwrap();
+        assert!(Store::changed(Some(&sd), person()));
         assert!(sd.read("overworld/model/index.bin").is_some());
-        let again = Store::read(&store.pack(Some(&sd), 172).unwrap()).unwrap();
+        let again = Store::read(&store.pack(Some(&sd), person()).unwrap()).unwrap();
         assert_eq!(again.model.bones.len(), original.model.bones.len(), "the skeleton");
         assert_eq!(again.model.meshes.len(), original.model.meshes.len(), "the meshes");
         assert_eq!(again.motion_count(), original.motion_count(), "the motions stay");
         // The pack has the parts of the game after the new model.
-        assert_eq!(Store::parts(&store.pack(Some(&sd), 172).unwrap()).unwrap().len(), Store::parts(&store.game_pack(172).unwrap()).unwrap().len());
-        store.reset(&sd, 172).unwrap();
-        assert!(!Store::changed(Some(&sd), 172));
+        assert_eq!(Store::parts(&store.pack(Some(&sd), person()).unwrap()).unwrap().len(), Store::parts(&store.game_pack(person()).unwrap()).unwrap().len());
+        store.reset(&sd, person()).unwrap();
+        assert!(!Store::changed(Some(&sd), person()));
         let _ = std::fs::remove_dir_all(&folder);
     }
 }
@@ -322,15 +332,23 @@ mod test {
 #[cfg(test)]
 mod size {
     use super::*;
+
+    fn person() -> usize {
+        if gen6_core::game::Game::current().is_x_y() {
+            34
+        } else {
+            172
+        }
+    }
     /// With the dump: an imported model is not much bigger than the old one (a bigger one froze the game), and its pictures are the right way up.
     #[test]
     fn an_imported_model_is_not_much_bigger_than_the_old_one() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let store = Store::open(&Dump::open(&root).unwrap()).unwrap();
-        let orig = store.game_pack(172).unwrap();
+        let orig = store.game_pack(person()).unwrap();
         let o = Store::parts(&orig).unwrap();
         let src = std::env::temp_dir().join("scr172.glb");
-        std::fs::write(&src, store.export(None, 172).unwrap()).unwrap();
+        std::fs::write(&src, store.export(None, person()).unwrap()).unwrap();
         let source = gen6_modelport::gltf::read(&src).unwrap();
         let bones = parse_model(&o[0]).unwrap().bones;
         let joints: Vec<Joint> = bones.iter().map(|b| Joint { name: b.name.clone(), parent: b.parent.and_then(|p| bones.get(p)).map(|p| p.name.clone()).unwrap_or_default(), scale: b.scale, rot: b.rotation.map(f64::from), trans: b.translation }).collect();
@@ -349,7 +367,11 @@ mod size {
         let a = parse_textures(&o[0]).unwrap();
         let b = parse_textures(&made).unwrap();
         for suffix in ["body", "face", "head", "sw_parts"] {
-            let x = a.iter().find(|t| t.name.ends_with(suffix)).unwrap();
+            // These are the pictures of Brendan: another person has some of them only.
+            let Some(x) = a.iter().find(|t| t.name.ends_with(suffix)) else {
+                assert!(person() != 172, "{suffix} is missing");
+                continue;
+            };
             let y = b.iter().find(|t| t.name.contains(suffix)).unwrap();
             let same: f64 = x.rgba.iter().zip(&y.rgba).map(|(p, q)| (*p as f64 - *q as f64).abs()).sum::<f64>() / x.rgba.len() as f64;
             let flipped: f64 = {
