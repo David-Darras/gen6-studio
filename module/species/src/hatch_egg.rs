@@ -25,8 +25,14 @@ use gen6_modelport::gltf::{self, Source};
 use gen6_modelport::skeleton::Joint;
 use std::collections::HashMap;
 
-/// The file of the Egg in the archive 152.
-pub const EGG_FILE: usize = 1053;
+/// The file of the Egg in the archive 152. In X and Y, the file of this archive has another number.
+pub fn egg_file() -> usize {
+    if gen6_core::game::Game::current().is_x_y() {
+        396
+    } else {
+        1053
+    }
+}
 /// The bone that moves the Egg.
 const EGG_BONE: &str = "egg";
 /// The material of the layer of spots and the material of the Egg.
@@ -44,7 +50,7 @@ pub fn path(design_species: u16, design_form: u8) -> String {
 
 /// The file of the Egg of the sequence in the archive 152, not compressed.
 pub fn original(archive_152: &Garc) -> Result<Vec<u8>, String> {
-    let raw = archive_152.file(EGG_FILE, 0).ok_or("The archive 152 has no Egg of the hatching sequence.")?;
+    let raw = archive_152.file(egg_file(), 0).ok_or("The archive 152 has no Egg of the hatching sequence.")?;
     gen6_core::lz::decompress(raw)
 }
 
