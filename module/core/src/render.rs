@@ -1538,7 +1538,7 @@ mod test {
             let bundle = crate::Bundle::parse(bytes).unwrap();
             (0..bundle.resource_count()).map(|i| bundle.resource(i).unwrap().to_vec()).collect()
         };
-        for (name, first) in [("bulbasaur", 3usize), ("charizard", 3 + 8 * 5)] {
+        for (name, first) in [("bulbasaur", crate::game::Game::model_file(0)), ("charizard", crate::game::Game::model_file(5))] {
             let model = crate::model::parse_model(&parts(first)[0]).unwrap();
             let textures: HashMap<String, Texture> = crate::model::parse_textures(&parts(first + 2)[0]).unwrap().into_iter().map(|t| (t.name.clone(), t)).collect();
             eprintln!("{name}: {} bones, {} materials, {} meshes, {} textures {:?}", model.bones.len(), model.materials.len(), model.meshes.len(), textures.len(), textures.keys().collect::<Vec<_>>());

@@ -310,6 +310,13 @@ impl<'a> File<'a> {
         Ok(file)
     }
 
+    /// The place of the 16 bytes that say how the picture number `unit` of a material is used. A file of the new form has
+    /// there the place of these blocks, one after the other. An older file (X and Y) has the blocks in the material itself.
+    pub(crate) fn sampler_at(&self, material: usize, unit: usize) -> Result<usize, String> {
+        let first = if self.layout.raw_second.is_none() { material + 0x18 } else { self.content + self.u32(material + 0x18)? as usize };
+        Ok(first + 16 * unit)
+    }
+
     pub(crate) fn u32(&self, at: usize) -> Result<u32, String> {
         self.data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or_else(|| format!("The model file stops at {at:#x}."))
     }
@@ -792,9 +799,8 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
             (Ok(s), Ok(tx), Ok(ty)) => ([finite(s[0]), finite(s[1])], [finite(tx), finite(ty)]),
             _ => ([1.0, 1.0], [0.0, 0.0]),
         };
-        // The way the picture is used is in a block of 16 bytes for each of the 3 pictures: the byte 1 is the wrap
-        // horizontally and the byte 2 vertically.
-        let sampler = content + file.u32(material_table + stride * i + 0x18)? as usize + 16 * unit;
+        // The way the picture is used: the byte 1 is the wrap horizontally and the byte 2 vertically.
+        let sampler = file.sampler_at(material_table + stride * i, unit)?;
         let wrap = match (file.data.get(sampler + 1), file.data.get(sampler + 2)) {
             (Some(&s), Some(&t)) => [s, t],
             _ => [2, 2],
@@ -810,7 +816,7 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
                 (Ok(s), Ok(tx), Ok(ty)) => ([finite(s[0]), finite(s[1])], [finite(tx), finite(ty)]),
                 _ => ([1.0, 1.0], [0.0, 0.0]),
             };
-            let sampler = content + file.u32(material_table + stride * i + 0x18).unwrap_or(0) as usize + 16 * unit;
+            let sampler = file.sampler_at(material_table + stride * i, unit).unwrap_or(content);
             let wrap = match (file.data.get(sampler + 1), file.data.get(sampler + 2)) {
                 (Some(&s), Some(&t)) => [s, t],
                 _ => [2, 2],
@@ -1497,6 +1503,22 @@ pub fn encode_texture(format: u32, width: usize, height: usize, rgba: &[u8]) -> 
 
 #[cfg(test)]
 mod test {
+    /// With a dump of X or Y: the pictures of the body of Charizard are repeated as in the other games (in a mirror from
+    /// left to right), from the blocks that the older files keep in the material.
+    #[test]
+    fn an_older_model_says_how_its_pictures_repeat() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = crate::Dump::open(&root).unwrap();
+        let archive = crate::Garc::open(&dump.archive(8)).unwrap();
+        let list = archive.first_file(0).unwrap();
+        let first = crate::game::Game::model_file(usize::from(u16::from_le_bytes([list[20], list[21]])));
+        let pack = archive.first_file_decompressed(first).unwrap();
+        let model = super::parse_model(crate::bundle::split(&pack).unwrap().1[0]).unwrap();
+        let body = &model.materials[0];
+        assert!(body.texture.starts_with("pm0006_00_BodyA"), "{}", body.texture);
+        assert_eq!((body.texture_wrap, body.units[0].wrap), ([3, 2], [3, 2]));
+    }
+
     use super::*;
 
     #[test]
@@ -1653,7 +1675,8 @@ mod test {
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(8)).unwrap();
         let list = garc.first_file(0).unwrap();
-        let first = u16::from_le_bytes([list[20], list[21]]) as usize * 8 + 3;
+        let first = usize::from(u16::from_le_bytes([list[20], list[21]]));
+        let first = crate::game::Game::model_file(first);
         let bytes = crate::lz::decompress(garc.first_file(first + 2).unwrap()).unwrap();
         let part = crate::Bundle::parse(bytes).unwrap().resource(0).unwrap().to_vec();
         let textures = parse_textures(&part).unwrap();
@@ -1675,7 +1698,7 @@ mod test {
             let entry = &list[(species - 1) * 4..species * 4];
             let first = u16::from_le_bytes([entry[0], entry[1]]) as usize;
             for slot in 0..entry[2] as usize {
-                let bytes = crate::lz::decompress(garc.first_file((first + slot) * 8 + 3).unwrap()).unwrap();
+                let bytes = crate::lz::decompress(garc.first_file(crate::game::Game::model_file(first + slot)).unwrap()).unwrap();
                 let part = crate::Bundle::parse(bytes).unwrap().resource(0).unwrap().to_vec();
                 let Ok(model) = parse_model(&part) else { continue };
                 for v in model.meshes.iter().flat_map(|m| &m.vertices) {

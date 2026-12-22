@@ -486,7 +486,7 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let archive = crate::Garc::open(&dump.archive(8)).unwrap();
-        for first in [3usize, 59, 723, 4243] {
+        for first in [0usize, 7, 90, 530].map(crate::game::Game::model_file) {
             for offset in [5usize, 6] {
                 let bytes = archive.first_file(first + offset).unwrap();
                 let bytes = if crate::lz::is_compressed(bytes) { crate::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };

@@ -335,7 +335,7 @@ mod test {
             let bytes = if crate::lz::is_compressed(bytes) { crate::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
             crate::Bundle::parse(bytes).unwrap().resource(0).unwrap().to_vec()
         };
-        for first in [3usize, 59, 723, 4243] {
+        for first in [0usize, 7, 90, 530].map(crate::game::Game::model_file) {
             let model = crate::model::parse_model(&part(first)).unwrap();
             let pack = MotionPack::parse(&part(first + 5)).unwrap();
             let size = model.meshes.iter().flat_map(|m| &m.vertices).fold(0.0f32, |a, v| a.max(v.position.iter().fold(0.0f32, |b, c| b.max(c.abs()))));

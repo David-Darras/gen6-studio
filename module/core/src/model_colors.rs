@@ -47,7 +47,7 @@ pub(crate) fn places(file: &File) -> Result<Vec<Place>, String> {
     let material_table = content + file.u32(model + 0x34)? as usize;
     let name_table = content + file.u32(model + 0x3c)? as usize;
     (0..count)
-        .map(|i| Ok(Place { name: file.name(file.u32(name_table + 12 * (i + 1) + 8)?), params: content + file.u32(material_table + 0x2c * i)? as usize }))
+        .map(|i| Ok(Place { name: file.name(file.u32(name_table + 12 * (i + 1) + 8)?), params: content + file.u32(material_table + file.layout.material_size * i)? as usize }))
         .collect()
 }
 

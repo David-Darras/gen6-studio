@@ -311,7 +311,19 @@ impl Look {
 
 /// Reads a curve. `None` for a form of keys that the reader does not know.
 pub(crate) fn read_curve(file: &File, at: usize) -> Result<Option<Curve>, String> {
-    let head = file.u32(at + 0x0c)?;
+    // A curve of an older file (X and Y) does not hold its keys itself: it gives its segments, and each one says its own.
+    // The values of a segment are at the same places as in a newer curve, but 4 bytes sooner for the form and the keys.
+    let older = file.layout.raw_second.is_none();
+    let (at, form_at, keys_word) = if older {
+        // The curves of the game have one segment.
+        if file.u32(at + 0x10)? != 1 {
+            return Ok(None);
+        }
+        (file.content + file.u32(at + 0x0c)? as usize, 0x08, 0x1c)
+    } else {
+        (at, 0x0c, 0x20)
+    };
+    let head = file.u32(at + form_at)?;
     let (way, form, count) = (head & 0xff, (head >> 8) & 0xff, (head >> 16) as usize);
     let way = match way {
         0 => Way::Step,
@@ -319,7 +331,7 @@ pub(crate) fn read_curve(file: &File, at: usize) -> Result<Option<Curve>, String
         _ => Way::Smooth,
     };
     let (scale, start, frame_scale) = (file.f32(at + 0x10)?, file.f32(at + 0x14)?, file.f32(at + 0x18)?);
-    let keys_at = file.content + file.u32(at + 0x20)? as usize;
+    let keys_at = file.content + file.u32(at + keys_word)? as usize;
     let byte = |place: usize| file.data.get(place).map(|&b| u32::from(b)).ok_or_else(|| "A curve is outside the file.".to_string());
     let short = |place: usize| Ok::<u32, String>(byte(place)? | byte(place + 1)? << 8);
     let signed = |value: u32, bits: u32| ((value << (32 - bits)) as i32 >> (32 - bits)) as f32;
@@ -504,14 +516,14 @@ mod test {
             (0..bundle.resource_count()).map(|i| bundle.resource(i).unwrap().to_vec()).collect::<Vec<_>>()
         };
         // The first model of the first species starts at the file 3.
-        let mut model = crate::model::parse_model(&parts(3)[0]).unwrap();
-        let battle = parts(3 + 5);
+        let mut model = crate::model::parse_model(&parts(crate::game::Game::model_file(0))[0]).unwrap();
+        let battle = parts(crate::game::Game::model_file(0) + 5);
         let look = Look::read(&battle, 0);
         look.apply(&mut model, 0.0);
         let hidden: Vec<&str> = model.meshes.iter().filter(|m| m.hidden).map(|m| m.node.as_str()).collect();
         assert_eq!(hidden, ["pm0001_00_LTutaSkin", "pm0001_00_RTutaSkin"]);
         assert!(look.tracks.iter().any(|t| t.material == "Eye" && t.property == Property::Translation(0)));
-        assert!(Look::read_loop(&parts(3 + 1)).tracks.is_empty(), "Bulbasaur has no endless animation");
+        assert!(Look::read_loop(&parts(crate::game::Game::model_file(0) + 1)).tracks.is_empty(), "Bulbasaur has no endless animation");
         // The gas of Gastly (its first model starts at the file given by the list) moves for ever.
         let list = archive.first_file(0).unwrap();
         let gastly = crate::game::Game::model_file(usize::from(u16::from_le_bytes([list[91 * 4], list[91 * 4 + 1]])));
