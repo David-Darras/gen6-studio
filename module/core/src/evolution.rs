@@ -231,7 +231,8 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        assert_eq!(garc.file_count(), 826);
+        // X and Y have fewer forms.
+        assert_eq!(garc.file_count(), if crate::game::Game::current().is_x_y() { 799 } else { 826 });
         for id in 0..garc.file_count() {
             let bytes = garc.first_file(id).unwrap();
             assert_eq!(Evolutions::from_bytes(bytes).unwrap().to_bytes(), bytes, "file {id}");

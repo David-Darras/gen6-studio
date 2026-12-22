@@ -394,14 +394,14 @@ mod scan {
         let dump = crate::Dump::open(&root).unwrap();
         for language in crate::text::LANGUAGES {
             let garc = crate::Garc::open(&dump.archive(language.archive)).unwrap();
-            let file = crate::text::TextFile::from_bytes(garc.first_file(51).unwrap()).unwrap();
+            let file = crate::text::TextFile::from_bytes(garc.first_file(crate::text::native(51)).unwrap()).unwrap();
             let names: Vec<String> = (0..25).map(|n| file.text(n).unwrap_or_default()).collect();
             assert!(names.iter().all(|n| !n.is_empty()), "{}", language.name);
             eprintln!("{}: {} {} {}", language.name, names[0], names[1], names[24]);
         }
         // The English names are the names of the table.
         let english = crate::Garc::open(&dump.archive(crate::text::LANGUAGES[2].archive)).unwrap();
-        let file = crate::text::TextFile::from_bytes(english.first_file(51).unwrap()).unwrap();
+        let file = crate::text::TextFile::from_bytes(english.first_file(crate::text::native(51)).unwrap()).unwrap();
         for (number, nature) in super::NatureTable::game().natures.iter().enumerate() {
             assert_eq!(file.text(number).unwrap(), nature.name);
         }

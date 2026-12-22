@@ -431,7 +431,7 @@ mod test {
         let dump = crate::Dump::open(&root).unwrap();
         let archives: Vec<crate::Garc> = LANGUAGES.iter().map(|l| crate::Garc::open(&dump.archive(l.archive)).unwrap()).collect();
         for (language, garc) in archives.iter().enumerate() {
-            assert_eq!(garc.file_count(), 175);
+            assert_eq!(garc.file_count(), if crate::game::Game::current().is_x_y() { 151 } else { 175 });
             for file in 0..garc.file_count() {
                 let bytes = garc.first_file(file).unwrap();
                 let parsed = TextFile::from_bytes(bytes).unwrap_or_else(|e| panic!("{} file {file}: {e}", LANGUAGES[language].name));
@@ -444,7 +444,7 @@ mod test {
                 }
             }
         }
-        let line = |language: usize, file: usize, line: usize| TextFile::from_bytes(archives[language].first_file(file).unwrap()).unwrap().text(line).unwrap();
+        let line = |language: usize, file: usize, line: usize| TextFile::from_bytes(archives[language].first_file(native(file)).unwrap()).unwrap().text(line).unwrap();
         // The file 98 has the names of the species, the file 2 the categories (Bulbapedia: Bulbasaur is the Seed Pokémon).
         assert_eq!(line(2, 98, 1), "Bulbasaur");
         assert_eq!(line(3, 98, 1), "Bulbizarre");
@@ -452,6 +452,9 @@ mod test {
         assert_eq!(line(2, 2, 1), "Seed Pokémon");
         assert_eq!(line(3, 2, 1), "Pokémon Graine");
         assert_eq!(line(2, 98, 25), "Pikachu");
-        assert_eq!(line(2, 5, 912), "Hoopa Unbound");
+        // X and Y have no Hoopa Unbound.
+        if !crate::game::Game::current().is_x_y() {
+            assert_eq!(line(2, 5, 912), "Hoopa Unbound");
+        }
     }
 }

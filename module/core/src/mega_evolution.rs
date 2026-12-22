@@ -210,7 +210,8 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let garc = crate::Garc::open(&dump.archive(ARCHIVE)).unwrap();
-        assert_eq!(garc.file_count(), 826);
+        // X and Y have fewer forms.
+        assert_eq!(garc.file_count(), if crate::game::Game::current().is_x_y() { 799 } else { 826 });
 
         // Venusaur (3): Mega Venusaur with Venusaurite (659)
         let venusaur_bytes = garc.first_file(3).unwrap();
@@ -231,9 +232,13 @@ mod test {
         assert_eq!(charizard.entries[1].method, MegaMethod::Item);
         assert_eq!(charizard.entries[1].argument, 678);
 
-        // Rayquaza (384): Delta with known move
+        // Rayquaza (384): Delta with known move. It has no Mega Evolution in X and Y.
         let rayquaza_bytes = garc.first_file(384).unwrap();
         let rayquaza = MegaEvolutionTable::parse(rayquaza_bytes).unwrap();
+        if crate::game::Game::current().is_x_y() {
+            assert_eq!(rayquaza.entry_count(), 0);
+            return;
+        }
         assert_eq!(rayquaza.entry_count(), 1);
         assert_eq!(rayquaza.entries[0].evolved_form, 1);
         assert_eq!(rayquaza.entries[0].method, MegaMethod::Move);

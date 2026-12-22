@@ -210,7 +210,8 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let level_up = crate::Garc::open(&dump.archive(LEVEL_UP_ARCHIVE)).unwrap();
-        assert_eq!(level_up.file_count(), 826);
+        // X and Y have fewer forms.
+        assert_eq!(level_up.file_count(), if crate::game::Game::current().is_x_y() { 799 } else { 826 });
         for id in 0..level_up.file_count() {
             let bytes = level_up.first_file(id).unwrap();
             assert_eq!(LevelUp::from_bytes(bytes).unwrap().to_bytes(), bytes, "level-up file {id}");

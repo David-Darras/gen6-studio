@@ -224,7 +224,8 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let dump = crate::Dump::open(&root).unwrap();
         let table = MoveTable::from_garc(&Garc::open(&dump.archive(ARCHIVE)).unwrap()).unwrap();
-        assert_eq!(table.len(), 622);
+        // X and Y do not have the four moves that the other games added.
+        assert_eq!(table.len(), if crate::game::Game::current().is_x_y() { 618 } else { 622 });
         // (move, type, category, power, accuracy, PP)
         let expected = [
             (33, 0, Category::Physical, "50", "100%", 35),   // Tackle

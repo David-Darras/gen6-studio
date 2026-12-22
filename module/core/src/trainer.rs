@@ -624,11 +624,11 @@ mod test {
         let bytes: Vec<u8> = vec![1, 0, 0x7F, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0x0A, 0, 0, 0];
         let data = TrainerData::from_bytes(&bytes).unwrap();
         assert_eq!((data.class, data.pokemon_count, data.ai, data.heal_after), (127, 1, 0x100, false));
-        assert_eq!(data.to_bytes(), bytes, "the unused bits stay");
+        assert_eq!(data.to_bytes_sized(DATA_SIZE), bytes, "the unused bits stay");
         let mut changed = data;
         changed.heal_after = true;
         changed.money = 9;
-        assert_eq!(TrainerData::from_bytes(&changed.to_bytes()).unwrap(), changed);
+        assert_eq!(TrainerData::from_bytes(&changed.to_bytes_sized(DATA_SIZE)).unwrap(), changed);
     }
 
     #[test]
