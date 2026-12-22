@@ -1458,8 +1458,9 @@ mod test {
 
     #[test]
     fn the_file_of_a_move_has_the_name_of_the_move() {
-        assert_eq!((file_label(120), file_label(file_of_no_move() + 503)), ("Pound".to_string(), "Scald".to_string()));
-        assert_eq!(file_label(1), "Battle Scene 1");
+        assert_eq!((file_label(file_of_no_move() + 1), file_label(file_of_no_move() + 503)), ("Pound".to_string(), "Scald".to_string()));
+        // X and Y give no name to the files before the moves.
+        assert_eq!(file_label(1), if gen6_core::game::Game::current().is_x_y() { "Choreography" } else { "Battle Scene 1" });
     }
 
     /// With the dump: the menu of the sounds says which choreographies play each sound.

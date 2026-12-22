@@ -140,7 +140,7 @@ pub struct MusicPage {
 
 /// Reads the list of the musics and the jingles of the dump.
 fn read_entries(folder: &Path) -> Result<Vec<Entry>, String> {
-    let archive = Archive::parse(&std::fs::read(folder.join("gen6_sound.bcsar")).map_err(|e| format!("gen6_sound.bcsar: {e}"))?)?;
+    let archive = Archive::parse(&std::fs::read(folder.join(gen6_core::game::Game::sound_archive())).map_err(|e| format!("{}: {e}", gen6_core::game::Game::sound_archive()))?)?;
     let mut entries = Vec::new();
     for sound in archive.sounds.iter().filter(|s| s.kind == Kind::Stream) {
         let Place::External(file) = &sound.place else { continue };
@@ -697,6 +697,10 @@ mod test {
     #[test]
     fn the_page_lists_the_musics_and_imports_a_wav_file() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // The page does not read the musics of X and Y yet: they are in another format.
+        if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let folder = std::env::temp_dir().join(format!("gen6_music_page_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("sdmc")).unwrap();
         let sd = SdCard::open(folder.join("sdmc").to_str().unwrap()).unwrap();

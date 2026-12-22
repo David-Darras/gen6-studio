@@ -250,7 +250,7 @@ mod test {
         assert!(!has_file(&sd, 900));
         create(&sd, None, 900, None).unwrap();
         assert!(has_file(&sd, 900));
-        assert_eq!(path_of_file(file_of_move(900)), "choreography/1019.bin");
+        assert_eq!(path_of_file(file_of_move(900)), format!("choreography/{}.bin", crate::file_of_no_move() + 900));
         let mut choreography = read(&sd, 900).expect("the file is a choreography");
         assert!(choreography.steps.is_empty());
         // No step gives an animation yet: the first one is added at the first frame.

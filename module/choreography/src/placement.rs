@@ -99,8 +99,11 @@ mod test {
     fn the_places_of_the_screen_effects_are_read() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let all = screen_placements(&Dump::open(&root).unwrap());
-        let place = &all[&464][0];
-        assert_eq!((place.choreography, place.distance, place.scale, place.shift, place.turn), (801, 600.0, [10.0; 3], [0.0, 80.0, 0.0], [0.0, 180.0, 0.0]));
+        // The numbers of this effect and of its file are the ones of Omega Ruby and Alpha Sapphire.
+        if !gen6_core::game::Game::current().is_x_y() {
+            let place = &all[&464][0];
+            assert_eq!((place.choreography, place.distance, place.scale, place.shift, place.turn), (801, 600.0, [10.0; 3], [0.0, 80.0, 0.0], [0.0, 180.0, 0.0]));
+        }
         assert!(all.len() > 20, "{} effects", all.len());
     }
 }

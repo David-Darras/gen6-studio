@@ -134,7 +134,7 @@ pub struct Pairing {
 /// files of the two games (with the folder `sound`).
 pub fn pairings(oras: &Path, xy: &Path) -> Result<Vec<Pairing>, String> {
     let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
-    let oras_archive = Archive::parse(&read(&oras.join("sound/gen6_sound.bcsar"))?)?;
+    let oras_archive = Archive::parse(&read(&oras.join("sound/sango_sound.bcsar"))?)?;
     let xy_archive = Archive::parse(&read(&xy.join("sound/xy_sound.bcsar"))?)?;
     // The names of the sounds of the game, by file.
     let mut oras_names: BTreeMap<String, Vec<String>> = BTreeMap::new();

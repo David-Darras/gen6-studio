@@ -63,8 +63,8 @@ pub fn readable(label: &str) -> (String, usize) {
 /// All the sound effects of the sound archive of a dump (`folder` is the folder `sound`), sorted by kind. Empty when the archive
 /// cannot be read.
 pub fn effects(folder: &Path) -> Vec<EffectSound> {
-    let Some(archive) = std::fs::read(folder.join("gen6_sound.bcsar")).ok().and_then(|bytes| Archive::parse(&bytes).ok()) else { return Vec::new() };
-    let mut out: Vec<EffectSound> = crate::ids::EFFECTS
+    let Some(archive) = std::fs::read(folder.join(gen6_core::game::Game::sound_archive())).ok().and_then(|bytes| Archive::parse(&bytes).ok()) else { return Vec::new() };
+    let mut out: Vec<EffectSound> = crate::effects::places()
         .iter()
         .filter_map(|&(index, id)| {
             let sound = archive.sounds.get(index as usize).filter(|sound| sound.kind == Kind::Sequence)?;
@@ -92,8 +92,11 @@ mod test {
     #[test]
     fn the_sounds_of_the_game_have_names() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // The dump says which game is open.
+        gen6_core::Dump::open(&root).unwrap();
+        let x_y = gen6_core::game::Game::current().is_x_y();
         let sounds = effects(&std::path::Path::new(&root).join("sound"));
-        assert_eq!(sounds.len(), 1436);
+        assert_eq!(sounds.len(), if x_y { 1312 } else { 1436 });
         assert!(sounds[0].name.starts_with("Sound of "));
         // The number that the page of the choreographies showed alone: the sound of the move 180.
         let spite = sounds.iter().find(|sound| sound.id == 852196).unwrap();

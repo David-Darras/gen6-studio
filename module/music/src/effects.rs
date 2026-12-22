@@ -117,6 +117,15 @@ fn as_music(sound: &Sound) -> Music {
     Music { rate: sound.rate, channels: vec![sound.samples.clone()], loop_start: None }
 }
 
+/// The place of each sound effect in the sound archive of the open game and its id.
+pub(crate) fn places() -> &'static [(u16, u32)] {
+    if gen6_core::game::Game::current().is_x_y() {
+        ids::EFFECTS_X_Y
+    } else {
+        &ids::EFFECTS
+    }
+}
+
 impl Effects {
     /// Reads the archive of the game and the list of the sound effects. Does nothing when the folder is already read.
     pub fn load(&mut self, folder: &Path, sd: &SdCard) {
@@ -128,9 +137,9 @@ impl Effects {
         self.entries.clear();
         self.selected = None;
         self.archive = None;
-        match std::fs::read(folder.join("gen6_sound.bcsar")).map_err(|e| e.to_string()).and_then(|bytes| Archive::parse(&bytes).map(|archive| (bytes, archive))) {
+        match std::fs::read(folder.join(gen6_core::game::Game::sound_archive())).map_err(|e| e.to_string()).and_then(|bytes| Archive::parse(&bytes).map(|archive| (bytes, archive))) {
             Ok((bytes, archive)) => {
-                self.entries = ids::EFFECTS
+                self.entries = places()
                     .iter()
                     .filter(|(index, _)| archive.sounds.get(*index as usize).is_some_and(|s| s.kind == Kind::Sequence))
                     .map(|&(index, id)| Entry { id, index: index as usize, name: archive.sounds.get(index as usize).map_or_else(String::new, |s| crate::sound_names::readable(&s.name).0) })
@@ -267,7 +276,7 @@ impl Effects {
                 let mono = crate::bcstm::with_channels(&imported, 1);
                 let music = if mono.rate > MAX_RATE { wav::resample(&mono, MAX_RATE) } else { mono };
                 let sound = Sound { rate: music.rate, samples: music.channels[0].clone() };
-                let mut archive = std::fs::read(&target).ok().filter(|c| c.len() == slot_archive_size(&folder)).map_or_else(|| std::fs::read(folder.join("gen6_sound.bcsar")).map_err(|e| e.to_string()), Ok)?;
+                let mut archive = std::fs::read(&target).ok().filter(|c| c.len() == slot_archive_size(&folder)).map_or_else(|| std::fs::read(folder.join(gen6_core::game::Game::sound_archive())).map_err(|e| e.to_string()), Ok)?;
                 let written = waves::replace(&mut archive, &slot, &sound)?;
                 if let Some(parent) = target.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
@@ -453,7 +462,7 @@ impl Effects {
 
 /// The size of the archive of the game: a copy of the SD card with another size is not used.
 fn slot_archive_size(folder: &Path) -> usize {
-    std::fs::metadata(folder.join("gen6_sound.bcsar")).map_or(0, |m| m.len() as usize)
+    std::fs::metadata(folder.join(gen6_core::game::Game::sound_archive())).map_or(0, |m| m.len() as usize)
 }
 
 #[cfg(test)]
@@ -465,6 +474,8 @@ mod test {
     #[test]
     fn a_wave_is_replaced_in_a_copy_of_the_archive_and_comes_back() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // The dump says which game is open.
+        gen6_core::Dump::open(&root).unwrap();
         let folder = std::env::temp_dir().join(format!("gen6_effects_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("sdmc")).unwrap();
         let sd = SdCard::open(folder.join("sdmc").to_str().unwrap()).unwrap();

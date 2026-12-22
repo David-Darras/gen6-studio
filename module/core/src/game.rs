@@ -48,6 +48,16 @@ impl Game {
         model * 8 + if Game::current().is_x_y() { 4 } else { 3 }
     }
 
+    /// The name of the sound archive of the open game, in the folder `sound` of its files. It is a file of the game: its name
+    /// does not follow the name of this project.
+    pub fn sound_archive() -> &'static str {
+        if Game::current().is_x_y() {
+            "xy_sound.bcsar"
+        } else {
+            "sango_sound.bcsar"
+        }
+    }
+
     /// Takes this game as the open one. A dump does it when it opens.
     pub fn set_current(game: Game) {
         CURRENT.store(Game::ALL.iter().position(|&g| g == game).unwrap_or(3) as u8, Ordering::Relaxed);

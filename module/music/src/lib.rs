@@ -41,8 +41,12 @@ mod test {
     #[test]
     fn the_archive_lists_the_streams_with_their_files() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // The page does not read the musics of X and Y yet: they are in another format.
+        if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let folder = std::path::Path::new(&root).join("sound");
-        let archive = bcsar::Archive::parse(&std::fs::read(folder.join("gen6_sound.bcsar")).unwrap()).unwrap();
+        let archive = bcsar::Archive::parse(&std::fs::read(folder.join("sango_sound.bcsar")).unwrap()).unwrap();
         assert_eq!(archive.sounds.len(), 1709);
         let streams: Vec<_> = archive.sounds.iter().filter(|s| s.kind == bcsar::Kind::Stream).collect();
         assert_eq!(streams.len(), 256);
@@ -69,10 +73,13 @@ mod test {
     #[test]
     fn the_waves_of_a_sound_effect_are_replaced_in_place() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
-        let mut bytes = std::fs::read(std::path::Path::new(&root).join("sound/gen6_sound.bcsar")).unwrap();
+        // The dump says which game is open.
+        gen6_core::Dump::open(&root).unwrap();
+        let x_y = gen6_core::game::Game::current().is_x_y();
+        let mut bytes = std::fs::read(std::path::Path::new(&root).join("sound").join(gen6_core::game::Game::sound_archive())).unwrap();
         let archive = bcsar::Archive::parse(&bytes).unwrap();
         assert!(archive.banks.len() > 1000 && archive.wave_archives.len() > 1000);
-        let sound = &archive.sounds[ids::EFFECTS[0].0 as usize];
+        let sound = &archive.sounds[effects::places()[0].0 as usize];
         assert!(!sound.banks.is_empty(), "the sequence has a bank");
         let slots = waves::waves_of(&bytes, &archive, sound).unwrap();
         assert!(!slots.is_empty(), "the bank has waves");
@@ -91,7 +98,7 @@ mod test {
         let written = waves::replace(&mut bytes, &slots[0], &long).unwrap();
         assert!(written <= waves::room_samples(slots[0].size));
         // The other sounds are not touched: the archive still parses.
-        assert_eq!(bcsar::Archive::parse(&bytes).unwrap().sounds.len(), 1709);
+        assert_eq!(bcsar::Archive::parse(&bytes).unwrap().sounds.len(), if x_y { 1633 } else { 1709 });
     }
 
     /// With the dump of the game: a stream is read, written again with the layout of its own file, and read again: the sound is the
@@ -99,8 +106,12 @@ mod test {
     #[test]
     fn a_stream_is_read_and_written_again() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        // The page does not read the musics of X and Y yet: they are in another format.
+        if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         // The second stream of the archive (a music with a long loop).
-        let archive = bcsar::Archive::parse(&std::fs::read(std::path::Path::new(&root).join("sound/gen6_sound.bcsar")).unwrap()).unwrap();
+        let archive = bcsar::Archive::parse(&std::fs::read(std::path::Path::new(&root).join("sound/sango_sound.bcsar")).unwrap()).unwrap();
         let file = archive.sounds.iter().filter(|s| s.kind == bcsar::Kind::Stream).nth(1).and_then(|s| match &s.place { bcsar::Place::External(file) => Some(file.clone()), _ => None }).unwrap();
         let original = std::fs::read(std::path::Path::new(&root).join("sound").join(file)).unwrap();
         let music = bcstm::decode(&original).unwrap();
