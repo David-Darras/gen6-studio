@@ -872,6 +872,20 @@ fn glow_added(material: &crate::model::Material, textures: &[Option<&Texture>; 3
     std::array::from_fn(|k| (on[k] - off[k]).max(0.0))
 }
 
+/// The color of a pixel of a material with the two colors of the light given (see `gpu::Lighting::colors`): what a viewer
+/// without the light of the game needs to make the pictures of the light and of the shadow. `uv` is a texture position of
+/// the mesh and `primary` the color of the vertex.
+pub fn combine_lit(material: &crate::model::Material, textures: &[Option<&Texture>; 3], uv: [f32; 2], primary: [f32; 4], light: [f32; 4], shine: [f32; 4]) -> [f32; 4] {
+    let mut pictures = [[1.0f32; 4]; 3];
+    for ((unit, picture), texture) in material.units.iter().zip(pictures.iter_mut()).zip(textures) {
+        if let Some(texture) = texture {
+            let (u, v) = (unit.scale[0] * (uv[0] - unit.translation[0]), unit.scale[1] * (uv[1] - unit.translation[1]));
+            *picture = sample_wrapped(texture, u, v, unit.wrap).map(|c| f32::from(c) / 255.0);
+        }
+    }
+    crate::gpu::combine(&material.stages, material.buffer_color, primary, light, shine, &pictures)
+}
+
 /// The steps of a mix on the values of a pixel: the colors of the three pictures at that place, the light of the surface
 /// and the color of the vertex. With `keep_opacity`, a step that only sets the opacity from its own color keeps the
 /// opacity of the steps before.

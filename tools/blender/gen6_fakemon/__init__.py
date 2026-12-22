@@ -31,7 +31,53 @@ import bmesh
 import bpy
 from mathutils import Vector
 
-from . import rules
+from . import look, rules
+
+
+def materials_of(context):
+    return list({m for obj in meshes_of(context) for m in obj.data.materials if m and m.use_nodes})
+
+
+def update_shiny(scene, context):
+    look.show_shiny(materials_of(context), scene.gen6_shiny)
+
+
+def update_toon(scene, context):
+    for material in materials_of(context):
+        if scene.gen6_toon:
+            look.add_toon(material, scene.gen6_shiny)
+        else:
+            look.remove_toon(material)
+    # The colors of the game as they are: the other looks of Blender change them.
+    if scene.gen6_toon and not scene.gen6_view:
+        scene.gen6_view = scene.view_settings.view_transform
+        scene.view_settings.view_transform = "Standard"
+    elif not scene.gen6_toon and scene.gen6_view:
+        scene.view_settings.view_transform = scene.gen6_view
+        scene.gen6_view = ""
+    if scene.gen6_toon and context.screen:
+        for area in context.screen.areas:
+            if area.type == "VIEW_3D" and area.spaces.active.shading.type in {"SOLID", "WIREFRAME"}:
+                area.spaces.active.shading.type = "MATERIAL"
+
+
+class GEN6_OT_import(bpy.types.Operator):
+    bl_idname = "gen6.import_studio"
+    bl_label = "Import from Studio"
+    bl_description = "Imports a model that Studio exported, with its shiny colors"
+    bl_options = {"REGISTER", "UNDO"}
+
+    filepath: bpy.props.StringProperty(subtype="FILE_PATH")
+    filter_glob: bpy.props.StringProperty(default="*.glb", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        count = look.import_studio(self.filepath)
+        self.report({"INFO"}, f"Imported. {count} material(s) with a shiny picture.")
+        return {"FINISHED"}
 
 
 def armature_of(context):
@@ -46,7 +92,7 @@ def armature_of(context):
 
 def meshes_of(context):
     armature = armature_of(context)
-    return [o for o in context.scene.objects if o.type == "MESH" and (armature is None or o.find_armature() == armature)]
+    return [o for o in context.scene.objects if o.type == "MESH" and not o.get("gen6_outline") and (armature is None or o.find_armature() == armature)]
 
 
 class Gen6Issue(bpy.types.PropertyGroup):
@@ -282,19 +328,31 @@ class GEN6_OT_preview(bpy.types.Operator):
         black.inputs["Color"].default_value = (0, 0, 0, 1)
         material.node_tree.links.new(black.outputs[0], out.inputs[0])
         meshes = meshes_of(context)
-        show = not any(rules.OUTLINE in o.modifiers for o in meshes)
+        shown = [o for o in context.scene.objects if o.get("gen6_outline")]
+        for obj in shown:
+            bpy.data.meshes.remove(obj.data)
+        if shown:
+            return {"FINISHED"}
+        # A copy of each mesh, turned inside out and a little bigger: the model keeps its own faces and normals.
         for obj in meshes:
-            if not show:
-                if modifier := obj.modifiers.get(rules.OUTLINE):
-                    obj.modifiers.remove(modifier)
-                continue
-            if material.name not in obj.data.materials:
-                obj.data.materials.append(material)
-            modifier = obj.modifiers.new(rules.OUTLINE, "SOLIDIFY")
-            modifier.thickness = max(obj.dimensions) * 0.006
-            modifier.offset = 1
-            modifier.use_flip_normals = True
-            modifier.material_offset = len(obj.data.materials)
+            copy = obj.copy()
+            copy.data = obj.data.copy()
+            copy.name = f"{obj.name} outline"
+            copy["gen6_outline"] = True
+            obj.users_collection[0].objects.link(copy)
+            mesh = bmesh.new()
+            mesh.from_mesh(copy.data)
+            bmesh.ops.remove_doubles(mesh, verts=mesh.verts[:], dist=max(obj.dimensions) * 1e-5)
+            bmesh.ops.reverse_faces(mesh, faces=mesh.faces[:])
+            for face in mesh.faces:
+                face.material_index = 0
+            mesh.to_mesh(copy.data)
+            mesh.free()
+            copy.data.materials.clear()
+            copy.data.materials.append(material)
+            modifier = copy.modifiers.new(rules.OUTLINE, "DISPLACE")
+            modifier.direction, modifier.mid_level = "NORMAL", 0
+            modifier.strength = -max(obj.dimensions) * 0.006 / max(obj.scale)
         return {"FINISHED"}
 
 
@@ -319,12 +377,10 @@ class GEN6_OT_export(bpy.types.Operator):
             bpy.ops.gen6.check()
             self.report({"ERROR"}, f"{len(errors)} error(s): see the list of the panel Gen6.")
             return {"CANCELLED"}
-        outlines = [(o, m.show_viewport) for o in meshes for m in o.modifiers if m.name == rules.OUTLINE]
-        for obj, _ in outlines:
-            obj.modifiers.remove(obj.modifiers[rules.OUTLINE])
-            index = obj.data.materials.find(rules.OUTLINE)
-            if index >= 0:
-                obj.data.materials.pop(index=index)
+        # The file is written with the normal materials; the preview comes back after.
+        scene = context.scene
+        toon, shiny = scene.gen6_toon, scene.gen6_shiny
+        scene.gen6_toon, scene.gen6_shiny = False, False
         # Only the skeleton and its meshes: the targets of the controls stay in Blender.
         if context.object and context.object.mode != "OBJECT":
             bpy.ops.object.mode_set(mode="OBJECT")
@@ -333,6 +389,7 @@ class GEN6_OT_export(bpy.types.Operator):
             if obj is not None:
                 obj.select_set(True)
         bpy.ops.export_scene.gltf(use_selection=True, filepath=bpy.path.ensure_ext(self.filepath, ".glb"), export_format="GLB", export_animations=True, export_animation_mode="ACTIONS", export_skins=True, export_apply=False)
+        scene.gen6_toon, scene.gen6_shiny = toon, shiny
         self.report({"INFO"}, "Written. In Studio: Import (or Import animations).")
         return {"FINISHED"}
 
@@ -348,7 +405,8 @@ class GEN6_PT_panel(bpy.types.Panel):
         box = layout.box()
         box.label(text="1. Skeleton")
         box.operator_menu_enum("gen6.template", "body")
-        box.label(text="Better: import a Pokémon exported by Studio,")
+        box.label(text="Better: start from a Pokémon of Studio:")
+        box.operator("gen6.import_studio")
         box.label(text="then:")
         box.operator("gen6.keep_skeleton")
         box.operator("gen6.ik")
@@ -378,11 +436,14 @@ class GEN6_PT_panel(bpy.types.Panel):
 
         box = layout.box()
         box.label(text="4. Look and export")
+        row = box.row(align=True)
+        row.prop(scene, "gen6_toon", toggle=True)
+        row.prop(scene, "gen6_shiny", toggle=True)
         box.operator("gen6.preview")
         box.operator("gen6.export")
 
 
-CLASSES = (Gen6Issue, GEN6_OT_check, GEN6_OT_show, GEN6_OT_fix_weights, GEN6_OT_fix_mesh, GEN6_OT_fix_pictures, GEN6_OT_template,
+CLASSES = (Gen6Issue, GEN6_OT_import, GEN6_OT_check, GEN6_OT_show, GEN6_OT_fix_weights, GEN6_OT_fix_mesh, GEN6_OT_fix_pictures, GEN6_OT_template,
            GEN6_OT_keep_skeleton, GEN6_OT_ik, GEN6_OT_motion, GEN6_OT_preview, GEN6_OT_export, GEN6_PT_panel)
 
 
@@ -391,10 +452,14 @@ def register():
         bpy.utils.register_class(cls)
     bpy.types.Scene.gen6_issues = bpy.props.CollectionProperty(type=Gen6Issue)
     bpy.types.Scene.gen6_checked = bpy.props.BoolProperty()
+    bpy.types.Scene.gen6_toon = bpy.props.BoolProperty(name="Toon preview", description="The shading of the game, close to it. For the materials that Studio exported", update=update_toon)
+    bpy.types.Scene.gen6_shiny = bpy.props.BoolProperty(name="Shiny", description="The shiny pictures of a model imported with Import from Studio", update=update_shiny)
+    bpy.types.Scene.gen6_view = bpy.props.StringProperty()
     bpy.types.Scene.gen6_file = bpy.props.EnumProperty(name="File", items=[("BATTLE", "Battle", ""), ("AMIE", "Pokémon-Amie", "")])
 
 
 def unregister():
+    del bpy.types.Scene.gen6_toon, bpy.types.Scene.gen6_shiny, bpy.types.Scene.gen6_view
     del bpy.types.Scene.gen6_issues, bpy.types.Scene.gen6_checked, bpy.types.Scene.gen6_file
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

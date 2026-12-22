@@ -193,7 +193,7 @@ pub(crate) fn glb_of_game_model(archive: &Garc, species: usize) -> Result<Vec<u8
     let by_name = textures.iter().map(|t| (t.name.clone(), t.clone())).collect();
     let (battle, amie) = (read_motion_file(archive, variant.file + BATTLE_MOTION_OFFSET), read_motion_file(archive, variant.file + AMIE_MOTION_OFFSET));
     let endless = read_endless(archive, variant.file);
-    glb_of(&Loaded { species, form: 0, shiny: false, model, textures, by_name, battle, amie, endless, base_steps: Vec::new(), painted: Vec::new(), base_gpu: Vec::new() })
+    glb_of(&Loaded { species, form: 0, shiny: false, model, textures, by_name, battle, amie, endless, base_steps: Vec::new(), painted: Vec::new(), base_gpu: Vec::new() }, read_shiny(archive, variant.file))
 }
 
 /// The battle motions of the first model of a species of the archive, and the same read from other files (for the tests).
@@ -507,7 +507,16 @@ fn read_model(archive: &dyn Files, first: usize, shiny: bool) -> Result<(Model, 
 }
 
 /// The .glb file of a loaded model: its meshes, its skeleton and its motions (one clip for each motion of the files).
-fn glb_of(loaded: &Loaded) -> Result<Vec<u8>, String> {
+/// The model and the pictures of the shiny color of a model of the files.
+fn read_shiny(files: &dyn Files, first: usize) -> Option<(Model, HashMap<String, Texture>)> {
+    let (mut model, textures) = read_model(files, first, true).ok()?;
+    let steps = gen6_core::model_settings::steps_of(&model);
+    let changes = parts(files, first + gen6_core::model_settings::FILE_OFFSET).ok().and_then(|p| p.get(1).map(|bytes| gen6_core::model_settings::parse_changes(bytes))).and_then(Result::ok).unwrap_or_default();
+    gen6_core::model_settings::shade(&mut model, &steps, &changes);
+    Some((model, textures.into_iter().map(|texture| (texture.name.clone(), texture)).collect()))
+}
+
+fn glb_of(loaded: &Loaded, shiny: Option<(Model, HashMap<String, Texture>)>) -> Result<Vec<u8>, String> {
     let mut clips = Vec::new();
     for (battle, file) in [(true, &loaded.battle), (false, &loaded.amie)] {
         let Some(MotionFile { pack, .. }) = file else { continue };
@@ -517,7 +526,7 @@ fn glb_of(loaded: &Loaded) -> Result<Vec<u8>, String> {
             clips.push(crate::model_export::Clip { name: motion_name(battle, index), frames });
         }
     }
-    crate::model_export::glb(&loaded.model, &loaded.by_name, &clips)
+    crate::model_export::glb_with_shiny(&loaded.model, &loaded.by_name, &clips, shiny.as_ref().map(|(model, textures)| (model, textures)))
 }
 
 /// The .glb file of the model that starts at a file: the model, its pictures and its motions.
@@ -526,7 +535,7 @@ pub(crate) fn glb_of_files(files: &dyn Files, species: usize, slot: u8, first: u
     let by_name = textures.iter().map(|texture| (texture.name.clone(), texture.clone())).collect();
     let (battle, amie) = (read_motion_file(files, first + BATTLE_MOTION_OFFSET), read_motion_file(files, first + AMIE_MOTION_OFFSET));
     let endless = read_endless(files, first);
-    glb_of(&Loaded { species, form: slot, shiny: false, model, textures, by_name, battle, amie, endless, base_steps: Vec::new(), painted: Vec::new(), base_gpu: Vec::new() })
+    glb_of(&Loaded { species, form: slot, shiny: false, model, textures, by_name, battle, amie, endless, base_steps: Vec::new(), painted: Vec::new(), base_gpu: Vec::new() }, read_shiny(files, first))
 }
 
 /// The names of the changes of a motion, and what the number of each one means.
@@ -1739,7 +1748,22 @@ impl ModelTab {
         let Some(loaded) = &self.loaded else { return };
         let base = format!("pm{:04}_{}", loaded.species, loaded.form);
         let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the model").set_file_name(format!("{base}.glb")).add_filter("3D model", &["glb"]).save_file() else { return };
-        let result = glb_of(loaded).and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
+        let (species, form, was_shiny) = (loaded.species, loaded.form, loaded.shiny);
+        // The file holds both colors: the normal ones are the colors of the model, whatever the tab shows.
+        if was_shiny {
+            self.shiny = false;
+            self.load(species, form);
+        }
+        let shiny = self.variants.iter().find(|v| v.slot == form).and_then(|v| read_shiny(self.files_of(v.sd)?, v.file));
+        let result = match &self.loaded {
+            Some(loaded) => glb_of(loaded, shiny),
+            None => Err("The model could not be read.".to_string()),
+        };
+        if was_shiny {
+            self.shiny = true;
+            self.load(species, form);
+        }
+        let result = result.and_then(|file| std::fs::write(&path, file).map_err(|e| format!("{}: {e}", path.display())));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported {}.", path.display())),
             Err(message) => (false, message),

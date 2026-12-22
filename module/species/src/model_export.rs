@@ -478,6 +478,48 @@ fn bake(model: &Model, textures: &HashMap<String, Texture>, material: &Material,
 
 /// A model as a .glb file: `textures` are the pictures that the materials use (by name), `clips` the motions.
 pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -> Result<Vec<u8>, String> {
+    glb_with_shiny(model, textures, clips, None)
+}
+
+/// The two pictures of a material that has the shading of a body, over the positions of its look: in the light and in the
+/// shadow, with the shadows that are painted in the pictures of the material. `None` for the other materials.
+fn toon_pictures(textures: &HashMap<String, Texture>, material: &Material, mesh: &gen6_core::model::Mesh, look: &Look) -> Option<[Texture; 2]> {
+    let gpu = material.gpu.as_ref()?;
+    gpu.shadow()?;
+    let lighting = gpu.lighting.as_ref()?;
+    let (_, drawn) = look.picture.as_ref()?;
+    let pictures: [Option<&Texture>; 3] = std::array::from_fn(|k| textures.get(&material.units[k].texture));
+    let side = |of: fn(&Texture) -> usize| pictures.iter().flatten().map(|t| of(t)).chain([of(drawn)]).max().unwrap_or(8).min(LARGEST_SIDE as usize);
+    let (width, height) = (side(|t| t.width), side(|t| t.height));
+    // A surface that the light of the tables reaches: the red of the second color is the light of the body. The green one is a
+    // highlight, that moves with the eye: it is left out.
+    let (normal, view) = ([0.0, 0.0, -1.0], [0.0, 0.0, -1.0]);
+    let (light, shine) = lighting.colors(normal, view);
+    let primary = match &gpu.vertex_color {
+        Some(program) => program.at([0.0, 0.7, 0.7], mesh.switches),
+        None => mesh.vertices.first().map_or([1.0; 4], |v| v.color.map(|c| (f32::from(c) / 255.0 * gpu.vertex_color_scale).min(1.0))),
+    };
+    Some([1.0f32, 0.0].map(|lit| {
+        let mut rgba = Vec::with_capacity(width * height * 4);
+        for y in 0..height {
+            for x in 0..width {
+                let at = [(x as f32 + 0.5) / width as f32, (y as f32 + 0.5) / height as f32];
+                let uv = std::array::from_fn(|k| at[k] / look.scale[k] + look.translation[k]);
+                let color = gen6_core::render::combine_lit(material, &pictures, uv, primary, light, [lit, 0.0, shine[2], shine[3]]);
+                // What is not drawn is the same as in the picture of the look.
+                let (dx, dy) = (x * drawn.width / width, y * drawn.height / height);
+                let opacity = drawn.rgba[(dy * drawn.width + dx) * 4 + 3];
+                rgba.extend([0, 1, 2].map(|k| (color[k].clamp(0.0, 1.0) * 255.0).round() as u8));
+                rgba.push(opacity);
+            }
+        }
+        Texture { name: look.name.clone(), width, height, rgba }
+    }))
+}
+
+/// As `glb`. The file also keeps, for the add-on of Blender, the shiny pictures and the shadow of each material: they are in
+/// the extra values of the materials, which the other programs do not read.
+pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip], shiny: Option<(&Model, &HashMap<String, Texture>)>) -> Result<Vec<u8>, String> {
     let mut buffer = Buffer::default();
     // The skeleton: one node for each bone, then one node for the meshes, then the nodes that stand above the bones whose
     // parent has a scale.
@@ -534,7 +576,37 @@ pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -
     let mut image_of: HashMap<String, usize> = HashMap::new();
     let (mut images, mut gltf_textures, mut samplers) = (Vec::new(), Vec::new(), Vec::new());
     let mut materials = Vec::new();
-    for look in &looks {
+    // The same looks with the shiny pictures: the groups of meshes are the same, so the places match.
+    let shiny_looks = match shiny {
+        Some((model, textures)) => Some(self::looks(model, textures, &drawn)?.0).filter(|found| found.len() == looks.len()),
+        None => None,
+    };
+    for (number, look) in looks.iter().enumerate() {
+        let mut extras = Vec::new();
+        let mesh = drawn.iter().zip(&look_of).find(|(_, &of)| of == number).map(|(&place, _)| place);
+        // The pictures that only the add-on reads: no texture of the file names them.
+        let mut kept: Vec<(&str, Texture)> = Vec::new();
+        let colors = [Some((model, textures, look)), shiny.zip(shiny_looks.as_ref()).map(|((model, textures), found)| (model, textures, &found[number]))];
+        for (color, (model, textures, look)) in colors.into_iter().enumerate().filter_map(|(color, of)| Some((color, of?))) {
+            if color == 1 {
+                kept.extend(look.picture.as_ref().map(|(_, picture)| ("gen6_shiny", picture.clone())));
+            }
+            let Some(mesh) = mesh.map(|place| &model.meshes[place]) else { continue };
+            let material = &model.materials[mesh.material];
+            if let Some([lit, shade]) = toon_pictures(textures, material, mesh, look) {
+                let keys = if color == 0 { ["gen6_lit", "gen6_shade"] } else { ["gen6_shiny_lit", "gen6_shiny_shade"] };
+                kept.extend(keys.into_iter().zip([lit, shade]));
+                if let Some(shadow) = material.gpu.as_ref().and_then(|gpu| gpu.shadow()).filter(|_| color == 0) {
+                    extras.push(format!("\"gen6_shadow\":[{},{}]", shadow.start, shadow.softness));
+                }
+            }
+        }
+        for (key, picture) in kept {
+            let view = buffer.view(&png(&picture)?, None);
+            images.push(format!("{{\"name\":{},\"bufferView\":{view},\"mimeType\":\"image/png\"}}", json_text(&format!("{} ({key})", picture.name))));
+            extras.push(format!("\"{key}\":{}", images.len() - 1));
+        }
+        let extras = if extras.is_empty() { String::new() } else { format!(",\"extras\":{{{}}}", extras.join(",")) };
         let mut pbr = String::from("\"pbrMetallicRoughness\":{\"metallicFactor\":0,\"roughnessFactor\":1");
         if let Some((key, picture)) = &look.picture {
             let image = match image_of.get(key) {
@@ -574,7 +646,7 @@ pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -
         let cutoff = if look.mode == "MASK" { ",\"alphaCutoff\":0.5" } else { "" };
         // A material that the light of the game does not touch shows its colors as they are.
         let unlit = if look.shows_as_it_is() { ",\"extensions\":{\"KHR_materials_unlit\":{}}" } else { "" };
-        materials.push(format!("{{\"name\":{},{pbr}{normal_texture},\"alphaMode\":\"{}\"{cutoff},\"doubleSided\":true{unlit}}}", json_text(&look.name), look.mode));
+        materials.push(format!("{{\"name\":{},{pbr}{normal_texture},\"alphaMode\":\"{}\"{cutoff},\"doubleSided\":true{unlit}{extras}}}", json_text(&look.name), look.mode));
     }
 
     // The meshes.

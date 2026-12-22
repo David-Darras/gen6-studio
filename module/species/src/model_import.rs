@@ -377,6 +377,13 @@ mod test {
         let base = first_file(&archive, 25).unwrap();
         let files: Vec<Vec<u8>> = (0..8).map(|k| game_file(&archive, base + k).unwrap()).collect();
         let glb = crate::model_tab::glb_of_files(&VecFiles(files.clone()), 25, 0, 0).unwrap();
+        // The add-on of Blender reads the shiny pictures and the shadows that the file keeps.
+        let length = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+        let json = std::str::from_utf8(&glb[20..20 + length]).unwrap();
+        assert!(json.contains("\"gen6_shiny\":") && json.contains("\"gen6_shadow\":[") && json.contains("\"gen6_lit\":") && json.contains("\"gen6_shiny_shade\":"));
+        if let Ok(path) = std::env::var("GEN6_GLB_OUT") {
+            std::fs::write(path, &glb).unwrap();
+        }
         let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
         let (after, changed) = with_motions(files.clone(), &source).unwrap();
         assert!(changed.is_empty(), "{changed:?}");

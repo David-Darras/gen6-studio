@@ -6,6 +6,7 @@ import re
 import sys
 
 import bpy
+from mathutils import Vector
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -77,5 +78,52 @@ if len(arguments) > 1:
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.find_armature()]
     for issue in rules.check(meshes[0].find_armature(), meshes, bpy.data.actions):
         print("ISSUE", issue[0], issue[1])
+
+    # With the shiny colors and the preview of the shading: one picture of each is written in the folder.
+    clear()
+    scene = bpy.context.scene
+    assert bpy.ops.gen6.import_studio(filepath=arguments[1]) == {"FINISHED"}
+    meshes = [o for o in scene.objects if o.type == "MESH" and o.find_armature()]
+    materials = [m for o in meshes for m in o.data.materials if "gen6_shiny_picture" in m]
+    assert materials, "no material has a shiny picture"
+    armature = meshes[0].find_armature()
+    armature.animation_data_clear()
+    for bone in armature.pose.bones:
+        bone.matrix_basis.identity()
+    bpy.ops.gen6.preview()
+    assert any(o.get("gen6_outline") for o in scene.objects)
+    for obj in scene.objects:
+        obj.hide_render = obj not in meshes and obj != armature and not obj.get("gen6_outline")
+    bpy.context.view_layer.update()
+    corners = [o.matrix_world @ Vector(c) for o in meshes for c in o.bound_box]
+    low, high = (Vector([f(c[k] for c in corners) for k in range(3)]) for f in (min, max))
+    center, size = (low + high) / 2, max(high - low)
+    camera = bpy.data.objects.new("camera", bpy.data.cameras.new("camera"))
+    scene.collection.objects.link(camera)
+    camera.data.type, camera.data.ortho_scale = "ORTHO", size * 1.1
+    way = Vector((0.45, -1.0, 0.2)).normalized()
+    camera.location = center + way * size * 4
+    camera.rotation_euler = way.to_track_quat("Z", "Y").to_euler()
+    camera.data.clip_end = size * 20
+    scene.camera = camera
+    scene.render.engine = "BLENDER_EEVEE" if bpy.app.version >= (5, 0, 0) else "BLENDER_EEVEE_NEXT"
+    scene.render.resolution_x = scene.render.resolution_y = 500
+    scene.render.film_transparent = True
+    scene.gen6_toon = True
+    assert scene.view_settings.view_transform == "Standard" and any("gen6_surface" in m for m in materials)
+    for name, shiny in (("normal", False), ("shiny", True)):
+        scene.gen6_shiny = shiny
+        scene.render.filepath = os.path.join(folder, name + ".png")
+        bpy.ops.render.render(write_still=True)
+    # The export is written with the materials of the file, and the preview comes back.
+    written = os.path.join(folder, "addon_studio.glb")
+    bpy.ops.gen6.export(filepath=written, animations_only=True)
+    assert scene.gen6_toon and scene.gen6_shiny
+    data = open(written, "rb").read()
+    document = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+    assert all("baseColorTexture" in m["pbrMetallicRoughness"] for m in document["materials"])
+    assert not any("shiny" in i["name"] for i in document["images"])
+    scene.gen6_toon = False
+    assert not any("gen6_surface" in m for m in materials)
 
 print("ADDON TESTS OK")
