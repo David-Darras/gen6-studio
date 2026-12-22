@@ -403,8 +403,10 @@ fn picture_size(bytes: &[u8], at: usize) -> Result<usize, String> {
 mod test {
     use super::*;
 
+    /// The dump of the tests, but not the one of X or Y: these games have no DexNav.
     fn dump() -> Option<Dump> {
-        std::env::var("GEN6_DUMP").ok().map(|path| Dump::open(&path).unwrap())
+        let dump = std::env::var("GEN6_DUMP").ok().map(|path| Dump::open(&path).unwrap());
+        dump.filter(|_| !gen6_core::game::Game::current().is_x_y())
     }
 
     #[test]

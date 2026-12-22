@@ -24,6 +24,9 @@
 //! | 14 | 4 × 61 | slots | The 61 places, one after the other: species, form, minimum level, maximum level. |
 //! | 258 | 2 | padding | Always 0. |
 //!
+//! X and Y have 16 rate bytes (5 are not used), then 94 places, without padding: the tall grass and the three colors of flowers
+//! have a table each (see [`METHODS_X_Y`]).
+//!
 //! A place is `u16` (the species in the 11 low bits, the form in the 5 high bits), then the two levels. The game picks the place by a
 //! percentage of its own (see [`Method::chances`]), and then the species and a level between the two levels of the place.
 
@@ -36,15 +39,10 @@ pub const SLOT_COUNT: usize = 61;
 pub const RATE_COUNT: usize = 14;
 /// The size of the resource of a map.
 pub const PART_SIZE: usize = 260;
-/// The size of the resource of a map in X and Y, and the size of its rates.
-pub const PART_SIZE_X_Y: usize = 392;
-const RATE_COUNT_X_Y: usize = 16;
-/// Where the places of the table of this studio are in the table of X and Y: the first place of each run of places, in the 61 places
-/// of this studio, and the first place in the 94 places of X and Y. The "Extra" places have none.
-const X_Y_RUNS: [(usize, usize, usize); 8] = [(0, 0, 12), (12, 12, 12), (27, 60, 5), (32, 65, 5), (37, 70, 3), (40, 73, 3), (43, 76, 3), (46, 79, 15)];
-/// The rate byte of X and Y for each rate byte of this studio (9 used): grass, special grass, extra (none), surf, rock smash, old,
-/// good and super rod, horde.
-const X_Y_RATES: [Option<usize>; 9] = [Some(0), Some(1), None, Some(5), Some(6), Some(7), Some(8), Some(9), Some(10)];
+/// The number of places, the number of rate bytes and the size of the resource of a map in X and Y.
+pub const SLOT_COUNT_X_Y: usize = 94;
+pub const RATE_COUNT_X_Y: usize = 16;
+pub const PART_SIZE_X_Y: usize = RATE_COUNT_X_Y + 4 * SLOT_COUNT_X_Y;
 /// The number of the resource of the table in a map.
 pub const PART_INDEX: usize = 3;
 /// The archive of the maps.
@@ -125,8 +123,8 @@ const GROUND: [u8; 12] = [10, 10, 10, 10, 10, 10, 10, 10, 10, 5, 4, 1];
 const WATER: [u8; 5] = [50, 30, 15, 4, 1];
 const THREE: [u8; 3] = [60, 35, 5];
 
-/// The nine kinds of places, in the order of the table.
-pub const METHODS: [Method; 9] = [
+/// The nine kinds of places of Omega Ruby and Alpha Sapphire, in the order of the table.
+pub const METHODS: &[Method] = &[
     Method { name: "Grass", help: "The tall grass, the caves and the other ground where the Pokémon appear at each step.", first: 0, count: 12, rate_at: 0, chances: &GROUND, group: 12 },
     Method { name: "Special grass", help: "A second table of the ground (the flowers, the rough ground): the game uses it where the map says so.", first: 12, count: 12, rate_at: 1, chances: &GROUND, group: 12 },
     Method { name: "Extra", help: "Three more places that the game adds to the ground or to the water.", first: 24, count: 3, rate_at: 2, chances: &THREE, group: 3 },
@@ -138,77 +136,86 @@ pub const METHODS: [Method; 9] = [
     Method { name: "Horde", help: "The hordes: five Pokémon that appear together. The table has three hordes.", first: 46, count: 15, rate_at: 8, chances: &THREE, group: 5 },
 ];
 
+/// The eleven kinds of places of X and Y, in the order of their table.
+pub const METHODS_X_Y: &[Method] = &[
+    Method { name: "Grass", help: "The tall grass, the caves and the insides where the Pokémon appear at each step.", first: 0, count: 12, rate_at: 0, chances: &GROUND, group: 12 },
+    Method { name: "Yellow flowers", help: "The yellow flowers.", first: 12, count: 12, rate_at: 1, chances: &GROUND, group: 12 },
+    Method { name: "Purple flowers", help: "The purple flowers.", first: 24, count: 12, rate_at: 2, chances: &GROUND, group: 12 },
+    Method { name: "Red flowers", help: "The red flowers.", first: 36, count: 12, rate_at: 3, chances: &GROUND, group: 12 },
+    Method { name: "Rough terrain", help: "The other ground where the Pokémon appear, such as the rough ground.", first: 48, count: 12, rate_at: 4, chances: &GROUND, group: 12 },
+    Method { name: "Surf", help: "The water, when the player surfs.", first: 60, count: 5, rate_at: 5, chances: &WATER, group: 5 },
+    Method { name: "Rock Smash", help: "The rocks that Rock Smash breaks.", first: 65, count: 5, rate_at: 6, chances: &WATER, group: 5 },
+    Method { name: "Old Rod", help: "Fishing with the Old Rod.", first: 70, count: 3, rate_at: 7, chances: &THREE, group: 3 },
+    Method { name: "Good Rod", help: "Fishing with the Good Rod.", first: 73, count: 3, rate_at: 8, chances: &THREE, group: 3 },
+    Method { name: "Super Rod", help: "Fishing with the Super Rod.", first: 76, count: 3, rate_at: 9, chances: &THREE, group: 3 },
+    Method { name: "Horde", help: "The hordes: five Pokémon that appear together. The table has three hordes.", first: 79, count: 15, rate_at: 10, chances: &THREE, group: 5 },
+];
+
+/// The kinds of places of the open game.
+pub fn methods() -> &'static [Method] {
+    if gen6_core::game::Game::current().is_x_y() {
+        METHODS_X_Y
+    } else {
+        METHODS
+    }
+}
+
 /// The wild Pokémon of a map.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Encounter {
-    pub rates: [u8; RATE_COUNT],
-    pub slots: [Slot; SLOT_COUNT],
-    /// The whole resource of a map of X and Y, which keeps more tables than the studio shows (three more tables of the ground and one
-    /// table that the game does not use here): they stay as they are. Empty for the other games.
-    rest: Vec<u8>,
+    /// The rate bytes: [`RATE_COUNT`] of them, or [`RATE_COUNT_X_Y`].
+    pub rates: Vec<u8>,
+    /// The places: [`SLOT_COUNT`] of them, or [`SLOT_COUNT_X_Y`].
+    pub slots: Vec<Slot>,
 }
 
+/// An empty table of the open game.
 impl Default for Encounter {
     fn default() -> Encounter {
-        Encounter { rates: [0; RATE_COUNT], slots: [Slot::default(); SLOT_COUNT], rest: Vec::new() }
+        Encounter::empty(gen6_core::game::Game::current().is_x_y())
     }
 }
 
 impl Encounter {
-    /// Reads the resource of a map.
-    pub fn parse(bytes: &[u8]) -> Result<Encounter, String> {
-        if bytes.len() == PART_SIZE_X_Y {
-            let mut table = Encounter { rest: bytes.to_vec(), ..Encounter::default() };
-            for (rate, from) in X_Y_RATES.iter().enumerate() {
-                table.rates[rate] = from.map_or(0, |from| bytes[from]);
-            }
-            for (first, from, count) in X_Y_RUNS {
-                for i in 0..count {
-                    table.slots[first + i] = Slot::from_bytes(&bytes[RATE_COUNT_X_Y + 4 * (from + i)..]);
-                }
-            }
-            return Ok(table);
+    /// An empty table of X and Y (`x_y`) or of the other games.
+    pub fn empty(x_y: bool) -> Encounter {
+        let (rates, slots) = if x_y { (RATE_COUNT_X_Y, SLOT_COUNT_X_Y) } else { (RATE_COUNT, SLOT_COUNT) };
+        Encounter { rates: vec![0; rates], slots: vec![Slot::default(); slots] }
+    }
+
+    /// The kinds of places of this table.
+    pub fn methods(&self) -> &'static [Method] {
+        if self.slots.len() == SLOT_COUNT_X_Y {
+            METHODS_X_Y
+        } else {
+            METHODS
         }
-        if bytes.len() < RATE_COUNT + 4 * SLOT_COUNT {
+    }
+
+    /// Reads the resource of a map. Its size says which games it is for.
+    pub fn parse(bytes: &[u8]) -> Result<Encounter, String> {
+        let mut table = Encounter::empty(bytes.len() == PART_SIZE_X_Y);
+        let rates = table.rates.len();
+        if bytes.len() < rates + 4 * table.slots.len() {
             return Err("The table of the wild Pokémon is too short.".into());
         }
-        let mut table = Encounter::default();
-        table.rates.copy_from_slice(&bytes[..RATE_COUNT]);
+        table.rates.copy_from_slice(&bytes[..rates]);
         for (i, slot) in table.slots.iter_mut().enumerate() {
-            *slot = Slot::from_bytes(&bytes[RATE_COUNT + 4 * i..]);
+            *slot = Slot::from_bytes(&bytes[rates + 4 * i..]);
         }
         Ok(table)
     }
 
     /// The resource of a map.
     pub fn to_bytes(&self) -> Vec<u8> {
-        self.to_bytes_for(gen6_core::game::Game::current().is_x_y())
-    }
-
-    /// The resource of a map in the layout of X and Y (`x_y`) or of the other games.
-    pub fn to_bytes_for(&self, x_y: bool) -> Vec<u8> {
-        if self.rest.len() == PART_SIZE_X_Y || x_y {
-            let mut out = if self.rest.len() == PART_SIZE_X_Y { self.rest.clone() } else { vec![0; PART_SIZE_X_Y] };
-            for (rate, to) in X_Y_RATES.iter().enumerate() {
-                if let Some(to) = to {
-                    out[*to] = self.rates[rate];
-                }
-            }
-            for (first, to, count) in X_Y_RUNS {
-                for i in 0..count {
-                    let mut slot = Vec::with_capacity(4);
-                    self.slots[first + i].put(&mut slot);
-                    out[RATE_COUNT_X_Y + 4 * (to + i)..RATE_COUNT_X_Y + 4 * (to + i) + 4].copy_from_slice(&slot);
-                }
-            }
-            return out;
-        }
-        let mut out = Vec::with_capacity(PART_SIZE);
+        let mut out = Vec::with_capacity(PART_SIZE_X_Y);
         out.extend_from_slice(&self.rates);
         for slot in &self.slots {
             slot.put(&mut out);
         }
-        out.resize(PART_SIZE, 0);
+        if self.slots.len() == SLOT_COUNT {
+            out.resize(PART_SIZE, 0);
+        }
         out
     }
 
@@ -408,10 +415,10 @@ impl Encounter {
     pub fn to_csv(&self) -> String {
         let mut out = format!("{CSV_HEADER}\n");
         for (place, rate) in self.rates.iter().enumerate() {
-            let kind = METHODS.iter().find(|m| m.rate_at == place).map_or("", |m| m.name);
+            let kind = self.methods().iter().find(|m| m.rate_at == place).map_or("", |m| m.name);
             out.push_str(&format!("rate,{kind},{place},{rate},,,\n"));
         }
-        for method in &METHODS {
+        for method in self.methods() {
             for (number, slot) in self.places(method).iter().enumerate() {
                 out.push_str(&format!("place,{},{},{},{},{},{}\n", method.name, number + 1, slot.species, slot.form, slot.min_level, slot.max_level));
             }
@@ -440,11 +447,11 @@ impl Encounter {
             };
             match cells[0] {
                 "rate" => {
-                    let place = value(2, RATE_COUNT as u32 - 1)? as usize;
+                    let place = value(2, table.rates.len() as u32 - 1)? as usize;
                     table.rates[place] = value(3, 255)? as u8;
                 }
                 "place" => {
-                    let method = METHODS.iter().find(|m| m.name == cells[1]).ok_or_else(|| at(format!("\"{}\" is not a kind of place.", cells[1])))?;
+                    let method = table.methods().iter().find(|m| m.name == cells[1]).ok_or_else(|| at(format!("\"{}\" is not a kind of place.", cells[1])))?;
                     let place = value(2, method.count as u32)? as usize;
                     if place == 0 {
                         return Err(at("the places start at 1.".into()));
@@ -464,24 +471,20 @@ mod test {
     use super::*;
 
     #[test]
-    fn a_table_of_x_and_y_keeps_what_the_studio_does_not_show() {
+    fn a_table_of_x_and_y_keeps_every_place() {
         let mut bytes = vec![0u8; PART_SIZE_X_Y];
         bytes[0] = 30; // grass rate
+        bytes[2] = 20; // purple flowers rate
         bytes[7] = 50; // old rod rate
         bytes[RATE_COUNT_X_Y + 4 * 70..RATE_COUNT_X_Y + 4 * 70 + 4].copy_from_slice(&[60, 0, 15, 15]); // first old rod place
-        bytes[RATE_COUNT_X_Y + 4 * 30] = 99; // a place of the third table of the ground
+        bytes[RATE_COUNT_X_Y + 4 * 30] = 99; // a place of the purple flowers
         let table = Encounter::parse(&bytes).unwrap();
-        assert_eq!(table.rates[0], 30);
-        assert_eq!(table.rates[5], 50);
-        assert_eq!((table.slots[37].species, table.slots[37].min_level), (60, 15));
-        // Written back as it is read, the file does not change, and a change goes to its place.
-        let sizes = PART_SIZE_X_Y;
-        let mut changed = table.clone();
-        changed.slots[0] = Slot { species: 25, form: 0, min_level: 3, max_level: 5 };
-        let (same, other) = (table.to_bytes_for(true), changed.to_bytes_for(true));
-        assert_eq!((same.as_slice(), same.len()), (bytes.as_slice(), sizes));
-        assert_eq!(&other[RATE_COUNT_X_Y..RATE_COUNT_X_Y + 4], &[25, 0, 3, 5]);
-        assert_eq!(other[RATE_COUNT_X_Y + 4 * 30], 99);
+        assert_eq!((table.rates[0], table.rates[2], table.rates[7]), (30, 20, 50));
+        let place = |name: &str| table.places(table.methods().iter().find(|m| m.name == name).unwrap())[0];
+        assert_eq!((place("Old Rod").species, place("Old Rod").min_level), (60, 15));
+        assert_eq!(table.places(&METHODS_X_Y[2])[6].species, 99);
+        assert_eq!(table.to_bytes(), bytes);
+        assert_eq!(Encounter::from_csv(&table.to_csv(), &Encounter::empty(true)).unwrap(), table);
     }
 
     #[test]
@@ -492,8 +495,9 @@ mod test {
         std::fs::create_dir_all(folder.join("zone")).unwrap();
         let zones = Zones::open(&dump, &folder).unwrap();
         std::fs::write(folder.join("zone/538.bin"), zones.garc.file_or_first(2, 0).unwrap()).unwrap();
-        assert_eq!((zones.game_count(), zones.made_maps()), (536, vec![538]));
-        let base = zones.table(538).unwrap().unwrap_or_else(|| Encounter::parse(&[0; RATE_COUNT + 4 * SLOT_COUNT]).unwrap());
+        let maps = if gen6_core::game::Game::current().is_x_y() { 360 } else { 536 };
+        assert_eq!((zones.game_count(), zones.made_maps()), (maps, vec![538]));
+        let base = zones.table(538).unwrap().unwrap_or_default();
         let mut changed = base.clone();
         changed.slots[0] = Slot { species: 25, form: 0, min_level: 7, max_level: 9 };
         zones.write(538, &changed).unwrap();
@@ -504,7 +508,7 @@ mod test {
 
     #[test]
     fn a_table_goes_through_its_bytes() {
-        let mut table = Encounter::default();
+        let mut table = Encounter::empty(false);
         table.rates[0] = 6;
         table.slots[0] = Slot { species: 263, form: 0, min_level: 2, max_level: 3 };
         table.slots[60] = Slot { species: 2047, form: 31, min_level: 100, max_level: 100 };
@@ -515,18 +519,20 @@ mod test {
 
     #[test]
     fn the_places_of_the_kinds_cover_the_table_once() {
-        let mut next = 0;
-        for method in &METHODS {
-            assert_eq!(method.first, next);
-            assert_eq!(method.count % method.group, 0);
-            next += method.count;
+        for (methods, places) in [(METHODS, SLOT_COUNT), (METHODS_X_Y, SLOT_COUNT_X_Y)] {
+            let mut next = 0;
+            for method in methods {
+                assert_eq!(method.first, next);
+                assert_eq!(method.count % method.group, 0);
+                next += method.count;
+            }
+            assert_eq!(next, places);
         }
-        assert_eq!(next, SLOT_COUNT);
     }
 
     #[test]
     fn the_chances_of_each_group_make_a_hundred() {
-        for method in &METHODS {
+        for method in METHODS.iter().chain(METHODS_X_Y) {
             assert_eq!(method.chances.iter().map(|&c| u32::from(c)).sum::<u32>(), 100, "{}", method.name);
         }
     }
@@ -569,13 +575,13 @@ mod test {
         table.rates[0] = 10;
         table.slots[0] = Slot { species: 25, form: 0, min_level: 3, max_level: 5 };
         let empty: Vec<usize> = (0..zones.count()).filter(|zone| !game.contains(zone)).collect();
-        assert!(empty.len() > 300);
+        assert!(empty.len() > 300, "{}", empty.len());
         for zone in empty {
             // The last files of the archive are not maps.
             let parts = gen6_core::bundle::ranges(&zones.pack(zone).unwrap().bytes).map_or(0, |ranges| ranges.len());
             if parts <= PART_INDEX {
                 println!("file {zone} of {} is not a map ({parts} parts)", zones.count());
-                assert!(zone >= 536, "map {zone}");
+                assert!(zone >= zones.game_count(), "map {zone}");
                 continue;
             }
             zones.write(zone, &table).unwrap_or_else(|message| panic!("map {zone}: {message}"));
@@ -595,7 +601,8 @@ mod test {
         let folder = std::env::temp_dir().join("gen6_encounter_test");
         let zones = Zones::open(&dump, &folder).unwrap();
         let (with_table, _) = zones.with_tables();
-        assert!(with_table.len() > 100, "{}", with_table.len());
+        // Kalos has fewer places with wild Pokémon than Hoenn.
+        assert!(with_table.len() > if gen6_core::game::Game::current().is_x_y() { 50 } else { 100 }, "{}", with_table.len());
         for zone in with_table {
             let table = zones.game_table(zone).unwrap().unwrap();
             let raw = zones.pack(zone).unwrap().bytes;
@@ -606,12 +613,12 @@ mod test {
 
     #[test]
     fn a_table_goes_to_csv_and_comes_back() {
-        let mut table = Encounter::default();
+        let mut table = Encounter::empty(false);
         table.rates[0] = 10;
         table.slots[3] = Slot { species: 25, form: 1, min_level: 3, max_level: 5 };
         table.slots[50] = Slot { species: 399, form: 0, min_level: 10, max_level: 12 };
         let text = table.to_csv();
-        assert_eq!(Encounter::from_csv(&text, &Encounter::default()).unwrap(), table);
+        assert_eq!(Encounter::from_csv(&text, &Encounter::empty(false)).unwrap(), table);
         assert!(Encounter::from_csv("h\nplace,Grass,13,1,0,1,1", &table).is_err(), "Grass has 12 places");
         assert!(Encounter::from_csv("h\nplace,Lava,1,1,0,1,1", &table).is_err());
     }

@@ -432,16 +432,18 @@ fn map_events(r: &mut Reader) -> bool {
 
 /// The wild Pokémon of a map.
 fn wild_pokemon(r: &mut Reader) -> bool {
-    if r.data.len() < wild::RATE_COUNT + 4 * wild::SLOT_COUNT {
+    let x_y = r.data.len() == wild::PART_SIZE_X_Y;
+    let (rates, slots, methods) = if x_y { (wild::RATE_COUNT_X_Y, wild::SLOT_COUNT_X_Y, wild::METHODS_X_Y) } else { (wild::RATE_COUNT, wild::SLOT_COUNT, wild::METHODS) };
+    if r.data.len() < rates + 4 * slots {
         return false;
     }
-    for method in &wild::METHODS {
+    for method in methods {
         r.shown(method.rate_at, 1, format!("{}: rate", method.name), "u8", |n, _| match method.rate_kind() {
             wild::RateKind::Chance => format!("{n} % at each step"),
             wild::RateKind::Table(names) => format!("{n} ({})", if n == 0 { "none" } else { names.get(n as usize - 1).copied().unwrap_or("?") }),
         });
         for place in 0..method.count {
-            let at = wild::RATE_COUNT + 4 * (method.first + place);
+            let at = rates + 4 * (method.first + place);
             let name = |text: &str| format!("{} {}: {text}", method.name, place + 1);
             r.shown(at, 2, name("species and form"), "u16, 11 + 5 bits", |n, names| {
                 let species = Names::named(&names.species, (n & 0x7FF) as usize);

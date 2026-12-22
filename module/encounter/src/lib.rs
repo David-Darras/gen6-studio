@@ -25,16 +25,21 @@ pub mod dexnav;
 mod navi_parts;
 mod navi_view;
 
-use data::{Encounter, RateKind, Slot, Zones, METHODS};
+use data::{methods, Encounter, RateKind, Slot, Zones};
 use gen6_species_base::{form_key, from_form_key, species_form_name, SpeciesIcons};
 use gen6_ui::picker::{picker, Group};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
-/// The tabs after the kinds of places.
-const SUMMARY: usize = METHODS.len();
-const DEXNAV: usize = SUMMARY + 1;
+/// The tabs after the kinds of places: the summary, then the DexNav.
+fn summary_at() -> usize {
+    methods().len()
+}
+
+fn dexnav_at() -> usize {
+    summary_at() + 1
+}
 
 
 /// The Encounter page.
@@ -274,7 +279,7 @@ impl EncounterPage {
                 }
                 let has_card = session.sd.is_some();
                 let clicks = widget::action_bar(ui, widget::ActionBar { export: Some(self.table.is_some()), import: Some(true), reset: Some(has_card && self.from_sd && self.zone < self.names.len()), ..Default::default() });
-                self.history.buttons(ui, self.tab != DEXNAV && self.table.is_some());
+                self.history.buttons(ui, self.tab != dexnav_at() && self.table.is_some());
                 if clicks.export {
                     self.export_csv();
                 }
@@ -366,16 +371,16 @@ impl EncounterPage {
     }
 
     fn kind_tabs(&mut self, ui: &mut egui::Ui) {
-        // The kinds of places, then the two other tabs: their places are SUMMARY and DEXNAV.
-        let mut names: Vec<&str> = METHODS.iter().map(|method| method.name).chain(["Summary", "DexNav"]).collect();
+        // The kinds of places, then the two other tabs (see `summary_at` and `dexnav_at`).
+        let kinds = methods();
+        let mut names: Vec<&str> = kinds.iter().map(|method| method.name).chain(["Summary", "DexNav"]).collect();
         // X and Y have no DexNav: its tab, the last one, is left out.
         if gen6_core::game::Game::current().is_x_y() {
             names.pop();
-            self.tab = self.tab.min(SUMMARY);
         }
         // A kind of place that has wild Pokémon glows.
         let table = self.table.as_ref();
-        widget::marked_tabs(ui, "encounter", &names, |place| METHODS.get(place).zip(table).is_some_and(|(method, table)| table.rates[method.rate_at] > 0), &mut self.tab);
+        widget::marked_tabs(ui, "encounter", &names, |place| kinds.get(place).zip(table).is_some_and(|(method, table)| table.rates[method.rate_at] > 0), &mut self.tab);
     }
 
     /// The rate of a kind of place: the chance of a meeting, or the table that the game uses.
@@ -413,13 +418,9 @@ impl EncounterPage {
     }
 
     fn method_tab(&mut self, ui: &mut egui::Ui, place: usize) {
-        let method = METHODS[place];
+        let Some(&method) = methods().get(place) else { return };
         ui.label(widget::hint(method.help));
         ui.add_space(4.0);
-        if method.name == "Extra" && gen6_core::game::Game::current().is_x_y() {
-            ui.label(widget::hint("X and Y have no such places: this tab does nothing."));
-            return;
-        }
         self.rate_row(ui, &method);
         ui.add_space(6.0);
         let Some(table) = self.table.as_ref() else { return };
@@ -486,7 +487,7 @@ impl EncounterPage {
 
     /// Gives one Pokémon to all the places of a kind, or empties them.
     fn fill_row(&mut self, ui: &mut egui::Ui, place: usize) {
-        let method = METHODS[place];
+        let Some(&method) = methods().get(place) else { return };
         ui.separator();
         ui.horizontal_wrapped(|ui| {
             ui.label(widget::hint("Fill every place with"));
@@ -523,7 +524,7 @@ impl EncounterPage {
     /// All the Pokémon of the map, for each kind of place, with their total chance.
     fn summary_tab(&mut self, ui: &mut egui::Ui) {
         let Some(table) = self.table.as_ref() else { return };
-        for method in &METHODS {
+        for method in table.methods() {
             let found = table.species_of(method);
             if found.is_empty() {
                 continue;
@@ -589,6 +590,9 @@ impl Module for EncounterPage {
             ui.label(widget::hint("Choose the SD card on the Home page to open the wild Pokémon."));
             return;
         }
+        // The dump of another game has other tabs.
+        let last = if gen6_core::game::Game::current().is_x_y() { summary_at() } else { dexnav_at() };
+        self.tab = self.tab.min(last);
         let visible = ui.is_visible();
         if visible {
             if let Some(map) = self.shared_map.follow(ui.ctx(), Some(self.zone)).filter(|&map| self.knows(map) && !self.dirty()) {
@@ -603,7 +607,7 @@ impl Module for EncounterPage {
         self.pending_dialog(ui.ctx(), session);
         self.reset_dialog(ui.ctx(), session);
         ui.add_space(8.0);
-        if self.tab == DEXNAV {
+        if self.tab == dexnav_at() {
             self.kind_tabs(ui);
             ui.add_space(6.0);
             let (zone, table) = (self.zone, self.table.clone());
@@ -621,7 +625,7 @@ impl Module for EncounterPage {
             return;
         }
         self.kind_tabs(ui);
-        if self.tab == DEXNAV {
+        if self.tab == dexnav_at() {
             // The tab was just chosen: draw the DexNav on the next frame.
             ui.ctx().request_repaint();
             return;
@@ -629,7 +633,7 @@ impl Module for EncounterPage {
         ui.add_space(6.0);
         egui::ScrollArea::vertical().id_salt("encounter_scroll").auto_shrink([false, false]).show(ui, |ui| {
             widget::card(ui, |ui| {
-                if self.tab == SUMMARY {
+                if self.tab == summary_at() {
                     self.summary_tab(ui);
                 } else {
                     self.method_tab(ui, self.tab);
