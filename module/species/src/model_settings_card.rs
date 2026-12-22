@@ -93,6 +93,12 @@ impl SettingsCard {
         (numbers.is_some() || colors.is_some() || base_colors.is_some() || shadow.is_some()).then(|| ModelEdit { species: self.key.0, slot: self.key.1, numbers, colors, base_colors, shadow })
     }
 
+    /// Everything that the card shows, for a model that has no file of the game to go back to.
+    pub fn whole(&self) -> ModelEdit {
+        let base_colors = (!self.base_changes.is_empty()).then(|| self.base_changes.clone());
+        ModelEdit { species: self.key.0, slot: self.key.1, numbers: Some(self.numbers), colors: Some(self.changes.clone()), base_colors, shadow: self.shadow }
+    }
+
     /// The change to write on the SD card, once the user has stopped for a moment: `Some(None)` puts the file of the game back.
     pub fn due(&mut self, now: f64) -> Option<Option<ModelEdit>> {
         let touched = self.touched?;

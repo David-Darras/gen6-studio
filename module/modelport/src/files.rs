@@ -136,7 +136,8 @@ pub fn assemble(converted: &Converted, templates: &TemplatePacks, setting: &[u8]
     let box_bytes: Vec<u8> = setting.get(12..36).ok_or("The settings are cut.")?.to_vec();
     for (template, motions) in [(&templates.battle, &converted.battle_motions), (&templates.amie, &converted.amie_motions)] {
         let mut entries = entries_of(template)?;
-        entries[0] = motions.clone();
+        let box_cm: [f32; 6] = std::array::from_fn(|i| f32::from_le_bytes([box_bytes[4 * i], box_bytes[4 * i + 1], box_bytes[4 * i + 2], box_bytes[4 * i + 3]]));
+        entries[0] = crate::points::add(motions, box_cm)?;
         if entries.len() > 1 && entries[1].len() >= 24 {
             // The camera of the Box fits the collision box of the first motion: every motion that has a box gets the box of the model.
             let whole = entries[1].len() / 24 * 24;

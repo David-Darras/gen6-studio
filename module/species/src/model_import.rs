@@ -48,6 +48,8 @@ pub enum Request {
     Glow { species: u16, slot: u8, on: bool },
     /// Changes the settings file of a model of a species of the game (`None` puts the file of the game back).
     Settings { species: u16, slot: u8, edit: Option<gen6_pack::library::ModelEdit> },
+    /// The same for a model of a species of a pack: the change goes into the files of the model.
+    PackSettings { owner: Owner, edit: gen6_pack::library::ModelEdit },
 }
 
 /// A file of the model archive, decompressed.
@@ -236,6 +238,27 @@ fn write_owner(library: &mut Library, sd: &SdCard, owner: &Owner, files: Vec<Vec
     }
 }
 
+/// Writes the numbers and the colors of `edit` in the files of a model.
+fn apply_settings(files: &mut [Vec<u8>], edit: &gen6_pack::library::ModelEdit) -> Result<(), String> {
+    let settings = gen6_core::model_settings::FILE_OFFSET;
+    let original = files.get(settings).ok_or("The model has no settings.")?;
+    if edit.numbers.is_some() || edit.colors.is_some() {
+        files[settings] = gen6_core::model_settings::rewrite(original, edit.numbers.as_ref(), edit.colors.as_deref())?;
+    }
+    if let Some(base) = edit.base_colors.as_ref().filter(|b| !b.is_empty()) {
+        let changes: Vec<(String, u8, [u8; 3])> = base.iter().map(|c| (c.material.clone(), c.constant, c.rgb)).collect();
+        let (_, resources) = gen6_core::bundle::split(&files[0])?;
+        let model = gen6_core::model_colors::write(resources.first().ok_or("The file of the model is empty.")?, &changes)?;
+        files[0] = gen6_core::bundle::replace_part_with(&files[0], 0, &model, 1)?;
+    }
+    if let Some(shadow) = edit.shadow {
+        let (_, resources) = gen6_core::bundle::split(&files[0])?;
+        let model = gen6_core::shading::write(resources.first().ok_or("The file of the model is empty.")?, shadow)?;
+        files[0] = gen6_core::bundle::replace_part_with(&files[0], 0, &model, 1)?;
+    }
+    Ok(())
+}
+
 /// The places of the motion files among the files of a model.
 const MOTION_FILES: [(usize, bool); 2] = [(5, true), (6, false)];
 
@@ -346,6 +369,13 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
             library.set_model_picture(&sd, picture.clone(), rgba.clone())?;
             library.apply_models(&sd, &dump)?;
             return Ok(message.to_string());
+        }
+        Request::PackSettings { owner, edit } => {
+            let archive = Garc::open(&dump.archive(8))?;
+            let mut files = files_before(&library, &archive, owner).into_iter().next().ok_or("This model was not found.")?;
+            apply_settings(&mut files, edit)?;
+            write_owner(&mut library, &sd, owner, files)?;
+            "The settings are written.".to_string()
         }
         Request::Settings { species, slot, edit } => {
             let message = if edit.is_some() { "The settings are written." } else { "The settings of the game are back." };
@@ -590,6 +620,11 @@ mod test {
         let (templates, packs) = templates(&archive).unwrap();
         let files = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
         // The settings (pack 7): the height in centimetres and the collision box must be those of a Pokémon, not of a giant.
+        // The points that the camera and the effects aim at (packs 5 and 6).
+        for pack in [5, 6] {
+            let motions = gen6_core::motion::MotionPack::parse(gen6_modelport::pc::entries(&files[pack]).unwrap()[0]).unwrap();
+            assert!(motions.node("Center01").is_some() && motions.node("OverHead01").is_some(), "pack {pack} has no named point");
+        }
         let setting = gen6_modelport::pc::entries(&files[7]).unwrap()[0].to_vec();
         let height = i32::from_le_bytes(setting[..4].try_into().unwrap());
         eprintln!("height {height} cm");
@@ -769,6 +804,20 @@ mod test {
         assert_eq!(model.bones.len(), 4, "the skeleton of the glTF file and the root of the game");
         assert!(!textures.is_empty());
         assert!(model.meshes.iter().map(|m| m.triangles.len()).sum::<usize>() >= 24, "the two boxes");
+
+        // The numbers of the imported model (its hitbox) can be changed.
+        let numbers_of = || {
+            let models = crate::model_tab::SdModels::open(&sd.models_folder()).unwrap();
+            let own = crate::model_tab::variants_of_sd(&models, 494)[0].file + 16;
+            let file = crate::model_tab::Files::get(&models, own + gen6_core::model_settings::FILE_OFFSET).unwrap().into_owned();
+            gen6_core::model_settings::ModelNumbers::parse(gen6_modelport::pc::entries(&file).unwrap()[0]).unwrap()
+        };
+        let mut numbers = numbers_of();
+        numbers.box_max[1] += 25.0;
+        let change = gen6_pack::library::ModelEdit { species: 724, slot: 0, numbers: Some(numbers), colors: None, base_colors: None, shadow: None };
+        let owner = Owner::Pack { species: Ref::key("Alpha"), form: 0, model_name: "pm0724_00".into() };
+        run(sdmc.join("gen6-studio").to_str().unwrap(), &dump_root, &Request::PackSettings { owner, edit: change }).unwrap();
+        assert_eq!(numbers_of(), numbers);
 
         // The model of a species of the game: Venusaur (3), normal model.
         let glb = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("modelport").join("tests").join("golden").join("model").join("body.gltf");

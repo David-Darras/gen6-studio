@@ -42,6 +42,7 @@ pub mod outline;
 pub mod patricia;
 pub mod pc;
 pub mod pica;
+pub mod points;
 pub mod relief;
 pub mod skeleton;
 pub mod template;

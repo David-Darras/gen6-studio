@@ -1271,14 +1271,17 @@ impl ModelTab {
         use crate::model_settings_card::{Action, SettingsCard};
         let Ok(number) = u16::try_from(species) else { return };
         let slot = self.form;
-        if species > crate::SPECIES.len() || self.sd_root.is_none() || self.dump_root.is_none() || !self.variants.iter().any(|v| v.slot == slot && !v.sd) {
+        // A species of a pack has the card when its model is its own (imported): the settings are in its files on the SD card.
+        let of_pack = species > crate::SPECIES.len();
+        let Some(variant) = self.variants.iter().find(|v| v.slot == slot && v.sd == of_pack) else { return };
+        let file = variant.file;
+        if self.sd_root.is_none() || self.dump_root.is_none() {
             return;
         }
         if self.settings.as_ref().map(|c| c.key) != Some((number, slot)) {
             self.settings = None;
-            let original = self.archive.as_ref().and_then(|archive| {
-                let file = variants(archive, species).into_iter().find(|v| v.slot == slot)?.file + gen6_core::model_settings::FILE_OFFSET;
-                let parts = parts(archive, file).ok()?;
+            let original = self.files_of(of_pack).and_then(|files| {
+                let parts = parts(files, file + gen6_core::model_settings::FILE_OFFSET).ok()?;
                 Some((gen6_core::model_settings::ModelNumbers::parse(parts.first()?).ok()?, gen6_core::model_settings::parse_changes(parts.get(1)?).ok()?))
             });
             let Some(original) = original else { return };
@@ -1312,8 +1315,15 @@ impl ModelTab {
         if self.job.is_none() {
             let now = ui.input(|i| i.time);
             let due = self.settings.as_mut().and_then(|card| card.due(now));
-            if let (Some(edit), Some(sd_root), Some(dump_root)) = (due, self.sd_root.clone(), self.dump_root.clone()) {
-                let request = crate::model_import::Request::Settings { species: number, slot, edit };
+            let request = due.and_then(|edit| {
+                if !of_pack {
+                    return Some(crate::model_import::Request::Settings { species: number, slot, edit });
+                }
+                let (Target::Pack(species, form), model_name) = self.import_target(species)? else { return None };
+                let owner = crate::model_import::Owner::Pack { species, form, model_name };
+                Some(crate::model_import::Request::PackSettings { owner, edit: self.settings.as_ref()?.whole() })
+            });
+            if let (Some(request), Some(sd_root), Some(dump_root)) = (request, self.sd_root.clone(), self.dump_root.clone()) {
                 let (sender, receiver) = std::sync::mpsc::channel();
                 std::thread::spawn(move || {
                     let _ = sender.send(crate::model_import::run(&sd_root, &dump_root, &request));
@@ -1661,6 +1671,10 @@ impl ModelTab {
                 // A model that was imported: the page makes the pictures of the Pokédex from it.
                 let import_for = self.import_for.take();
                 if result.is_ok() {
+                    // The numbers of a new model are not the ones that the card shows.
+                    if import_for.is_some() {
+                        self.settings = None;
+                    }
                     self.imported = import_for;
                 }
                 self.status = Some(match result {
@@ -2301,6 +2315,10 @@ mod test {
         let library = gen6_pack::Library::open(&sd).unwrap();
         assert_eq!(library.packs[0].species[0].model, ModelRef::File { file: format!("pm0724_00{}", gen6_pack::library::USER_SUFFIX) });
         // What the plugin reads: the table gives the first model of the carrier 494...
+        // The page reads the new model: its card of numbers, with the hitbox, is there.
+        press(&mut tab, &[]);
+        let numbers = tab.settings.as_ref().expect("an added species has the card of numbers").numbers();
+        assert!(numbers.box_max[1] > numbers.box_min[1], "the hitbox has a height");
         assert_eq!(table().species[0].model_form, 1);
         // ...the list gives the carrier two slots...
         let raw = std::fs::read(folder.join("0.raw")).unwrap();
