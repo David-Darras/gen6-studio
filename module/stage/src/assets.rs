@@ -276,7 +276,9 @@ impl Library {
         if let Some(garc) = self.archives.get(&number) {
             return Some(garc.clone());
         }
-        let garc = Rc::new(Garc::open(&gen6_core::archive_path(self.root.as_ref()?, number)).ok()?);
+        // The number is the one of Omega Ruby and Alpha Sapphire: X and Y number their archives in another way.
+        let file = gen6_core::game::Game::current().archive(number)?;
+        let garc = Rc::new(Garc::open(&gen6_core::archive_path(self.root.as_ref()?, file)).ok()?);
         self.archives.insert(number, garc.clone());
         Some(garc)
     }

@@ -22,7 +22,7 @@
 use crate::assets::{Choice, Library};
 use crate::scene::{picture, Surroundings, PLACES};
 use crate::sim::{self, Run, Setup};
-use gen6_choreography::{kind_of, MoveChoreography, Shown, Viewer, FILE_OF_NO_MOVE};
+use gen6_choreography::{kind_of, MoveChoreography, Shown, Viewer, file_of_no_move};
 use gen6_core::{Garc, Session};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, focus, retired::Retired, widget};
@@ -106,7 +106,7 @@ impl Default for StageViewer {
 
 /// True when the move of a choreography file has its user or the side of its user as its target.
 fn aims_at_user(session: &Session, file: usize) -> bool {
-    let Some(move_id) = file.checked_sub(FILE_OF_NO_MOVE).filter(|&id| id > 0) else { return false };
+    let Some(move_id) = file.checked_sub(file_of_no_move()).filter(|&id| id > 0) else { return false };
     let Some(garc) = session.dump.as_ref().and_then(|dump| Garc::open(&dump.archive(MOVES)).ok()) else { return false };
     let Some(Ok(moves)) = garc.first_file(0).map(|bytes| gen6_core::Bundle::parse(bytes.to_vec())) else { return false };
     moves.resource(move_id).and_then(|data| data.get(TARGET_BYTE)).is_some_and(|target| ON_THE_USER.contains(target))

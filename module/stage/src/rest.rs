@@ -20,7 +20,7 @@ use crate::clip::Shot;
 use crate::scene::{picture, PLACES};
 use crate::sim::{Run, Setup};
 use crate::viewer::StageViewer;
-use gen6_choreography::{MoveChoreography, FILE_OF_NO_MOVE};
+use gen6_choreography::{MoveChoreography, file_of_no_move};
 use gen6_core::Session;
 use gen6_ui::theme::color;
 use gen6_ui::{egui, retired::Retired};
@@ -89,7 +89,7 @@ impl CameraPreview {
         if self.made != Some(self.cast) {
             match self.cast.map(|choice| self.library.pokemon(session, choice)) {
                 [Ok(near), Ok(far)] => {
-                    let mut run = Run::new(&mut self.library, FILE_OF_NO_MOVE, MoveChoreography::empty(), Setup::default(), [near.clone(), far.clone()]);
+                    let mut run = Run::new(&mut self.library, file_of_no_move(), MoveChoreography::empty(), Setup::default(), [near.clone(), far.clone()]);
                     run.seek(&mut self.library, session.sd.as_ref(), run.first);
                     self.run = Some(run);
                     self.error = None;

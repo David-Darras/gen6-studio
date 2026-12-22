@@ -32,7 +32,7 @@ impl Page {
     fn new(move_id: usize) -> Option<Page> {
         let root = std::env::var("GEN6_DUMP").ok()?;
         let session = Session { dump: Some(Dump::open(&root).unwrap()), focus_page: true, ..Session::default() };
-        let file = FILE_OF_NO_MOVE + move_id;
+        let file = file_of_no_move() + move_id;
         let garc = Garc::open(&session.dump.as_ref().unwrap().archive(34)).unwrap();
         let choreography = MoveChoreography::parse(&garc.first_file_decompressed(file).unwrap()).unwrap();
         let mut page = Page { viewer: StageViewer::default(), session, choreography, file, ctx: egui::Context::default(), time: 0.0 };
@@ -198,8 +198,8 @@ fn a_step_out_of_order_is_found() {
 fn a_move_on_its_user_is_known() {
     let Some(page) = Page::new(53) else { return };
     // Swords Dance is a move of its user, Flamethrower is not.
-    assert!(aims_at_user(&page.session, FILE_OF_NO_MOVE + 14));
-    assert!(!aims_at_user(&page.session, FILE_OF_NO_MOVE + 53));
+    assert!(aims_at_user(&page.session, file_of_no_move() + 14));
+    assert!(!aims_at_user(&page.session, file_of_no_move() + 53));
 }
 
 #[test]

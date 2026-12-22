@@ -47,7 +47,7 @@ pub fn kinds_of(cutscene: bool) -> &'static [StepKind] {
 pub use demo::FILE_NAMES as SEQUENCE_NAMES;
 
 /// The names of the effects (the particle files): the number of the file and its name.
-pub use schema::EFFECT_NAMES;
+pub use xy::effect_names;
 
 /// The format of a choreography and the meaning of its steps.
 pub use move_choreography::{kind_of, MoveChoreography, Step, Value, FILE_HEADER, STEP_HEADER};
@@ -337,8 +337,8 @@ fn asset_name(list: &[(i32, &'static str)], value: i32) -> String {
 
 fn asset_list(kind: &str) -> &'static [(i32, &'static str)] {
     match kind {
-        "effect" => schema::EFFECT_NAMES,
-        "model" => schema::MODEL_NAMES,
+        "effect" => xy::effect_names(),
+        "model" => xy::model_names(),
         _ => schema::LAYOUT_NAMES,
     }
 }

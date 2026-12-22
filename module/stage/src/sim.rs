@@ -23,7 +23,7 @@
 use crate::assets::{attack_motion, Library, Pokemon};
 use crate::debris::{self, Debris};
 use crate::math::{self, V3};
-use gen6_choreography::{kind_of, MoveChoreography, Step, Value, FILE_OF_NO_MOVE};
+use gen6_choreography::{kind_of, MoveChoreography, Step, Value, file_of_no_move};
 use gen6_core::animation::Look;
 use gen6_core::motion::{MotionPack, Pose};
 use gen6_core::posing::{bone_of_joints, posed_worlds, rest_worlds, Affine};
@@ -477,7 +477,7 @@ impl Run {
     /// Prepares a choreography: the file number says the move, which says the motion of the attack.
     pub fn new(library: &mut Library, file: usize, choreography: MoveChoreography, setup: Setup, cast: [Rc<Pokemon>; 2]) -> Run {
         let attacker = cast[ATTACKER].clone();
-        let move_id = file.saturating_sub(FILE_OF_NO_MOVE);
+        let move_id = file.saturating_sub(file_of_no_move());
         let table = library.attack_table();
         // The last step of the file that plays an attack decides: the motion starts so that its key frame is on the
         // first frame of the step.

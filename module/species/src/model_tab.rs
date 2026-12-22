@@ -1321,7 +1321,7 @@ impl ModelTab {
         let Ok(species_number) = u16::try_from(species) else { return };
         let form = i16::try_from(self.top_form).unwrap_or(0);
         let current = self.idle_list.as_ref().and_then(|list| list.find(species, self.top_form));
-        let labels: Vec<String> = gen6_choreography::EFFECT_NAMES.iter().map(|(number, name)| format!("{number} {name}")).collect();
+        let labels: Vec<String> = gen6_choreography::effect_names().iter().map(|(number, name)| format!("{number} {name}")).collect();
         let label_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
         let had = current.is_some();
         let mut entry = current.unwrap_or(IdleEntry::new(species_number, form, 0, 0));
@@ -1345,11 +1345,11 @@ impl ModelTab {
             } else {
                 ui.horizontal(|ui| {
                     ui.label("Effect");
-                    let mut place = gen6_choreography::EFFECT_NAMES.iter().position(|(number, _)| *number == i32::from(entry.effect)).map_or(0, |at| at + 1);
+                    let mut place = gen6_choreography::effect_names().iter().position(|(number, _)| *number == i32::from(entry.effect)).map_or(0, |at| at + 1);
                     let before = place;
                     gen6_species_base::searchable_picker(ui, "idle_effect_pick", &mut place, &label_refs, 250.0);
                     if place != before {
-                        if let Some((number, _)) = place.checked_sub(1).and_then(|at| gen6_choreography::EFFECT_NAMES.get(at)) {
+                        if let Some((number, _)) = place.checked_sub(1).and_then(|at| gen6_choreography::effect_names().get(at)) {
                             entry.effect = u16::try_from(*number).unwrap_or(0);
                             if let Some(length) = length {
                                 entry.frames = length.round() as u16;

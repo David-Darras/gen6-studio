@@ -140,7 +140,7 @@ pub fn load_effect(dump_root: Option<&str>, sd_root: Option<&str>, number: u16) 
     let bytes = match from_card {
         Some(bytes) if lz::is_compressed(&bytes) => lz::decompress(&bytes).ok()?,
         Some(bytes) => bytes,
-        None => Garc::open(&gen6_core::archive_path(Path::new(dump_root?), EFFECT_ARCHIVE)).ok()?.first_file_decompressed(usize::from(number))?,
+        None => Garc::open(&gen6_core::archive_path(Path::new(dump_root?), gen6_core::game::Game::current().archive(EFFECT_ARCHIVE)?)).ok()?.first_file_decompressed(usize::from(number))?,
     };
     let effect = Effect::parse(&bytes).ok()?;
     let looks = gen6_effect::looks(&effect);

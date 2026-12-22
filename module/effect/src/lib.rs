@@ -366,7 +366,7 @@ impl EffectPage {
             Ok(garc) => {
                 self.names = match &self.source.files {
                     Some(files) => files.iter().map(|(_, name)| name.clone()).collect(),
-                    None => (1..garc.file_count()).map(|id| gen6_choreography::EFFECT_NAMES.iter().find(|(number, _)| *number as usize == id).map_or_else(|| format!("Effect {id}"), |(_, name)| name.to_string())).collect(),
+                    None => (1..garc.file_count()).map(|id| gen6_choreography::effect_names().iter().find(|(number, _)| *number as usize == id).map_or_else(|| format!("Effect {id}"), |(_, name)| name.to_string())).collect(),
                 };
                 self.garc = Some(garc);
             }
