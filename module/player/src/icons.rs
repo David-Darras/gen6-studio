@@ -17,6 +17,8 @@
 //! them are the pieces of the avatars of X and Y (body, face, eyes, hair, hat): the game of this studio keeps them for the players
 //! of X and Y.
 
+use gen6_core::game::Game;
+
 /// The names of the files 1 to 76.
 const NAMES: [&str; 76] = [
     "Player of X and Y, girl (empty)", "Player of X and Y, boy (empty)", "Professor Sycamore", "Diantha", "Wikstrom", "Malva", "Drasna", "Siebold",
@@ -31,11 +33,24 @@ const NAMES: [&str; 76] = [
     "Maxie", "Archie", "Event: Pokémon Center", "Event: gift",
 ];
 
+/// The number of icons of the trainers in X and Y.
+const X_Y_TRAINERS: usize = 37;
+
 /// The first file of the pieces of the avatars of X and Y.
 const FIRST_PIECE: usize = NAMES.len() + 1;
 
 /// The name of an icon for the menus: the number of the file, then its name.
+///
+/// X and Y have the icons of the trainers 1 to 37 at the same numbers, then two event icons, then the pieces of the avatars.
 pub fn label(file: usize, max: usize) -> String {
+    if Game::current().is_x_y() && file > X_Y_TRAINERS {
+        let name = match file - X_Y_TRAINERS {
+            1 => NAMES[NAMES.len() - 2].to_string(),
+            2 => NAMES[NAMES.len() - 1].to_string(),
+            piece => format!("Avatar piece {}", piece - 2),
+        };
+        return gen6_ui::picker::numbered(file, max, &name);
+    }
     match file.checked_sub(1).and_then(|place| NAMES.get(place)) {
         Some(name) => gen6_ui::picker::numbered(file, max, name),
         None => gen6_ui::picker::numbered(file, max, &format!("Avatar piece of X and Y {}", file.saturating_sub(FIRST_PIECE) + 1)),

@@ -16,7 +16,8 @@
 //! The Player page: the list of the things of a character on the left, the chosen one on the right.
 
 use crate::icons;
-use crate::store::{entries, Entry, Kind, Store, ENTRY_COUNT, ICON_SIDE, PLAYERS};
+use crate::store::{entries, Entry, Kind, Store, ICON_SIDE, PLAYERS};
+use gen6_core::game::Game;
 use gen6_core::model::{parse_model, parse_textures, Model, Texture};
 use gen6_core::render::{render, Camera};
 use gen6_core::{Dump, SdCard};
@@ -31,8 +32,6 @@ use std::path::PathBuf;
 const VIEW: usize = 400;
 /// The width of the list on the left.
 const LIST_WIDTH: f32 = 220.0;
-/// The place in the list of the line "All the PSS icons", after the things of the character.
-const ALL_ICONS: usize = ENTRY_COUNT;
 
 /// A step of the history: a file of the SD card as it was, and the line of the list that changed it.
 struct Replaced {
@@ -94,6 +93,11 @@ impl PlayerPage {
         self.forget_pictures();
         self.steps.clear();
         self.status = None;
+        // X and Y have other icons: the first trainer of their list is chosen.
+        if Game::current().is_x_y() {
+            (self.icon, self.source) = (3, 3);
+            self.line = self.line.min(entries(0).len());
+        }
         match Store::open(dump) {
             Ok(store) => (self.store, self.error) = (Some(store), None),
             Err(message) => (self.store, self.error) = (None, Some(message)),
@@ -171,7 +175,8 @@ impl PlayerPage {
 
     fn export(&mut self, sd: Option<&SdCard>, entry: Entry) {
         let Some(store) = &self.store else { return };
-        let name = format!("{}_{}", PLAYERS[self.player], entry.name).to_lowercase().replace([' ', ','], "_");
+        let owner = if Game::current().is_x_y() { "player" } else { PLAYERS[self.player] };
+        let name = format!("{owner}_{}", entry.name).to_lowercase().replace([' ', ','], "_");
         let (extension, label) = if entry.kind.is_model() { ("glb", "3D model") } else { ("png", "PNG picture") };
         let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export").set_file_name(format!("{name}.{extension}")).add_filter(label, &[extension]).save_file() else { return };
         let result = if entry.kind.is_model() {
@@ -203,17 +208,18 @@ impl PlayerPage {
     /// The list on the left: the pictures, then the models. The up and down arrows choose the line.
     fn list(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
         let things = entries(self.player);
+        let all_icons = things.len();
         let mut chosen = None;
         let top = ui.cursor().min;
-        for line in 0..=ALL_ICONS {
+        for line in 0..=all_icons {
             if line == 0 {
                 ui.label(widget::title("Pictures"));
             }
-            if line < ALL_ICONS && things[line].kind.is_model() && !things[line - 1].kind.is_model() {
+            if line < all_icons && things[line].kind.is_model() && !things[line - 1].kind.is_model() {
                 ui.add_space(6.0);
                 ui.label(widget::title("3D models"));
             }
-            if line == ALL_ICONS {
+            if line == all_icons {
                 ui.add_space(6.0);
                 ui.label(widget::title("Other trainers"));
             }
@@ -241,7 +247,7 @@ impl PlayerPage {
         let area = egui::Rect::from_min_max(top, egui::pos2(top.x + LIST_WIDTH, ui.cursor().min.y));
         let clicked = ui.input(|i| i.pointer.any_pressed()) && ui.rect_contains_pointer(area);
         if focus::focus(ui, egui::Id::new("player_list"), area, clicked, false, None) {
-            if let Some(to) = focus::stepped(self.line, focus::steps(ui, false), ALL_ICONS + 1) {
+            if let Some(to) = focus::stepped(self.line, focus::steps(ui, false), all_icons + 1) {
                 chosen = Some(to);
             }
         }
@@ -444,8 +450,11 @@ impl PlayerPage {
     fn detail(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>) {
         // The texts and the rows wrap at the edge of the window.
         ui.set_max_width((ui.available_width() - 4.0).max(200.0));
+        let all_icons = entries(self.player).len();
+        // X and Y have no choice between the two characters.
+        let owner = if Game::current().is_x_y() { "the player" } else { PLAYERS[self.player] };
         widget::card(ui, |ui| {
-            if self.line == ALL_ICONS {
+            if self.line == all_icons {
                 ui.horizontal(|ui| {
                     ui.label(widget::hint("Icon"));
                     let mut icon = self.icon;
@@ -455,7 +464,7 @@ impl PlayerPage {
                 ui.add_space(6.0);
             }
             let entry = self.entry();
-            let title = if self.line == ALL_ICONS { icons::label(self.icon, self.store.as_ref().map_or(0, Store::icon_count)) } else { format!("{} · {}", PLAYERS[self.player], entry.name) };
+            let title = if self.line == all_icons { icons::label(self.icon, self.store.as_ref().map_or(0, Store::icon_count)) } else { format!("{} · {}", if Game::current().is_x_y() { "Player" } else { owner }, entry.name) };
             ui.label(widget::title(&title)).on_hover_text(entry.note);
             ui.label(widget::hint(entry.note));
             ui.add_space(6.0);
@@ -514,7 +523,7 @@ impl PlayerPage {
             }
         });
         let entry = self.entry();
-        if widget::reset_window(ui.ctx(), &mut self.reset_open, &format!("{} of {}", entry.name, PLAYERS[self.player]), &mut []) {
+        if widget::reset_window(ui.ctx(), &mut self.reset_open, &format!("{} of {owner}", entry.name), &mut []) {
             if let Some(sd) = sd {
                 self.change(sd, entry.kind, "The file of the game is back.", |store| store.reset(sd, entry.kind));
             }
@@ -565,7 +574,9 @@ impl Module for PlayerPage {
             self.forget_pictures();
             self.steps.clear();
         }
-        if widget::tabs(ui, "player", &PLAYERS, &mut self.player) {
+        if Game::current().is_x_y() {
+            ui.label(widget::hint("The hero of X and Y is made of clothing pieces: the Town Map and the icons are here. The pieces of the avatars are the icons 40 and more."));
+        } else if widget::tabs(ui, "player", &PLAYERS, &mut self.player) {
             // The icon of the menu "Use the picture of" follows the character.
             if let Kind::Icon(file) = entries(self.player)[0].kind {
                 (self.source, self.icon) = (file, file);
@@ -606,8 +617,9 @@ mod test {
                 egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
             });
         };
-        for player in 0..PLAYERS.len() {
-            for line in 0..=ALL_ICONS {
+        let x_y = Game::current().is_x_y();
+        for player in 0..if x_y { 1 } else { PLAYERS.len() } {
+            for line in 0..=entries(player).len() {
                 (page.player, page.line) = (player, line);
                 frame(&mut page, Default::default());
                 assert!(page.error.is_none(), "{:?}", page.error);
@@ -616,9 +628,11 @@ mod test {
                 }
             }
         }
-        (page.player, page.line) = (0, 0);
+        // An icon: the first line of Omega Ruby and Alpha Sapphire, the list of the icons in X and Y.
+        (page.player, page.line) = (0, if x_y { entries(0).len() } else { 0 });
         let kind = page.entry().kind;
-        page.change(&sd, kind, "Changed.", |store| store.copy_icon(&sd, 39, 38));
+        let Kind::Icon(target) = kind else { panic!("{kind:?} is not an icon") };
+        page.change(&sd, kind, "Changed.", |store| store.copy_icon(&sd, 39, target));
         assert!(sd.read(&kind.path()).is_some());
         frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(sd.read(&kind.path()).is_none(), "{:?}", page.status);

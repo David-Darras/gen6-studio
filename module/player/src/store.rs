@@ -27,6 +27,7 @@
 //! The plugin gives these files to the game in place of the files of the archives: restart the game after a change.
 
 use gen6_core::model::{parse_model, parse_textures};
+use gen6_core::game::Game;
 use gen6_core::{bundle, lz, Clim, Dump, Garc, SdCard};
 use gen6_layout::bundle::Bundle;
 use gen6_modelport::skeleton::Joint;
@@ -38,8 +39,6 @@ pub const ICON_ARCHIVE: usize = 108;
 const SOARING_ARCHIVE: usize = 254;
 /// The archive of the introduction of the game: one pack, and its first part is the bundle of the menu of the introduction.
 const INTRO_ARCHIVE: usize = 269;
-/// The number of things of a character.
-pub const ENTRY_COUNT: usize = 12;
 /// The side of a PSS icon, in pixels.
 pub const ICON_SIDE: usize = 40;
 /// The number of files of each battle model.
@@ -101,13 +100,23 @@ pub struct Entry {
 }
 
 /// The things of a player character (0 Brendan, 1 May): the pictures first, then the models.
-pub fn entries(player: usize) -> [Entry; ENTRY_COUNT] {
+///
+/// The hero of X and Y is made of clothing pieces, and these games have one Town Map head for both characters: only the Town Map is
+/// here for them, and `player` does not count.
+pub fn entries(player: usize) -> Vec<Entry> {
+    if Game::current().is_x_y() {
+        let entry = |name, note, picture| Entry { name, note, kind: Kind::Picture(67, 0, picture) };
+        return vec![
+            entry("Town Map head", "The head that marks the place of the player on the Town Map.", "hero_obj.bclim"),
+            entry("Town Map shadow", "The shadow under the head on the Town Map.", "hero_shadow.bclim"),
+        ];
+    }
     let pick = |brendan: usize, may: usize| if player == 0 { brendan } else { may };
     let head = if player == 0 { "hero_obj.bclim" } else { "heroine_obj.bclim" };
     // The game writes "famale" in the name of the file.
     let portrait = if player == 0 { "intro_male.bclim" } else { "intro_famale.bclim" };
     let entry = |name, note, kind| Entry { name, note, kind };
-    [
+    vec![
         entry("PSS icon", "The face of the player in the PSS, on the title screen, on the name screen and before a Link Battle.", Kind::Icon(pick(38, 39))),
         entry("Selection portrait", "The portrait that the player chooses at the start of a new game.", Kind::Intro(portrait)),
         entry("Town Map head", "The head that marks the place of the player on the Town Map.", Kind::Picture(67, 0, head)),
@@ -139,7 +148,8 @@ fn model_part(parts: &[&[u8]]) -> Result<usize, String> {
 /// The archives of the dump.
 pub struct Store {
     icons: Garc,
-    soaring: Garc,
+    /// X and Y have no Soar sequence.
+    soaring: Option<Garc>,
     dump: Dump,
     characters: gen6_character::store::Store,
     trainers: gen6_trainer::store::Store,
@@ -149,7 +159,7 @@ impl Store {
     pub fn open(dump: &Dump) -> Result<Store, String> {
         Ok(Store {
             icons: Garc::open(&dump.archive(ICON_ARCHIVE))?,
-            soaring: Garc::open(&dump.archive(SOARING_ARCHIVE))?,
+            soaring: if Game::current().is_x_y() { None } else { Some(Garc::open(&dump.archive(SOARING_ARCHIVE))?) },
             dump: dump.clone(),
             characters: gen6_character::store::Store::open(dump)?,
             trainers: gen6_trainer::store::Store::open(dump)?,
@@ -169,7 +179,7 @@ impl Store {
             Kind::Picture(archive, file, _) => Garc::open(&self.dump.archive(archive))?.first_file(file).map(<[u8]>::to_vec).ok_or_else(missing),
             Kind::Overworld(pack) => self.characters.game_pack(pack).ok_or_else(missing),
             Kind::Intro(_) => Garc::open(&self.dump.archive(INTRO_ARCHIVE))?.first_file(0).map(<[u8]>::to_vec).ok_or_else(missing),
-            Kind::Soaring(pack) => self.soaring.first_file_decompressed(pack).ok_or_else(missing),
+            Kind::Soaring(pack) => self.soaring.as_ref().and_then(|soaring| soaring.first_file_decompressed(pack)).ok_or_else(missing),
             Kind::Battle(number) => self.trainers.game_model_file(number).ok_or_else(missing),
         }
     }
@@ -425,10 +435,42 @@ mod test {
         Some((Store::open(&Dump::open(&root).unwrap()).unwrap(), sd, folder))
     }
 
+    /// The things of these tests are the ones of Omega Ruby and Alpha Sapphire.
+    fn oras(name: &str) -> Option<(Store, SdCard, std::path::PathBuf)> {
+        setup(name).filter(|_| !Game::current().is_x_y())
+    }
+
+    /// With the dump of X or Y: the Town Map and the icons are read, and a picture of the Town Map changes and comes back.
+    #[test]
+    fn x_and_y_show_the_town_map_and_the_icons() {
+        let Some((store, sd, folder)) = setup("xy") else { return };
+        if !Game::current().is_x_y() {
+            return;
+        }
+        assert_eq!(store.icon_count(), 266);
+        for entry in entries(0) {
+            let (width, height, mut rgba) = store.picture(None, entry.kind).unwrap();
+            assert!(rgba.chunks(4).any(|p| p[3] > 0), "{} is empty", entry.name);
+            for pixel in rgba.chunks_mut(4) {
+                pixel.copy_from_slice(&[255, 0, 0, 255]);
+            }
+            store.set_picture(&sd, entry.kind, width, height, &rgba).unwrap();
+            assert!(store.changed(Some(&sd), entry.kind), "{}", entry.name);
+            assert_eq!(entry.kind.path(), "layout/67/0.bin", "the plugin reads the numbers of the other games");
+            store.reset(&sd, entry.kind).unwrap();
+            assert!(sd.read(&entry.kind.path()).is_none());
+        }
+        for file in 1..=store.icon_count() {
+            let (width, height, _) = store.picture(None, Kind::Icon(file)).unwrap();
+            assert_eq!((width, height), (ICON_SIDE, ICON_SIDE), "icon {file}");
+        }
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     /// With the dump: every thing of both players is read, and nothing is changed on an empty card.
     #[test]
     fn every_picture_and_model_of_both_players_is_read() {
-        let Some((store, sd, folder)) = setup("read") else { return };
+        let Some((store, sd, folder)) = oras("read") else { return };
         assert_eq!(store.icon_count(), 303);
         for player in 0..PLAYERS.len() {
             for entry in entries(player) {
@@ -453,7 +495,7 @@ mod test {
     /// With the dump: an icon is copied, drawn again and reset; the game format stays.
     #[test]
     fn an_icon_is_changed_and_reset() {
-        let Some((store, sd, folder)) = setup("icon") else { return };
+        let Some((store, sd, folder)) = oras("icon") else { return };
         let (mine, other) = (Kind::Icon(38), Kind::Icon(39));
         store.copy_icon(&sd, 39, 38).unwrap();
         assert!(store.changed(Some(&sd), mine));
@@ -475,7 +517,7 @@ mod test {
     /// With the dump: two pictures of one menu file change one by one, and the file leaves the card when both are back.
     #[test]
     fn the_pictures_of_a_menu_file_are_changed_one_by_one() {
-        let Some((store, sd, folder)) = setup("menu") else { return };
+        let Some((store, sd, folder)) = oras("menu") else { return };
         let (head, shadow) = (entries(0)[2].kind, entries(0)[3].kind);
         let (width, height, mut rgba) = store.picture(None, head).unwrap();
         for pixel in rgba.chunks_mut(4) {
@@ -497,7 +539,7 @@ mod test {
     /// With the dump: the two portraits of the introduction are changed one by one, and the rest of the pack stays.
     #[test]
     fn the_portraits_of_the_introduction_are_changed() {
-        let Some((store, sd, folder)) = setup("intro") else { return };
+        let Some((store, sd, folder)) = oras("intro") else { return };
         let (brendan, may) = (entries(0)[1].kind, entries(1)[1].kind);
         let (width, height, original) = store.picture(None, brendan).unwrap();
         assert_eq!((width, height), (220, 220));
@@ -528,7 +570,7 @@ mod test {
     /// comes back.
     #[test]
     fn a_model_of_the_player_takes_another_model_of_the_game() {
-        let Some((store, sd, folder)) = setup("other") else { return };
+        let Some((store, sd, folder)) = oras("other") else { return };
         // The overworld takes Steven or another character of the maps, the Soar rider the same, the battle takes Steven.
         let (overworld, soaring, battle) = (entries(0)[5].kind, entries(0)[10].kind, entries(0)[11].kind);
         assert_eq!((overworld, soaring, battle), (Kind::Overworld(172), Kind::Soaring(3), Kind::Battle(5)));
@@ -562,7 +604,7 @@ mod test {
     /// With the dump: the Soar model and the battle model are exported, imported and read again.
     #[test]
     fn the_soaring_and_the_battle_models_are_exported_and_imported() {
-        let Some((store, sd, folder)) = setup("model") else { return };
+        let Some((store, sd, folder)) = oras("model") else { return };
         for kind in [Kind::Soaring(3), Kind::Battle(5)] {
             let before = parse_model(&store.model(None, kind).unwrap()).unwrap();
             let file = folder.join("model.glb");
