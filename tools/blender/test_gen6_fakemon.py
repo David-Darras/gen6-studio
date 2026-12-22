@@ -71,6 +71,28 @@ assert [a["name"] for a in document["animations"]] == ["Battle · Idle A"], docu
 assert all(m["name"] != rules.OUTLINE for m in document["materials"])
 assert not any(n["name"].startswith("IK ") for n in document["nodes"]), "the targets are not exported"
 
+# A shiny picture that is read from a file of the disk, as the users open it, is written in the export.
+clear()
+bpy.ops.gen6.template(body="biped")
+armature = bpy.context.active_object
+bpy.ops.mesh.primitive_cube_add(size=0.2, location=(0, 0, 0.45))
+mesh = bpy.context.active_object
+mesh.modifiers.new("Armature", "ARMATURE").object = armature
+mesh.parent = armature
+mesh.vertex_groups.new(name="Waist").add(list(range(len(mesh.data.vertices))), 1.0, "REPLACE")
+picture = bpy.data.images.new("made", 8, 8)
+picture.filepath_raw, picture.file_format = os.path.join(folder, "from_disk.png"), "PNG"
+picture.save()
+material = bpy.data.materials.new("body")
+material.use_nodes = True
+mesh.data.materials.append(material)
+material.gen6_shiny_image = bpy.data.images.load(os.path.join(folder, "from_disk.png"))
+target = os.path.join(folder, "addon_shiny.glb")
+bpy.ops.gen6.export(filepath=target)
+data = open(target, "rb").read()
+document = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
+assert "gen6_shiny" in document["materials"][0].get("extras", {}), document["materials"]
+
 # A file of Studio (or of another tool) goes through the check.
 if len(arguments) > 1:
     clear()

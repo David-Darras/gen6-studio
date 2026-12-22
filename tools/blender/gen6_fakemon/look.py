@@ -118,7 +118,13 @@ def add_shiny(path, materials):
             handle, name = tempfile.mkstemp(suffix=".png")
             os.close(handle)
             try:
-                copy = image.copy()
+                # A new image with the same pixels: a copy of an image that was read from a file has no pixel to write.
+                pixels = list(image.pixels)
+                width, height = image.size
+                if not pixels:
+                    raise RuntimeError(f"The picture {image.name} could not be read.")
+                copy = bpy.data.images.new("gen6 copy", width, height, alpha=True)
+                copy.pixels.foreach_set(pixels)
                 copy.filepath_raw, copy.file_format = name, "PNG"
                 copy.save()
                 bpy.data.images.remove(copy)
