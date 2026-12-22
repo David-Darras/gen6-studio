@@ -100,7 +100,7 @@ pub fn place_photo(dump_root: Option<&str>, map: usize, tile_x: f32, tile_z: f32
 }
 
 /// Draws a triangle, seen from above: the highest point of a pixel wins.
-fn fill(rgba: &mut [u8], depth: &mut [f32], size: usize, t: [([f32; 3], [f32; 2]); 3], texture: Option<&crate::bch::Texture>) {
+pub(crate) fn fill(rgba: &mut [u8], depth: &mut [f32], size: usize, t: [([f32; 3], [f32; 2]); 3], texture: Option<&crate::bch::Texture>) {
     let (p0, p1, p2) = (t[0].0, t[1].0, t[2].0);
     let area = (p1[0] - p0[0]) * (p2[2] - p0[2]) - (p2[0] - p0[0]) * (p1[2] - p0[2]);
     if area.abs() < 1e-6 {

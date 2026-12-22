@@ -202,6 +202,16 @@ impl Viewer {
         ui.label(chrome::section_title("Grid of the world"));
         side.create_map |= self.new_map_ui(ui);
         ui.add_space(6.0);
+        ui.label(chrome::section_title("Picture of the map"));
+        ui.horizontal_wrapped(|ui| {
+            if widget::button_response(ui, "Export this block", None).0.on_hover_text("A PNG of the block seen from above").clicked() {
+                self.export_picture(false);
+            }
+            if widget::button_response(ui, "Export the world", None).0.on_hover_text("A PNG of all the blocks of this world seen from above").clicked() {
+                self.export_picture(true);
+            }
+        });
+        ui.add_space(6.0);
         side.events_changed |= self.matrix_ui(ui);
     }
 

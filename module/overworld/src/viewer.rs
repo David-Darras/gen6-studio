@@ -254,6 +254,7 @@ pub(crate) struct Vertex {
 mod area;
 mod cameras;
 mod kinds;
+mod minimap;
 mod chrome;
 mod draw;
 mod plan;
@@ -1249,6 +1250,7 @@ pub struct Viewer {
     plan_open: bool,
     cameras: cameras::Cameras,
     area: area::Area,
+    minimap: minimap::Minimap,
     /// The kind of tiles that the table of the "Ground type" tool shows on the map.
     shown_kind: Option<u32>,
     /// The last pass that drew the 3D view.
@@ -1555,6 +1557,7 @@ impl Viewer {
             plan_open: false,
             cameras: Default::default(),
             area: Default::default(),
+            minimap: Default::default(),
             shown_kind: None,
             help_open: false,
             confirm: None,
@@ -3077,6 +3080,7 @@ impl Viewer {
 
     /// Sends the geometry and the selection to the graphics card.
     fn refresh(&mut self, frame: &Frame) {
+        self.minimap.forget(self.editor.block_id());
         self.ensure_neigh_heights();
         self.sync_meshes(frame);
         let Some(state) = frame.wgpu_render_state() else { return };
@@ -4005,6 +4009,7 @@ impl Viewer {
             self.camera_zones_overlay(ui, rect);
             self.area_overlay(ui.painter(), rect);
             self.kind_overlay(ui.painter(), rect);
+            self.minimap_overlay(ui, rect);
         });
         if let Some(end) = modal_end {
             self.end_modal(end, frame);

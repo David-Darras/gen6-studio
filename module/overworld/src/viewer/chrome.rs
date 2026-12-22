@@ -749,6 +749,9 @@ impl Viewer {
                     if ui.add(egui::Button::new("Cameras").small().selected(self.cameras.shown)).on_hover_text("Show the camera zones; they are edited in Map tools").clicked() {
                         self.cameras.shown = !self.cameras.shown;
                     }
+                    if ui.add(egui::Button::new("Minimap").small().selected(self.minimap.shown)).on_hover_text("A small map of the blocks around, in a corner: a click goes there").clicked() {
+                        self.minimap.shown = !self.minimap.shown;
+                    }
                     ui.separator();
                     if ui.small_button(" - ").on_hover_text("Zoom out (-)").clicked() {
                         self.zoom_by(1.3, None);

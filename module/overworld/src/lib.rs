@@ -39,6 +39,7 @@ pub use photo::{place_widget, place_widget_with, set_dump, PlaceFields, PlaceSho
 mod plugin_dir;
 mod scripts;
 mod thumb;
+mod top_view;
 mod versions;
 mod viewer;
 

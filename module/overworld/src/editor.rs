@@ -1258,6 +1258,11 @@ impl Editor {
     }
 
     /// The size of the grid of tiles: columns and rows.
+    /// The pack of the block as it is now, with the changes that are not saved.
+    pub(crate) fn current_pack(&self) -> Result<Vec<u8>, String> {
+        self.built.compacted_pack()
+    }
+
     pub fn grid(&self) -> (usize, usize) {
         self.grid
     }
