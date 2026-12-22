@@ -22,6 +22,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
+mod cut;
+
 use crate::bch::{Bch, Mesh};
 use crate::bch_edit::{self, MaterialBlob, NewGeometry};
 use crate::garc;
@@ -1042,9 +1044,8 @@ impl EditableBlock {
     /// Removes the triangles of a mesh whose centre is in the tile (column,
     /// row), seen from above. The vertices stay. Returns how many triangles
     /// were removed.
-    pub fn delete_triangles_in_tile(&mut self, mesh: usize, column: usize, row: usize) -> Result<usize, String> {
-        let (part, mesh) = self.meshes.get_mut(mesh).ok_or("no such mesh")?;
-        let base = self.ranges[*part].0;
+    pub fn delete_triangles_in_tile(&mut self, index: usize, column: usize, row: usize) -> Result<usize, String> {
+        let (_, mesh) = self.meshes.get(index).ok_or("no such mesh")?;
         let (x0, z0) = (-360.0 + 18.0 * column as f32, -360.0 + 18.0 * row as f32);
         let in_tile = |t: &[u32]| {
             let (mut x, mut z) = (0.0, 0.0);
@@ -1057,9 +1058,16 @@ impl EditableBlock {
         };
         let kept: Vec<u32> = mesh.indices.chunks_exact(3).filter(|t| !in_tile(t)).flatten().copied().collect();
         let removed = (mesh.indices.len() - kept.len()) / 3;
-        if removed == 0 {
-            return Ok(0);
+        if removed > 0 {
+            self.keep_triangles(index, kept)?;
         }
+        Ok(removed)
+    }
+
+    /// Leaves a mesh the triangles `kept`, which are not more than the ones that it has.
+    fn keep_triangles(&mut self, index: usize, kept: Vec<u32>) -> Result<(), String> {
+        let (part, mesh) = self.meshes.get_mut(index).ok_or("no such mesh")?;
+        let base = self.ranges[*part].0;
         let width = mesh.places.index_width;
         let start = base + mesh.places.indices_at;
         for k in 0..mesh.indices.len() {
@@ -1074,7 +1082,7 @@ impl EditableBlock {
         let count_at = base + mesh.places.index_count_at;
         self.pack[count_at..count_at + 4].copy_from_slice(&(kept.len() as u32).to_le_bytes());
         mesh.indices = kept;
-        Ok(removed)
+        Ok(())
     }
 
     /// Cuts what goes out of the square of the block (from -limit to +limit): small objects (trees,

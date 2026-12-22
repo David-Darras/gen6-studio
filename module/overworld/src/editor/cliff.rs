@@ -112,12 +112,23 @@ pub fn wall_piece(arc_dir: &str) -> Result<Portable, String> {
 
 /// The wall of X and Y: a slope of rock and its top edge, with the upper part of the picture of their cliffs (a quarter of
 /// its height and of its width for a tile).
+/// The height and depth of the edge between the two faces of a wall of X and Y.
+const LIP_X_Y: (f32, f32) = (LEVEL - 2.0, 1.5);
+
+/// The height of a wall of X and Y at the distance `z` from the side of the high tile.
+pub(super) fn slope_x_y(z: f32) -> f32 {
+    let foot = 2.0 * OUTWARD * LEVEL;
+    let (height, depth) = LIP_X_Y;
+    let y = if z >= depth { height * (foot - z) / (foot - depth) } else { height + (LEVEL - height) * (depth - z) / depth };
+    y.clamp(0.0, LEVEL)
+}
+
 fn wall_piece_x_y(arc_dir: &str) -> Result<Portable, String> {
     let foot = 2.0 * OUTWARD * LEVEL;
     let face = |(low, low_z, low_v): (f32, f32, f32), (high, high_z, high_v): (f32, f32, f32)| {
         [([-9.0, low, low_z], [0.0, low_v]), ([9.0, low, low_z], [0.25, low_v]), ([-9.0, high, high_z], [0.0, high_v]), ([9.0, high, high_z], [0.25, high_v])]
     };
-    let lip = (LEVEL - 2.0, 1.5, 0.97);
+    let lip = (LIP_X_Y.0, LIP_X_Y.1, 0.97);
     let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &[face((0.0, foot, 0.75), lip), face(lip, (LEVEL, 0.0, 1.0))])?;
     piece.origin = wall_mark([0, 0]);
     Ok(piece)
@@ -335,6 +346,18 @@ impl Editor {
             }
         })?;
 
+        // The ground of X and Y is not made of tiles: the tile that goes up is cut out of the grass. The other meshes
+        // of the ground do not do: under a path there is only the bottom of the water.
+        let grass: Vec<usize> = if gen6_core::game::Game::current().is_x_y() {
+            (0..self.original.meshes.len())
+                .filter(|&m| {
+                    let (part, mesh) = &self.original.meshes[m];
+                    *part == 1 && !self.selectable[m] && mesh.texture.contains("kusa")
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let mut moved = 0;
         let mut ordered: Vec<(usize, usize)> = cells.iter().copied().collect();
         ordered.sort_unstable();
@@ -344,13 +367,23 @@ impl Editor {
             }
             // A place without a whole tile takes the chosen one, else the one of the nearest place that has one.
             let nearest = || tiles.iter().min_by_key(|((c, r), _)| (c.abs_diff(column) + r.abs_diff(row), *r, *c)).map(|(_, tile)| tile);
-            let Some(tile) = tiles.get(&(column, row)).or(fallback).or_else(nearest) else { continue };
+            let own = (!grass.is_empty()).then(|| self.grass_tile(&grass, column, row)).flatten();
+            let Some(tile) = own.as_ref().or_else(|| tiles.get(&(column, row))).or(fallback).or_else(nearest) else { continue };
             self.stamp_tile(tile.clone(), column, row, Some(level as f32 * LEVEL + ground_zero()))?;
             levels[row * width + column] = level;
             moved += 1;
         }
         self.redraw_walls(wall, &levels, &cells)?;
         Ok(moved)
+    }
+
+    /// A whole tile of grass for the place (column, row): the one of the place, else the one of the nearest place that
+    /// is all grass.
+    fn grass_tile(&self, grass: &[usize], column: usize, row: usize) -> Option<Portable> {
+        let (width, height) = self.grid;
+        let mut places: Vec<(usize, usize)> = (column.saturating_sub(6)..(column + 7).min(width)).flat_map(|c| (row.saturating_sub(6)..(row + 7).min(height)).map(move |r| (c, r))).collect();
+        places.sort_by_key(|&(c, r)| (c.abs_diff(column) + r.abs_diff(row), r, c));
+        places.into_iter().find_map(|(c, r)| self.original.ground_tile(grass, c, r))
     }
 
     /// Makes again the walls of the sides of some tiles, and blocks the low tiles at their feet.

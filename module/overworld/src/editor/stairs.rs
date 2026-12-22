@@ -122,6 +122,12 @@ fn stair_piece_x_y(arc_dir: &str) -> Result<Portable, String> {
         // The last tread is the ground of the high tile.
         if step + 1 < STEPS_X_Y {
             faces.push(face((top, z, 0.25), (top, z - depth, 0.5)));
+            // The two sides under the tread: without them, one sees inside the ground of the high tile. They reach the
+            // slope of the cliff next to them.
+            for (x, left, right) in [(9.0, z, z - depth), (-9.0, z - depth, z)] {
+                let [low, high] = [left, right].map(|z| top.max(super::cliff::slope_x_y(z)));
+                faces.push([([x, 0.0, left], [0.0, 0.0]), ([x, 0.0, right], [0.3, 0.0]), ([x, low, left], [0.0, 0.25 * low / LEVEL]), ([x, high, right], [0.3, 0.25 * high / LEVEL])]);
+            }
         }
     }
     let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &faces)?;

@@ -148,7 +148,9 @@ fn grass_only(object: &Portable) -> bool {
 
 /// True for the name of a mesh of the tall grass (`blc` and two digits).
 pub(crate) fn is_grass_material(name: &str) -> bool {
-    name.len() == 5 && name.starts_with("blc") && name[3..].chars().all(|c| c.is_ascii_digit())
+    // Omega Ruby and Alpha Sapphire: "blc" and two numbers. X and Y also have names with one number.
+    let numbers = if gen6_core::game::Game::current().is_x_y() { 1..=2 } else { 2..=2 };
+    name.strip_prefix("blc").is_some_and(|rest| numbers.contains(&rest.len()) && rest.chars().all(|c| c.is_ascii_digit()))
 }
 
 pub struct Editor {
@@ -719,10 +721,16 @@ impl Editor {
                 }
             }
         }
+        // The ground of X and Y has triangles that cover several tiles: they are cut at the sides of the tiles.
+        let cut = gen6_core::game::Game::current().is_x_y() && !ground_cells.is_empty();
+        if cut {
+            let meshes: Vec<usize> = (0..block.meshes.len()).filter(|&m| block.meshes[m].0 == 1 && !self.selectable[m]).collect();
+            block.cut_tiles(&meshes, &ground_cells.iter().copied().collect::<Vec<_>>())?;
+        }
         for &(column, row) in ground_cells.union(&grass_cells) {
             for mesh in 0..block.meshes.len() {
                 let part = block.meshes[mesh].0;
-                let ground = part == 1 && !self.selectable[mesh] && ground_cells.contains(&(column, row));
+                let ground = !cut && part == 1 && !self.selectable[mesh] && ground_cells.contains(&(column, row));
                 if ground || part == GRASS_PART {
                     block.delete_triangles_in_tile(mesh, column, row)?;
                 }
@@ -777,7 +785,9 @@ impl Editor {
                 *total.entry(mesh).or_default() += n;
             }
             for (&mesh, &n) in &total {
-                if block.meshes[mesh].1.positions.len() + used.get(&mesh).copied().unwrap_or(0) + n > limit(mesh) {
+                // A mesh with no triangle starts again from nothing: what it had does not count.
+                let held = if block.meshes[mesh].1.indices.is_empty() { 0 } else { block.meshes[mesh].1.positions.len() };
+                if held + used.get(&mesh).copied().unwrap_or(0) + n > limit(mesh) {
                     fits = false;
                 }
             }
@@ -2311,6 +2321,10 @@ mod tests {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         // The dump tells the game, and so the numbers of the archives.
         gen6_core::Dump::open(&dir).unwrap();
+        // The strip of X and Y has a material of its own, which no block of the game has.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         let piece = super::border_piece(&dir).unwrap();
         // A block that has the decoration of the border, with its vertices made another way than the strip.
         let mut editor = (0..857)
@@ -2383,6 +2397,8 @@ mod tests {
         let sample = blocks().find_map(|e| e.grass_sample()).unwrap();
         // A block whose grass is made another way than the one of the sample.
         let mut editor = blocks().find(|e| layout(e).is_some_and(|l| l != sample.parts[0].layout)).unwrap();
+        // Without the grass that the block has: the tile of the test can have some.
+        editor.clear_grass().unwrap();
         let before = grass(&editor);
         editor.stamp_grass(Some(&sample), 20, 20, 0.0).unwrap();
         assert!(grass(&editor) > before);
@@ -2463,6 +2479,10 @@ mod tests {
         let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
         // The dump tells the game, and so the numbers of the archives.
         gen6_core::Dump::open(&dir).unwrap();
+        // The grass of X and Y has no shade painted on it.
+        if gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
         // The first block of the game whose grass has shade painted on it.
         let shaded = |editor: &super::Editor| editor.meshes().iter().any(|(_, m)| m.texture == "chip_kusa_a" && !m.indices.is_empty() && m.colors.iter().any(|&c| c != [255; 4]));
         let has_pale = |editor: &super::Editor| editor.meshes().iter().any(|(_, m)| m.texture == "chip_kusa_b" && !m.indices.is_empty());

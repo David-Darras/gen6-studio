@@ -1,5 +1,3 @@
-//! Stairs against a cliff of one level: they take the place of the wall of one side, and the player walks up on a ramp of
-
 //! The pieces of the draw tool for X and Y. Their maps have other pictures than the ones of Omega Ruby and Alpha
 //! Sapphire and no part with the same shape: a piece is a few faces that the tool makes, with the material and one vertex
 //! of a mesh of the game (for its color).

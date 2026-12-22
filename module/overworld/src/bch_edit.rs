@@ -917,10 +917,6 @@ const RAW_KINDS: [u8; 4] = [0x26, INDEX16, INDEX8, 0x2e];
 /// leaves the old one, and the game has little room for a block. None when nothing can be taken away, or when the
 /// file points into its raw data in a way that the tool does not know.
 pub fn compact(part: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    // The tool cannot add to these files: they have no data to take away.
-    if is_older_form(part) {
-        return Ok(None);
-    }
     let b = Builder::new(part)?;
     // The data that is drawn from: where it starts in the raw data, and its length.
     let mut used: std::collections::BTreeMap<usize, usize> = Default::default();
@@ -957,7 +953,10 @@ pub fn compact(part: &[u8]) -> Result<Option<Vec<u8>>, String> {
         let length = length.max(16);
         raw.extend_from_slice(part.get(b.raw + start..(b.raw + start + length).min(b.raw_ext)).ok_or("data outside of the raw data")?);
     }
-    if align(raw.len(), ALIGNMENT) >= align(read(part, 44), ALIGNMENT) {
+    // The places of the header: one word sooner in X and Y, two for the length of the table of relocation.
+    let form = gen6_core::model::Layout::of(part);
+    let length_at = 44 - 4 * usize::from(b.older);
+    if align(raw.len(), ALIGNMENT) >= align(read(part, length_at), ALIGNMENT) {
         return Ok(None);
     }
     let mut out = part[..b.raw].to_vec();
@@ -968,11 +967,13 @@ pub fn compact(part: &[u8]) -> Result<Option<Vec<u8>>, String> {
     out.extend_from_slice(&raw);
     out.resize(align(out.len(), ALIGNMENT), 0);
     let reloc = out.len();
-    out.extend_from_slice(part.get(b.reloc..b.reloc + read(part, 52)).ok_or("the table of relocation is cut")?);
+    out.extend_from_slice(part.get(b.reloc..b.reloc + read(part, form.relocation_length)).ok_or("the table of relocation is cut")?);
     out.resize(align(out.len(), ALIGNMENT), 0);
     write(&mut out, 24, reloc);
-    write(&mut out, 28, reloc);
-    write(&mut out, 44, raw_length);
+    if !b.older {
+        write(&mut out, 28, reloc);
+    }
+    write(&mut out, length_at, raw_length);
     Ok(Some(out))
 }
 
