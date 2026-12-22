@@ -22,6 +22,9 @@
 //! The file `machine/moves.csv` of the SD card has a line `number,move` for each one that changed. The number is 1 to 100 for TM01 to
 //! TM100, 101 to 107 for HM01 to HM07, then 108 to 170 for the moves of the four tutors, one after the other. A line that is not there
 //! means the move of the game. The plugin reads the file when the game starts.
+//!
+//! In X and Y, the number is 1 to 92 for TM01 to TM92, 93 to 97 for HM01 to HM05, then 98 to 105 for TM93 to TM100.
+//! These games have no tutor of Battle Points.
 
 use gen6_core::SdCard;
 use gen6_species::{game_machine_moves, machine_learners, machine_name, tutor_slot, MACHINE_ALL, MACHINE_COUNT, MACHINE_PATH, TM_COUNT};
@@ -121,6 +124,11 @@ impl MachinePage {
             ui.horizontal(|ui| {
                 picker(ui, "machine_menu", &shown, 320.0, &mut self.selected, None, || {
                     let entries = |range: std::ops::Range<usize>| range.map(|bit| (bit as u16, label(bit, &moves, &saved))).collect();
+                    // X and Y have the HMs between TM92 and TM93, and no tutor of Battle Points.
+                    if gen6_core::game::Game::current().is_x_y() {
+                        let of = |prefix: &str| (0..MACHINE_COUNT).filter(|&bit| machine_name(bit).starts_with(prefix)).map(|bit| (bit as u16, label(bit, &moves, &saved))).collect();
+                        return vec![Group { title: "TMs".to_string(), entries: of("TM") }, Group { title: "HMs".to_string(), entries: of("HM") }];
+                    }
                     let mut groups = vec![Group { title: "TMs".to_string(), entries: entries(0..TM_COUNT) }, Group { title: "HMs".to_string(), entries: entries(TM_COUNT..MACHINE_COUNT) }];
                     for tutor in 0..4 {
                         let bits = (MACHINE_COUNT..MACHINE_ALL).filter(|&bit| tutor_slot(bit).0 == tutor);
@@ -251,10 +259,6 @@ impl Module for MachinePage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("TM/HM");
-        if gen6_core::game::Game::current().is_x_y() {
-            widget::missing_card(ui, "The plugin does not change the TMs and HMs of X and Y yet. The lists of the Pokémon show their machines as the game has them.");
-            return;
-        }
         let Some(sd) = session.sd.clone() else {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the TMs and HMs.");
             return;
