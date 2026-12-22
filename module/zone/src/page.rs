@@ -148,7 +148,7 @@ fn flag_row(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Settings,
 fn number_row(ui: &mut egui::Ui, label: &str, note: &str, settings: &mut Settings, game: &Settings, field: Field) {
     name_cell(ui, label, note, settings, game, field);
     let mut value = settings.get(field);
-    let (low, high) = field.range();
+    let (low, high) = Settings::range(field);
     widget::spin(ui, &mut value, low as f64, high as f64);
     settings.set(field, value);
     ui.end_row();
@@ -423,7 +423,13 @@ impl ZonePage {
         }
         let what = format!("The map {}", map_label(self.zone));
         let [settings, water, camera, name] = &mut self.reset_parts;
-        if widget::reset_window(ctx, &mut self.reset_open, &what, &mut [("Settings", settings), ("Water", water), ("Camera of its scenery", camera), ("Name of the place", name)]) {
+        let mut parts = vec![("Settings", settings), ("Name of the place", name)];
+        // X and Y have no water and no edited camera.
+        if !gen6_core::game::Game::current().is_x_y() {
+            parts.insert(1, ("Water", water));
+            parts.insert(2, ("Camera of its scenery", camera));
+        }
+        if widget::reset_window(ctx, &mut self.reset_open, &what, &mut parts) {
             if let Some(sd) = sd {
                 self.reset(sd);
             }
@@ -817,7 +823,8 @@ mod test {
             });
         };
         frame(&mut page, Default::default());
-        for zone in [0, 6, 100, 300, 535] {
+        let last = page.store.as_ref().unwrap().zone_count() - 1;
+        for zone in [0, 6, 100, 300, last] {
             let sd = None;
             page.load(sd, zone);
             for _ in 0..4 {
@@ -827,7 +834,8 @@ mod test {
         }
         page.load(None, 6);
         frame(&mut page, Default::default());
-        page.edit.as_mut().unwrap().settings.set(data::FLY, 0);
+        let fly = page.edit.as_ref().unwrap().settings.get(data::FLY);
+        page.edit.as_mut().unwrap().settings.set(data::FLY, 1 - fly);
         frame(&mut page, Default::default());
         assert!(page.unsaved());
         frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
@@ -876,10 +884,10 @@ mod test {
         let flags = [data::FLY, data::BICYCLE, data::BICYCLE_MUSIC, data::RUNNING, data::ESCAPE_ROPE, data::SKY, data::BLOOM];
         let read = |page: &ZonePage| flags.map(|flag| page.edit.as_ref().unwrap().settings.get(flag));
         let before = read(&page);
-        // Ctrl and an arrow walk from widget to widget; Space changes a check box. Down into the cards, right to the rules,
-        // then down their lines.
+        // Ctrl and an arrow walk from widget to widget; Space changes a check box. Down into the first card, right to the
+        // rules, then down their lines.
         for step in 0..30 {
-            let way = if step == 0 || step > 2 { egui::Key::ArrowDown } else { egui::Key::ArrowRight };
+            let way = if step == 2 { egui::Key::ArrowRight } else { egui::Key::ArrowDown };
             frame(&mut page, Some((way, egui::Modifiers::CTRL)));
             frame(&mut page, Some((egui::Key::Space, egui::Modifiers::NONE)));
             if read(&page) != before {

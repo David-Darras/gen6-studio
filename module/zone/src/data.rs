@@ -161,6 +161,11 @@ impl Settings {
         }
     }
 
+    /// The least and the most value of a field in the game that is open: X and Y keep some values in another size.
+    pub fn range(field: Field) -> (i64, i64) {
+        Settings::resolve(field).unwrap_or(field).range()
+    }
+
     fn word(&self, field: Field) -> u64 {
         (0..field.bytes).fold(0u64, |value, i| value | u64::from(self.0[field.at + i]) << (8 * i))
     }
@@ -604,7 +609,7 @@ impl Store {
             let before = settings;
             for (field, cell) in columns.iter().zip(&cells[1..]) {
                 let value: i64 = cell.parse().map_err(|_| wrong())?;
-                let (low, high) = field.range();
+                let (low, high) = Settings::range(*field);
                 if value < low || value > high {
                     return Err(format!("The map {zone}: {} must be from {low} to {high}.", field.key));
                 }
@@ -694,17 +699,23 @@ mod test {
     #[test]
     fn every_map_is_read_and_the_table_agrees() {
         let Some((store, _, folder)) = setup("read") else { return };
-        assert_eq!((store.zone_count(), store.area_count()), (536, 228));
-        let table = store.zones.first_file(536).unwrap();
+        let x_y = gen6_core::game::Game::current().is_x_y();
+        assert_eq!((store.zone_count(), store.area_count()), if x_y { (360, 170) } else { (536, 228) });
+        let table = store.zones.first_file(store.table_file()).unwrap();
         for zone in 0..store.zone_count() {
             let edit = store.edit(None, zone).unwrap();
             assert_eq!(&edit.settings.0[..], &table[zone * SETTINGS_SIZE..(zone + 1) * SETTINGS_SIZE], "map {zone}");
-            assert!((edit.camera as usize) < CAMERA_COUNT, "map {zone}: camera {}", edit.camera);
-            assert_eq!(edit.cameras[0].value(36).round(), 254.0);
+            // The cameras of X and Y are not read.
+            if !x_y {
+                assert!((edit.camera as usize) < CAMERA_COUNT, "map {zone}: camera {}", edit.camera);
+                assert_eq!(edit.cameras[0].value(36).round(), 254.0);
+            }
         }
         let littleroot = store.edit(None, 6).unwrap();
         assert!(store.name_file(None, 2).unwrap().text(littleroot.settings.get(PLACE_NAME) as usize).is_some_and(|name| !name.is_empty()));
-        assert_eq!((littleroot.settings.get(FLY), littleroot.settings.get(BICYCLE), littleroot.settings.get(RUNNING)), (1, 1, 1));
+        if !x_y {
+            assert_eq!((littleroot.settings.get(FLY), littleroot.settings.get(BICYCLE), littleroot.settings.get(RUNNING)), (1, 1, 1));
+        }
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -714,24 +725,33 @@ mod test {
     fn a_map_is_changed_saved_and_reset() {
         let Some((store, sd, folder)) = setup("save") else { return };
         let game = store.edit(None, 6).unwrap();
+        let x_y = gen6_core::game::Game::current().is_x_y();
         let mut edit = game.clone();
-        edit.settings.set(FLY, 0);
-        edit.settings.set(WEATHER, 1);
-        edit.water.set_on(0, true);
-        edit.water.set_height(0, -12);
-        edit.camera = 3;
-        edit.cameras[3].set_value(36, 500.0);
+        edit.settings.set(FLY, 1 - game.settings.get(FLY));
+        edit.settings.set(WEATHER, if game.settings.get(WEATHER) == 1 { 2 } else { 1 });
+        // X and Y have no water in the file of a map, and their cameras are not edited.
+        if !x_y {
+            edit.water.set_on(0, true);
+            edit.water.set_height(0, -12);
+            edit.camera = 3;
+            edit.cameras[3].set_value(36, 500.0);
+        }
         let line = edit.settings.get(PLACE_NAME) as usize;
         edit.names.insert((2, line), "Test Town".to_string());
         store.save(&sd, &edit).unwrap();
         assert_eq!(store.edit(Some(&sd), 6).unwrap(), edit);
         assert_eq!(store.changed_zones(Some(&sd)), vec![6]);
-        for file in ["zone/6.bin", "zone/536.bin", "zone/index.bin", "area/228.bin", "area/index.bin"] {
+        let table_file = format!("zone/{}.bin", store.table_file());
+        let mut files = vec!["zone/6.bin".to_string(), table_file.clone(), "zone/index.bin".to_string()];
+        if !x_y {
+            files.extend([format!("area/{}.bin", store.area_count()), "area/index.bin".to_string()]);
+        }
+        for file in &files {
             assert!(sd.overworld_folder().join(file).exists(), "{file}");
         }
         assert!(sd.read(&text::sd_path(2, NAME_FILE)).is_some() && sd.read(&text::sd_path(3, NAME_FILE)).is_none());
         // The table has the new settings, and the other parts of the pack stay.
-        let table = std::fs::read(sd.overworld_folder().join("zone/536.bin")).unwrap();
+        let table = std::fs::read(sd.overworld_folder().join(&table_file)).unwrap();
         assert_eq!(&table[6 * SETTINGS_SIZE..7 * SETTINGS_SIZE], &edit.settings.0[..]);
         let (new, old) = (store.zone_pack(Some(&sd), 6).unwrap(), store.zone_pack(None, 6).unwrap());
         let (new, old) = (bundle::split(&new).unwrap().1, bundle::split(&old).unwrap().1);
@@ -742,7 +762,7 @@ mod test {
         back.names.insert((2, line), game_name);
         store.save(&sd, &back).unwrap();
         assert_eq!(store.edit(Some(&sd), 6).unwrap(), game);
-        for file in ["zone/6.bin", "zone/536.bin", "zone/index.bin", "area/228.bin", "area/index.bin"] {
+        for file in &files {
             assert!(!sd.overworld_folder().join(file).exists(), "{file}");
         }
         assert!(sd.read(&text::sd_path(2, NAME_FILE)).is_none());
@@ -754,13 +774,18 @@ mod test {
     fn the_csv_file_of_the_maps_is_read_again() {
         let Some((store, sd, folder)) = setup("csv") else { return };
         let csv = store.to_csv(None).unwrap();
-        assert_eq!(csv.lines().count(), 537);
+        assert_eq!(csv.lines().count(), store.zone_count() + 1);
         assert_eq!(store.import_csv(&sd, &csv), Ok(0), "nothing changes");
-        let changes = "map,fly,bicycle\n6,0,0\n7,0,0\n";
-        assert_eq!(store.import_csv(&sd, changes), Ok(2));
-        assert_eq!(store.import_csv(&sd, changes), Ok(0), "the same file again changes nothing");
+        let other = |zone| {
+            let (settings, _) = store.settings(None, zone).unwrap();
+            (1 - settings.get(FLY), 1 - settings.get(BICYCLE))
+        };
+        let (six, seven) = (other(6), other(7));
+        let changes = format!("map,fly,bicycle\n6,{},{}\n7,{},{}\n", six.0, six.1, seven.0, seven.1);
+        assert_eq!(store.import_csv(&sd, &changes), Ok(2));
+        assert_eq!(store.import_csv(&sd, &changes), Ok(0), "the same file again changes nothing");
         let (settings, _) = store.settings(Some(&sd), 6).unwrap();
-        assert_eq!((settings.get(FLY), settings.get(BICYCLE)), (0, 0));
+        assert_eq!((settings.get(FLY), settings.get(BICYCLE)), six);
         assert!(store.import_csv(&sd, "map,fly\n6,5\n").is_err(), "a value out of its range");
         assert!(store.import_csv(&sd, "map,unknown\n6,1\n").is_err());
         let _ = std::fs::remove_dir_all(&folder);
