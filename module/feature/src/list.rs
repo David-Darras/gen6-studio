@@ -37,6 +37,10 @@ pub enum Kind {
 }
 
 /// A value of the file.
+/// The model of the nurse of the Pokémon Centers in Omega Ruby and Alpha Sapphire, and in X and Y.
+const NURSE_ORAS: u16 = 298;
+const NURSE_XY: u16 = 59;
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Value {
     Switch(bool),
@@ -50,6 +54,7 @@ impl Kind {
         match self {
             Kind::Switch(on) => Value::Switch(on),
             Kind::Whole { default, .. } | Kind::Choice { default, .. } => Value::Whole(default),
+            Kind::Character(NURSE_ORAS) if gen6_core::game::Game::current().is_x_y() => Value::Whole(i32::from(NURSE_XY)),
             Kind::Species(species) | Kind::Character(species) => Value::Whole(i32::from(species)),
             Kind::Decimal { default, .. } => Value::Decimal(default),
             Kind::Color(color) => Value::Color(color),
@@ -234,7 +239,7 @@ pub const SETTINGS: &[Setting] = &[
     setting(3, "Camera", "camera.orbit_speed", "Orbit: speed", "Orbit camera: how fast it turns.", Kind::Decimal { default: 0.005, min: 0.0, max: 0.1, step: 0.001 }),
     setting(3, "People", "overworld.following_pokemon", "Pokémon that follows the player", "The first Pokémon of the team walks near you. L plays a battle animation, R a Pokémon-Amie animation.", Kind::Switch(false)),
     setting(3, "People", "overworld.nurse_follower", "Healer that follows the player", "A character follows you. Talk to it to heal the team.", Kind::Switch(false)),
-    setting(3, "People", "overworld.nurse_model", "Character of the healer", "The character that follows you. A change shows at the next map.", Kind::Character(280)),
+    setting(3, "People", "overworld.nurse_model", "Character of the healer", "The character that follows you. A change shows at the next map.", Kind::Character(NURSE_ORAS)),
     setting(3, "People", "overworld.swarm", "People that circle the player", "The people of the map follow you in a circle.", Kind::Switch(false)),
     setting(3, "People", "overworld.other_players", "Other players on the map", "Shows on the map the players of the other consoles that play with you through the plugin.", Kind::Switch(false)),
     setting(3, "Fly on a Pokémon", "flight.enabled", "Fly on a Pokémon", "In the game, press L and R together to take off and to land. The Circle Pad gives the direction, R goes up and L goes down. No wild Pokémon, no collision. It turns the ride off.", Kind::Switch(false)),
