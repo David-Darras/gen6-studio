@@ -343,9 +343,10 @@ pub(crate) fn setting_cards(ui: &mut egui::Ui, settings: &[&Setting], choices: &
                     let back = ui
                         .horizontal(|ui| {
                             let (name, back) = widget::field_name(ui, setting.name, changed);
-                            if !setting.note.is_empty() {
-                                name.on_hover_text(setting.note);
-                                widget::help(ui, setting.note);
+                            let note = setting.note_in_game();
+                            if !note.is_empty() {
+                                name.on_hover_text(note);
+                                widget::help(ui, note);
                             }
                             back
                         })
@@ -526,7 +527,9 @@ mod test {
             frame(&mut page, None);
             // An arrow changes a value and opens no window.
             frame(&mut page, Some(egui::Key::ArrowUp));
-            page.choices.get("new_game.start_facing") == Some(&Value::Whole(2))
+            // Up from the direction of the game: Left is before Right; X and Y start from "The one of the game", after Right.
+            let before = if gen6_core::game::Game::current().is_x_y() { 3 } else { 2 };
+            page.choices.get("new_game.start_facing") == Some(&Value::Whole(before))
         });
         assert!(chosen, "no list gives the direction with the keys");
         let _ = std::fs::remove_dir_all(&folder);

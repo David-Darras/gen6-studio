@@ -100,6 +100,15 @@ pub struct Setting {
 }
 
 impl Setting {
+    /// The note of the setting in the game that is open.
+    pub fn note_in_game(&self) -> &'static str {
+        match self.key {
+            "new_game.start_zone" if gen6_core::game::Game::current().is_x_y() => "Where a new game starts. The game starts in the room of the player.",
+            "new_game.start_facing" if gen6_core::game::Game::current().is_x_y() => "The direction of the player at the start.",
+            _ => self.note,
+        }
+    }
+
     /// False for a setting that does nothing in the game that is open: the title screen of X and Y has no video, and the plugin
     /// can only skip it.
     pub fn is_used(&self) -> bool {
