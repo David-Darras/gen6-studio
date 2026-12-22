@@ -191,6 +191,8 @@ impl Viewer {
         ui.add_space(6.0);
         self.block_tools_ui(ui);
         ui.add_space(6.0);
+        self.camera_list_ui(ui);
+        ui.add_space(6.0);
         ui.label(chrome::section_title("Grid of the world"));
         side.create_map |= self.new_map_ui(ui);
         ui.add_space(6.0);

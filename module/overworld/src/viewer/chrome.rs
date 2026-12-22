@@ -746,6 +746,9 @@ impl Viewer {
                     if ui.add(egui::Button::new("Picture").small().selected(self.plan_open)).on_hover_text("Picture to trace: a picture shown over the ground, to copy it tile by tile").clicked() {
                         self.plan_open = !self.plan_open;
                     }
+                    if ui.add(egui::Button::new("Cameras").small().selected(self.cameras.shown)).on_hover_text("Show the camera zones; they are edited in Map tools").clicked() {
+                        self.cameras.shown = !self.cameras.shown;
+                    }
                     ui.separator();
                     if ui.small_button(" - ").on_hover_text("Zoom out (-)").clicked() {
                         self.zoom_by(1.3, None);

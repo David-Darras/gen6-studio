@@ -251,6 +251,7 @@ pub(crate) struct Vertex {
     uv2: [f32; 2],
 }
 
+mod cameras;
 mod chrome;
 mod draw;
 mod plan;
@@ -1244,6 +1245,7 @@ pub struct Viewer {
     snap_drag: Option<(egui::Vec2, bool)>,
     /// The panel of the picture to trace is open.
     plan_open: bool,
+    cameras: cameras::Cameras,
     /// The last pass that drew the 3D view.
     view_pass: Option<u64>,
     help_open: bool,
@@ -1280,6 +1282,8 @@ struct HistoryEntry {
     after: Option<(MapEvents, Vec<crate::edit::Prop>)>,
     /// For what gives the block a new editor (a turn, a cut): the other editor, which the undo and the redo swap with.
     block: Option<Box<Editor>>,
+    /// The camera zones of a tileset, before and after.
+    cameras: Option<(usize, Vec<crate::camera_zones::Zone>, Vec<crate::camera_zones::Zone>)>,
 }
 
 /// Where the blocks of a map go in a grid: the first one (top, then left) goes to the chosen cell, and the others keep their
@@ -1544,6 +1548,7 @@ impl Viewer {
             snap_drag: None,
             view_pass: None,
             plan_open: false,
+            cameras: Default::default(),
             help_open: false,
             confirm: None,
             models: {
@@ -1985,6 +1990,7 @@ impl Viewer {
                         before: events_changed.then(|| (events, props)),
                         after: events_changed.then(|| current.clone()),
                         block: None,
+                        cameras: None,
                     });
                     self.future.clear();
                     if self.history.len() > 200 {
@@ -2393,6 +2399,8 @@ impl Viewer {
                 from.truncate(1);
             }
             let from: Vec<(usize, usize)> = from.iter().map(|cell| (cell.0, cell.1)).collect();
+            self.cameras.save(&self.arc_dir, &self.export_dir)?;
+            self.cameras.forget_written();
             let camera = if from.is_empty() { String::new() } else { self.bring_camera_zones(template, at.map, &from, (places[0].0, places[0].1))? };
             let pictures = format!("{pictures} {camera}");
             // 3. The file of the map: a copy of the file of the chosen map, in this world, with no event.
@@ -2607,6 +2615,12 @@ impl Viewer {
         let from: Vec<(usize, usize)> = self.cells_of_map(usize::from(template)).iter().map(|cell| (cell.0, cell.1)).collect();
         let Some(first) = map_cells(matrix, map).first().copied() else { return };
         let Some(here) = self.ev.at().map(|a| a.map) else { return };
+        // The copy writes the file of the zones: what was changed here goes in it first.
+        if let Err(message) = self.cameras.save(&self.arc_dir, &self.export_dir) {
+            self.status = format!("Cannot write the camera zones: {message}");
+            return;
+        }
+        self.cameras.forget_written();
         self.status = match self.bring_camera_zones(usize::from(template), here, &from, (first.0, first.1)) {
             Ok(message) => format!("{message} Start the game again."),
             Err(message) => format!("Cannot copy the camera zones: {message}"),
@@ -2756,7 +2770,7 @@ impl Viewer {
 
     /// Makes one step of the undo of a change that gave the block a new editor.
     fn keep_for_undo(&mut self, before: Editor, frame: &Frame) {
-        self.history.push(HistoryEntry { editor_steps: 0, before: None, after: None, block: Some(Box::new(before)) });
+        self.history.push(HistoryEntry { editor_steps: 0, before: None, after: None, block: Some(Box::new(before)), cameras: None });
         self.future.clear();
         self.reload_block(frame);
     }
@@ -2802,7 +2816,7 @@ impl Viewer {
 
     /// True when the page has changes that are not written.
     pub(crate) fn unsaved(&self) -> bool {
-        self.events_dirty || self.editor.pending() || self.world.values().any(Editor::pending)
+        self.events_dirty || self.cameras.unsaved() || self.editor.pending() || self.world.values().any(Editor::pending)
     }
 
     /// Writes the blocks that have changes. A block that cannot be written keeps its changes. The text is what the user must
@@ -2838,7 +2852,7 @@ impl Viewer {
     /// The Save button.
     pub(crate) fn save(&mut self) {
         self.status.clear();
-        match self.write_events().and_then(|()| self.write_blocks()) {
+        match self.write_events().and_then(|()| self.write_blocks()).and_then(|()| self.cameras.save(&self.arc_dir, &self.export_dir)) {
             Ok(()) if self.status.is_empty() => self.status = "Saved. Start the game again.".into(),
             Ok(()) => {}
             Err(message) => self.status = format!("Save failed: {message}"),
@@ -3244,6 +3258,12 @@ impl Viewer {
             Action::Build(what) => return self.set_build(Some(what), frame),
             Action::Undo => {
                 if let Some(mut entry) = self.history.pop() {
+                    if let Some((tileset, before, _)) = &entry.cameras {
+                        self.cameras.restore(*tileset, before);
+                        self.future.push(entry);
+                        self.status = "Undone.".into();
+                        return;
+                    }
                     if let Some(other) = entry.block.take() {
                         entry.block = Some(self.swap_block(other, frame));
                         self.future.push(entry);
@@ -3270,6 +3290,12 @@ impl Viewer {
             }
             Action::Redo => {
                 if let Some(mut entry) = self.future.pop() {
+                    if let Some((tileset, _, after)) = &entry.cameras {
+                        self.cameras.restore(*tileset, after);
+                        self.history.push(entry);
+                        self.status = "Redone.".into();
+                        return;
+                    }
                     if let Some(other) = entry.block.take() {
                         entry.block = Some(self.swap_block(other, frame));
                         self.history.push(entry);
@@ -3915,7 +3941,11 @@ impl Viewer {
             if !changing {
                 self.camera_input(ctx, rect, &response);
             }
-            self.matrix = self.view_matrix(rect);
+            // A move of the view leaves the camera of a zone.
+            if response.dragged() || (response.hovered() && ctx.input(|i| i.smooth_scroll_delta != egui::Vec2::ZERO)) {
+                self.cameras.preview = false;
+            }
+            self.matrix = self.camera_preview_matrix(rect).unwrap_or_else(|| self.view_matrix(rect));
             self.update_hover(rect, &response);
             let primary_down = ctx.input(|i| i.pointer.primary_down());
             if changing {
@@ -3954,6 +3984,7 @@ impl Viewer {
                 self.draw_overlay(ui.painter(), rect);
             }
             self.modal_overlay(ui.painter(), rect);
+            self.camera_zones_overlay(ui, rect);
         });
         if let Some(end) = modal_end {
             self.end_modal(end, frame);
@@ -4114,6 +4145,13 @@ impl Viewer {
         }
         self.refresh_neighbours(frame);
         self.track_history();
+        if let Some(map) = self.current_map() {
+            self.cameras.open_map(&self.arc_dir, &self.export_dir, map);
+        }
+        if let Some((tileset, before, after)) = self.cameras.take_change(ctx.input(|i| i.pointer.any_down())) {
+            self.history.push(HistoryEntry { editor_steps: 0, before: None, after: None, block: None, cameras: Some((tileset, before, after)) });
+            self.future.clear();
+        }
         if self.matrix_dirty && !ctx.input(|i| i.pointer.any_down()) {
             self.matrix_dirty = false;
             if let (Some(at), Some(matrix)) = (self.ev.at(), self.ev.matrix.as_ref()) {
