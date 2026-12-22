@@ -343,6 +343,10 @@ fn field_ui(ui: &mut egui::Ui, t: usize, n: usize, f: &Field, record: &mut [u8],
 }
 
 impl Module for ContestPage {
+    fn in_game(&self) -> bool {
+        !gen6_core::game::Game::current().is_x_y()
+    }
+
     fn title(&self) -> &str {
         "Contests"
     }

@@ -367,7 +367,12 @@ impl EncounterPage {
 
     fn kind_tabs(&mut self, ui: &mut egui::Ui) {
         // The kinds of places, then the two other tabs: their places are SUMMARY and DEXNAV.
-        let names: Vec<&str> = METHODS.iter().map(|method| method.name).chain(["Summary", "DexNav"]).collect();
+        let mut names: Vec<&str> = METHODS.iter().map(|method| method.name).chain(["Summary", "DexNav"]).collect();
+        // X and Y have no DexNav: its tab, the last one, is left out.
+        if gen6_core::game::Game::current().is_x_y() {
+            names.pop();
+            self.tab = self.tab.min(SUMMARY);
+        }
         // A kind of place that has wild Pokémon glows.
         let table = self.table.as_ref();
         widget::marked_tabs(ui, "encounter", &names, |place| METHODS.get(place).zip(table).is_some_and(|(method, table)| table.rates[method.rate_at] > 0), &mut self.tab);

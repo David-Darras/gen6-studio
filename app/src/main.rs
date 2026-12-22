@@ -308,8 +308,11 @@ impl App {
             let height = ui.available_height().max(80.0);
             let mut clicked = None;
             egui::ScrollArea::vertical().id_salt("side_bar_scroll").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-                for (i, module) in self.modules.iter().enumerate() {
-                    if let Some((_, title)) = sections().iter().find(|(first, _)| *first == i) {
+                let mut section = "";
+                for (i, module) in self.modules.iter().enumerate().filter(|(_, module)| module.in_game()) {
+                    let title = section_of(i);
+                    if title != section {
+                        section = title;
                         ui.add_space(10.0);
                         ui.label(egui::RichText::new(title.to_uppercase()).size(11.0).strong().color(color::muted()));
                         ui.add_space(2.0);
@@ -351,7 +354,7 @@ impl App {
             (key(egui::Key::ArrowDown), key(egui::Key::ArrowUp), key(egui::Key::Enter), key(egui::Key::Escape))
         });
         let wanted = gen6_ui::picker::simple(&jump.search);
-        let found: Vec<usize> = (0..self.modules.len()).filter(|&i| gen6_ui::picker::simple(self.modules[i].title()).contains(&wanted)).collect();
+        let found: Vec<usize> = (0..self.modules.len()).filter(|&i| self.modules[i].in_game() && gen6_ui::picker::simple(self.modules[i].title()).contains(&wanted)).collect();
         let entries = if self.session.missing().is_none() { entry_hits(&wanted) } else { Vec::new() };
         let total = found.len() + entries.len();
         if down {
@@ -430,6 +433,10 @@ impl App {
         let place = self.warmed;
         let Some(module) = self.modules.get_mut(place) else { return };
         self.warmed += 1;
+        if !module.in_game() {
+            ctx.request_repaint();
+            return;
+        }
         let session = &mut self.session;
         let (was, size) = (session.focus_page, egui::vec2(1300.0, 800.0));
         session.focus_page = false;
@@ -451,6 +458,12 @@ impl App {
         self.modules.iter().filter(|module| module.unsaved()).map(|module| module.title()).collect()
     }
 
+    /// The page before (`step` -1) or after (`step` 1) the open one in the side bar, past the pages that the game does not have.
+    fn neighbour(&self, step: isize) -> usize {
+        let count = self.modules.len() as isize;
+        (1..count).map(|n| (self.current as isize + step * n).rem_euclid(count) as usize).find(|&place| self.modules[place].in_game()).unwrap_or(self.current)
+    }
+
     /// Opens another page. When the open page has changes that are not saved, the window asks first (see [`App::page_guard`]).
     fn go_to(&mut self, ctx: &egui::Context, target: usize) {
         self.go(ctx, target, None, Way::New);
@@ -458,7 +471,7 @@ impl App {
 
     /// [`App::go_to`] with the entry that the page must show and the way, for the page history.
     fn go(&mut self, ctx: &egui::Context, target: usize, entry: Option<usize>, way: Way) {
-        if target >= self.modules.len() {
+        if target >= self.modules.len() || !self.modules[target].in_game() {
             return;
         }
         if target == self.current {
@@ -707,8 +720,7 @@ impl App {
                     s
                 });
                 if step != 0 {
-                    let target = ((self.current as isize + step).rem_euclid(self.modules.len() as isize)) as usize;
-                    self.go(ctx, target, None, Way::Browse);
+                    self.go(ctx, self.neighbour(step.signum()), None, Way::Browse);
                 }
                 let enter_page = ctx.input_mut(|i| {
                     i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)
@@ -741,6 +753,10 @@ impl App {
         self.forget_erased_files();
         self.session.focus_page = !self.side_bar_focus && self.jump.is_none();
         widget::set_page_focus(ctx, self.session.focus_page);
+        // The dump of another game can be open now: its side bar does not have every page.
+        if !self.modules[self.current].in_game() {
+            self.current = 0;
+        }
         self.side_bar(ctx);
         // The World page uses all the area, for the 3D view.
         let margin = if self.modules.get(self.current).is_some_and(|module| module.title() == "World") { 0.0 } else { 18.0 };
@@ -941,6 +957,19 @@ mod test {
             assert_eq!(app.warmed, 3, "the two other pages were drawn, one at each frame, and then no more");
         }
         assert_eq!(app.current, 0);
+    }
+
+    /// With a dump: X and Y leave out the pages of the content that they do not have, the other games show every page.
+    #[test]
+    fn the_pages_without_content_are_left_out_in_x_and_y() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        gen6_core::Dump::open(&root).unwrap();
+        let hidden: Vec<String> = App::pages().iter().filter(|page| !page.in_game()).map(|page| page.title().to_string()).collect();
+        if gen6_core::game::Game::current().is_x_y() {
+            assert_eq!(hidden, ["Soaring", "Berry Trees", "Contests"]);
+        } else {
+            assert!(hidden.is_empty(), "{hidden:?}");
+        }
     }
 
     /// The list "Go to..." also finds the Pokémon, the moves, the items and the abilities, the names that start with the text first.

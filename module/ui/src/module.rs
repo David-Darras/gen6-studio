@@ -23,6 +23,11 @@ pub trait Module {
     /// A short name for the side bar.
     fn title(&self) -> &str;
 
+    /// False when the game of the open dump has nothing for this page: the side bar and the list "Go to" leave it out.
+    fn in_game(&self) -> bool {
+        true
+    }
+
     /// One or two characters for the button of the side bar.
     /// The name of the button of the side bar, under the title of its section: shorter than the title when the section already says
     /// a part of it.

@@ -229,6 +229,10 @@ impl BerryTreePage {
 }
 
 impl Module for BerryTreePage {
+    fn in_game(&self) -> bool {
+        !gen6_core::game::Game::current().is_x_y()
+    }
+
     fn title(&self) -> &str {
         "Berry Trees"
     }
