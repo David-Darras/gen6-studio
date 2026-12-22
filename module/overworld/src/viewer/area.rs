@@ -16,12 +16,15 @@
 //! The selection of tiles of the Free mode: a rectangle of the block that is copied with its ground, its kinds and its
 //! objects, pasted elsewhere, turned or emptied.
 
+use std::path::Path;
+
 use eframe::egui;
 use gen6_ui::widget;
 use glam::{Vec3, Vec4};
 
 use super::{chrome, draw, tile_under, Frame, Viewer, BLOCK_HALF, TILE, TILE_LIFT};
 use crate::editor::Patch;
+use crate::stamps;
 
 /// What the panel or a key asks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +45,11 @@ pub(super) struct Area {
     anchor: Option<(usize, usize)>,
     dragging: bool,
     patch: Option<Patch>,
+    /// The names of the stamps, read when the panel is first shown.
+    stamps: Option<Vec<String>>,
+    name: String,
+    /// The stamp whose "Delete" button was pressed once.
+    deleting: Option<String>,
 }
 
 /// The rectangle that holds two tiles.
@@ -62,7 +70,7 @@ fn resized([column, row, width, height]: [usize; 4], (across, down): (isize, isi
 }
 
 impl Area {
-    pub(super) fn ui(&mut self, ui: &mut egui::Ui, grid: (usize, usize)) -> Option<Command> {
+    pub(super) fn ui(&mut self, ui: &mut egui::Ui, grid: (usize, usize), folder: &Path) -> Option<Command> {
         ui.label(chrome::section_title("Tiles"));
         widget::checkbox(ui, &mut self.on, "Select tiles").on_hover_text("Drag on the map to select a rectangle; Shift and a click make it larger. Arrows move it, Shift and arrows resize it.");
         if !self.on {
@@ -95,12 +103,12 @@ impl Area {
                         command = Some(Command::Paste);
                     }
                 });
-                if widget::button_response(ui, "Empty", None).0.on_hover_text("Removes the objects and the pieces that were put on these tiles").clicked() {
+                if widget::button_tip(ui, "Empty", "Removes the objects and the pieces that were put on these tiles") {
                     command = Some(Command::Empty);
                 }
             });
             ui.add_enabled_ui(self.patch.is_some(), |ui| {
-                if widget::button_response(ui, "Turn the copy", None).0.on_hover_text("A quarter turn to the right, before it is pasted (R)").clicked() {
+                if widget::button_tip(ui, "Turn the copy", "A quarter turn to the right, before it is pasted (R)") {
                     command = Some(Command::Turn);
                 }
             });
@@ -109,7 +117,64 @@ impl Area {
             Some(patch) => ui.label(widget::hint(&format!("Copied: {} \u{d7} {} tiles, {} objects. The events are not copied.", patch.width, patch.height, patch.objects()))),
             None => ui.label(widget::hint("Nothing is copied.")),
         };
+        self.stamps_ui(ui, folder);
         command
+    }
+
+    /// Keeps the copy under a name, and takes a kept one back as the copy.
+    fn stamps_ui(&mut self, ui: &mut egui::Ui, folder: &Path) {
+        let mut names = self.stamps.take().unwrap_or_else(|| stamps::list(folder));
+        let mut message = None;
+        if let Some(patch) = &self.patch {
+            ui.horizontal(|ui| {
+                let field = ui.add(egui::TextEdit::singleline(&mut self.name).hint_text("Name of the stamp").desired_width(180.0));
+                widget::register_focusable(ui, field.id, field.rect);
+                if widget::button_tip(ui, "Keep as stamp", "The stamp of the same name is replaced") {
+                    match stamps::save(folder, &self.name, patch) {
+                        Ok(_) => {
+                            names = stamps::list(folder);
+                            self.name.clear();
+                        }
+                        Err(error) => message = Some(error),
+                    }
+                }
+            });
+        }
+        let mut removed = false;
+        egui::ScrollArea::vertical().id_salt("stamps").max_height(130.0).show(ui, |ui| {
+            for name in &names {
+                ui.push_id(name, |ui| {
+                    ui.horizontal(|ui| {
+                        if widget::button_tip(ui, "Use", "This stamp becomes the copy") {
+                            match stamps::load(folder, name) {
+                                Ok(patch) => self.patch = Some(patch),
+                                Err(error) => message = Some(error),
+                            }
+                        }
+                        let asked = self.deleting.as_deref() == Some(name);
+                        if widget::button(ui, if asked { "Delete it?" } else { "Delete" }) {
+                            if asked {
+                                match stamps::delete(folder, name) {
+                                    Ok(()) => removed = true,
+                                    Err(error) => message = Some(error),
+                                }
+                                self.deleting = None;
+                            } else {
+                                self.deleting = Some(name.clone());
+                            }
+                        }
+                        ui.add(egui::Label::new(name).truncate());
+                    });
+                });
+            }
+        });
+        if removed {
+            names = stamps::list(folder);
+        }
+        self.stamps = Some(names);
+        if let Some(message) = message {
+            ui.colored_label(gen6_ui::theme::color::ROSE, message);
+        }
     }
 
     /// The keys of the selection, when no field has the keyboard.
@@ -289,6 +354,48 @@ mod tests {
         assert_eq!(area.rect, Some([1, 3, 3, 4]));
     }
 
+    /// The copy is kept as a stamp with the keys only.
+    #[test]
+    fn a_stamp_is_kept_with_the_keys() {
+        let folder = std::env::temp_dir().join(format!("gen6_stamps_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let Ok(dir) = std::env::var("GEN6_DUMP") else { return };
+        gen6_core::Dump::open(&dir).unwrap();
+        let patch = crate::editor::Editor::new_from_game(&dir, 4).unwrap().copy_patch((10, 10), (2, 2)).unwrap();
+        let mut area = Area { on: true, rect: Some([0, 0, 1, 1]), patch: Some(patch), name: "House".into(), ..Area::default() };
+        let press = |ctx: &egui::Context, area: &mut Area, key: Option<(egui::Modifiers, egui::Key)>| {
+            let mut input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(360.0, 700.0))), ..Default::default() };
+            if let Some((modifiers, key)) = key {
+                input.modifiers = modifiers;
+                input.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+            }
+            let _ = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    widget::set_page_focus(ctx, true);
+                    widget::update_navigation(ui);
+                    area.ui(ui, (40, 40), &folder);
+                });
+            });
+        };
+        // A new page starts on the check box: down to each row in turn, then to its right end, until the button that keeps the
+        // stamp is under the keys.
+        for down in 5..14 {
+            if !stamps::list(&folder).is_empty() {
+                break;
+            }
+            let ctx = egui::Context::default();
+            press(&ctx, &mut area, None);
+            press(&ctx, &mut area, None);
+            for (modifiers, key) in std::iter::repeat_n((egui::Modifiers::CTRL, egui::Key::ArrowDown), down).chain([(egui::Modifiers::CTRL, egui::Key::ArrowRight), (egui::Modifiers::NONE, egui::Key::Space)]) {
+                press(&ctx, &mut area, Some((modifiers, key)));
+                press(&ctx, &mut area, None);
+            }
+        }
+        assert_eq!(stamps::list(&folder), ["House"]);
+        assert_eq!(stamps::load(&folder, "House").unwrap().width, 2);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
     /// The panel is used with the keys only.
     #[test]
     fn the_tiles_are_selected_with_the_keys() {
@@ -303,7 +410,7 @@ mod tests {
                 egui::CentralPanel::default().show(ctx, |ui| {
                     widget::set_page_focus(ctx, true);
                     widget::update_navigation(ui);
-                    command = area.ui(ui, (40, 40)).or(command);
+                    command = area.ui(ui, (40, 40), Path::new("no_such_folder")).or(command);
                 });
             });
             command

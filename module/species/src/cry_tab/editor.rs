@@ -209,7 +209,7 @@ impl CryTab {
             1 => widget::card(ui, |ui| {
                 ui.label(widget::title("Another cry"));
                 sound_changed |= gen6_species_base::pokemon_menu(ui, "cry_other", &mut editor.other, 200.0, false) && editor.mixed;
-                if widget::button_response(ui, "Start from it", None).0.on_hover_text("Its sound takes the place of this one; the changes apply to it.").clicked() {
+                if widget::button_tip(ui, "Start from it", "Its sound takes the place of this one; the changes apply to it.") {
                     match self.sound_of(sd, editor.other.0, editor.other.1, 0) {
                         Some(other) => {
                             editor.start = archive::build_archive(&other);
@@ -274,7 +274,7 @@ impl CryTab {
                     if widget::button(ui, "Listen") {
                         self.play_kind(sd, editor.species, editor.form, editor.kind);
                     }
-                    if widget::button_response(ui, "As in the game", None).0.on_hover_text("Removes the changes of this kind of cry.").clicked() {
+                    if widget::button_tip(ui, "As in the game", "Removes the changes of this kind of cry.") {
                         self.reset(sd, file);
                         editor.settings.remove(&file);
                         self.status = None;

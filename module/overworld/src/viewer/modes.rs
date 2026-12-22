@@ -204,10 +204,10 @@ impl Viewer {
         ui.add_space(6.0);
         ui.label(chrome::section_title("Picture of the map"));
         ui.horizontal_wrapped(|ui| {
-            if widget::button_response(ui, "Export this block", None).0.on_hover_text("A PNG of the block seen from above").clicked() {
+            if widget::button_tip(ui, "Export this block", "A PNG of the block seen from above") {
                 self.export_picture(false);
             }
-            if widget::button_response(ui, "Export the world", None).0.on_hover_text("A PNG of all the blocks of this world seen from above").clicked() {
+            if widget::button_tip(ui, "Export the world", "A PNG of all the blocks of this world seen from above") {
                 self.export_picture(true);
             }
         });
@@ -227,7 +227,7 @@ impl Viewer {
         });
         ui.add_space(6.0);
         let grid = self.editor.grid();
-        side.area = self.area.ui(ui, grid);
+        side.area = self.area.ui(ui, grid, &crate::stamps::folder());
         ui.add_space(6.0);
         ui.label(chrome::section_title("Selection"));
         ui.label(match self.selected.len() {

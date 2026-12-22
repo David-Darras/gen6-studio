@@ -200,7 +200,7 @@ impl Cameras {
                     }
                 }
             });
-            if widget::button_response(ui, "As in the game", None).0.on_hover_text("Puts back all the zones of this set of pictures").clicked() {
+            if widget::button_tip(ui, "As in the game", "Puts back all the zones of this set of pictures") {
                 if let Some(zones) = game(tileset) {
                     set.zones = zones;
                     self.selected = None;

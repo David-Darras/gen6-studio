@@ -254,6 +254,7 @@ pub(crate) struct Vertex {
 mod area;
 mod cameras;
 mod kinds;
+mod layers;
 mod minimap;
 mod chrome;
 mod draw;
@@ -1251,6 +1252,7 @@ pub struct Viewer {
     cameras: cameras::Cameras,
     area: area::Area,
     minimap: minimap::Minimap,
+    layers: layers::Layers,
     /// The kind of tiles that the table of the "Ground type" tool shows on the map.
     shown_kind: Option<u32>,
     /// The last pass that drew the 3D view.
@@ -1558,6 +1560,7 @@ impl Viewer {
             cameras: Default::default(),
             area: Default::default(),
             minimap: Default::default(),
+            layers: Default::default(),
             shown_kind: None,
             help_open: false,
             confirm: None,
@@ -3996,10 +3999,11 @@ impl Viewer {
                     visible: self.visible.clone(),
                     direct_v: self.direct_v,
                     show_tiles: self.tile_mode,
-                    show_events: self.overlay_on() && !self.ground_mode,
+                    show_events: self.overlay_on() && !self.ground_mode && !self.layers.no_events,
                     show_neighbours: self.draws_around(),
                 },
             ));
+            self.layers_overlay(ui.painter(), rect);
             self.axes_overlay(ui.painter(), rect);
             self.plan_overlay(ui.painter(), rect);
             if self.ground_mode || self.tile_mode {
@@ -4010,6 +4014,7 @@ impl Viewer {
             self.area_overlay(ui.painter(), rect);
             self.kind_overlay(ui.painter(), rect);
             self.minimap_overlay(ui, rect);
+            self.layers_window(ctx, rect);
         });
         if let Some(end) = modal_end {
             self.end_modal(end, frame);

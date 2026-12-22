@@ -97,7 +97,7 @@ impl Viewer {
                     let tileset = view.tileset_of(at.map);
                     let pixels = view.block(id, tileset, pack.as_deref(), BLOCK_PIXELS).unwrap_or_else(|_| vec![0; BLOCK_PIXELS * BLOCK_PIXELS * 4]);
                     let image = egui::ColorImage::from_rgba_unmultiplied([BLOCK_PIXELS, BLOCK_PIXELS], &pixels);
-                    let texture = ui.ctx().load_texture(format!("minimap_{id}"), image, egui::TextureOptions::LINEAR);
+                    let texture = gen6_ui::textures::load(ui.ctx(), format!("minimap_{id}"), image, egui::TextureOptions::LINEAR);
                     self.minimap.blocks.insert(id, texture);
                 }
                 if let Some(texture) = self.minimap.blocks.get(&id) {

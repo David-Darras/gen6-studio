@@ -912,6 +912,14 @@ pub fn button_response(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, fil
     (response, clicked)
 }
 
+/// A button with a text that explains it at the pointer. True at a click, and at Enter or Space when the keys are on it (the
+/// `clicked` of the response of `button_response` does not see the keys).
+pub fn button_tip(ui: &mut egui::Ui, text: impl Into<egui::WidgetText>, tip: &str) -> bool {
+    let (response, clicked) = button_response(ui, text, None);
+    response.on_hover_text(tip);
+    clicked
+}
+
 /// A text over a zone that holds widgets, while the pointer is on it. `Response::on_hover_text` does not show there: the widgets
 /// cover the zone.
 pub fn zone_hint(ui: &egui::Ui, zone: &egui::Response, text: &str) {

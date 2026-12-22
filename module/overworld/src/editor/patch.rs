@@ -65,7 +65,83 @@ fn turned(yaw: f32, [x, z]: [f32; 2]) -> [f32; 2] {
     [cos * x - sin * z, sin * x + cos * z]
 }
 
+const MAGIC: &[u8] = b"G6STAMP1";
+
+/// Reads the numbers of a stamp one after the other; a file that is cut gives an error.
+struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    fn bytes(&mut self, count: usize) -> Result<&'a [u8], String> {
+        if count > self.0.len() {
+            return Err("the stamp file is cut".into());
+        }
+        let (head, rest) = self.0.split_at(count);
+        self.0 = rest;
+        Ok(head)
+    }
+
+    fn number(&mut self) -> Result<u32, String> {
+        Ok(u32::from_le_bytes(self.bytes(4)?.try_into().unwrap_or_default()))
+    }
+
+    fn float(&mut self) -> Result<f32, String> {
+        Ok(f32::from_bits(self.number()?))
+    }
+}
+
 impl Patch {
+    /// The bytes of a stamp file.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = MAGIC.to_vec();
+        let number = |out: &mut Vec<u8>, v: u32| out.extend_from_slice(&v.to_le_bytes());
+        number(&mut out, self.width as u32);
+        number(&mut out, self.height as u32);
+        number(&mut out, self.level.to_bits());
+        for &kind in &self.kinds {
+            number(&mut out, kind);
+        }
+        number(&mut out, self.items.len() as u32);
+        for item in &self.items {
+            for v in [item.anchor[0], item.anchor[1], item.place[0], item.place[1], item.yaw, item.scale[0], item.scale[1], item.scale[2], item.lift] {
+                number(&mut out, v.to_bits());
+            }
+            let (column, row) = item.tile.map_or((u32::MAX, u32::MAX), |(c, r)| (c as u32, r as u32));
+            number(&mut out, column);
+            number(&mut out, row);
+            let object = item.object.to_bytes();
+            number(&mut out, object.len() as u32);
+            out.extend_from_slice(&object);
+        }
+        out
+    }
+
+    pub fn from_bytes(data: &[u8]) -> Result<Patch, String> {
+        let mut reader = Reader(data.strip_prefix(MAGIC).ok_or("this is not a stamp file")?);
+        let (width, height) = (reader.number()? as usize, reader.number()? as usize);
+        // A block has 40 x 40 tiles.
+        if width == 0 || height == 0 || width > 40 || height > 40 {
+            return Err("the stamp file has a wrong size".into());
+        }
+        let level = reader.float()?;
+        let kinds = (0..width * height).map(|_| reader.number()).collect::<Result<Vec<_>, _>>()?;
+        let mut items = Vec::new();
+        for _ in 0..reader.number()? {
+            let mut v = [0.0; 9];
+            for value in &mut v {
+                *value = reader.float()?;
+            }
+            let (column, row) = (reader.number()?, reader.number()?);
+            let length = reader.number()? as usize;
+            let object = Portable::from_bytes(reader.bytes(length)?)?;
+            let tile = (column != u32::MAX).then_some((column as usize, row as usize));
+            if tile.is_some_and(|(c, r)| c >= width || r >= height) {
+                return Err("the stamp file has a tile out of its size".into());
+            }
+            items.push(Item { object, anchor: [v[0], v[1]], place: [v[2], v[3]], yaw: v[4], scale: [v[5], v[6], v[7]], lift: v[8], tile });
+        }
+        Ok(Patch { width, height, kinds, items, level })
+    }
+
     /// The patch turned by a quarter turn, clockwise seen from above.
     pub fn turned(&self) -> Patch {
         let (width, height) = (self.width, self.height);
@@ -332,6 +408,11 @@ mod tests {
         }
         editor.undo().unwrap();
         assert_eq!(editor.built.to_bytes().unwrap(), before, "one undo takes it all back");
+        // A stamp file gives the same piece back.
+        let bytes = patch.to_bytes();
+        let read = Patch::from_bytes(&bytes).unwrap();
+        assert_eq!((read.to_bytes(), read.objects()), (bytes.clone(), patch.objects()));
+        assert!(Patch::from_bytes(&bytes[..bytes.len() - 3]).is_err());
         // Turned, in its block and in another one.
         let turned = patch.turned();
         editor.paste_patch(&turned, to).unwrap();

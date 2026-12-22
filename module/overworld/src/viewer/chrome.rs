@@ -255,6 +255,11 @@ impl Viewer {
         if pressed(egui::Key::Num2) {
             self.go_to_view(None, Some(ISO_YAW), Some(ISO_PITCH));
         }
+        for &(layer, _, _, key) in super::layers::LAYERS {
+            if pressed(key) {
+                self.toggle_layer(layer);
+            }
+        }
         if pressed(egui::Key::Plus) || pressed(egui::Key::Equals) {
             self.zoom_by(0.8, None);
         }
@@ -426,6 +431,7 @@ impl Viewer {
                     ],
                 ),
                 ("When an event is selected", &[("Click", "select an event (a character, a warp, a sign...)"), ("G then click", "move it to a tile"), ("Arrows", "move one tile"), ("Delete", "remove it")]),
+                ("View", &[("5 to 0", "grid, tile kinds, walls, events, camera zones, minimap"), ("1 / 2", "from above / isometric")]),
                 ("Project", &[("Ctrl+S", "save the maps that changed"), ("Ctrl+E / Ctrl+I / Ctrl+R", "export a 3D model (glTF) / import it / reset the map"), ("Ctrl+Z / Ctrl+Y", "undo / redo")]),
             ];
             for (title, list) in rows {
@@ -746,11 +752,8 @@ impl Viewer {
                     if ui.add(egui::Button::new("Picture").small().selected(self.plan_open)).on_hover_text("Picture to trace: a picture shown over the ground, to copy it tile by tile").clicked() {
                         self.plan_open = !self.plan_open;
                     }
-                    if ui.add(egui::Button::new("Cameras").small().selected(self.cameras.shown)).on_hover_text("Show the camera zones; they are edited in Map tools").clicked() {
-                        self.cameras.shown = !self.cameras.shown;
-                    }
-                    if ui.add(egui::Button::new("Minimap").small().selected(self.minimap.shown)).on_hover_text("A small map of the blocks around, in a corner: a click goes there").clicked() {
-                        self.minimap.shown = !self.minimap.shown;
+                    if ui.add(egui::Button::new("View").small().selected(self.layers.open)).on_hover_text("What the view shows: grid, tile kinds, walls, events, camera zones, minimap (keys 5 to 0)").clicked() {
+                        self.layers.open = !self.layers.open;
                     }
                     ui.separator();
                     if ui.small_button(" - ").on_hover_text("Zoom out (-)").clicked() {

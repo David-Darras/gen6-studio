@@ -322,7 +322,7 @@ impl SavePage {
                 },
             );
             self.history.buttons(ui, ready);
-            again = ui.add_enabled_ui(session.save_file.is_some(), |ui| widget::button_response(ui, "Read again", None)).inner.0.on_hover_text("Reads the file of the save again: the changes of the page are lost.").clicked();
+            again = ui.add_enabled_ui(session.save_file.is_some(), |ui| widget::button_tip(ui, "Read again", "Reads the file of the save again: the changes of the page are lost.")).inner;
             if changed {
                 widget::badge(ui, "Not saved", color::amber());
             }
@@ -331,8 +331,7 @@ impl SavePage {
             }
             if let Some(sd) = session.sd.as_ref().filter(|sd| live::is_waiting(sd)) {
                 widget::badge(ui, "Waiting for the game", color::TEAL);
-                let button = widget::button_response(ui, "Do not send", None).0;
-                if button.on_hover_text("The game takes the changes when your player walks freely in the world. This keeps them in the file only.").clicked() {
+                if widget::button_tip(ui, "Do not send", "The game takes the changes when your player walks freely in the world. This keeps them in the file only.") {
                     live::cancel(sd);
                 }
             }
