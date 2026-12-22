@@ -75,6 +75,8 @@ def import_studio(path):
             if index not in pictures:
                 pictures[index] = _picture_of(path, int(index))
             material[key + "_picture"] = pictures[index].name
+            if key == "gen6_shiny":
+                material.gen6_shiny_image = pictures[index]
         count += "gen6_shiny_picture" in material
     return count
 
@@ -84,12 +86,64 @@ def show_shiny(materials, shiny):
         node = _color_node(material)
         if node is None:
             continue
-        for target, normal, other in ((node, "gen6_normal_picture", "gen6_shiny_picture"),
-                                      (material.node_tree.nodes.get(f"{NODES} lit"), "gen6_lit_picture", "gen6_shiny_lit_picture"),
-                                      (material.node_tree.nodes.get(f"{NODES} shade"), "gen6_shade_picture", "gen6_shiny_shade_picture")):
-            name = material.get(other if shiny else normal)
-            if target is not None and name in bpy.data.images:
-                target.image = bpy.data.images[name]
+        # The picture of the color: the shiny one is the one that the material names.
+        other = material.gen6_shiny_image
+        if shiny and other is not None and node.image != other:
+            material["gen6_normal_picture"] = node.image.name
+            node.image = other
+        elif not shiny and material.get("gen6_normal_picture", "") in bpy.data.images:
+            node.image = bpy.data.images[material["gen6_normal_picture"]]
+        for name in ("lit", "shade"):
+            target = material.node_tree.nodes.get(f"{NODES} {name}")
+            picture = material.get(f"gen6_shiny_{name}_picture" if shiny else f"gen6_{name}_picture")
+            if target is not None and picture in bpy.data.images:
+                target.image = bpy.data.images[picture]
+
+
+def add_shiny(path, materials):
+    """Writes in a .glb file the shiny picture of each material that has one, the way Studio reads it: a picture of the file,
+    named by the extra value `gen6_shiny` of the material."""
+    with open(path, "rb") as file:
+        data = file.read()
+    length = int.from_bytes(data[12:16], "little")
+    document = json.loads(data[20:20 + length])
+    binary = bytearray(data[20 + length + 8:])
+    wanted = {m.name: m.gen6_shiny_image for m in materials if m.gen6_shiny_image is not None}
+    written = {}
+    for entry in document.get("materials", []):
+        image = wanted.get(entry.get("name"))
+        if image is None:
+            continue
+        if image.name not in written:
+            handle, name = tempfile.mkstemp(suffix=".png")
+            os.close(handle)
+            try:
+                copy = image.copy()
+                copy.filepath_raw, copy.file_format = name, "PNG"
+                copy.save()
+                bpy.data.images.remove(copy)
+                with open(name, "rb") as file:
+                    picture = file.read()
+            finally:
+                os.remove(name)
+            binary.extend(b"\0" * (-len(binary) % 4))
+            document["bufferViews"].append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(picture)})
+            binary.extend(picture)
+            document.setdefault("images", []).append({"name": f"{image.name} (shiny)", "bufferView": len(document["bufferViews"]) - 1, "mimeType": "image/png"})
+            written[image.name] = len(document["images"]) - 1
+        entry.setdefault("extras", {})["gen6_shiny"] = written[image.name]
+    if not written:
+        return 0
+    binary.extend(b"\0" * (-len(binary) % 4))
+    document["buffers"][0]["byteLength"] = len(binary)
+    text = json.dumps(document, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    total = 12 + 8 + len(text) + 8 + len(binary)
+    with open(path, "wb") as file:
+        file.write(b"glTF" + (2).to_bytes(4, "little") + total.to_bytes(4, "little"))
+        file.write(len(text).to_bytes(4, "little") + b"JSON" + text)
+        file.write(len(binary).to_bytes(4, "little") + b"BIN\0" + bytes(binary))
+    return len(written)
 
 
 def remove_toon(material):

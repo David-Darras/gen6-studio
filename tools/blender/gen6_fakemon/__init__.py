@@ -390,6 +390,8 @@ class GEN6_OT_export(bpy.types.Operator):
                 obj.select_set(True)
         bpy.ops.export_scene.gltf(use_selection=True, filepath=bpy.path.ensure_ext(self.filepath, ".glb"), export_format="GLB", export_animations=True, export_animation_mode="ACTIONS", export_skins=True, export_apply=False)
         scene.gen6_toon, scene.gen6_shiny = toon, shiny
+        path = bpy.path.ensure_ext(self.filepath, ".glb")
+        look.add_shiny(path, materials_of(context))
         self.report({"INFO"}, "Written. In Studio: Import (or Import animations).")
         return {"FINISHED"}
 
@@ -435,7 +437,16 @@ class GEN6_PT_panel(bpy.types.Panel):
             column.operator("gen6.motion", text=name.split(" · ", 1)[1], icon="CHECKMARK" if name in bpy.data.actions else "ADD").name = name
 
         box = layout.box()
-        box.label(text="4. Look and export")
+        box.label(text="4. Shiny pictures")
+        materials = [m for m in materials_of(context) if m.name != rules.OUTLINE]
+        for material in materials:
+            box.label(text=material.name, icon="MATERIAL")
+            box.template_ID(material, "gen6_shiny_image", open="image.open")
+        if not materials:
+            box.label(text="No material yet.")
+
+        box = layout.box()
+        box.label(text="5. Look and export")
         row = box.row(align=True)
         row.prop(scene, "gen6_toon", toggle=True)
         row.prop(scene, "gen6_shiny", toggle=True)
@@ -455,11 +466,13 @@ def register():
     bpy.types.Scene.gen6_toon = bpy.props.BoolProperty(name="Toon preview", description="The shading of the game, close to it. For the materials that Studio exported", update=update_toon)
     bpy.types.Scene.gen6_shiny = bpy.props.BoolProperty(name="Shiny", description="The shiny pictures of a model imported with Import from Studio", update=update_shiny)
     bpy.types.Scene.gen6_view = bpy.props.StringProperty()
+    bpy.types.Material.gen6_shiny_image = bpy.props.PointerProperty(type=bpy.types.Image, name="Shiny picture", description="The picture of the shiny color of this material, laid out as the normal one")
     bpy.types.Scene.gen6_file = bpy.props.EnumProperty(name="File", items=[("BATTLE", "Battle", ""), ("AMIE", "Pokémon-Amie", "")])
 
 
 def unregister():
     del bpy.types.Scene.gen6_toon, bpy.types.Scene.gen6_shiny, bpy.types.Scene.gen6_view
+    del bpy.types.Material.gen6_shiny_image
     del bpy.types.Scene.gen6_issues, bpy.types.Scene.gen6_checked, bpy.types.Scene.gen6_file
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)

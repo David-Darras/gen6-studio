@@ -122,7 +122,8 @@ if len(arguments) > 1:
     data = open(written, "rb").read()
     document = json.loads(data[20:20 + int.from_bytes(data[12:16], "little")])
     assert all("baseColorTexture" in m["pbrMetallicRoughness"] for m in document["materials"])
-    assert not any("shiny" in i["name"] for i in document["images"])
+    # The shiny pictures stay in the file, beside the normal ones.
+    assert any("gen6_shiny" in m.get("extras", {}) for m in document["materials"])
     scene.gen6_toon = False
     assert not any("gen6_surface" in m for m in materials)
 

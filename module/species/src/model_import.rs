@@ -278,9 +278,11 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
             let archive = Garc::open(&dump.archive(8))?;
             let (templates, packs) = templates(&archive)?;
             let mut files = gen6_modelport::files::model_files(&source, &templates, &packs, model_name, *scale)?;
-            // The glTF file has one set of colors: the shiny ones come from the model that was there, when the names fit.
+            // A file that names its shiny pictures has its own shiny colors. Else they come from the model that was there, when the
+            // names fit.
+            let own = source.materials.iter().any(|material| material.shiny_image.is_some());
             let mut kept = 0;
-            for before in colours_before(&library, &archive, request) {
+            for before in colours_before(&library, &archive, request).into_iter().filter(|_| !own) {
                 // A model before that cannot be read gives no colors: the import goes on.
                 kept = keep_shiny(&mut files, &before).unwrap_or(0);
                 if kept > 0 {
@@ -293,6 +295,7 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
                 _ => unreachable!(),
             }
             let colours = match kept {
+                _ if own => "The shiny colors are the ones of the file.".to_string(),
                 0 => "Its shiny colors are the normal ones: no picture of the model before has the same name.".to_string(),
                 kept => format!("The shiny colors of the model before were kept ({kept} picture(s))."),
             };
@@ -385,6 +388,17 @@ mod test {
             std::fs::write(path, &glb).unwrap();
         }
         let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
+        // The shiny pictures that the file names are the shiny pictures of an import.
+        let (templates, packs) = templates(&archive).unwrap();
+        let imported = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0025_80", 1.0).unwrap();
+        assert!(imported[PICTURES] != imported[SHINY_PICTURES], "the shiny pictures are the ones of the file");
+        // A file that was made from nothing, with its own shiny picture.
+        if let Ok(path) = std::env::var("GEN6_GLB_IN") {
+            let made = gen6_modelport::gltf::read(std::path::Path::new(&path)).unwrap();
+            assert!(made.materials.iter().any(|m| m.shiny_image.is_some()));
+            let files = gen6_modelport::files::model_files(&made, &templates, &packs, "pm0025_81", 1.0).unwrap();
+            assert!(files[PICTURES] != files[SHINY_PICTURES]);
+        }
         let (after, changed) = with_motions(files.clone(), &source).unwrap();
         assert!(changed.is_empty(), "{changed:?}");
         assert!(after == files);
@@ -468,7 +482,7 @@ mod test {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// With the dump: a model of the game that is exported and imported again keeps its shiny colors.
+    /// With the dump: a file without shiny pictures, imported over a model of the game, keeps the shiny colors of that model.
     #[test]
     fn an_imported_model_keeps_its_shiny_colours() {
         let Ok(dump_root) = std::env::var("GEN6_DUMP") else { return };
@@ -477,9 +491,11 @@ mod test {
         let (templates, packs) = templates(&archive).unwrap();
         for species in [25u32, 252, 6] {
             let glb = crate::model_tab::glb_of_game_model(&archive, species as usize).unwrap();
-            let source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
+            let mut source = gen6_modelport::gltf::read_bytes(&glb, None).unwrap();
+            // A file of another program: it names no shiny picture.
+            source.materials.iter_mut().for_each(|material| material.shiny_image = None);
             let mut files = gen6_modelport::files::model_files(&source, &templates, &packs, "pm0724_00", 1.0).unwrap();
-            assert!(files[PICTURES] == files[SHINY_PICTURES], "a glTF file has one set of colors");
+            assert!(files[PICTURES] == files[SHINY_PICTURES], "without shiny pictures the shiny colors are the normal ones");
             let before = game_colours(&archive, species, 0).unwrap();
             let kept = keep_shiny(&mut files, &before).unwrap();
             assert!(kept > 0, "{species}: no picture kept its colors");

@@ -65,6 +65,9 @@ pub struct Material {
     pub base_color: [f32; 4],
     /// The place of the picture of the base color in `Source::images`.
     pub image: Option<usize>,
+    /// The place in `Source::images` of the picture of the shiny color: the extra value `gen6_shiny` of the material, that the
+    /// export of Studio and the add-on of Blender write. `None` when the shiny color is the normal one.
+    pub shiny_image: Option<usize>,
     /// True for the modes BLEND and MASK.
     pub blend: bool,
     /// True for the mode MASK: a pixel is drawn or not.
@@ -343,6 +346,7 @@ fn build(binary: &Binary, folder: Option<&Path>) -> Result<Source, String> {
             _ => 2,
         };
         source.materials.push(Material {
+            shiny_image: number(&material["extras"], "gen6_shiny"),
             wrap: [wrap_of("wrapS"), wrap_of("wrapT")],
             name: material.get("name").and_then(|n| n.as_str()).map_or_else(|| format!("material{place}"), |n| n.to_string()),
             base_color: floats(pbr.get("baseColorFactor"), [0.8, 0.8, 0.8, 1.0]),
@@ -602,7 +606,7 @@ mod test {
         let mesh = &source.primitives[0];
         assert_eq!((mesh.positions.len(), mesh.indices.clone()), (3, vec![0, 1, 2]));
         assert_eq!((mesh.joints[1], mesh.weights[2]), ([1, 0, 0, 0], [0.25, 0.75, 0.0, 0.0]));
-        assert_eq!(source.materials[0], Material { name: "Body".into(), base_color: [0.8, 0.8, 0.8, 1.0], image: Some(0), blend: true, mask: false, unlit: false, wrap: [2, 2], normal_image: None });
+        assert_eq!(source.materials[0], Material { name: "Body".into(), base_color: [0.8, 0.8, 0.8, 1.0], image: Some(0), shiny_image: None, blend: true, mask: false, unlit: false, wrap: [2, 2], normal_image: None });
         assert_eq!((source.images[0].width, source.images[0].rgba.clone()), (1, vec![255, 0, 0, 255]));
         let animation = &source.animations[0];
         assert_eq!((animation.name.as_str(), animation.channels[0].path, animation.channels[0].times.clone()), ("move", Path3::Translation, vec![0.0, 1.0]));

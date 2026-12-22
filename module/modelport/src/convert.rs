@@ -162,6 +162,8 @@ pub struct Prepared {
     pub scale: f64,
     pub skeleton: skeleton::Skeleton,
     pub textures: Vec<Texture>,
+    /// The same textures with the colors of the shiny pictures of the file: the same names, sizes and formats.
+    pub shiny_textures: Vec<Texture>,
     pub materials: Vec<MaterialSpec>,
     pub texture_names: HashMap<String, String>,
     pub spec: ModelSpec,
@@ -205,6 +207,7 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
         additive: bool,
         wrap: [u8; 2],
         image: (usize, usize, Vec<u8>),
+        shiny: Vec<u8>,
         finish: Option<Finish>,
     }
     let mut infos = Vec::new();
@@ -228,7 +231,23 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
                 (8, 8, c.iter().copied().cycle().take(8 * 8 * 4).collect())
             }
         };
-        let image = if flip_pictures { (image.0, image.1, image.2.chunks(image.0 * 4).rev().flatten().copied().collect()) } else { image };
+        // The shiny colors, in the size and with the opacity of the normal picture: the two textures share their format.
+        let shiny = match material.shiny_image.and_then(|i| source.images.get(i)).filter(|s| s.width > 0 && s.height > 0) {
+            Some(other) => {
+                let mut pixels = image.2.clone();
+                for y in 0..image.1 {
+                    for x in 0..image.0 {
+                        let from = (y * other.height / image.1 * other.width + x * other.width / image.0) * 4;
+                        pixels[(y * image.0 + x) * 4..][..3].copy_from_slice(&other.rgba[from..from + 3]);
+                    }
+                }
+                pixels
+            }
+            None => image.2.clone(),
+        };
+        let turned = |pixels: Vec<u8>| -> Vec<u8> { if flip_pictures { pixels.chunks(image.0 * 4).rev().flatten().copied().collect() } else { pixels } };
+        let shiny = turned(shiny);
+        let image = (image.0, image.1, turned(image.2.clone()));
         // A file of Studio says how each material is drawn. A model that keeps the materials of the original model (a trainer)
         // keeps their way.
         let finish = (source.game_units && original.is_none()).then(|| {
@@ -239,13 +258,14 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
             };
             Finish { cover, unlit: material.unlit }
         });
-        infos.push(Info { name: material.name.clone(), blend, additive, wrap: material.wrap, image, finish });
+        infos.push(Info { name: material.name.clone(), blend, additive, wrap: material.wrap, image, shiny, finish });
     }
     let mut textures: Vec<Texture> = Vec::new();
-    let mut groups: HashMap<(usize, usize, Vec<u8>, bool, bool), String> = HashMap::new();
+    let mut shiny_textures: Vec<Texture> = Vec::new();
+    let mut groups: HashMap<(usize, usize, Vec<u8>, Vec<u8>, bool, bool), String> = HashMap::new();
     let mut materials: Vec<MaterialSpec> = Vec::new();
     for info in &infos {
-        let key = (info.image.0, info.image.1, info.image.2.clone(), info.blend, info.additive);
+        let key = (info.image.0, info.image.1, info.image.2.clone(), info.shiny.clone(), info.blend, info.additive);
         let texture_name = match groups.get(&key) {
             Some(found) => found.clone(),
             None => {
@@ -253,6 +273,7 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
                 // An eye is a few pixels of the screen: 128 x 128 is plenty.
                 let small = info.name.contains("eye").then_some(128 * 128);
                 textures.push(make_texture_with(&name, &info.image.2, info.image.0, info.image.1, info.blend && !info.additive, small, compress));
+                shiny_textures.push(make_texture_with(&name, &info.shiny, info.image.0, info.image.1, info.blend && !info.additive, small, compress));
                 groups.insert(key, name.clone());
                 name
             }
@@ -271,6 +292,7 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
         });
     }
     textures.push(make_texture_with("DummyTex", &[255; 32 * 32 * 4], 32, 32, true, None, compress));
+    shiny_textures.push(make_texture_with("DummyTex", &[255; 32 * 32 * 4], 32, 32, true, None, compress));
     let texture_names: HashMap<String, String> = textures.iter().map(|t| (format!("{}.tga", t.name), t.name.clone())).collect();
 
     // The meshes.
@@ -312,6 +334,7 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
             // Not compressed: a normal map that loses bits turns the lighting into blocks.
             let at = textures.len() - 1;
             textures.insert(at, make_texture_with(&name, &rgba, w, h, false, None, false));
+            shiny_textures.insert(at, make_texture_with(&name, &rgba, w, h, false, None, false));
             spec.slots[2] = Some(format!("{name}.tga"));
             spec.uv[2] = Some([scale[0], scale[1], 0.0, translation[0], translation[1]]);
         }
@@ -320,11 +343,11 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
     let all_refs: Vec<&Prim> = all.iter().map(|(p, _, _)| p).collect();
     let aabb = geometry::bounds(&all_refs);
     let spec = ModelSpec { aabb, joints: skeleton.joints.clone(), materials: materials.clone(), meshes };
-    Ok(Prepared { scale, skeleton, textures, materials, texture_names, spec, aabb, all })
+    Ok(Prepared { scale, skeleton, textures, shiny_textures, materials, texture_names, spec, aabb, all })
 }
 
 pub fn convert_with(source: &Source, templates: &Templates, model_name: &str, scale_factor: f64, flip_pictures: bool) -> Result<Converted, String> {
-    let Prepared { scale, skeleton, textures, materials, texture_names, spec, aabb, all } = prepare(source, model_name, scale_factor, flip_pictures, false, None)?;
+    let Prepared { scale, skeleton, textures, shiny_textures, materials, texture_names, spec, aabb, all } = prepare(source, model_name, scale_factor, flip_pictures, false, None)?;
     let model = model::write_model_file(&spec, &templates.models, model_name, &texture_names)?;
 
     // The shadow: the body, coarsened, on one material.
@@ -352,11 +375,12 @@ pub fn convert_with(source: &Source, templates: &Templates, model_name: &str, sc
     let shadow_spec = ModelSpec { aabb, joints: skeleton.joints.clone(), materials: vec![shadow_material], meshes: vec![MeshSpec { name: "BodySkin".into(), aabb, faces: shadow_faces }] };
     let shadow = model::write_model_file(&shadow_spec, std::slice::from_ref(&templates.shadow), &format!("{model_name}_shadow"), &texture_names)?;
 
-    let textures_file = texture::write_texture_bch(textures.clone(), templates.models.first().is_some_and(|t| t.old));
+    let old = templates.models.first().is_some_and(|t| t.old);
+    let textures_file = texture::write_texture_bch(textures.clone(), old);
     Ok(Converted {
         model,
         shadow,
-        shiny_textures: textures_file.clone(),
+        shiny_textures: texture::write_texture_bch(shiny_textures, old),
         textures: textures_file,
         battle_motions: motions(source, &skeleton, scale, true, &templates.battle_motions)?,
         amie_motions: motions(source, &skeleton, scale, false, &templates.amie_motions)?,

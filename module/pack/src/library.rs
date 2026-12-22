@@ -624,7 +624,7 @@ impl Library {
     pub fn add_form(&mut self, sd: &SdCard, species: Ref, form: u16, name: &str, data: &[u8], mega: crate::table::MegaCondition) -> Result<(), String> {
         mega.check()?;
         if data.len() != crate::pack::DATA_SIZE {
-            return Err(format!("The data of a form has {} bytes, not {}.", crate::pack::DATA_SIZE, crate::pack::DATA_SIZE));
+            return Err(format!("The data of a form has {} bytes, not {}.", data.len(), crate::pack::DATA_SIZE));
         }
         let old = self.packs.iter().find(|p| p.id == REPLACEMENT_PACK).cloned();
         let mut pack = old.clone().unwrap_or_else(|| Pack { id: REPLACEMENT_PACK.into(), name: "My models".into(), version: "1".into(), ..Pack::default() });

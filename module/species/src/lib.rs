@@ -833,7 +833,7 @@ impl Species {
         let reference = if species <= SPECIES_COUNT { gen6_pack::Ref::Game(species as u16) } else { gen6_pack::Ref::key(&species_name(species)) };
         let result = u16::try_from(form).map_err(|_| "The species has too many forms.".to_string()).and_then(|number| {
             let mut library = gen6_pack::Library::open(sd)?;
-            library.add_gender_form(sd, reference, number, gender, &data.to_bytes())?;
+            library.add_gender_form(sd, reference, number, gender, &data.to_bytes_sized(gen6_pack::pack::DATA_SIZE))?;
             library.save(sd)
         });
         match result {
@@ -1220,7 +1220,7 @@ impl Species {
             data.alternate_form_model = 0;
             let native_model = borrowed_model(self.species) as u16;
             let result = gen6_pack::Library::open(sd).and_then(|mut library| {
-                let number = library.add_species(sd, &state.name, &data.to_bytes(), native_model)?;
+                let number = library.add_species(sd, &state.name, &data.to_bytes_sized(gen6_pack::pack::DATA_SIZE), native_model)?;
                 library.save(sd)?;
                 Ok(number)
             });
@@ -1248,7 +1248,7 @@ impl Species {
         let form = form_count_of(self.garc.as_ref(), species);
         let result = u16::try_from(form).map_err(|_| "The species has too many forms.".to_string()).and_then(|number| {
             let mut library = gen6_pack::Library::open(sd)?;
-            library.add_form(sd, reference, number, &state.name, &data.to_bytes(), gen6_pack::table::MegaCondition::Never)?;
+            library.add_form(sd, reference, number, &state.name, &data.to_bytes_sized(gen6_pack::pack::DATA_SIZE), gen6_pack::table::MegaCondition::Never)?;
             library.save(sd)
         });
         match result {
@@ -3011,6 +3011,30 @@ mod test {
         frame(&mut page, &mut session);
         assert_eq!(extras::model_form(724, 0), Some(3), "the new table is read");
         assert_eq!(page.data.as_ref().map(|d| d.base_hp), Some(77), "the change is not lost");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// With the dump: "+ New species" makes a species of its own and a new form, in the games of both sizes of data.
+    #[test]
+    fn a_new_species_and_a_new_form_are_made() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_new_species_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(folder.join("gen6-studio")).unwrap();
+        let _table = extras::set_for_test(gen6_pack::Table { species: Vec::new(), forms: Vec::new() });
+        let mut session = Session { dump: Some(gen6_core::Dump::open(&root).unwrap()), sd: Some(gen6_core::SdCard::open(folder.to_str().unwrap()).unwrap()), focus_page: true, ..Session::default() };
+        let mut page = Species::default();
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            let _ = ctx.run(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1400.0, 900.0))), ..Default::default() }, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
+            });
+        }
+        assert!(page.data.is_some());
+        page.create_pokemon(&session, &NewPokemon { own: false, species: 25, name: "Test".into(), copy: true, gender: None });
+        assert!(page.status.as_ref().is_some_and(|(ok, _)| *ok), "{:?}", page.status);
+        page.create_pokemon(&session, &NewPokemon { own: true, species: 25, name: "Newmon".into(), copy: false, gender: None });
+        assert!(page.status.as_ref().is_some_and(|(ok, _)| *ok), "{:?}", page.status);
         let _ = std::fs::remove_dir_all(&folder);
     }
 
