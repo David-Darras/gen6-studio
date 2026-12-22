@@ -251,7 +251,9 @@ pub(crate) struct Vertex {
     uv2: [f32; 2],
 }
 
+mod area;
 mod cameras;
+mod kinds;
 mod chrome;
 mod draw;
 mod plan;
@@ -1246,6 +1248,9 @@ pub struct Viewer {
     /// The panel of the picture to trace is open.
     plan_open: bool,
     cameras: cameras::Cameras,
+    area: area::Area,
+    /// The kind of tiles that the table of the "Ground type" tool shows on the map.
+    shown_kind: Option<u32>,
     /// The last pass that drew the 3D view.
     view_pass: Option<u64>,
     help_open: bool,
@@ -1549,6 +1554,8 @@ impl Viewer {
             view_pass: None,
             plan_open: false,
             cameras: Default::default(),
+            area: Default::default(),
+            shown_kind: None,
             help_open: false,
             confirm: None,
             models: {
@@ -3824,7 +3831,7 @@ impl Viewer {
             }
         } else if !ctx.wants_keyboard_input() && !alt && self.events_mode {
             self.events_keys(ctx, frame);
-        } else if !ctx.wants_keyboard_input() && !alt {
+        } else if !ctx.wants_keyboard_input() && !alt && !self.area_keys(ctx, frame) {
             ctx.input(|i| {
                 let step = if i.modifiers.shift { 2.0 } else { TILE };
                 let copy_event = i.events.iter().any(|e| matches!(e, egui::Event::Copy));
@@ -3891,6 +3898,12 @@ impl Viewer {
         }
         let (dropped, npc_pick, create_map_now) = (side.dropped, side.npc_pick, side.create_map);
         events_changed |= side.events_changed;
+        if side.redraw {
+            self.refresh(frame);
+        }
+        if let Some(command) = side.area {
+            self.area_command(command, frame);
+        }
         if std::mem::take(&mut self.marks_changed) {
             cmd.refresh = true;
         }
@@ -3955,6 +3968,11 @@ impl Viewer {
                 // With Shift or Alt, the left button moves the view.
                 let ray = response.hover_pos().filter(|_| !shift).map(|pos| self.ray(rect, pos));
                 drawing = Some(draw::Pointer { ray, pressed: pressed && response.hovered() && !shift, down: primary_down });
+            } else if self.area.on {
+                let (shift, alt, pressed) = ctx.input(|i| (i.modifiers.shift, i.modifiers.alt, i.pointer.primary_pressed()));
+                // With Alt, the left button moves the view.
+                let ray = response.hover_pos().filter(|_| !alt).map(|pos| self.ray(rect, pos));
+                self.area_pointer(draw::Pointer { ray, pressed: pressed && response.hovered() && !alt, down: primary_down }, shift);
             } else if response.clicked_by(egui::PointerButton::Primary) {
                 if let Some(pos) = response.interact_pointer_pos() {
                     click = Some(self.ray(rect, pos));
@@ -3985,6 +4003,8 @@ impl Viewer {
             }
             self.modal_overlay(ui.painter(), rect);
             self.camera_zones_overlay(ui, rect);
+            self.area_overlay(ui.painter(), rect);
+            self.kind_overlay(ui.painter(), rect);
         });
         if let Some(end) = modal_end {
             self.end_modal(end, frame);

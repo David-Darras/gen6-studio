@@ -31,6 +31,9 @@ pub use stairs::{stair_piece, stair_picture};
 pub use cliff::{wall_piece, wall_picture};
 pub use border::{border_piece, border_picture, BORDER_MAP};
 
+mod patch;
+pub use patch::Patch;
+
 use std::path::Path;
 
 use crate::bch::Mesh;

@@ -65,6 +65,10 @@ pub(super) struct Side {
     pub(super) npc_pick: Option<u16>,
     pub(super) events_changed: bool,
     pub(super) create_map: bool,
+    /// Tiles were changed from the panel.
+    pub(super) redraw: bool,
+    /// What the selection of tiles asks.
+    pub(super) area: Option<super::area::Command>,
 }
 
 /// A button of a row of choices: filled when it is the chosen one.
@@ -113,6 +117,8 @@ impl Viewer {
     /// Goes to the Free mode (None) or to the Build mode, to add `What`.
     pub(super) fn set_build(&mut self, build: Option<What>, frame: &Frame) {
         self.map_tools = false;
+        // The selection of tiles belongs to the Free mode.
+        self.area.on &= build.is_none();
         self.modal = None;
         self.placing = false;
         let was_events = self.build == Some(What::Events);
@@ -209,6 +215,9 @@ impl Viewer {
                 }
             }
         });
+        ui.add_space(6.0);
+        let grid = self.editor.grid();
+        side.area = self.area.ui(ui, grid);
         ui.add_space(6.0);
         ui.label(chrome::section_title("Selection"));
         ui.label(match self.selected.len() {
@@ -381,7 +390,7 @@ impl Viewer {
                         What::Stairs => {
                             widget::help(ui, "Click a tile next to a cliff of one level. Click it again to take the stairs away.");
                         }
-                        What::Ground => self.ground_values_ui(ui),
+                        What::Ground => side.redraw |= self.ground_values_ui(ui),
                         What::Height => {
                             ui.horizontal(|ui| {
                                 for (sign, name) in [(1.0, "Raise"), (-1.0, "Lower")] {
@@ -434,39 +443,40 @@ impl Viewer {
 
 
     /// The value that the brush gives to the tiles.
-    fn ground_values_ui(&mut self, ui: &mut egui::Ui) {
+    /// True when tiles were changed, and the map must be drawn again.
+    fn ground_values_ui(&mut self, ui: &mut egui::Ui) -> bool {
+        let mut changed = false;
         self.wild_ground_ui(ui);
         ui.label(format!("Giving: {} ({:08x})", tile_style(self.brush).0, self.brush));
-        ui.label(egui::RichText::new("Values in this block (click to take):").weak());
-        let mut counts: std::collections::BTreeMap<u32, usize> = Default::default();
-        for &value in &self.editor.tiles {
-            *counts.entry(value).or_default() += 1;
-        }
-        let mut list: Vec<(u32, usize)> = counts.into_iter().collect();
-        for &(value, count) in &self.palette {
-            if !list.iter().any(|(v, _)| *v == value) {
-                list.push((value, count));
-            }
-        }
-        list.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
-        for (value, count) in list {
-            let (name, colour) = tile_style(value);
-            let swatch = egui::Color32::from_rgb(colour[0], colour[1], colour[2]);
-            let text = egui::RichText::new(format!("{value:08x}  {name}  ({count})")).color(swatch);
-            if ui.selectable_label(self.brush == value, text).clicked() {
-                self.brush = value;
+        ui.label(egui::RichText::new("Kinds of this block:").weak());
+        let rows = super::kinds::rows(&self.editor.tiles, &self.palette);
+        match super::kinds::table(ui, &rows, self.brush, self.shown_kind) {
+            Some(super::kinds::Command::Take(kind)) => {
+                self.brush = kind;
                 self.grass_tool = None;
                 self.height_tool = None;
             }
+            Some(super::kinds::Command::Show(kind)) => self.shown_kind = kind,
+            Some(super::kinds::Command::Replace(kind)) => {
+                let brush = self.brush;
+                self.status = match self.editor.replace_kind(kind, brush) {
+                    Ok(count) => format!("{count} tiles changed. Ctrl+Z to go back."),
+                    Err(message) => message,
+                };
+                self.shown_kind = None;
+                changed = true;
+            }
+            None => {}
         }
-        if widget::button(ui, "Add the values of all the blocks") {
+        if widget::button(ui, "Add the kinds of all the blocks") {
             match crate::data::attribute_values(&self.arc_dir) {
                 Ok(values) => {
                     self.palette = values.into_iter().take(60).collect();
-                    self.status = format!("{} values from all the blocks.", self.palette.len());
+                    self.status = format!("{} kinds from all the blocks.", self.palette.len());
                 }
                 Err(message) => self.status = format!("Cannot read the blocks: {message}"),
             }
         }
+        changed
     }
 }

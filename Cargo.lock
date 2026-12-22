@@ -1285,6 +1285,7 @@ dependencies = [
  "gen6-choreography",
  "gen6-core",
  "gen6-cry",
+ "gen6-overworld",
  "gen6-pack",
  "gen6-species-base",
  "gen6-ui",

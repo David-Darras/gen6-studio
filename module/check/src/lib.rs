@@ -21,6 +21,8 @@
 //! - **Moves**: a move of your own has no choreography (the game plays Tackle).
 //! - **Trainers**: a trainer has no Pokémon, a team does not fit the data of its trainer, or a Pokémon has no species or no level.
 //! - **Scripts**: a script file is not a script.
+//! - **Maps**: a door that the user changed leads nowhere, an event is out of the map or a character stands on a blocked tile,
+//!   tall grass has no wild Pokémon.
 //!
 //! A check never changes a file. The list can be exported as a text file.
 
@@ -138,6 +140,23 @@ pub fn check(sd: &SdCard) -> Vec<Problem> {
     found
 }
 
+/// The problems of the maps that the user changed: they need the dump too, to know what the game has.
+fn map_problems(sd: &SdCard, dump: &std::path::Path, found: &mut Vec<Problem>) {
+    match gen6_overworld::check_maps(&dump.to_string_lossy(), &sd.overworld_folder().to_string_lossy()) {
+        Ok(problems) => found.extend(problems.into_iter().map(|p| Problem { area: "Maps", subject: gen6_overworld::names::map_label(p.map), text: p.text })),
+        Err(error) => found.push(Problem { area: "Maps", subject: "The maps".into(), text: format!("could not be checked: {error}") }),
+    }
+}
+
+/// All the problems, with the maps when the dump is there.
+fn check_all(sd: &SdCard, dump: Option<&std::path::Path>) -> Vec<Problem> {
+    let mut found = check(sd);
+    if let Some(dump) = dump {
+        map_problems(sd, dump, &mut found);
+    }
+    found
+}
+
 /// The problems as a text for a file: one line for each.
 pub fn export_text(problems: &[Problem]) -> String {
     if problems.is_empty() {
@@ -170,8 +189,9 @@ impl Module for CheckPage {
             widget::missing_card(ui, "Choose the SD card folder in Home first.");
             return;
         };
+        let dump = session.dump.as_ref().map(|dump| dump.root());
         if !self.done {
-            self.problems = check(sd);
+            self.problems = check_all(sd, dump);
             self.done = true;
         }
         let mut export = false;
@@ -185,7 +205,7 @@ impl Module for CheckPage {
             .export;
         });
         if again {
-            self.problems = check(sd);
+            self.problems = check_all(sd, dump);
             self.status = None;
         }
         if export {
@@ -202,7 +222,7 @@ impl Module for CheckPage {
         widget::card(ui, |ui| {
             if self.problems.is_empty() {
                 ui.label(widget::title("No problem found"));
-                ui.label(widget::hint("The check looks at the cries of your species, the choreographies of your moves, the teams of the trainers and the scripts."));
+                ui.label(widget::hint("The check looks at the cries of your species, the choreographies of your moves, the teams of the trainers, the scripts and the maps that you changed."));
                 return;
             }
             ui.label(widget::title(&format!("{} problems", self.problems.len())));

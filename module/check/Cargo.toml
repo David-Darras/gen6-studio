@@ -11,6 +11,7 @@ gen6-species-base.workspace = true
 gen6-pack.workspace = true
 gen6-cry.workspace = true
 gen6-choreography.workspace = true
+gen6-overworld.workspace = true
 gen6-ui.workspace = true
 rfd.workspace = true
 zip = { version = "2", default-features = false, features = ["deflate"] }

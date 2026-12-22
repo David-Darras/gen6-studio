@@ -34,6 +34,7 @@ mod icon;
 mod models;
 mod photo;
 pub mod names;
+pub use events::{check_maps, MapProblem};
 pub use photo::{place_widget, place_widget_with, set_dump, PlaceFields, PlaceShows, place_photo, Photo, PHOTO_SIZE};
 mod plugin_dir;
 mod scripts;

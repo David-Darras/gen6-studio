@@ -25,6 +25,9 @@
 //! with the number of the map. `S=`, `T=`, `W=` and `C=` change a record of the
 //! game, `S+`, `T+`, `W+` and `C+` add one.
 
+mod check;
+pub use check::{check_maps, MapProblem};
+
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
