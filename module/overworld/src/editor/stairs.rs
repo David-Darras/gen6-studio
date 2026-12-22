@@ -3,24 +3,47 @@
 
 use std::collections::{BTreeSet, HashSet};
 
-use super::cliff::{Side, LEVEL};
+use super::cliff::{ground_zero, Side, LEVEL};
 use super::{Cluster, Editor, Instance};
 use crate::edit::{Portable, NO_ORIGIN};
 
 /// What marks the object of the stairs among the objects of a block.
 const STAIR_MARK: (usize, usize) = (NO_ORIGIN, 30);
-/// The block where the steps are taken, and the name of their material.
+/// The block where the steps of Omega Ruby and Alpha Sapphire are taken.
 const DONOR_BLOCK: usize = 14;
-const MATERIAL: &str = "chip_steps01a";
-pub const STAIR_PICTURE: &str = "chip_steps01";
+/// A block of X and Y that has stairs.
+const DONOR_BLOCK_X_Y: usize = 33;
+/// The steps of one level in X and Y.
+const STEPS_X_Y: usize = 5;
+/// The material of X and Y that the tool copies under a name of its own.
+const DONOR_MATERIAL_X_Y: &str = "kaidan01";
+/// The material of the steps.
+fn material() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "gen6_steps"
+    } else {
+        "chip_steps01a"
+    }
+}
+/// The picture of the steps.
+pub fn stair_picture() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "kaidan01"
+    } else {
+        "chip_steps01"
+    }
+}
 /// How far the stairs go from the side into the low tile, in tiles: three risers and two treads of half of this.
 const RUN: f32 = 2.0 / 3.0;
 
 /// The stairs of one side of a tile, one level high and one tile wide: their low side is towards +z.
 pub fn stair_piece(arc_dir: &str) -> Result<Portable, String> {
+    if gen6_core::game::Game::current().is_x_y() {
+        return stair_piece_x_y(arc_dir);
+    }
     let donor = Editor::new_from_game(arc_dir, DONOR_BLOCK)?;
     let missing = || "the steps of the stairs are not in their block of the game".to_string();
-    let (index, mesh) = donor.original.meshes.iter().enumerate().find(|(_, (_, m))| m.material == MATERIAL).map(|(i, (_, m))| (i, m)).ok_or_else(missing)?;
+    let (index, mesh) = donor.original.meshes.iter().enumerate().find(|(_, (_, m))| m.material == material()).map(|(i, (_, m))| (i, m)).ok_or_else(missing)?;
     // A vertex of the lowest step of a stairway of the game: three tiles wide, from x 22 to 25.
     let corner = |x: f32, y: f32, z: f32| {
         (0..mesh.positions.len()).find(|&k| {
@@ -83,10 +106,33 @@ pub fn stair_piece(arc_dir: &str) -> Result<Portable, String> {
     Ok(piece)
 }
 
+/// The stairs of X and Y: their steps are lower than the ones of Omega Ruby and Alpha Sapphire. The bottom quarter of the
+/// picture is the riser, the quarter above it the tread.
+fn stair_piece_x_y(arc_dir: &str) -> Result<Portable, String> {
+    let (rise, depth) = (LEVEL / STEPS_X_Y as f32, RUN * LEVEL / (STEPS_X_Y - 1) as f32);
+    let face = |low: (f32, f32, f32), high: (f32, f32, f32)| {
+        [([-9.0, low.0, low.1], [0.0, low.2]), ([9.0, low.0, low.1], [1.0, low.2]), ([-9.0, high.0, high.1], [0.0, high.2]), ([9.0, high.0, high.1], [1.0, high.2])]
+    };
+    let mut faces = Vec::new();
+    for step in 0..STEPS_X_Y {
+        // The top riser is on the side (z = 0), the lowest one the farthest.
+        let z = (STEPS_X_Y - 1 - step) as f32 * depth;
+        let top = (step + 1) as f32 * rise;
+        faces.push(face((step as f32 * rise, z, 0.0), (top, z, 0.25)));
+        // The last tread is the ground of the high tile.
+        if step + 1 < STEPS_X_Y {
+            faces.push(face((top, z, 0.25), (top, z - depth, 0.5)));
+        }
+    }
+    let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &faces)?;
+    piece.origin = STAIR_MARK;
+    Ok(piece)
+}
+
 /// True when a group of vertices of a mesh is the stairs of one tile.
 pub(super) fn is_stair(material: &str, (low, high): ([f32; 3], [f32; 3])) -> bool {
     let (x, z) = (high[0] - low[0], high[2] - low[2]);
-    material == MATERIAL && (x.max(z) - 18.0).abs() < 0.5 && (x.min(z) - RUN * 18.0).abs() < 0.5 && (high[1] - low[1] - LEVEL).abs() < 0.5
+    material == self::material() && (x.max(z) - 18.0).abs() < 0.5 && (x.min(z) - RUN * 18.0).abs() < 0.5 && (high[1] - low[1] - LEVEL).abs() < 0.5
 }
 
 /// The stairs of one side: where they are.
@@ -111,7 +157,7 @@ impl Stair {
     pub(super) fn ground(&self) -> [[[f32; 3]; 3]; 4] {
         let (mx, mz) = super::cliff::middle(self.side);
         let (out, along) = ((self.out.0 as f32, self.out.1 as f32), (self.out.1 as f32, -self.out.0 as f32));
-        let point = |across: f32, side: f32, level: i32| [-360.0 + 18.0 * (mx + out.0 * across + along.0 * side), level as f32 * LEVEL, -360.0 + 18.0 * (mz + out.1 * across + along.1 * side)];
+        let point = |across: f32, side: f32, level: i32| [-360.0 + 18.0 * (mx + out.0 * across + along.0 * side), level as f32 * LEVEL + ground_zero(), -360.0 + 18.0 * (mz + out.1 * across + along.1 * side)];
         let quad = |from: f32, from_level: i32, to: f32, to_level: i32| {
             let (a, b, c, d) = (point(from, -0.5, from_level), point(to, -0.5, to_level), point(to, 0.5, to_level), point(from, 0.5, from_level));
             [[a, b, c], [a, c, d]]
@@ -166,7 +212,7 @@ impl Editor {
             };
             let step = if out.0 != 0 { (1, 0) } else { (0, 1) };
             if side.0.saturating_add(step.0) < self.grid.0 && side.1.saturating_add(step.1) < self.grid.1 {
-                found.push(Stair { instance, side: (side, step), out, level: ((c.low[1] + i.offset[1]) / LEVEL).round() as i32 });
+                found.push(Stair { instance, side: (side, step), out, level: ((c.low[1] + i.offset[1] - ground_zero()) / LEVEL).round() as i32 });
             }
         }
         found
@@ -205,7 +251,7 @@ impl Editor {
             let (x, z) = (mx + out.0 as f32 * RUN / 2.0, mz + out.1 as f32 * RUN / 2.0);
             let offset = [
                 -360.0 + 18.0 * x - (stairs.low[0] + stairs.high[0]) / 2.0,
-                a.min(b) as f32 * LEVEL - stairs.low[1],
+                a.min(b) as f32 * LEVEL + ground_zero() - stairs.low[1],
                 -360.0 + 18.0 * z - (stairs.low[2] + stairs.high[2]) / 2.0,
             ];
             self.change(|v| v.push(Instance { cluster, offset, yaw, scale: crate::edit::ONE, copy: true, deleted: false, only: None, replaces: None }))?;
@@ -252,20 +298,24 @@ mod tests {
         // The dump tells the game, and so the numbers of the archives.
         gen6_core::Dump::open(&dir).unwrap();
         let (wall, steps) = (wall_piece(&dir).unwrap(), stair_piece(&dir).unwrap());
-        assert!(is_stair(MATERIAL, (steps.low, steps.high)), "{:?} {:?}", steps.low, steps.high);
+        assert!(is_stair(material(), (steps.low, steps.high)), "{:?} {:?}", steps.low, steps.high);
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();
         let (width, _) = editor.grid;
-        let cells: HashSet<(usize, usize)> = (6..9).flat_map(|c| (19..22).map(move |r| (c, r))).collect();
-        editor.grouped(|e| e.set_level(&wall, &cells, 1, None).map(|_| ())).unwrap();
+        // Where the square is: its first column and its first row (X and Y have their flat ground elsewhere).
+        let (column, row) = if gen6_core::game::Game::current().is_x_y() { (21, 31) } else { (6, 19) };
+        let cells: HashSet<(usize, usize)> = (column..column + 3).flat_map(|c| (row..row + 3).map(move |r| (c, r))).collect();
+        // The level of the ground before: 0, or 1 in X and Y.
+        let low = editor.tile_levels()[(row + 1) * width + column + 1];
+        editor.grouped(|e| e.set_level(&wall, &cells, low + 1, None).map(|_| ())).unwrap();
 
         // Against the south side of the square.
-        assert_eq!(editor.grouped(|e| e.toggle_stairs(&steps, &wall, (7, 22), (7, 21)).map(|put| assert!(put))), Ok(()));
+        assert_eq!(editor.grouped(|e| e.toggle_stairs(&steps, &wall, (column + 1, row + 3), (column + 1, row + 2)).map(|put| assert!(put))), Ok(()));
         let found = editor.stairs();
         assert_eq!(found.len(), 1);
-        assert_eq!((found[0].tile(), found[0].out, found[0].level), ((7, 22), (0, 1), 0));
-        assert_eq!(editor.tiles[22 * width + 7] >> 24, 0);
+        assert_eq!((found[0].tile(), found[0].out, found[0].level), ((column + 1, row + 3), (0, 1), low));
+        assert_eq!(editor.tiles[(row + 3) * width + column + 1] >> 24, 0);
         // The other sides of the square keep their walls.
-        assert_eq!(editor.tiles[22 * width + 6] >> 24, 1);
+        assert_eq!(editor.tiles[(row + 3) * width + column] >> 24, 1);
 
         // Once the block is saved and opened again, they are still stairs.
         let out = std::env::temp_dir().join(format!("gen6-stairs-{}", std::process::id()));
@@ -273,9 +323,9 @@ mod tests {
         let again = Editor::from_block(crate::edit::EditableBlock::from_file(&file, 4).unwrap(), &dir, false).unwrap();
         std::fs::remove_dir_all(&out).ok();
         let saved: Vec<_> = again.stairs().iter().map(|s| (s.tile(), s.out, s.level)).collect();
-        assert_eq!(saved, vec![((7, 22), (0, 1), 0)]);
+        assert_eq!(saved, vec![((column + 1, row + 3), (0, 1), low)]);
 
-        editor.grouped(|e| e.set_level(&wall, &cells, 0, None).map(|_| ())).unwrap();
+        editor.grouped(|e| e.set_level(&wall, &cells, low, None).map(|_| ())).unwrap();
         assert!(editor.stairs().is_empty());
     }
 }

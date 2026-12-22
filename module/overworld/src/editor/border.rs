@@ -7,11 +7,31 @@ use crate::edit::{Portable, NO_ORIGIN};
 
 /// What marks the object of the border strips among the objects of a block.
 const BORDER_MARK: (usize, usize) = (NO_ORIGIN, 4);
-/// The block of Oldale Town, where the strip is taken, and the names of its material and of its picture.
+/// The block of Oldale Town, where the strip of Omega Ruby and Alpha Sapphire is taken.
 const DONOR_BLOCK: usize = 4;
-const MATERIAL: &str = "chip_grass_decolate";
-pub const BORDER_PICTURE: &str = "101to_kotoki_tsunagi";
-/// A map that has the picture of the strip (Oldale Town).
+/// A block of X and Y that has the material of the sides of its paths.
+const DONOR_BLOCK_X_Y: usize = 23;
+/// The width of the strip that the tool makes for X and Y, in game units.
+const WIDTH_X_Y: f32 = 7.2;
+/// The material of X and Y that the tool copies under a name of its own.
+const DONOR_MATERIAL_X_Y: &str = "r02_michi01b";
+/// The material of the strip.
+fn material() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "gen6_edge"
+    } else {
+        "chip_grass_decolate"
+    }
+}
+/// The picture of the strip.
+pub fn border_picture() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "r02_michi01b"
+    } else {
+        "101to_kotoki_tsunagi"
+    }
+}
+/// A map whose tileset is tried first for the pictures of the tool (Oldale Town).
 pub const BORDER_MAP: usize = 7;
 /// How far from the side the middle of the strip is, in tiles, towards the path.
 const INWARD: f32 = 0.025;
@@ -19,15 +39,23 @@ const INWARD: f32 = 0.025;
 /// True when a group of vertices of a mesh is one strip of a border: one tile long and about half a tile wide.
 pub(super) fn is_strip(material: &str, (low, high): ([f32; 3], [f32; 3])) -> bool {
     let (x, z) = (high[0] - low[0], high[2] - low[2]);
-    material == MATERIAL && (x.max(z) - 18.0).abs() < 1.0 && (6.0..13.0).contains(&x.min(z))
+    material == self::material() && (x.max(z) - 18.0).abs() < 1.0 && (6.0..13.0).contains(&x.min(z))
 }
 
 /// The strip of one side of a tile, from the south side of the path that comes into Oldale Town from the west: the grass is
 /// towards +z.
 pub fn border_piece(arc_dir: &str) -> Result<Portable, String> {
+    if gen6_core::game::Game::current().is_x_y() {
+        // The side of a path of X and Y, laid flat: the grass side of the picture towards +z.
+        let (half, side) = (9.0, WIDTH_X_Y / 2.0);
+        let face = [([-half, 0.0, side], [0.0, 0.5]), ([half, 0.0, side], [1.0, 0.5]), ([-half, 0.0, -side], [0.0, 0.0]), ([half, 0.0, -side], [1.0, 0.0])];
+        let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &[face])?;
+        piece.origin = BORDER_MARK;
+        return Ok(piece);
+    }
     let donor = Editor::new_from_game(arc_dir, DONOR_BLOCK)?;
     for (index, (_, mesh)) in donor.original.meshes.iter().enumerate() {
-        if mesh.material != MATERIAL {
+        if mesh.material != material() {
             continue;
         }
         let inside = |k: usize| {
@@ -170,7 +198,7 @@ mod tests {
         let saved = EditableBlock::from_file(&file, 4).unwrap();
         let mut again = Editor::from_block(saved, &dir, false).unwrap();
         let strips = |e: &Editor| {
-            e.meshes().iter().filter(|(_, m)| m.material == MATERIAL).flat_map(|(_, m)| crate::edit::mesh_groups(m).into_iter().map(move |g| (m, g))).filter(|(m, g)| {
+            e.meshes().iter().filter(|(_, m)| m.material == material()).flat_map(|(_, m)| crate::edit::mesh_groups(m).into_iter().map(move |g| (m, g))).filter(|(m, g)| {
                 let (mut low, mut high) = ([f32::MAX; 3], [f32::MIN; 3]);
                 for &k in g {
                     for a in 0..3 {

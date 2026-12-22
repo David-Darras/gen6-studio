@@ -22,13 +22,14 @@
 //! the window shows is what the export writes.
 
 mod border;
+mod flat;
 mod cliff;
 mod soft;
 mod stairs;
-pub use soft::{soft_piece, SOFT_PICTURE};
-pub use stairs::{stair_piece, STAIR_PICTURE};
-pub use cliff::{wall_piece, WALL_PICTURE};
-pub use border::{border_piece, BORDER_MAP, BORDER_PICTURE};
+pub use soft::{soft_piece, soft_picture};
+pub use stairs::{stair_piece, stair_picture};
+pub use cliff::{wall_piece, wall_picture};
+pub use border::{border_piece, border_picture, BORDER_MAP};
 
 use std::path::Path;
 
@@ -2439,7 +2440,7 @@ mod tests {
         let pack = crate::data::tileset_pack_with_sd(&dir, out_dir, 8).unwrap().0;
         let parts = gen6_core::bundle::split(&pack).unwrap().1;
         let pictures = crate::bch::Bch::parse(parts[crate::data::TILESET_PICTURES]).unwrap().textures().unwrap();
-        assert!(pictures.iter().any(|p| p.name == super::STAIR_PICTURE));
+        assert!(pictures.iter().any(|p| p.name == super::stair_picture()));
         let _ = std::fs::remove_dir_all(&out);
     }
 

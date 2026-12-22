@@ -6,15 +6,46 @@ use std::collections::{BTreeSet, HashSet};
 use super::{Cluster, Editor, Instance, GRASS_PART};
 use crate::edit::{Portable, NO_ORIGIN};
 
+/// True for a surface of a path of X and Y. It is ground, although its small meshes are cut into objects.
+fn is_path_x_y(material: &str) -> bool {
+    gen6_core::game::Game::current().is_x_y() && material.contains("_michi")
+}
+
 /// What marks the objects of the walls among the objects of a block: one number for each way that the two ends of a wall
 /// can be cut, from this one.
 const WALL_MARKS: usize = 10;
-/// The block where the wall is taken, and the names of its material and of its picture.
+/// The block where the wall of Omega Ruby and Alpha Sapphire is taken.
 const DONOR_BLOCK: usize = 2;
-const MATERIAL: &str = "gake_basic_side";
-pub const WALL_PICTURE: &str = "gake_01_01";
+/// A block of X and Y that has the rock of the cliffs.
+const DONOR_BLOCK_X_Y: usize = 34;
+/// The material of X and Y that the tool copies under a name of its own.
+const DONOR_MATERIAL_X_Y: &str = "cliff01";
+/// The material of the walls.
+fn material() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "gen6_cliff"
+    } else {
+        "gake_basic_side"
+    }
+}
+/// The picture of the walls.
+pub fn wall_picture() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "cliff01"
+    } else {
+        "gake_01_01"
+    }
+}
 /// The height of one level, in game units: one tile.
 pub const LEVEL: f32 = 18.0;
+/// The height of the level 0. The grounds of X and Y are one unit under the multiples of a level.
+pub(super) fn ground_zero() -> f32 {
+    if gen6_core::game::Game::current().is_x_y() {
+        -1.0
+    } else {
+        0.0
+    }
+}
 /// How far from the side the middle of a wall is, in tiles, towards the low tile: the top of the wall is then on the side.
 const OUTWARD: f32 = 0.37;
 /// The value of a tile that one cannot walk on.
@@ -27,9 +58,12 @@ const BANDS: [[(f32, f32, f32); 2]; 3] = [[(0.0, 0.94, 0.0), (2.2, 0.98, 0.0)], 
 /// The straight wall of one side of a tile, one level high: its low side is towards +z. The cliffs of the game are never
 /// straight for a whole tile, so the wall is made from the corners of one of their cross sections, taken twice.
 pub fn wall_piece(arc_dir: &str) -> Result<Portable, String> {
+    if gen6_core::game::Game::current().is_x_y() {
+        return wall_piece_x_y(arc_dir);
+    }
     let donor = Editor::new_from_game(arc_dir, DONOR_BLOCK)?;
     let missing = || "the wall of the cliff is not in its block of the game".to_string();
-    let (index, mesh) = donor.original.meshes.iter().enumerate().find(|(_, (_, m))| m.material == MATERIAL).map(|(i, (_, m))| (i, m)).ok_or_else(missing)?;
+    let (index, mesh) = donor.original.meshes.iter().enumerate().find(|(_, (_, m))| m.material == material()).map(|(i, (_, m))| (i, m)).ok_or_else(missing)?;
     // The vertex of the cross section at a height, with a place in the picture.
     let corner = |height: f32, v: f32, u: f32| {
         (0..mesh.positions.len()).find(|&k| {
@@ -76,6 +110,19 @@ pub fn wall_piece(arc_dir: &str) -> Result<Portable, String> {
     Ok(piece)
 }
 
+/// The wall of X and Y: a slope of rock and its top edge, with the upper part of the picture of their cliffs (a quarter of
+/// its height and of its width for a tile).
+fn wall_piece_x_y(arc_dir: &str) -> Result<Portable, String> {
+    let foot = 2.0 * OUTWARD * LEVEL;
+    let face = |(low, low_z, low_v): (f32, f32, f32), (high, high_z, high_v): (f32, f32, f32)| {
+        [([-9.0, low, low_z], [0.0, low_v]), ([9.0, low, low_z], [0.25, low_v]), ([-9.0, high, high_z], [0.0, high_v]), ([9.0, high, high_z], [0.25, high_v])]
+    };
+    let lip = (LEVEL - 2.0, 1.5, 0.97);
+    let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &[face((0.0, foot, 0.75), lip), face(lip, (LEVEL, 0.0, 1.0))])?;
+    piece.origin = wall_mark([0, 0]);
+    Ok(piece)
+}
+
 /// The mark of a wall with these ends (see `mitred`).
 fn wall_mark([left, right]: [i32; 2]) -> (usize, usize) {
     (NO_ORIGIN, WALL_MARKS + ((left + 1) * 3 + right + 1) as usize)
@@ -116,7 +163,7 @@ fn mitred(straight: &Portable, ends: [i32; 2]) -> Portable {
 /// True when a group of vertices of a mesh is one wall of one tile and one level.
 pub(super) fn is_wall(material: &str, (low, high): ([f32; 3], [f32; 3])) -> bool {
     let (x, z) = (high[0] - low[0], high[2] - low[2]);
-    material == MATERIAL && (17.0..46.0).contains(&x.max(z)) && (10.0..16.0).contains(&x.min(z)) && (high[1] - low[1] - LEVEL).abs() < 1.0
+    material == self::material() && (17.0..46.0).contains(&x.max(z)) && (10.0..16.0).contains(&x.min(z)) && (high[1] - low[1] - LEVEL).abs() < 1.0
 }
 
 /// True when an object is flat and its surface, seen from above, is the one of a whole tile at least.
@@ -198,8 +245,10 @@ impl Editor {
             if *part != 1 {
                 continue;
             }
+            // The paths of X and Y are small meshes, which the editor cuts into objects: they are ground too.
+            let path = is_path_x_y(&m.material);
             let is_ground = |v: usize| {
-                self.owner[mesh].get(v).copied().flatten().map_or_else(|| self.built_origin[mesh].is_some_and(|o| !self.selectable[o]), |i| self.instances[i].replaces.is_some())
+                path || self.owner[mesh].get(v).copied().flatten().map_or_else(|| self.built_origin[mesh].is_some_and(|o| !self.selectable[o]), |i| self.instances[i].replaces.is_some())
             };
             for t in m.indices.chunks_exact(3) {
                 if !t.iter().all(|&k| is_ground(k as usize)) {
@@ -231,7 +280,7 @@ impl Editor {
                 }
             }
         }
-        top.into_iter().map(|y| y.map_or(0, |y| (y / LEVEL).round() as i32)).collect()
+        top.into_iter().map(|y| y.map_or(0, |y| ((y - ground_zero()) / LEVEL).round() as i32)).collect()
     }
 
     /// Puts the ground of some tiles at a level, with what stands on them, and makes the walls around them again. The tile
@@ -272,6 +321,7 @@ impl Editor {
             })
             .collect();
         let stairs: Vec<bool> = (0..self.clusters.len()).map(|c| self.cluster_is_stair(c)).collect();
+        let paths: Vec<bool> = self.clusters.iter().map(|c| c.parts.iter().any(|&(mesh, _)| is_path_x_y(&self.original.meshes[mesh].1.material))).collect();
         let grassy: Vec<bool> = self.clusters.iter().map(|c| c.parts.iter().any(|&(mesh, _)| self.original.meshes[mesh].0 == GRASS_PART)).collect();
         self.change(|v| {
             for i in v.iter_mut().filter(|i| !i.deleted && i.replaces.is_none()) {
@@ -279,7 +329,7 @@ impl Editor {
                 let tile = |v: f32| ((v + 360.0) / 18.0).floor();
                 let (column, row) = (tile(x + i.offset[0]), tile(z + i.offset[2]));
                 let cell = (column.max(0.0) as usize, row.max(0.0) as usize);
-                if !wall && !stairs[i.cluster] && !grassy[i.cluster] && column >= 0.0 && row >= 0.0 && cells.contains(&cell) {
+                if !wall && !stairs[i.cluster] && !grassy[i.cluster] && !paths[i.cluster] && column >= 0.0 && row >= 0.0 && cells.contains(&cell) {
                     i.offset[1] += (level - before[cell.1 * width + cell.0]) as f32 * LEVEL;
                 }
             }
@@ -295,7 +345,7 @@ impl Editor {
             // A place without a whole tile takes the chosen one, else the one of the nearest place that has one.
             let nearest = || tiles.iter().min_by_key(|((c, r), _)| (c.abs_diff(column) + r.abs_diff(row), *r, *c)).map(|(_, tile)| tile);
             let Some(tile) = tiles.get(&(column, row)).or(fallback).or_else(nearest) else { continue };
-            self.stamp_tile(tile.clone(), column, row, Some(level as f32 * LEVEL))?;
+            self.stamp_tile(tile.clone(), column, row, Some(level as f32 * LEVEL + ground_zero()))?;
             levels[row * width + column] = level;
             moved += 1;
         }
@@ -347,7 +397,7 @@ impl Editor {
                 let moved = (self.clusters[cluster].low[0] + self.clusters[cluster].high[0]) / 2.0 - center[0];
                 let offset = [
                     -360.0 + 18.0 * x - center[0] + moved * (out.1 as f32 - 1.0),
-                    step as f32 * LEVEL - piece.low[1],
+                    step as f32 * LEVEL + ground_zero() - piece.low[1],
                     -360.0 + 18.0 * z - center[1] - moved * out.0 as f32,
                 ];
                 added.push(Instance { cluster, offset, yaw, scale: crate::edit::ONE, copy: true, deleted: false, only: None, replaces: None });
@@ -429,22 +479,25 @@ mod tests {
         // The dump tells the game, and so the numbers of the archives.
         gen6_core::Dump::open(&dir).unwrap();
         let wall = wall_piece(&dir).unwrap();
-        assert!(is_wall(MATERIAL, (wall.low, wall.high)), "{:?} {:?}", wall.low, wall.high);
+        assert!(is_wall(material(), (wall.low, wall.high)), "{:?} {:?}", wall.low, wall.high);
         let mut editor = Editor::new_from_game(&dir, 4).unwrap();
         let (width, _) = editor.grid;
-        // The path of Oldale Town that comes from the west: flat ground at level 0.
-        let cells: HashSet<(usize, usize)> = (6..9).flat_map(|c| (19..22).map(move |r| (c, r))).collect();
+        // Flat ground: the path of Oldale Town that comes from the west (level 0), or its place in X and Y (level 1).
+        // Where the square is: its first column and its first row (X and Y have their flat ground elsewhere).
+        let (column, row) = if gen6_core::game::Game::current().is_x_y() { (21, 31) } else { (6, 19) };
+        let cells: HashSet<(usize, usize)> = (column..column + 3).flat_map(|c| (row..row + 3).map(move |r| (c, r))).collect();
         let tiles = editor.tiles.clone();
+        let low = editor.tile_levels()[(row + 1) * width + column + 1];
         let walls = |e: &Editor| e.instances.iter().filter(|i| !i.deleted && e.clusters[i.cluster].foreign.as_ref().is_some_and(|o| is_wall_mark(o.origin))).count();
 
-        assert_eq!(editor.grouped(|e| e.set_level(&wall, &cells, 1, None).map(|n| assert_eq!(n, 9))), Ok(()));
+        assert_eq!(editor.grouped(|e| e.set_level(&wall, &cells, low + 1, None).map(|n| assert_eq!(n, 9))), Ok(()));
         let levels = editor.tile_levels();
-        assert!(cells.iter().all(|&(c, r)| levels[r * width + c] == 1));
+        assert!(cells.iter().all(|&(c, r)| levels[r * width + c] == low + 1));
         assert_eq!(walls(&editor), 12);
-        assert_eq!(editor.tiles[20 * width + 5], BLOCKED);
+        assert_eq!(editor.tiles[(row + 1) * width + column - 1], BLOCKED);
 
-        editor.grouped(|e| e.set_level(&wall, &cells, 0, None).map(|_| ())).unwrap();
+        editor.grouped(|e| e.set_level(&wall, &cells, low, None).map(|_| ())).unwrap();
         assert_eq!(walls(&editor), 0);
-        assert_eq!(editor.tiles[20 * width + 5] >> 24, tiles[20 * width + 5] >> 24);
+        assert_eq!(editor.tiles[(row + 1) * width + column - 1] >> 24, tiles[(row + 1) * width + column - 1] >> 24);
     }
 }

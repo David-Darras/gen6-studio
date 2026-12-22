@@ -23,10 +23,30 @@ use crate::edit::{EditableBlock, Portable, PortablePart, NO_ORIGIN};
 
 /// The material of the layer, made from the one of the dirt of the game.
 const MATERIAL: &str = "gen6_soil";
-/// The dirt of the game that gives its material and its picture, and a block that has it.
-const DONOR_MATERIAL: &str = "chip_soil";
-pub const SOFT_PICTURE: &str = "chip_soil_a";
-const DONOR_BLOCK: usize = 4;
+/// The dirt of the game that gives its material and its picture.
+fn donor_material() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "su_michi01"
+    } else {
+        "chip_soil"
+    }
+}
+/// The picture of the dirt.
+pub fn soft_picture() -> &'static str {
+    if gen6_core::game::Game::current().is_x_y() {
+        "su_michi01"
+    } else {
+        "chip_soil_a"
+    }
+}
+/// A block that has this dirt.
+fn donor_block() -> usize {
+    if gen6_core::game::Game::current().is_x_y() {
+        88
+    } else {
+        4
+    }
+}
 /// The group of drawing of what shows the picture behind it: the game draws it after the ground.
 const SEE_THROUGH: usize = 1;
 const SOFT_MARK: (usize, usize) = (NO_ORIGIN, 5);
@@ -42,13 +62,13 @@ const PIECE: usize = 7;
 /// The dirt of the game, ready to be the layer: its material gets the name of the layer and mixes with the ground
 /// by its opacity.
 pub fn soft_piece(arc_dir: &str) -> Result<Portable, String> {
-    let donor = Editor::new_from_game(arc_dir, DONOR_BLOCK)?;
+    let donor = Editor::new_from_game(arc_dir, donor_block())?;
     let (index, (_, mesh)) = donor
         .original
         .meshes
         .iter()
         .enumerate()
-        .find(|(_, (part, m))| *part == 1 && m.material == DONOR_MATERIAL && !m.indices.is_empty())
+        .find(|(_, (part, m))| *part == 1 && m.material == donor_material() && m.places.layout == LAYOUT && !m.indices.is_empty())
         .ok_or("the dirt is not in the block that should have it")?;
     let first: Vec<usize> = mesh.indices[..3].iter().map(|&i| i as usize).collect();
     let mut piece = donor.original.portable((NO_ORIGIN, 0), &[(index, first)], [0.0; 3], [0.0; 3])?;
@@ -246,7 +266,7 @@ mod tests {
         // The dump tells the game, and so the numbers of the archives.
         gen6_core::Dump::open(&dir).unwrap();
         let piece = soft_piece(&dir).unwrap();
-        let mut editor = Editor::new_from_game(&dir, DONOR_BLOCK).unwrap();
+        let mut editor = Editor::new_from_game(&dir, donor_block()).unwrap();
         let tiles = square(10, 14);
         editor.set_soft_path(&piece, &tiles, |_, _| 0.0).unwrap();
         assert_eq!(editor.soft_tiles(), tiles);
@@ -256,12 +276,12 @@ mod tests {
         }
         let file = std::env::temp_dir().join("gen6_soft_path.bin");
         std::fs::write(&file, editor.built.to_bytes().unwrap()).unwrap();
-        let again = EditableBlock::from_file(&file, DONOR_BLOCK).unwrap();
+        let again = EditableBlock::from_file(&file, donor_block()).unwrap();
         let mut again = Editor::from_block(again, &dir, false).unwrap();
         // Opening and saving again does not make the block grow.
         let size = again.built.compacted_pack().unwrap().len();
         std::fs::write(&file, again.built.to_bytes().unwrap()).unwrap();
-        let third = Editor::from_block(EditableBlock::from_file(&file, DONOR_BLOCK).unwrap(), &dir, false).unwrap();
+        let third = Editor::from_block(EditableBlock::from_file(&file, donor_block()).unwrap(), &dir, false).unwrap();
         assert_eq!(third.built.compacted_pack().unwrap().len(), size);
         // The order of drawing of each object is the number of its group.
         let written = third.built.compacted_pack().unwrap();

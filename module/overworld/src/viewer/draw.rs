@@ -276,8 +276,8 @@ impl Viewer {
             return Ok(strip.clone());
         }
         let strip = crate::editor::border_piece(&self.arc_dir)?;
-        let picture = crate::editor::BORDER_PICTURE.to_string();
-        let tileset = crate::events::map_tileset(&self.arc_dir, crate::editor::BORDER_MAP).ok_or("the tileset of the strip is not found")?;
+        let picture = crate::editor::border_picture().to_string();
+        let tileset = crate::data::tileset_with(&self.arc_dir, &picture).ok_or("the tileset of the strip is not found")?;
         if let Some(texture) = crate::data::tileset_textures(&self.arc_dir, tileset)?.remove(&picture) {
             self.textures.entry(picture.clone()).or_insert(texture);
         }
@@ -301,8 +301,8 @@ impl Viewer {
             Some(wall) => wall.clone(),
             None => {
                 let wall = crate::editor::wall_piece(&self.arc_dir)?;
-                let picture = crate::editor::WALL_PICTURE.to_string();
-                let tileset = crate::events::map_tileset(&self.arc_dir, crate::editor::BORDER_MAP).ok_or("the tileset of the wall is not found")?;
+                let picture = crate::editor::wall_picture().to_string();
+                let tileset = crate::data::tileset_with(&self.arc_dir, &picture).ok_or("the tileset of the wall is not found")?;
                 if let Some(texture) = crate::data::tileset_textures(&self.arc_dir, tileset)?.remove(&picture) {
                     self.textures.entry(picture).or_insert(texture);
                 }
@@ -310,7 +310,7 @@ impl Viewer {
                 wall
             }
         };
-        self.provide_picture(crate::editor::WALL_PICTURE)?;
+        self.provide_picture(crate::editor::wall_picture())?;
         Ok(wall)
     }
 
@@ -353,7 +353,7 @@ impl Viewer {
             Some(stairs) => stairs.clone(),
             None => {
                 let stairs = crate::editor::stair_piece(&self.arc_dir)?;
-                let picture = crate::editor::STAIR_PICTURE.to_string();
+                let picture = crate::editor::stair_picture().to_string();
                 let tileset = crate::data::tileset_with(&self.arc_dir, &picture).ok_or("the picture of the stairs is not found")?;
                 if let Some(texture) = crate::data::tileset_textures(&self.arc_dir, tileset)?.remove(&picture) {
                     self.textures.entry(picture).or_insert(texture);
@@ -362,7 +362,7 @@ impl Viewer {
                 stairs
             }
         };
-        self.provide_picture(crate::editor::STAIR_PICTURE)?;
+        self.provide_picture(crate::editor::stair_picture())?;
         Ok(stairs)
     }
 
@@ -381,7 +381,7 @@ impl Viewer {
 
     /// Gives to the block the picture of the strip when its tileset does not have it.
     fn provide_border_picture(&mut self) -> Result<(), String> {
-        self.provide_picture(crate::editor::BORDER_PICTURE)
+        self.provide_picture(crate::editor::border_picture())
     }
 
     /// Gives to the block a picture of the tileset of Oldale Town when its own tileset does not have it.
@@ -442,7 +442,7 @@ impl Viewer {
             let mut tiles = self.editor.soft_tiles();
             tiles.extend(cells.iter().copied());
             let plain = self.plain_value();
-            self.provide_picture(crate::editor::SOFT_PICTURE).and_then(|()| {
+            self.provide_picture(crate::editor::soft_picture()).and_then(|()| {
                 self.editor.grouped(|editor| {
                     for &(column, row) in cells {
                         // A path has no tall grass, nor its encounters.
