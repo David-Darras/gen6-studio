@@ -21,10 +21,14 @@
 //! - [`table`] says which files a species and a form use for each kind of cry,
 //! - [`adpcm`] turns the 4-bit samples into 16-bit samples and back,
 //! - [`archive`] reads and writes the wave archive,
-//! - [`sound`] reads and writes WAV files and reads MP3 files.
+//! - [`sound`] reads and writes WAV files and reads MP3 files,
+//! - [`edit`] changes a sound before it becomes a cry,
+//! - [`sequence`] reads, plays and changes a sequence file.
 
 pub mod adpcm;
 pub mod archive;
+pub mod edit;
+pub mod sequence;
 pub mod sound;
 pub mod table;
 

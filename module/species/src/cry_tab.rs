@@ -19,8 +19,11 @@
 //! A cry is two files of the archive 100 (see `gen6_cry`). The studio replaces the wave archive: it writes it on the SD card as
 //! `species/cry/<file>.bin`, where the plugin reads it in place of the file of the game. Some cries share their file: a change shows for all
 //! of them.
+//!
+//! The card also plays each kind of cry as its sequence asks. "Edit sound" opens the editor (see [`editor`]).
 
 use gen6_core::{Dump, Garc, SdCard};
+use gen6_cry::sequence::Sequence;
 use gen6_cry::table::{self, Voice, KINDS};
 use gen6_cry::{archive, sound, Sound, ARCHIVE};
 use gen6_ui::theme::color;
@@ -28,6 +31,8 @@ use gen6_ui::{egui, widget, Session};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+
+mod editor;
 
 /// The place of the wave archive of a cry on the SD card: the plugin reads it in place of the file of the game.
 pub fn cry_path(file: u32) -> String {
@@ -69,6 +74,8 @@ pub struct CryTab {
     wav: bool,
     /// Asks the user for a sound file: None is the file window of the system (the tests give a file without it).
     pick: Option<fn() -> Option<std::path::PathBuf>>,
+    /// The editor, when it is open.
+    editor: Option<editor::Editor>,
 }
 
 /// Plays a sound in a thread of its own (the audio stream cannot move between threads). The flag stops it.
@@ -95,12 +102,12 @@ impl CryTab {
         self.shown = None;
     }
 
-    /// The wave archive as the user sees it: the changes first, then the SD card, then the file of the game.
+    /// A file of the archive (a wave archive or a sequence) as the user sees it: the changes first, then the SD card, then the file of the game.
     fn current(&mut self, sd: Option<&SdCard>, file: u32) -> Option<Vec<u8>> {
         if let Some(bytes) = self.pending.get(&file) {
             return Some(bytes.clone());
         }
-        if let Some(bytes) = sd.and_then(|sd| sd.read(&cry_path(file))).filter(|bytes| archive::read_archive(bytes).is_ok()) {
+        if let Some(bytes) = sd.and_then(|sd| sd.read(&cry_path(file))).filter(|bytes| archive::read_archive(bytes).is_ok() || Sequence::read(bytes).is_ok()) {
             self.from_card.insert(file);
             return Some(bytes);
         }
@@ -151,6 +158,7 @@ impl CryTab {
     pub fn forget(&mut self) {
         self.shown = None;
         self.from_card.clear();
+        self.editor = None;
     }
 
     /// Draws the card.
@@ -174,11 +182,16 @@ impl CryTab {
             if !same {
                 self.shown = bytes.as_ref().and_then(|bytes| archive::read_archive(bytes).ok().map(|sound| (file, bytes.clone(), sound)));
             }
+            // The sequences of the species: they are read so that the card knows which ones changed.
+            let sequences = Self::sequences(species, form);
+            for sequence in &sequences {
+                self.current(sd, *sequence);
+            }
             ui.horizontal(|ui| {
                 ui.label(widget::title("Cry"));
-                if self.pending.contains_key(&file) {
+                if self.pending.contains_key(&file) || sequences.iter().any(|sequence| self.pending.contains_key(sequence)) {
                     widget::badge(ui, "Not saved", color::amber());
-                } else if self.from_card.contains(&file) {
+                } else if self.from_card.contains(&file) || sequences.iter().any(|sequence| self.from_card.contains(sequence)) {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 }
             });
@@ -231,10 +244,12 @@ impl CryTab {
                         });
                     }
                 }
-                let changed = self.pending.contains_key(&file) || self.from_card.contains(&file);
-                ui.add_enabled_ui(changed, |ui| {
+                let files: Vec<u32> = std::iter::once(file).chain(sequences.iter().copied()).filter(|file| self.pending.contains_key(file) || self.from_card.contains(file)).collect();
+                ui.add_enabled_ui(!files.is_empty(), |ui| {
                     if widget::button(ui, "Reset") {
-                        self.status = Some(self.reset(sd, file));
+                        for file in &files {
+                            self.status = Some(self.reset(sd, *file));
+                        }
                         if own.is_some() && self.status.as_ref().is_some_and(|(ok, _)| *ok) {
                             self.status = Some((true, "The cry of this species is gone.".to_string()));
                         }
@@ -245,12 +260,28 @@ impl CryTab {
                 if widget::button(ui, "Export") {
                     self.status = Some(self.export(species, form));
                 }
-                let combo = gen6_ui::menu::ComboBox::from_id_salt("cry_export_format").width(52.0).selected_text(if !self.wav { "MP3" } else { "WAV" }).show_ui(ui, |ui| {
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("cry_export_format").width(68.0).selected_text(if !self.wav { "MP3" } else { "WAV" }).show_ui(ui, |ui| {
                     gen6_ui::widget::menu_value(ui, &mut self.wav, true, "WAV");
                     gen6_ui::widget::menu_value(ui, &mut self.wav, false, "MP3");
                 });
                 gen6_ui::focus::combo_arrows(ui, &combo.response, &mut self.wav, &[true, false]);
+                ui.add_enabled_ui(self.shown.is_some(), |ui| {
+                    if widget::button(ui, "Edit sound") {
+                        self.open_editor(sd, species, form, file);
+                    }
+                });
             });
+            if own.is_none() {
+                ui.horizontal_wrapped(|ui| {
+                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                    ui.label(widget::hint("In the game")).on_hover_text("Plays each kind of cry as its sequence asks: close to what the game plays.");
+                    for (kind, name) in KINDS.iter().enumerate() {
+                        if widget::button(ui, *name) {
+                            self.play_kind(sd, species, form, kind);
+                        }
+                    }
+                });
+            }
             if let Some((ok, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
             }
@@ -292,6 +323,7 @@ impl CryTab {
         }
         self.pending.insert(file, built);
         self.shown = None;
+        self.editor = None;
         Ok(format!("{} is the cry now ({:.2} seconds).", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(), made.seconds()))
     }
 

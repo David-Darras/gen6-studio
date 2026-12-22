@@ -2704,6 +2704,7 @@ impl Module for Species {
             ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(EXAMPLES_ID), shared));
         }
         match (self.tab, self.data.as_mut()) {
+            (0, Some(_)) if self.cry_tab.editing(self.species, self.form) => self.cry_tab.editor_ui(ui, session),
             (0, Some(_)) => {
                 // The data leaves the page while the tab is drawn: the icon card can read the files again.
                 if let Some(mut data) = self.data.take() {
