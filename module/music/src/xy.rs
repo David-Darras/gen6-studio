@@ -31,6 +31,66 @@ use std::path::Path;
 /// The rate of the streams of the game.
 pub const RATE: u32 = 32728;
 
+/// The English name of a music of X and Y, from its label in the sound archive: its words, with the kind of place in full.
+pub fn music_name(label: &str) -> String {
+    let rest = label.strip_prefix("STRM_").unwrap_or(label);
+    let rest = rest.strip_prefix("BGM_").or_else(|| rest.strip_prefix("ME_")).unwrap_or(rest);
+    let words: Vec<String> = rest
+        .split('_')
+        .enumerate()
+        .map(|(at, word)| match (at, word) {
+            (0, "T") => "Town".to_string(),
+            (0, "C") => "City".to_string(),
+            (0, "R") => "Route".to_string(),
+            (0, "D") => "Dungeon".to_string(),
+            (0, "VS") => "Battle".to_string(),
+            (_, word) if word.len() < 2 => word.to_string(),
+            _ => word.chars().take(1).chain(word.chars().skip(1).flat_map(char::to_lowercase)).collect(),
+        })
+        .collect();
+    words.join(" ")
+}
+
+/// The numbers that the maps of X and Y give to musics that only these games have: their names are not known.
+const MAP_ONLY: &[u32] = &[38, 39, 49, 70, 71, 72, 97, 98, 132, 134, 168];
+
+/// The musics that a map of X or Y can have: the id and the name. `sound` is the folder `sound` of the dump. The names of the
+/// list of the ids are the ones of Omega Ruby and Alpha Sapphire, so these come from the sound archive of X and Y.
+pub fn map_musics(sound: &Path) -> Vec<(u32, String)> {
+    let archive = std::fs::read(sound.join("xy_sound.bcsar")).ok().and_then(|bytes| Archive::parse(&bytes).ok());
+    let mut found: Vec<(u32, String)> = crate::ids::STREAMS_X_Y
+        .iter()
+        .filter(|(_, id)| id >> 16 == crate::ids::GROUP_MUSIC)
+        .map(|&(index, id)| {
+            let label = archive.as_ref().and_then(|a| a.sounds.get(usize::from(index)));
+            (id, label.map_or_else(|| "Music".to_string(), |sound| music_name(&sound.name)))
+        })
+        .collect();
+    for &number in MAP_ONLY {
+        let id = (crate::ids::GROUP_MUSIC << 16) | number;
+        if !found.iter().any(|(other, _)| *other == id) {
+            found.push((id, "Music of X and Y".to_string()));
+        }
+    }
+    found.sort_unstable();
+    found
+}
+
+/// A music of X and Y as the game plays it: its file, cut at the end of its loop, with the loop of the sound archive.
+pub fn read_music(bytes: &[u8], loop_frames: Option<(u32, u32)>) -> Result<Music, String> {
+    let mut music = decode_aac(bytes)?;
+    if let Some((start, end)) = loop_frames {
+        let end = (end as usize).min(music.frames());
+        if (start as usize) < end {
+            for channel in &mut music.channels {
+                channel.truncate(end);
+            }
+            music.loop_start = Some(start);
+        }
+    }
+    Ok(music)
+}
+
 /// The AAC frames without their check sums. The frames of X and Y have a header of 9 bytes: the 7 bytes of the header, then a check
 /// sum of 2 bytes (bit 0 of byte 1 is 0). The decoder reads only the headers of 7 bytes: the check sum is removed, the bit is set, and
 /// the length of the frame (13 bits from bit 1 of byte 3) loses 2.
@@ -169,16 +229,7 @@ pub fn pairings(oras: &Path, xy: &Path) -> Result<Vec<Pairing>, String> {
 pub fn convert(oras: &Path, xy: &Path, pairing: &Pairing) -> Result<Vec<u8>, String> {
     let read = |path: &Path| std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()));
     let template = read(&oras.join("sound").join(&pairing.target))?;
-    let mut music = decode_aac(&read(&xy.join("sound").join(&pairing.source))?)?;
-    if let Some((start, end)) = pairing.loop_frames {
-        let end = (end as usize).min(music.frames());
-        if (start as usize) < end {
-            for channel in &mut music.channels {
-                channel.truncate(end);
-            }
-            music.loop_start = Some(start);
-        }
-    }
+    let music = read_music(&read(&xy.join("sound").join(&pairing.source))?, pairing.loop_frames)?;
     let source_rate = music.rate.max(1);
     let shaped = crate::wav::resample(&bcstm::with_channels(&music, bcstm::channel_count(&template)?), RATE);
     let loop_start = music.loop_start.map(|s| (s as u64 * RATE as u64 / source_rate as u64) as u32);

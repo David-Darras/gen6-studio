@@ -51,6 +51,8 @@ struct Entry {
     jingle: bool,
     /// The number of a music that the user added: see [`custom`].
     custom: Option<u16>,
+    /// The loop of a music of X and Y, from the sound archive: the file has none.
+    loop_frames: Option<(u32, u32)>,
 }
 
 impl Entry {
@@ -58,6 +60,8 @@ impl Entry {
     fn title(&self) -> String {
         match self.custom {
             Some(_) => self.name.clone(),
+            // A music that only X and Y have: its number is not known.
+            None if self.id == 0 => self.name.clone(),
             None => format!("{} ({})", self.name, self.id & 0xFFFF),
         }
     }
@@ -141,12 +145,19 @@ pub struct MusicPage {
 /// Reads the list of the musics and the jingles of the dump.
 fn read_entries(folder: &Path) -> Result<Vec<Entry>, String> {
     let archive = Archive::parse(&std::fs::read(folder.join(gen6_core::game::Game::sound_archive())).map_err(|e| format!("{}: {e}", gen6_core::game::Game::sound_archive()))?)?;
+    let x_y = gen6_core::game::Game::current().is_x_y();
+    let places: &[(u16, u32)] = if x_y { ids::STREAMS_X_Y } else { &ids::STREAMS };
     let mut entries = Vec::new();
     for sound in archive.sounds.iter().filter(|s| s.kind == Kind::Stream) {
         let Place::External(file) = &sound.place else { continue };
-        let Some(&(_, id)) = ids::STREAMS.iter().find(|(index, _)| *index as usize == sound.index) else { continue };
-        let jingle = id >> 16 == ids::GROUP_JINGLE;
-        let name = if jingle {
+        let id = places.iter().find(|(index, _)| *index as usize == sound.index).map(|&(_, id)| id);
+        // X and Y have musics that the list of the ids does not have: they are listed by their names.
+        let Some(id) = id.or(x_y.then_some(0)) else { continue };
+        let jingle = if id == 0 { file.starts_with("me_") } else { id >> 16 == ids::GROUP_JINGLE };
+        // The names of the list of the ids are the ones of the places of Omega Ruby and Alpha Sapphire.
+        let name = if x_y {
+            crate::xy::music_name(&sound.name)
+        } else if jingle {
             "Jingle".to_string()
         } else {
             match names::MUSIC_NAMES.get((id & 0xFFFF) as usize) {
@@ -154,7 +165,7 @@ fn read_entries(folder: &Path) -> Result<Vec<Entry>, String> {
                 _ => "Music".to_string(),
             }
         };
-        entries.push(Entry { name, id, file: file.clone(), shared: 0, jingle, custom: None });
+        entries.push(Entry { name, id, file: file.clone(), shared: 0, jingle, custom: None, loop_frames: sound.loop_frames });
     }
     // One row for each name: the sounds that share a file keep their own name, and the count tells it.
     let counts: Vec<usize> = entries.iter().map(|e| entries.iter().filter(|o| o.file == e.file).count()).collect();
@@ -187,7 +198,12 @@ pub(crate) fn play(music: &Music) -> Arc<AtomicBool> {
 }
 
 /// The sound as the game will play it: the file of the SD card, else the file of the game.
-fn read_current(folder: &Path, sd: Option<&SdCard>, file: &str) -> (Result<Music, String>, bool) {
+fn read_current(folder: &Path, sd: Option<&SdCard>, entry: &Entry) -> (Result<Music, String>, bool) {
+    let file = entry.file.as_str();
+    // X and Y: AAC files of the game, which the studio does not replace.
+    if file.ends_with(".aac") {
+        return (std::fs::read(folder.join(file)).map_err(|e| format!("{file}: {e}")).and_then(|bytes| crate::xy::read_music(&bytes, entry.loop_frames)), false);
+    }
     if let Some(bytes) = sd.and_then(|sd| std::fs::read(sd.bgm_folder().join(file)).ok()) {
         if let Ok(music) = bcstm::decode(&bytes) {
             return (Ok(music), true);
@@ -225,8 +241,10 @@ impl MusicPage {
     fn read_custom(&mut self, sd: &SdCard) {
         let chosen = self.selected.and_then(|i| self.entries.get(i)).and_then(|e| e.custom);
         self.entries.retain(|e| e.custom.is_none());
-        for music in custom::list(sd) {
-            self.entries.push(Entry { name: music.name, id: custom::id(music.number), file: custom::file(music.number), shared: 1, jingle: false, custom: Some(music.number) });
+        // X and Y have no music of the user.
+        let custom = if gen6_core::game::Game::current().is_x_y() { Vec::new() } else { custom::list(sd) };
+        for music in custom {
+            self.entries.push(Entry { name: music.name, id: custom::id(music.number), file: custom::file(music.number), shared: 1, jingle: false, custom: Some(music.number), loop_frames: None });
         }
         if let Some(number) = chosen {
             self.selected = self.entries.iter().position(|e| e.custom == Some(number));
@@ -294,7 +312,7 @@ impl MusicPage {
         self.stop();
         self.selected = Some(index);
         let Some(folder) = self.folder.clone() else { return };
-        let (music, from_card) = read_current(&folder, sd, &self.entries[index].file);
+        let (music, from_card) = read_current(&folder, sd, &self.entries[index]);
         if let Ok(music) = &music {
             self.loop_on = music.loop_start.is_some();
             self.loop_seconds = music.loop_start.map_or(0.0, |s| s as f32 / music.rate.max(1) as f32);
@@ -442,7 +460,7 @@ impl MusicPage {
 
     fn detail(&mut self, ui: &mut egui::Ui, sd: &SdCard) {
         let Some(index) = self.selected else {
-            if !self.effects_tab && !self.jingles {
+            if !self.effects_tab && !self.jingles && !gen6_core::game::Game::current().is_x_y() {
                 self.new_button(ui, sd);
             }
             ui.label(widget::hint("Choose a music in the list."));
@@ -514,12 +532,14 @@ impl MusicPage {
                 ui.separator();
                 let replaced = entry.custom.is_none() && sd.bgm_folder().join(&entry.file).exists();
                 // The file is written at once by an import: there is no Save.
+                // The studio writes no AAC file: the musics of X and Y are only played and exported.
+                let x_y = gen6_core::game::Game::current().is_x_y();
                 let clicks = widget::action_bar(ui, widget::ActionBar {
-                    new: (!entry.jingle).then_some(("+ New music", !busy)),
+                    new: (!entry.jingle && !x_y).then_some(("+ New music", !busy)),
                     delete: entry.custom.map(|_| !busy),
                     export: Some(true),
-                    import: Some(!busy),
-                    reset: entry.custom.is_none().then_some(replaced && !busy),
+                    import: (!x_y).then_some(!busy),
+                    reset: (entry.custom.is_none() && !x_y).then_some(replaced && !busy),
                     ..Default::default()
                 });
                 if clicks.new {
@@ -550,6 +570,9 @@ impl MusicPage {
                     widget::badge(ui, "From the romfs", color::GREEN);
                 }
             });
+            if gen6_core::game::Game::current().is_x_y() {
+                ui.label(widget::hint("The musics of X and Y are AAC files: the studio plays and exports them, and does not replace them yet."));
+            }
             let ctx = ui.ctx().clone();
             if self.import_open {
                 let (mut open, mut choose, mut close) = (true, false, false);
@@ -697,7 +720,7 @@ mod test {
     #[test]
     fn the_page_lists_the_musics_and_imports_a_wav_file() {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
-        // The page does not read the musics of X and Y yet: they are in another format.
+        // X and Y: see `the_musics_of_x_and_y_are_listed_and_read`.
         if gen6_core::Dump::open(&root).is_ok() && gen6_core::game::Game::current().is_x_y() {
             return;
         }
@@ -781,5 +804,26 @@ mod test {
         page.delete(1, &sd);
         assert!(page.entries.iter().all(|e| e.custom.is_none()));
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    /// With a dump of X or Y: the musics are listed with their names, and a music is read with its loop.
+    #[test]
+    fn the_musics_of_x_and_y_are_listed_and_read() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        gen6_core::Dump::open(&root).unwrap();
+        if !gen6_core::game::Game::current().is_x_y() {
+            return;
+        }
+        let folder = Path::new(&root).join("sound");
+        let entries = read_entries(&folder).unwrap();
+        assert_eq!(entries.len(), 225);
+        assert!(entries.iter().all(|e| !e.name.is_empty() && e.file.ends_with(".aac")));
+        let town = entries.iter().find(|e| e.title() == "Town 01 (5)").expect("the music of the first town has its number");
+        let (music, from_card) = read_current(&folder, None, town);
+        let music = music.unwrap();
+        assert!(!from_card && music.seconds() > 10.0 && music.loop_start.is_some(), "{} s", music.seconds());
+        for entry in &entries {
+            assert!(folder.join(&entry.file).is_file(), "{}", entry.file);
+        }
     }
 }

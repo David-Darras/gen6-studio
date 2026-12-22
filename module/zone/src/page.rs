@@ -74,7 +74,7 @@ pub struct ZonePage {
 
 impl Default for ZonePage {
     fn default() -> Self {
-        ZonePage { opened_for: None, store: None, error: None, zone: FIRST_ZONE, edit: None, saved: None, game: None, changed: Vec::new(), name_files: Vec::new(), game_cameras: None, places: Vec::new(), musics: lists::musics(), added_musics: Vec::new(), language: gen6_ui::language::preferred(), camera_shown: 0, status: None, reset_open: false, reset_parts: [true; 4], pending: None, history: History::default(), shared_map: Default::default() }
+        ZonePage { opened_for: None, store: None, error: None, zone: FIRST_ZONE, edit: None, saved: None, game: None, changed: Vec::new(), name_files: Vec::new(), game_cameras: None, places: Vec::new(), musics: lists::musics(None), added_musics: Vec::new(), language: gen6_ui::language::preferred(), camera_shown: 0, status: None, reset_open: false, reset_parts: [true; 4], pending: None, history: History::default(), shared_map: Default::default() }
     }
 }
 
@@ -735,6 +735,7 @@ impl Module for ZonePage {
         let now = (dump.root().to_path_buf(), sd.as_ref().map(|sd| sd.root().to_path_buf()).unwrap_or_default());
         if self.opened_for.as_ref() != Some(&now) {
             self.opened_for = Some(now);
+            self.musics = lists::musics(Some(dump.root()));
             self.open(dump, sd.as_ref());
         }
         if let Some(message) = &self.error {

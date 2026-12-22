@@ -52,8 +52,12 @@ pub fn added_musics(sd: &gen6_core::SdCard) -> Vec<(i64, String)> {
     gen6_music::custom::list(sd).into_iter().map(|m| (i64::from(gen6_music::custom::id(m.number)), format!("{} (yours)", m.name))).collect()
 }
 
-/// The musics of the game: the value in the settings of a map, and its name.
-pub fn musics() -> Vec<(i64, String)> {
+/// The musics of the game: the value in the settings of a map, and its name. `dump` is the folder of the files of the game.
+pub fn musics(dump: Option<&std::path::Path>) -> Vec<(i64, String)> {
+    if gen6_core::game::Game::current().is_x_y() {
+        let sound = dump.map(|folder| folder.join("sound")).unwrap_or_default();
+        return gen6_music::xy::map_musics(&sound).into_iter().map(|(id, name)| (i64::from(id), gen6_ui::picker::numbered((id & 0xFFFF) as usize, 0xFFFF, &name))).collect();
+    }
     let mut found: Vec<(i64, String)> = gen6_music::ids::STREAMS
         .iter()
         .filter(|(_, id)| id >> 16 == gen6_music::ids::GROUP_MUSIC)

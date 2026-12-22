@@ -1,9 +1,9 @@
-"""Adds the sound effects of X and Y to module/music/src/ids.rs.
+"""Adds the musics, the jingles and the sound effects of X and Y to module/music/src/ids.rs.
 
 Usage: python gen_music_ids_xy.py <sound archive of Omega Ruby or Alpha Sapphire> <sound archive of X or Y> <ids.rs>
 
-The ids of the sound effects are the same in the four games, the places in the sound archive are not: a sound of X and Y is the one of
-Omega Ruby and Alpha Sapphire with the same label. Only numbers are written. Run it after `gen_music_ids.py`.
+The ids of the sounds are the same in the four games, the places in the sound archive are not: a sound of X and Y is the one of
+Omega Ruby and Alpha Sapphire with the same label. A music that only X and Y have gets no id. Only numbers are written. Run it after `gen_music_ids.py`.
 """
 import re
 import struct
@@ -39,18 +39,21 @@ def labels(path):
 
 text = open(ids_file, encoding="utf-8", newline="").read()
 nl = "\r\n" if "\r\n" in text else "\n"
-text = text.split(nl + "/// The place of each sound effect in the sound archive of X and Y")[0].rstrip() + nl
-effects = text.split("pub const EFFECTS:")[1].split("];")[0]
-effects = [(int(i), int(v)) for i, v in re.findall(r"\((\d+), (\d+)\)", effects)]
+text = text.split(nl + "/// The place of each sound of X and Y")[0].rstrip() + nl
+
+
+def table(name):
+    body = text.split(f"pub const {name}:")[1].split("];")[0]
+    return [(int(i), int(v)) for i, v in re.findall(r"\((\d+), (\d+)\)", body)]
+
+
 oras = labels(oras_file)
 places = {label: i for i, label in enumerate(labels(xy_file)) if label}
-found = [(places[oras[i]], v) for i, v in effects if oras[i] in places]
-lines = [
-    "",
-    "/// The place of each sound effect in the sound archive of X and Y and its id.",
-    "pub const EFFECTS_X_Y: &[(u16, u32)] = &[",
-]
-lines += [f"    ({i}, {v})," for i, v in sorted(found)]
-lines += ["];", ""]
-open(ids_file, "w", encoding="utf-8", newline="").write(text + nl.join(lines))
-print(len(found), "effects of X and Y")
+lines = []
+for name, source, what in [("STREAMS_X_Y", "STREAMS", "music and jingle"), ("EFFECTS_X_Y", "EFFECTS", "sound effect")]:
+    found = [(places[oras[i]], v) for i, v in table(source) if oras[i] in places]
+    lines += ["", f"/// The place of each sound of X and Y in its sound archive and its id: the {what}s that have one.", f"pub const {name}: &[(u16, u32)] = &["]
+    lines += [f"    ({i}, {v})," for i, v in sorted(found)]
+    lines += ["];"]
+    print(len(found), what + "s of X and Y")
+open(ids_file, "w", encoding="utf-8", newline="").write(text + nl.join(lines) + nl)
