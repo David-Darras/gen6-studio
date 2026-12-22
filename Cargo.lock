@@ -1407,6 +1407,7 @@ version = "0.1.0"
 dependencies = [
  "gen6-core",
  "gen6-overworld",
+ "gen6-script",
  "gen6-species",
  "gen6-ui",
 ]

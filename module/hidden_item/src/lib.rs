@@ -25,8 +25,10 @@
 //! The plugin reads the files when the game starts.
 
 mod game;
+mod game_xy;
+mod script;
 
-use gen6_core::SdCard;
+use gen6_core::{Dump, SdCard};
 use gen6_ui::picker::{picker, Group};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget, Module, Session};
@@ -69,9 +71,11 @@ pub struct Tables {
 impl Tables {
     /// The tables of the game.
     pub fn game() -> Tables {
+        let x_y = gen6_core::game::Game::current().is_x_y();
+        let (hidden, random): (&[[i32; 7]], &[[i32; 11]]) = if x_y { (game_xy::HIDDEN, &[]) } else { (&game::HIDDEN, &game::RANDOM) };
         Tables {
-            hidden: game::HIDDEN.iter().map(|r| Hidden { item: r[0] as u16, map: r[1] as u16, x: r[2] as i16, height: r[3] as i16, z: r[4] as i16, respawn: r[5] as u8, placed: r[6] != 0 }).collect(),
-            random: game::RANDOM
+            hidden: hidden.iter().map(|r| Hidden { item: r[0] as u16, map: r[1] as u16, x: r[2] as i16, height: r[3] as i16, z: r[4] as i16, respawn: r[5] as u8, placed: r[6] != 0 }).collect(),
+            random: random
                 .iter()
                 .map(|r| Random { map: r[0] as u16, x: r[1] as i16, height: r[2] as i16, z: r[3] as i16, mirage: r[4] != 0, items: [r[5] as u16, r[6] as u16, r[7] as u16, r[8] as u16, r[9] as u16, r[10] as u16] })
                 .collect(),
@@ -113,13 +117,13 @@ impl Tables {
         let mut tables = Tables::game();
         for line in items.unwrap_or("").lines().filter(|l| !l.trim_start().starts_with('#')) {
             let n: Vec<i64> = line.split(',').filter_map(|f| f.trim().parse().ok()).collect();
-            if n.len() == 8 && (1..=171).contains(&n[0]) && n[1] >= 0 && n[1] <= 65535 && n[2] >= 0 && n[2] <= 65535 && (0..=127).contains(&n[6]) {
+            if n.len() == 8 && (1..=tables.hidden.len() as i64).contains(&n[0]) && n[1] >= 0 && n[1] <= 65535 && n[2] >= 0 && n[2] <= 65535 && (0..=127).contains(&n[6]) {
                 tables.hidden[n[0] as usize - 1] = Hidden { item: n[1] as u16, map: n[2] as u16, x: n[3] as i16, height: n[4] as i16, z: n[5] as i16, respawn: n[6] as u8, placed: n[7] != 0 };
             }
         }
         for line in random.unwrap_or("").lines().filter(|l| !l.trim_start().starts_with('#')) {
             let n: Vec<i64> = line.split(',').filter_map(|f| f.trim().parse().ok()).collect();
-            if n.len() == 12 && (1..=33).contains(&n[0]) && n[1] >= 0 && n[1] <= 65535 && n[6..].iter().all(|item| (0..=65535).contains(item)) {
+            if n.len() == 12 && (1..=tables.random.len() as i64).contains(&n[0]) && n[1] >= 0 && n[1] <= 65535 && n[6..].iter().all(|item| (0..=65535).contains(item)) {
                 let mut items = [0u16; 6];
                 for (slot, item) in items.iter_mut().zip(&n[6..]) {
                     *slot = *item as u16;
@@ -165,12 +169,18 @@ impl HiddenItemPage {
         self.tables != self.saved
     }
 
-    fn save(&mut self, sd: &SdCard) {
+    fn save(&mut self, sd: &SdCard, dump: Option<&Dump>) {
         let write = |path: &str, text: String, same: bool| -> Result<(), String> {
             if same { sd.remove(path).map(|_| ()) } else { sd.write(path, text.as_bytes()).map(|_| ()) }.and_then(|()| sd.mark_changed(path))
         };
         let game = Tables::game();
-        let result = write(ITEMS_PATH, self.tables.items_text(), self.tables.hidden == game.hidden).and_then(|()| write(RANDOM_PATH, self.tables.random_text(), self.tables.random == game.random));
+        let mut result = write(ITEMS_PATH, self.tables.items_text(), self.tables.hidden == game.hidden).and_then(|()| write(RANDOM_PATH, self.tables.random_text(), self.tables.random == game.random));
+        // X and Y: the game takes the item from one of its scripts, not from the table that the plugin changes.
+        if gen6_core::game::Game::current().is_x_y() {
+            let items: Vec<u16> = self.tables.hidden.iter().map(|hidden| hidden.item).collect();
+            let items_of_game = self.tables.hidden.iter().zip(&game.hidden).all(|(now, was)| now.item == was.item);
+            result = result.and_then(|()| script::write(sd, dump, &items, items_of_game));
+        }
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.tables.clone();
@@ -346,7 +356,7 @@ impl Module for HiddenItemPage {
 
     fn save_changes(&mut self, _ctx: &egui::Context, session: &mut Session) {
         if let Some(sd) = session.sd.clone() {
-            self.save(&sd);
+            self.save(&sd, session.dump.as_ref());
         }
     }
 
@@ -358,10 +368,6 @@ impl Module for HiddenItemPage {
 
     fn ui(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         ui.heading("Hidden Items");
-        if gen6_core::game::Game::current().is_x_y() {
-            widget::missing_card(ui, "The plugin does not change the hidden items of X and Y yet: their table is not described here.");
-            return;
-        }
         let Some(sd) = session.sd.clone() else {
             widget::missing_card(ui, "Choose the SD card on the Home page to change the hidden items.");
             return;
@@ -378,8 +384,11 @@ impl Module for HiddenItemPage {
         }
         self.bar(ui);
         ui.add_space(6.0);
-        widget::tabs(ui, "hidden_item_tabs", &["Hidden items", "Random hidden items"], &mut self.tab);
-        ui.add_space(6.0);
+        // X and Y have no random hidden items.
+        if !self.tables.random.is_empty() {
+            widget::tabs(ui, "hidden_item_tabs", &["Hidden items", "Random hidden items"], &mut self.tab);
+            ui.add_space(6.0);
+        }
         self.picker_ui(ui);
         self.fields_card(ui);
         self.history.track(ui, self.history_key, &mut self.tables);
@@ -413,7 +422,7 @@ mod test {
         let mut page = HiddenItemPage::default();
         page.tables.hidden[4].item = 1;
         page.tables.random[2].items[5] = 17;
-        page.save(&sd);
+        page.save(&sd, None);
         assert!(!page.changed());
         let text = String::from_utf8(sd.read(ITEMS_PATH).unwrap()).unwrap();
         assert_eq!(text.lines().count(), 2, "the header and one line");
@@ -421,7 +430,7 @@ mod test {
         assert_eq!(back, page.tables);
         // The tables of the game remove the files.
         page.tables = Tables::game();
-        page.save(&sd);
+        page.save(&sd, None);
         assert!(sd.read(ITEMS_PATH).is_none() && sd.read(RANDOM_PATH).is_none());
         let _ = std::fs::remove_dir_all(folder);
     }

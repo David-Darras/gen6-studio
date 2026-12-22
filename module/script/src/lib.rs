@@ -31,4 +31,5 @@ mod page;
 mod symbols;
 mod zone;
 
+pub use amx::Amx;
 pub use page::ScriptPage;

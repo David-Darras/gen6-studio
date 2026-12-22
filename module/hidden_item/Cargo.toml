@@ -7,6 +7,7 @@ description = "The Hidden Items page of Gen6 Studio: the hidden items and the ra
 
 [dependencies]
 gen6-core.workspace = true
+gen6-script.workspace = true
 gen6-overworld.workspace = true
 gen6-species.workspace = true
 gen6-ui.workspace = true
