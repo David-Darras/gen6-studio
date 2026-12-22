@@ -151,6 +151,55 @@ pub fn emit_commands(cmds: &mut Section, words: &[u32], fixups: &[(usize, u32, u
     (offset, words.len())
 }
 
+/// The bytes of a file of the older form (X and Y). `work` are the sizes of the memory that the game keeps for the file.
+pub fn build_old(contents: &mut Section, strs: &Strings, cmds: &Section, raw: &Section, work: (u32, u32)) -> Vec<u8> {
+    const HEADER: usize = 0x38;
+    contents.align(4);
+    let strs_off = HEADER + contents.data.len();
+    let cmds_off = (strs_off + strs.data.len() + 0xF) & !0xF;
+    let raw_off = (cmds_off + cmds.data.len() + 0x7F) & !0x7F;
+    let reloc_off = (raw_off + raw.data.len() + 0xF) & !0xF;
+    let mut out = vec![0u8; HEADER];
+    out.extend_from_slice(&contents.data);
+    out.resize(strs_off, 0);
+    out.extend_from_slice(&strs.data);
+    out.resize(cmds_off, 0);
+    out.extend_from_slice(&cmds.data);
+    out.resize(raw_off, 0);
+    out.extend_from_slice(&raw.data);
+    out.resize(reloc_off, 0);
+    let relocation = relocation_table(contents, cmds);
+    out.extend_from_slice(&relocation);
+    while out.len() % 0x80 != 0 {
+        out.push(0);
+    }
+    let mut header = Vec::with_capacity(HEADER);
+    header.extend_from_slice(b"BCH\0");
+    header.extend_from_slice(&[7, 7]);
+    header.extend_from_slice(&38669u16.to_le_bytes());
+    let lengths = [contents.data.len(), strs.data.len(), cmds.data.len(), raw.data.len(), relocation.len()];
+    for value in [HEADER, strs_off, cmds_off, raw_off, reloc_off].into_iter().chain(lengths) {
+        header.extend_from_slice(&(value as u32).to_le_bytes());
+    }
+    header.extend_from_slice(&work.0.to_le_bytes());
+    header.extend_from_slice(&work.1.to_le_bytes());
+    out[..HEADER].copy_from_slice(&header);
+    out
+}
+
+/// The table of the places that hold a pointer. The pointers inside the commands come first, as in the files of the game.
+fn relocation_table(contents: &Section, cmds: &Section) -> Vec<u8> {
+    let mut relocation: Vec<u8> = Vec::new();
+    for &(offset, kind, _) in &cmds.relocs {
+        relocation.extend_from_slice(&(((0x20 | kind) << 25) | (offset as u32 / 4)).to_le_bytes());
+    }
+    for &(offset, kind, _) in &contents.relocs {
+        let place = if kind == 1 { offset as u32 } else { offset as u32 / 4 };
+        relocation.extend_from_slice(&((kind << 25) | place).to_le_bytes());
+    }
+    relocation
+}
+
 /// The bytes of the file: the header, the contents, the strings, the commands, the raw data and the relocation table.
 pub fn build(contents: &mut Section, strs: &Strings, cmds: &Section, raw: &Section) -> Vec<u8> {
     contents.align(4);
@@ -168,15 +217,7 @@ pub fn build(contents: &mut Section, strs: &Strings, cmds: &Section, raw: &Secti
     out.resize(raw_off, 0);
     out.extend_from_slice(&raw.data);
     out.resize(reloc_off, 0);
-    // The pointers inside the commands come first, as in the files of the game.
-    let mut relocation: Vec<u8> = Vec::new();
-    for &(offset, kind, _) in &cmds.relocs {
-        relocation.extend_from_slice(&(((0x20 | kind) << 25) | (offset as u32 / 4)).to_le_bytes());
-    }
-    for &(offset, kind, _) in &contents.relocs {
-        let place = if kind == 1 { offset as u32 } else { offset as u32 / 4 };
-        relocation.extend_from_slice(&((kind << 25) | place).to_le_bytes());
-    }
+    let relocation = relocation_table(contents, cmds);
     out.extend_from_slice(&relocation);
     while out.len() % 0x80 != 0 {
         out.push(0);

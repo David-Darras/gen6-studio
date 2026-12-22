@@ -111,11 +111,3 @@ mod test {
     }
 }
 
-/// X and Y read an older form of the model files, that the tool does not write yet: a model that it makes would not load.
-pub(crate) fn check_game() -> Result<(), String> {
-    if gen6_core::game::Game::current().is_x_y() {
-        return Err("the tool cannot import a model in X and Y yet: these games read an older form of the model files".into());
-    }
-    Ok(())
-}
-

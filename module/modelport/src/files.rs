@@ -131,7 +131,7 @@ pub fn assemble(converted: &Converted, templates: &TemplatePacks, setting: &[u8]
         pc::pack(&face),
         pc::pack(&[converted.textures.clone()]),
         pc::pack(&[converted.shiny_textures.clone()]),
-        pc::pack(&[id_setting(&converted.material_names), Vec::new(), texture::write_texture_bch(ids)]),
+        pc::pack(&[id_setting(&converted.material_names), Vec::new(), texture::write_texture_bch(ids, converted.model.get(4).is_some_and(|&version| version < 0x21))]),
     ];
     let box_bytes: Vec<u8> = setting.get(12..36).ok_or("The settings are cut.")?.to_vec();
     for (template, motions) in [(&templates.battle, &converted.battle_motions), (&templates.amie, &converted.amie_motions)] {
@@ -178,7 +178,6 @@ pub fn metres_per_unit(source: &Source) -> f64 {
 /// `model_name` is the name inside the files (for example `pm0724_00`: it must differ from the names of the other models of the game),
 /// `scale` makes the model bigger or smaller. The units of the file are found by `metres_per_unit`.
 pub fn model_files(source: &Source, templates: &crate::convert::Templates, packs: &TemplatePacks, model_name: &str, scale: f64) -> Result<Vec<Vec<u8>>, String> {
-    crate::check_game()?;
     let (box_cm, height) = box_of(source);
     let scale = scale * metres_per_unit(source);
     let converted = crate::convert::convert_with(source, templates, model_name, scale, true)?;

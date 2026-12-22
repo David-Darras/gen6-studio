@@ -509,17 +509,71 @@ fn write_luts(sec: &mut Section, strs: &mut Strings, cmds: &mut Section, luts: &
     Some(luts.sets[0].0.clone())
 }
 
+/// Writes the programs that a file of X and Y carries for its materials, into the header entry 2: the ones of `template`.
+fn write_programs(sec: &mut Section, strs: &mut Strings, template: &Template, programs: &[(String, usize)]) -> Result<(), String> {
+    if programs.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<&str> = programs.iter().map(|p| p.0.as_str()).collect();
+    let dic = bch::write_dict(sec, strs, &names);
+    let list = sec.tell();
+    for _ in programs {
+        sec.u32(0);
+    }
+    sec.patch_ptr(12 * 2, 0, list as u32);
+    sec.patch(12 * 2 + 4, programs.len() as u32);
+    sec.patch_ptr(12 * 2 + 8, 0, dic as u32);
+    // The code of a program can be shared by several entries: it is written once.
+    let mut written: HashMap<usize, usize> = HashMap::new();
+    for (i, (name, entry)) in programs.iter().enumerate() {
+        let (code, length) = (template.c32(*entry), template.c32(entry + 4));
+        let at = match written.get(&code) {
+            Some(&at) => at,
+            None => {
+                let bytes = template.d.get(template.c + code..template.c + code + length).ok_or("A program of the template is cut.")?;
+                let at = sec.align(4);
+                sec.raw(bytes);
+                sec.align(4);
+                written.insert(code, at);
+                at
+            }
+        };
+        let off = sec.tell();
+        sec.patch_ptr(list + 4 * i, 0, off as u32);
+        sec.raw(&template.d[template.c + entry..template.c + entry + 0x30]);
+        for word in (0..0x30).step_by(4) {
+            match template.relocs.get(&(entry + word)) {
+                Some(_) if word == 0 => sec.patch_ptr(off, 0, at as u32),
+                Some(1) => {
+                    let text = strs.get(name);
+                    sec.patch_ptr(off + word, 1, text);
+                }
+                Some(_) => return Err(format!("Unexpected pointer in a program of the template at {word:#x}.")),
+                None => {}
+            }
+        }
+    }
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------------------------------------------- the model
+
+/// The start of the memory in the older form of the commands.
+const MEMORY_BASE: u32 = 0x0300_0000;
 
 /// The model file. `templates` are the models of the game that the materials are cloned from: the first one also gives the layout of the
 /// meshes, of the bones and of the metadata. `model_name` is the name of the model, `texture_names` the textures of the textures file
 /// (the name with `.tga` and the name in the file). `keep` is the set of the lookup table sets that the materials read, when known.
 pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &str, texture_names: &HashMap<String, String>, keep: Option<&BTreeSet<String>>, textures: &[crate::texture::Texture]) -> Result<(Vec<u8>, BTreeSet<String>), String> {
     let tpl = templates.first().ok_or("No template.")?;
+    let old = tpl.old;
+    let (stride, pictures_at, name_at) = tpl.material_places();
+    let programs = tpl.programs();
     let (mut sec, mut strs, mut cmds, mut raw) = (Section::new(), Strings::new(), Section::new(), Section::new());
     let has_luts = templates.iter().any(|t| t.c32(12 * 4 + 4) != 0);
-    let present: Vec<usize> = [0].into_iter().chain((!textures.is_empty()).then_some(3)).chain(has_luts.then_some(4)).collect();
+    let present: Vec<usize> = [0].into_iter().chain((!programs.is_empty()).then_some(2)).chain((!textures.is_empty()).then_some(3)).chain(has_luts.then_some(4)).collect();
     bch::main_header(&mut sec, &present);
+    write_programs(&mut sec, &mut strs, tpl, &programs)?;
     let luts = collect_luts(templates, keep);
     let lut_set = write_luts(&mut sec, &mut strs, &mut cmds, &luts);
     let mut used_luts: BTreeSet<String> = BTreeSet::new();
@@ -607,7 +661,7 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
     let mat_dic = bch::write_dict(&mut sec, &mut strs, &mat_names);
     let mat_lst = sec.tell();
     for _ in &model.materials {
-        sec.raw(&[0u8; 44]);
+        sec.raw(&vec![0u8; stride]);
     }
     sec.patch_ptr(model_off + 13 * 4, 0, mat_lst as u32);
     sec.patch(model_off + 14 * 4, model.materials.len() as u32);
@@ -697,6 +751,8 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         name: String,
         units: [bool; 3],
         model_name: String,
+        /// The program that draws the material.
+        program: String,
         blend: (bool, bool),
         additive: bool,
         reads: [bool; 3],
@@ -709,12 +765,13 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         let tmodel_p = tp.c32(tp.c32(0));
         let mats = tp.c32(tmodel_p + 0x34);
         for i in 0..tp.c32(tmodel_p + 0x38) {
-            let md = mats + 44 * i;
-            let slots: [Option<String>; 3] = std::array::from_fn(|k| if tp.relocs.get(&(md + 28 + 4 * k)) == Some(&1) { Some(tp.string(tp.c32(md + 28 + 4 * k))) } else { None });
+            let md = mats + stride * i;
+            let slots: [Option<String>; 3] = std::array::from_fn(|k| if tp.relocs.get(&(md + pictures_at + 4 * k)) == Some(&1) { Some(tp.string(tp.c32(md + pictures_at + 4 * k))) } else { None });
             candidates.push(Candidate {
                 place,
                 material: md,
-                name: tp.string(tp.c32(md + 40)),
+                name: tp.string(tp.c32(md + name_at)),
+                program: tp.string(tp.c32(tp.c32(md) + 0x104)),
                 units: used_units(&slots),
                 model_name: tp.string(tp.c32(tmodel_p + 33 * 4)),
                 blend: template_blend(tp, tp.c32(md)),
@@ -737,6 +794,10 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
             // vertices of a new model are white: the new model would show the lines of its eyes and none around its body.
             if cand.edge == 1 && !name.contains("Vco") {
                 s -= 30;
+            }
+            // A file of X and Y carries its programs: only the ones of the first template are there.
+            if old && !programs.iter().any(|p| p.0 == cand.program) {
+                s -= 100_000;
             }
             s += if cand.blend.1 == blend[1] { 8 } else { 0 };
             s += if cand.blend.0 == blend[0] { 4 } else { 0 };
@@ -776,7 +837,8 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
             let (texfunc_off, texfunc_cnt) = (tp.c32(tmat + 16), tp.c32(tmat + 20));
             let (param_off, param_cnt) = (tp.c32(tcontent + 0xC8), tp.c32(tcontent + 0xCC));
             let texfunc = bch::emit_commands(&mut cmds, &tp.cmd(texfunc_off, texfunc_cnt), &[]);
-            cache.insert(key, (tcontent, tp.c32(tmat + 24), tp.metadata(tp.c32(tcontent + 0x10C)), texfunc, tp.cmd(param_off, param_cnt)));
+            let tsamplers = if old { tmat + 0x18 } else { tp.c32(tmat + 24) };
+            cache.insert(key, (tcontent, tsamplers, tp.metadata(tp.c32(tcontent + 0x10C)), texfunc, tp.cmd(param_off, param_cnt)));
         }
         let (tcontent, tsamplers, tmeta, texfunc, param_words) = cache[&key].clone();
         let mut param_words = texture_sources(&texture_transform(&param_words, &uv), &sources);
@@ -793,7 +855,6 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
                 sec.patch(content + 0x0C + 0x18 * k + 4 * (j + 1), f32bits(*v));
             }
         }
-        let samplers = sec.tell();
         let mut smp = tp.d[tp.c + tsamplers..tp.c + tsamplers + 0x30].to_vec();
         // The texture mappers, 16 bytes a unit: type, wrap u, wrap v, mag, min, min lod, padding, LOD bias at 8, border color at 12.
         for (k, mapper) in mappers.iter().enumerate() {
@@ -803,7 +864,14 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
                 smp[16 * k + 12..16 * k + 16].copy_from_slice(&border.to_le_bytes());
             }
         }
-        sec.raw(&smp);
+        let md = mat_lst + stride * i;
+        if old {
+            sec.data[md + 0x18..md + 0x48].copy_from_slice(&smp);
+        } else {
+            let samplers = sec.tell();
+            sec.raw(&smp);
+            sec.patch_ptr(md + 24, 0, samplers as u32);
+        }
         for off in (0..0x110).step_by(4) {
             match tp.relocs.get(&(tcontent + off)) {
                 Some(1) => {
@@ -830,19 +898,17 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         }
         let meta_ptr = write_metadata(&mut sec, &mut strs, &tmeta);
         sec.patch_ptr(content + 0x10C, 0, meta_ptr as u32);
-        let md = mat_lst + 44 * i;
         sec.patch_ptr(md, 0, content as u32);
         sec.patch_ptr(md + 16, 2, texfunc.0 as u32);
         sec.patch(md + 20, texfunc.1 as u32);
-        sec.patch_ptr(md + 24, 0, samplers as u32);
         for k in 0..3 {
             let texture = slots[k].clone().unwrap_or_else(|| "DummyTex.tga".to_string());
             // A texture that the model does not carry is a shared one: the game resolves DummyTex, and only that.
             let at = strs.get(texture_names.get(&texture).map_or("DummyTex", |n| n.as_str()));
-            sec.patch_ptr(md + 28 + 4 * k, 1, at);
+            sec.patch_ptr(md + pictures_at + 4 * k, 1, at);
         }
         let at = strs.get(&spec.name);
-        sec.patch_ptr(md + 40, 1, at);
+        sec.patch_ptr(md + name_at, 1, at);
     }
 
     // The mesh data: the buffers, the commands and the structures of the sub-meshes.
@@ -860,7 +926,15 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         en.extend_from_slice(&uniform_block);
         en.extend_from_slice(&enable[enable.len() - 2..]);
         let base = find_word(&en, 0x200).ok_or("The attribute setup has no buffer.")?;
-        let (en_off, en_cnt) = bch::emit_commands(&mut cmds, &en, &[(base, 0xE, 0), (base + 4, 6, vb as u32)]);
+        // The word before the address of the vertices is the start of the memory: a number in the older form, a place to fill
+        // in the newer one.
+        let mut fixups = vec![(base + 4, 6, vb as u32)];
+        if old {
+            en[base] = MEMORY_BASE;
+        } else {
+            fixups.push((base, 0xE, 0));
+        }
+        let (en_off, en_cnt) = bch::emit_commands(&mut cmds, &en, &fixups);
         let (dis_off, dis_cnt) = bch::emit_commands(&mut cmds, disable, &[]);
         let layout = layouts.get(face.material.as_str()).ok_or("A draw has an unknown material.")?;
         let mut dr: Vec<u32> = vec![vertex_bools(vs_bool_base, enable, layout), 0xF02B0];
@@ -903,9 +977,10 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
     // The unused helpers of the other kinds of source (ported shaders) are not needed here.
     let _ = (multiply as fn(&Matrix, &Matrix) -> Matrix, invert as fn(&Matrix) -> Option<Matrix>);
     if !textures.is_empty() {
-        crate::texture::append_textures(&mut sec, &mut strs, &mut cmds, &mut raw, textures);
+        crate::texture::append_textures(&mut sec, &mut strs, &mut cmds, &mut raw, textures, old);
     }
-    Ok((bch::build(&mut sec, &strs, &cmds, &raw), used_luts))
+    let file = if old { bch::build_old(&mut sec, &strs, &cmds, &raw, tpl.work_sizes()) } else { bch::build(&mut sec, &strs, &cmds, &raw) };
+    Ok((file, used_luts))
 }
 
 /// The model file, written in two passes: the second one keeps only the lookup table sets that the materials read (every set weighs about

@@ -34,8 +34,9 @@ pub fn repair(model_pack: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let model = template.c32(template.c32(0));
     let materials = template.c32(model + 0x34);
     for place in 0..template.c32(model + 0x38) {
-        let md = materials + 44 * place;
-        let name = template.string(template.c32(md + 40));
+        let (stride, _, name_at) = template.material_places();
+        let md = materials + stride * place;
+        let name = template.string(template.c32(md + name_at));
         if name.ends_with("Vco") {
             continue;
         }

@@ -147,8 +147,9 @@ pub fn fit_budget_to(textures: &mut [Texture], budget: usize) {
     }
 }
 
-/// Writes the textures in the sections of a file that is being built (the dictionary 3 of the main header must be free).
-pub fn append_textures(sec: &mut Section, strs: &mut Strings, cmds: &mut Section, raw: &mut Section, textures: &[Texture]) {
+/// Writes the textures in the sections of a file that is being built (the dictionary 3 of the main header must be free). `old` is
+/// the form of the files of X and Y.
+pub fn append_textures(sec: &mut Section, strs: &mut Strings, cmds: &mut Section, raw: &mut Section, textures: &[Texture], old: bool) {
     let names: Vec<&str> = textures.iter().map(|t| t.name.as_str()).collect();
     let dic = bch::write_dict(sec, strs, &names);
     let list = sec.tell();
@@ -166,8 +167,14 @@ pub fn append_textures(sec: &mut Section, strs: &mut Strings, cmds: &mut Section
         sec.patch_ptr(list + 4 * i, 0, header as u32);
         // One list of commands for each of the three texture units.
         for (dim, kind, address_register, format_register) in [(0x82u32, 0x84u32, 0x85u32, 0x8Eu32), (0x92, 0x94, 0x95, 0x96), (0x9A, 0x9C, 0x9D, 0x9E)] {
-            let words = [((t.width as u32) << 16) | t.height as u32, 0xF0000 | dim, 0, 0x40000 | kind, 0, 0xF0000 | address_register, t.format, 0xF0000 | format_register, 0, 0, 1, 0xF023D];
-            let (offset, count) = bch::emit_commands(cmds, &words, &[(4, 5, address as u32)]);
+            let size = ((t.width as u32) << 16) | t.height as u32;
+            let (offset, count) = if old {
+                let words = [size, 0xF0000 | dim, 0, 0xF0000 | address_register, t.format, 0xF0000 | format_register, 1, 0xF023D];
+                bch::emit_commands(cmds, &words, &[(2, 4, address as u32)])
+            } else {
+                let words = [size, 0xF0000 | dim, 0, 0x40000 | kind, 0, 0xF0000 | address_register, t.format, 0xF0000 | format_register, 0, 0, 1, 0xF023D];
+                bch::emit_commands(cmds, &words, &[(4, 5, address as u32)])
+            };
             sec.ptr(2, offset as u32);
             sec.u32(count as u32);
         }
@@ -178,12 +185,16 @@ pub fn append_textures(sec: &mut Section, strs: &mut Strings, cmds: &mut Section
 }
 
 /// The file of the textures of a model (BCH). The textures are made smaller when they do not fit the limits.
-pub fn write_texture_bch(mut textures: Vec<Texture>) -> Vec<u8> {
+pub fn write_texture_bch(mut textures: Vec<Texture>, old: bool) -> Vec<u8> {
     fit_budget(&mut textures);
     let (mut sec, mut strs, mut cmds, mut raw) = (Section::new(), Strings::new(), Section::new(), Section::new());
     bch::main_header(&mut sec, &[3]);
-    append_textures(&mut sec, &mut strs, &mut cmds, &mut raw, &textures);
-    bch::build(&mut sec, &strs, &cmds, &raw)
+    append_textures(&mut sec, &mut strs, &mut cmds, &mut raw, &textures, old);
+    if old {
+        bch::build_old(&mut sec, &strs, &cmds, &raw, (0, 0))
+    } else {
+        bch::build(&mut sec, &strs, &cmds, &raw)
+    }
 }
 
 #[cfg(test)]
@@ -208,7 +219,7 @@ mod test {
     /// The file of the textures is the one that the converter in Python writes, byte for byte.
     #[test]
     fn the_file_of_the_textures_is_the_one_of_the_converter() {
-        let made = write_texture_bch(vec![texture("Eye", 16, 8, 0, 1), texture("BodyA", 64, 32, 1, 5)]);
+        let made = write_texture_bch(vec![texture("Eye", 16, 8, 0, 1), texture("BodyA", 64, 32, 1, 5)], false);
         let golden = include_bytes!("../tests/golden/two_textures.bch");
         assert_eq!(made.len(), golden.len());
         assert!(made == golden.as_slice(), "the bytes are not the golden bytes");

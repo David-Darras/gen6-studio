@@ -292,7 +292,8 @@ mod test {
         let choreography = MoveChoreography { header: bytes.clone().try_into().unwrap(), steps: vec![step], tail: Vec::new(), x_y: false, cutscene: false };
         let mut written = choreography.to_bytes();
         written.extend_from_slice(&(-1i32).to_le_bytes());
-        let read = MoveChoreography::parse(&written).unwrap();
+        // The bytes are the ones of Omega Ruby and Alpha Sapphire, whatever the open game.
+        let read = MoveChoreography::parse_numbered(&written, false).unwrap();
         assert_eq!(read.steps.len(), 1);
         assert_eq!(read.steps[0].value(&kind.params[0]), Value::Int(123));
         assert_eq!(read.to_bytes(), written);
