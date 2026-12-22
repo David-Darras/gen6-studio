@@ -232,15 +232,16 @@ impl<'a> Bch<'a> {
         if data.get(..4) != Some(b"BCH\0") {
             return Err("not a BCH file".into());
         }
+        let layout = gen6_core::model::Layout::of(data);
         Ok(Bch {
             data,
             content: u32_at(data, 8)? as usize,
             strings: u32_at(data, 12)? as usize,
             commands: u32_at(data, 16)? as usize,
             raw_data: u32_at(data, 20)? as usize,
-            strings_length: u32_at(data, 36)? as usize,
-            relocation: u32_at(data, 28)? as usize,
-            relocation_length: u32_at(data, 52)? as usize,
+            strings_length: u32_at(data, layout.strings_length)? as usize,
+            relocation: u32_at(data, layout.relocation)? as usize,
+            relocation_length: u32_at(data, layout.relocation_length)? as usize,
             width_conflicts: std::cell::Cell::new(0),
             conflict_notes: std::cell::RefCell::new(Vec::new()),
         })
@@ -318,13 +319,14 @@ impl<'a> Bch<'a> {
             .collect();
 
         let material_table = self.content + self.u32(model + 0x34)? as usize;
+        let layout = gen6_core::model::Layout::of(self.data);
         // A material has three places for a picture. A place can hold a
         // dummy picture that the game replaces at run time (for example the
         // picture of a projected shadow), so the first real one is taken.
         let texture_names: Vec<String> = (0..material_count)
             .map(|i| {
                 (0..3)
-                    .filter_map(|unit| self.u32(material_table + 0x2c * i + 0x1c + 4 * unit).ok())
+                    .filter_map(|unit| self.u32(material_table + layout.material_size * i + layout.material_pictures + 4 * unit).ok())
                     .filter(|&offset| offset != 0)
                     .map(|offset| self.text_at(self.strings + offset as usize))
                     .find(|name| !name.is_empty() && !name.contains("dummy"))

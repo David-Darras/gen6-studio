@@ -129,10 +129,18 @@ struct Builder {
     added: Vec<u32>,
 }
 
+/// True for a model file in the form of X and Y (see `gen6_core::model::Layout`).
+fn is_older_form(part: &[u8]) -> bool {
+    gen6_core::model::Layout::of(part).raw_second.is_none()
+}
+
 impl Builder {
     fn new(part: &[u8]) -> Result<Builder, String> {
         if part.get(..4) != Some(b"BCH\0") || part.len() < 0x44 {
             return Err("not a model file".into());
+        }
+        if is_older_form(part) {
+            return Err("the tool cannot add to the models of X and Y yet: it can only change what they have".into());
         }
         let (raw_ext, reloc) = (read(part, 24), read(part, 28));
         if raw_ext != reloc || read(part, 48) != 0 {
@@ -842,6 +850,10 @@ const RAW_KINDS: [u8; 4] = [0x26, INDEX16, INDEX8, 0x2e];
 /// leaves the old one, and the game has little room for a block. None when nothing can be taken away, or when the
 /// file points into its raw data in a way that the tool does not know.
 pub fn compact(part: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    // The tool cannot add to these files: they have no data to take away.
+    if is_older_form(part) {
+        return Ok(None);
+    }
     let b = Builder::new(part)?;
     // The data that is drawn from: where it starts in the raw data, and its length.
     let mut used: std::collections::BTreeMap<usize, usize> = Default::default();

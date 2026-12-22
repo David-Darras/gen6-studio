@@ -3001,7 +3001,11 @@ impl Viewer {
         let usable = |slot: &usize| events::is_block(usize::from(layout.ids[*slot]));
         let slots = 0..layout.ids.len();
         // The first block that the map has most of, else the first one where it has a part.
-        let owned = slots.clone().filter(usable).find(|&slot| events_view::map_of_cell(&layout, slot % layout.width, slot / layout.width) == Some(map));
+        // Of these blocks, one with events of the map comes first: the others can be only the grass around a town.
+        let lived = crate::events::blocks_of_map(&self.arc_dir, matrix, map);
+        let of_map = |slot: &usize| events_view::map_of_cell(&layout, slot % layout.width, slot / layout.width) == Some(map);
+        let owned = slots.clone().filter(usable).find(|slot| of_map(slot) && lived.contains(&usize::from(layout.ids[*slot])));
+        let owned = owned.or_else(|| slots.clone().filter(usable).find(of_map));
         let owned = owned.or_else(|| events_view::map_extent(&layout, map).map(|((column, row), _)| row * layout.width + column).filter(usable));
         let Some(slot) = owned.or_else(|| slots.clone().find(usable)) else { return };
         let block = usize::from(layout.ids[slot]);

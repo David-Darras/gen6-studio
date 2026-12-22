@@ -235,6 +235,7 @@ pub struct Model {
 /// A model file in memory, with the places of its parts.
 pub(crate) struct File<'a> {
     pub(crate) data: &'a [u8],
+    pub(crate) layout: Layout,
     pub(crate) content: usize,
     strings: usize,
     pub(crate) commands: usize,
@@ -244,6 +245,31 @@ pub(crate) struct File<'a> {
     /// The kind of each word of the commands that the table of places marks (0x27 and 0x28 give the width of the
     /// indices), by the place of the word from the start of the commands.
     marked: HashMap<usize, u8>,
+}
+
+/// Where the header and the table of the materials of a model file have their fields. The files of X and Y have the older
+/// form: a shorter header (no second block of raw data) and longer materials.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Layout {
+    /// The word of the header that gives the second block of raw data.
+    pub raw_second: Option<usize>,
+    pub relocation: usize,
+    pub strings_length: usize,
+    pub relocation_length: usize,
+    /// The size of a material of a model.
+    pub material_size: usize,
+    /// Where the places of the names of the three pictures start in a material.
+    pub material_pictures: usize,
+}
+
+impl Layout {
+    pub fn of(data: &[u8]) -> Layout {
+        if data.get(4).is_some_and(|&version| version < 0x21) {
+            Layout { raw_second: None, relocation: 24, strings_length: 32, relocation_length: 44, material_size: 0x58, material_pictures: 0x48 }
+        } else {
+            Layout { raw_second: Some(24), relocation: 28, strings_length: 36, relocation_length: 52, material_size: 0x2c, material_pictures: 0x1c }
+        }
+    }
 }
 
 /// True for a kind of the table of places that marks an address in the second block of raw data (it starts at the word at
@@ -257,13 +283,15 @@ impl<'a> File<'a> {
         if data.get(..4) != Some(b"BCH\0") {
             return Err("This is not a model file.".into());
         }
-        let mut file = File { data, content: 0, strings: 0, commands: 0, raw: 0, raw_second: 0, marked: HashMap::new() };
+        let mut file = File { data, layout: Layout::of(data), content: 0, strings: 0, commands: 0, raw: 0, raw_second: 0, marked: HashMap::new() };
         file.content = file.u32(8)? as usize;
         file.strings = file.u32(12)? as usize;
         file.commands = file.u32(16)? as usize;
         file.raw = file.u32(20)? as usize;
-        file.raw_second = file.u32(24)? as usize;
-        let (table, length) = (file.u32(28)? as usize, file.u32(52)? as usize);
+        if let Some(at) = file.layout.raw_second {
+            file.raw_second = file.u32(at)? as usize;
+        }
+        let (table, length) = (file.u32(file.layout.relocation)? as usize, file.u32(file.layout.relocation_length)? as usize);
         for entry in 0..length / 4 {
             let value = file.u32(table + 4 * entry)?;
             let kind = (value >> 25) as u8;
@@ -731,18 +759,19 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
     let material_table = content + file.u32(model + 0x34)? as usize;
     let name_table = content + file.u32(model + 0x3c)? as usize;
     let tables = crate::gpu::Tables::read(&file);
+    let (stride, pictures) = (file.layout.material_size, file.layout.material_pictures);
     let mut materials = Vec::with_capacity(material_count);
     for i in 0..material_count {
         let name = file.name(file.u32(name_table + 12 * (i + 1) + 8)?);
         let (unit, texture) = (0..3)
-            .filter_map(|unit| file.u32(material_table + 0x2c * i + 0x1c + 4 * unit).ok().map(|offset| (unit, offset)))
+            .filter_map(|unit| file.u32(material_table + stride * i + pictures + 4 * unit).ok().map(|offset| (unit, offset)))
             .filter(|&(_, offset)| offset != 0)
             .map(|(unit, offset)| (unit, file.name(offset)))
             .find(|(_, name)| !name.is_empty() && !name.to_lowercase().contains("dummy"))
             .unwrap_or((0, String::new()));
         // The values of the material: at its start the place of a block of 0x110 bytes, where the three
         // texture coordinates start at 0x0c (24 bytes each: 4 of flags, the scale, the rotation, the translation).
-        let block = content + file.u32(material_table + 0x2c * i)? as usize + 0x0c + 24 * unit;
+        let block = content + file.u32(material_table + stride * i)? as usize + 0x0c + 24 * unit;
         let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
         let (scale, translation) = match (file.vec3(block + 4), file.f32(block + 16), file.f32(block + 20)) {
             (Ok(s), Ok(tx), Ok(ty)) => ([finite(s[0]), finite(s[1])], [finite(tx), finite(ty)]),
@@ -750,23 +779,23 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
         };
         // The way the picture is used is in a block of 16 bytes for each of the 3 pictures: the byte 1 is the wrap
         // horizontally and the byte 2 vertically.
-        let sampler = content + file.u32(material_table + 0x2c * i + 0x18)? as usize + 16 * unit;
+        let sampler = content + file.u32(material_table + stride * i + 0x18)? as usize + 16 * unit;
         let wrap = match (file.data.get(sampler + 1), file.data.get(sampler + 2)) {
             (Some(&s), Some(&t)) => [s, t],
             _ => [2, 2],
         };
         // The second word of the values holds the flags of the material.
-        let flags = file.u32(content + file.u32(material_table + 0x2c * i)? as usize + 4).unwrap_or(0);
-        let params = content + file.u32(material_table + 0x2c * i)? as usize;
+        let flags = file.u32(content + file.u32(material_table + stride * i)? as usize + 4).unwrap_or(0);
+        let params = content + file.u32(material_table + stride * i)? as usize;
         let units = std::array::from_fn(|unit| {
-            let offset = file.u32(material_table + 0x2c * i + 0x1c + 4 * unit).unwrap_or(0);
+            let offset = file.u32(material_table + stride * i + pictures + 4 * unit).unwrap_or(0);
             let name = if offset == 0 { String::new() } else { file.name(offset) };
             let transform = params + 0x0c + 24 * unit;
             let (scale, translation) = match (file.vec3(transform + 4), file.f32(transform + 16), file.f32(transform + 20)) {
                 (Ok(s), Ok(tx), Ok(ty)) => ([finite(s[0]), finite(s[1])], [finite(tx), finite(ty)]),
                 _ => ([1.0, 1.0], [0.0, 0.0]),
             };
-            let sampler = content + file.u32(material_table + 0x2c * i + 0x18).unwrap_or(0) as usize + 16 * unit;
+            let sampler = content + file.u32(material_table + stride * i + 0x18).unwrap_or(0) as usize + 16 * unit;
             let wrap = match (file.data.get(sampler + 1), file.data.get(sampler + 2)) {
                 (Some(&s), Some(&t)) => [s, t],
                 _ => [2, 2],
@@ -1568,6 +1597,8 @@ mod test {
         const TABLE: usize = 0x140;
         let mut data = vec![0u8; TABLE + 4];
         data[..4].copy_from_slice(b"BCH\0");
+        // The version of the files of Omega Ruby and Alpha Sapphire: the older files have their fields in other places.
+        data[4] = 0x21;
         let mut set = |at: usize, value: u32| data[at..at + 4].copy_from_slice(&value.to_le_bytes());
         for (at, value) in [(8, CONTENT), (12, STRINGS), (16, COMMANDS), (20, RAW), (24, SECOND), (28, TABLE), (52, 4)] {
             set(at, value as u32);
