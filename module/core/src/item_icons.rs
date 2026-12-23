@@ -150,6 +150,12 @@ pub fn file_of(item: usize) -> Option<usize> {
     table.get(item).copied().filter(|&file| file != none).map(|file| file as usize)
 }
 
+/// The file of X and Y for a file of the pictures of Omega Ruby and Alpha Sapphire (the numbers of the packs): the one of the
+/// same item, when X and Y have the item.
+pub fn x_y_file(oras: u16) -> Option<u16> {
+    ICON_FILES.iter().zip(ICON_FILES_X_Y.iter()).find(|&(&from, &to)| from == oras && from != NO_ICON && to != NO_ICON_X_Y).map(|(_, &to)| to)
+}
+
 /// The RGBA pixels of a picture file (compressed or not).
 pub fn decode(bytes: &[u8]) -> Result<Vec<u8>, String> {
     crate::clim::decode_sized(bytes, SIZE, SIZE)

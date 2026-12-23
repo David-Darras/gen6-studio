@@ -75,6 +75,39 @@ fn engine_ready(file: usize, bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
 }
 
 
+/// What the conversion of a model to the form of X and Y takes from the game: the models that lend their materials, the shadow
+/// model, the motion packs and the face animations. The species is Pikachu.
+struct OlderTemplates {
+    templates: gen6_modelport::convert::Templates,
+    packs: gen6_modelport::files::TemplatePacks,
+}
+
+impl OlderTemplates {
+    fn read(archive: &Garc, list: &[u8]) -> Result<OlderTemplates, String> {
+        let file = |species: u32, file: usize| -> Result<Vec<u8>, String> {
+            let at = (species as usize - 1) * 4;
+            let first = list.get(at..at + 2).map(|b| usize::from(u16::from_le_bytes([b[0], b[1]]))).ok_or("The list of the models is cut.")?;
+            game_file(archive, gen6_core::game::Game::model_file(first) + file).ok_or_else(|| format!("The model of the species {species} is cut."))
+        };
+        const TEMPLATE: u32 = 25;
+        let pool = gen6_modelport::convert::POOL.iter().map(|&species| file(species, 0)).collect::<Result<Vec<_>, _>>()?;
+        let (face, battle, amie) = (file(TEMPLATE, 1)?, file(TEMPLATE, 5)?, file(TEMPLATE, 6)?);
+        let templates = gen6_modelport::convert::Templates::open(&file(TEMPLATE, 0)?, &pool, &battle, &amie)?;
+        let packs = gen6_modelport::files::TemplatePacks { face, battle, amie, setting: file(TEMPLATE, 7)? };
+        Ok(OlderTemplates { templates, packs })
+    }
+}
+
+/// The 8 files of a model of a pack as the open game reads them: X and Y take their own form of the files.
+fn for_game(files: Vec<Vec<u8>>, older: Option<&OlderTemplates>, name: &str) -> Result<Vec<Vec<u8>>, String> {
+    let Some(older) = older else { return Ok(files) };
+    let is_older = files.first().and_then(|pack| gen6_modelport::pc::entries(pack).ok()).and_then(|parts| parts.first().copied()).is_some_and(gen6_modelport::older::is_older);
+    if is_older {
+        return Ok(files);
+    }
+    gen6_modelport::older::model_files(&files, &older.templates, &older.packs).map_err(|e| format!("The model '{name}' cannot go to X and Y: {e}"))
+}
+
 /// The `model_form` of the model that has this place in the list of the models of the registry: the carrier and the form of
 /// the carrier, as the plugin reads them (1 to 254 for the first carrier, 257 to 510 for the second).
 pub fn carrier_form(index: usize) -> u16 {
@@ -926,6 +959,7 @@ impl Library {
         }
         let mut slot_entries = list[per_slot..].to_vec();
         list.truncate(per_slot);
+        let older = if dump.game().is_x_y() { Some(OlderTemplates::read(&archive, &list)?) } else { None };
 
         if folder.exists() {
             std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -1015,7 +1049,7 @@ impl Library {
                 if let Some((pack, form)) = form {
                     for (place, model) in [form.model.as_ref(), form.female_model.as_ref()].into_iter().flatten().enumerate() {
                         let ModelRef::File { file: name } = model else { continue };
-                        for (file, bytes) in pack.read_model(name)?.iter().enumerate() {
+                        for (file, bytes) in for_game(pack.read_model(name)?, older.as_ref(), name)?.iter().enumerate() {
                             write(gen6_core::game::Game::model_file(start + offset + place) + file, &engine_ready(file, bytes))?;
                         }
                         written += 1;
@@ -1025,7 +1059,7 @@ impl Library {
             }
             // The models that replace the models of the game: they come last, so they win over the models of the forms.
             for (pack, replacement) in replacements.iter().filter(|(_, r)| r.species == species && (r.slot as usize) < total) {
-                for (file, bytes) in pack.read_model(&replacement.model)?.iter().enumerate() {
+                for (file, bytes) in for_game(pack.read_model(&replacement.model)?, older.as_ref(), &replacement.model)?.iter().enumerate() {
                     write(gen6_core::game::Game::model_file(start + replacement.slot as usize) + file, &engine_ready(file, bytes))?;
                 }
                 written += 1;
@@ -1040,7 +1074,7 @@ impl Library {
                 continue;
             }
             let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
-            let files = pack.read_model(&model.name)?;
+            let files = for_game(pack.read_model(&model.name)?, older.as_ref(), &model.name)?;
             for (file, bytes) in files.iter().enumerate() {
                 write(gen6_core::game::Game::model_file(block_start[carrier] + form) + file, &engine_ready(file, bytes))?;
             }
@@ -1231,7 +1265,11 @@ impl Library {
                 }
                 let Some(png) = pack.icon_files.get(&icon.file) else { continue };
                 let (file, entry) = match (&icon.species, icon.game_file) {
-                    (Ref::Game(_), Some(file)) => (file, None),
+                    (Ref::Game(_), Some(file)) if !gen6_core::game::Game::current().is_x_y() => (file, None),
+                    (Ref::Game(_), Some(file)) => match crate::icons_x_y::file(file) {
+                        Some(file) => (file, None),
+                        None => continue,
+                    },
                     (Ref::Key(name), None) if icon.form == 0 => {
                         let Some(place) = self.registry.species.iter().position(|s| &s.name == name) else { continue };
                         (FIRST_PACK_ICON + place as u16, Some((FIRST_PACK_SPECIES + place as u16, 0u16)))
@@ -1268,7 +1306,10 @@ impl Library {
                 continue;
             }
             for file in &pack.files {
-                if self.is_enabled(&pack.id, &file.key()) && file.problem().is_none() {
+                // The numbers of the characters and the new files are those of Omega Ruby and Alpha Sapphire, which take them from
+                // X and Y: X and Y have this content already. A music goes by the name of its file.
+                let other_game = gen6_core::game::Game::current().is_x_y() && file.kind != crate::pack::FileKind::Music;
+                if self.is_enabled(&pack.id, &file.key()) && file.problem().is_none() && !other_game {
                     wanted.insert(file.sd_path(), (pack, file));
                 }
             }
@@ -1314,7 +1355,10 @@ impl Library {
                     continue;
                 }
                 let Some(png) = pack.item_icon_files.get(&icon.file) else { continue };
-                files.insert(icon.game_file, item_icon_file_bytes(png)?);
+                let file = if gen6_core::game::Game::current().is_x_y() { gen6_core::item_icons::x_y_file(icon.game_file) } else { Some(icon.game_file) };
+                if let Some(file) = file {
+                    files.insert(file, item_icon_file_bytes(png)?);
+                }
             }
         }
         let state_path = "item/icon_state.json";

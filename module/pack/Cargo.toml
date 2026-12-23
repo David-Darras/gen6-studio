@@ -5,6 +5,9 @@ edition.workspace = true
 license.workspace = true
 description = "Species packs: the format, the registry of numbers and the files that the plugin reads."
 
+[dev-dependencies]
+gen6-species-base.workspace = true
+
 [dependencies]
 gen6-core.workspace = true
 gen6-modelport.workspace = true

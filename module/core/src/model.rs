@@ -533,11 +533,11 @@ const BONE_SEGMENT_SCALE_COMPENSATE: u32 = 0x0040_0000;
 ///   texture unit 1 or 2 needs the bit 13 or 14, as in every model of the game (a material can have more bits than units, never
 ///   fewer). A texture unit that is on without its coordinates reads values that nobody wrote. The bits that are set stay.
 pub fn normalize_for_engine(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    // The files of X and Y are only those of the game (the tool makes none), which are right.
-    if Layout::of(data).raw_second.is_none() {
-        return Ok(None);
-    }
     let lists = align_command_lists(data)?;
+    // The files of X and Y need only the lists: their models have the other fields in more than one way.
+    if Layout::of(data).raw_second.is_none() {
+        return Ok(lists);
+    }
     let base = lists.as_deref().unwrap_or(data);
     let fields = normalize_fields(base)?;
     Ok(fields.or(lists))
@@ -554,8 +554,14 @@ pub fn align_command_lists(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let file = File::new(data)?;
     let word = |index: usize| file.u32(4 * index);
     let (content, commands, raw) = (file.content, file.commands, file.raw);
-    let (raw_extra, reloc_table) = (word(6)? as usize, word(7)? as usize);
-    let (commands_length, raw_length, reloc_length) = (word(10)? as usize, word(11)? as usize, word(13)? as usize);
+    // The older header (X and Y) has no second block of raw data: its words after the first six are one place earlier, and the
+    // ones of the lengths two places earlier.
+    let older = file.layout.raw_second.is_none();
+    let reloc_word = if older { 6 } else { 7 };
+    let commands_word = if older { 9 } else { 10 };
+    let reloc_table = word(reloc_word)? as usize;
+    let raw_extra = if older { reloc_table } else { word(6)? as usize };
+    let (commands_length, raw_length, reloc_length) = (word(commands_word)? as usize, word(commands_word + 1)? as usize, word(file.layout.relocation_length / 4)? as usize);
     if reloc_table < raw_extra || reloc_table + reloc_length > data.len() {
         return Err("The table of addresses is outside the file.".into());
     }
@@ -587,7 +593,7 @@ pub fn align_command_lists(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let model = content + file.u32(table)? as usize;
     let material_table = content + file.u32(model + 0x34)? as usize;
     for i in 0..file.u32(model + 0x38)? as usize {
-        let material = content + file.u32(material_table + 0x2c * i)? as usize;
+        let material = content + file.u32(material_table + file.layout.material_size * i)? as usize;
         sizes.extend([material + 0xcc, material + 0xd4]);
     }
     let mesh_table = content + file.u32(model + 0x40)? as usize;
@@ -655,10 +661,12 @@ pub fn align_command_lists(data: &[u8]) -> Result<Option<Vec<u8>>, String> {
     }
     out.extend_from_slice(data.get(reloc_table + reloc_length..).unwrap_or(&[]));
     let set = |out: &mut Vec<u8>, index: usize, value: u32| out[4 * index..4 * index + 4].copy_from_slice(&value.to_le_bytes());
-    set(&mut out, 10, new_commands.len() as u32);
+    set(&mut out, commands_word, new_commands.len() as u32);
     set(&mut out, 5, new_raw_at as u32);
-    set(&mut out, 6, extra_at as u32);
-    set(&mut out, 7, reloc_at as u32);
+    if !older {
+        set(&mut out, 6, extra_at as u32);
+    }
+    set(&mut out, reloc_word, reloc_at as u32);
     while out.len() % 128 != 0 {
         out.push(0);
     }

@@ -25,6 +25,7 @@
 //! - [`inc`]: reads the data files that the plugin had before the packs, and makes the first packs from them.
 //! - [`item_icon_pack`]: puts the item icons of a folder in a pack.
 
+mod icons_x_y;
 pub mod inc;
 pub mod item_icon_pack;
 pub mod library;

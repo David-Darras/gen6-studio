@@ -187,9 +187,14 @@ pub fn append_textures(sec: &mut Section, strs: &mut Strings, cmds: &mut Section
 /// The file of the textures of a model (BCH). The textures are made smaller when they do not fit the limits.
 pub fn write_texture_bch(mut textures: Vec<Texture>, old: bool) -> Vec<u8> {
     fit_budget(&mut textures);
+    write_texture_bch_as_it_is(&textures, old)
+}
+
+/// The same without the limits: for the pictures of a model that the game or a pack has already.
+pub fn write_texture_bch_as_it_is(textures: &[Texture], old: bool) -> Vec<u8> {
     let (mut sec, mut strs, mut cmds, mut raw) = (Section::new(), Strings::new(), Section::new(), Section::new());
     bch::main_header(&mut sec, &[3]);
-    append_textures(&mut sec, &mut strs, &mut cmds, &mut raw, &textures, old);
+    append_textures(&mut sec, &mut strs, &mut cmds, &mut raw, textures, old);
     if old {
         bch::build_old(&mut sec, &strs, &cmds, &raw, (0, 0))
     } else {

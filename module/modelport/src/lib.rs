@@ -38,6 +38,7 @@ pub mod gltf;
 pub mod merge;
 pub mod model;
 pub mod motion;
+pub mod older;
 pub mod outline;
 pub mod patricia;
 pub mod pc;

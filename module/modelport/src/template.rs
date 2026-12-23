@@ -39,6 +39,9 @@ pub struct Template {
     pub cm: usize,
     /// The places of the contents that are pointers: the offset of the pointer and its kind (1 = a string).
     pub relocs: HashMap<usize, u32>,
+    /// The marks of the commands (kinds 0x20 and higher: the width of the indices), by the place of the word from the start of
+    /// the commands.
+    pub marks: HashMap<usize, u32>,
 }
 
 impl Template {
@@ -51,15 +54,17 @@ impl Template {
         let old = bytes[4] < 0x21;
         let (r, r_len) = if old { (u32_at(24), u32_at(44)) } else { (u32_at(28), u32_at(52)) };
         let (c, s, cm) = (u32_at(8), u32_at(12), u32_at(16));
-        let mut relocs = HashMap::new();
+        let (mut relocs, mut marks) = (HashMap::new(), HashMap::new());
         for i in 0..r_len / 4 {
             let v = u32::from_le_bytes(bytes.get(r + 4 * i..r + 4 * i + 4).ok_or("The relocation table is cut.")?.try_into().unwrap());
             let (kind, location) = (v >> 25, (v & 0x1FF_FFFF) as usize);
             if kind < 0x20 {
                 relocs.insert(if kind == 1 { location } else { location * 4 }, kind);
+            } else {
+                marks.insert(location * 4, kind);
             }
         }
-        Ok(Template { d: bytes.to_vec(), old, c, s, cm, relocs })
+        Ok(Template { d: bytes.to_vec(), old, c, s, cm, relocs, marks })
     }
 
     /// The size of a material of a model, then where the names of its three pictures and its own name are in it.

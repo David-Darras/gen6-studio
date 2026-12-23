@@ -87,6 +87,9 @@ pub struct MaterialSpec {
     pub layout: Layout,
     /// `None` for a material whose drawing comes from the template (the files that other programs write).
     pub finish: Option<Finish>,
+    /// The pictures of the three units stay at their units, even when a picture is there two times or the first unit has none:
+    /// for a material that comes from a model of the game.
+    pub as_it_is: bool,
 }
 
 /// A mesh of the model (a node): its name, its bounding box and its draws.
@@ -824,7 +827,7 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
     // The cache is keyed by template and place: two models can have a material at the same offset.
     let mut cache: HashMap<(usize, usize), (usize, usize, Vec<(String, u32, Vec<u32>)>, (usize, usize), Vec<u32>)> = HashMap::new();
     for (i, spec) in model.materials.iter().enumerate() {
-        let (slots, origin) = normalize_units(&spec.slots);
+        let (slots, origin) = if spec.as_it_is { (spec.slots.clone(), std::array::from_fn(|k| spec.slots[k].as_ref().map(|_| k))) } else { normalize_units(&spec.slots) };
         let uv: [Option<[f64; 5]>; 3] = std::array::from_fn(|k| origin[k].and_then(|o| spec.uv[o]));
         let mappers: [Option<(u8, u8, u8, u8, u8, Option<u32>)>; 3] = std::array::from_fn(|k| origin[k].and_then(|o| spec.layout.units.get(&o)).map(|u| (u.wrap.0, u.wrap.1, u.mag, u.min, u.lod, u.border)));
         let sources: [f64; 4] = std::array::from_fn(|k| if k < 3 { origin[k].map_or(0.0, |o| spec.layout.sources[o]) } else { spec.layout.sources[3] });
