@@ -197,6 +197,7 @@ impl App {
             ("Tools", Box::new(gen6_check::ChangesPage::default())),
             ("Tools", Box::new(gen6_check::CheckPage::default())),
             ("Tools", Box::new(gen6_packs::Packs::default())),
+            ("Tools", Box::new(gen6_fusion::FusionPage::default())),
             ("Tools", Box::new(gen6_archive::Archive::default())),
             // Database.
             ("Database", Box::new(gen6_species::Species::default())),

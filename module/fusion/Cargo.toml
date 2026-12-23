@@ -1,0 +1,16 @@
+[package]
+name = "gen6-fusion"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Fusion page of Gen6 Studio: makes a new species from two Pokémon."
+
+[dependencies]
+gen6-core.workspace = true
+gen6-ui.workspace = true
+gen6-species.workspace = true
+gen6-species-base.workspace = true
+gen6-pack.workspace = true
+gen6-modelport.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }
+serde_json = "1"

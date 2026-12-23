@@ -69,6 +69,7 @@ gen6-layout = { path = "module/layout" }
 gen6-battle = { path = "module/battle" }
 gen6-stage = { path = "module/stage" }
 gen6-check = { path = "module/check" }
+gen6-fusion = { path = "module/fusion" }
 
 # The code of the studio compiles fast with few optimizations. The libraries (egui, wgpu, image, the decoders) change
 # rarely: they are optimized fully once, so the 3D views and the decoding stay fast. The debug information keeps only

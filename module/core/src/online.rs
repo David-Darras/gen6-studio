@@ -101,6 +101,16 @@ fn request(url: &str, headers: &[String], form: &[(String, String)]) -> Result<R
     split_reply(&String::from_utf8_lossy(&output.stdout)).ok_or_else(|| "The answer of the server is not right.".to_string())
 }
 
+/// The text of a web page.
+pub fn page(url: &str) -> Result<String, String> {
+    let reply = request(url, &["User-Agent: Gen6Studio".to_string()], &[])?;
+    match reply.status {
+        200 => Ok(reply.body),
+        404 => Err("The server has no such page.".to_string()),
+        status => Err(format!("The server answered with the error {status}.")),
+    }
+}
+
 /// The name of an ability in the address of PokéAPI: small letters, a dash between the words, no other sign.
 pub fn ability_slug(english: &str) -> String {
     english.trim().to_lowercase().chars().filter_map(|c| if c == ' ' { Some('-') } else if c.is_ascii_alphanumeric() || c == '-' { Some(c) } else { None }).collect()

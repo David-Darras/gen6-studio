@@ -39,6 +39,7 @@ gen6-story.workspace = true
 gen6-scene.workspace = true
 gen6-fixed.workspace = true
 gen6-check.workspace = true
+gen6-fusion.workspace = true
 gen6-stage.workspace = true
 gen6-script.workspace = true
 gen6-encounter.workspace = true
