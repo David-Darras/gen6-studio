@@ -18,19 +18,18 @@
 //! The vertices, the indices, the drawing commands and the pixels are the same for the two pairs of games: only the files around
 //! them differ. A material of X and Y needs a program that its file carries, so each material comes from a template of X or Y
 //! and then takes the values of the source (colors, mix steps, blending, depth, culling, texture places). The motions of the
-//! skeleton and the settings have the same format in the four games.
+//! skeleton and the settings have the same format in the four games, and the animations of the materials and of the meshes are
+//! written again (see `crate::older_motion`).
 
 use crate::convert::Templates;
-use crate::files::TemplatePacks;
 use crate::geometry::Face;
-use crate::model::{write_model_file, Layout, MaterialSpec, MeshSpec, ModelSpec, Unit};
+use crate::older_motion;
+use crate::model::{write_model_file_with, Layout, MaterialSpec, MeshSpec, ModelSpec, Unit};
 use crate::skeleton::Joint;
 use crate::template::Template;
 use crate::texture::Texture;
 use std::collections::{BTreeMap, HashMap};
 
-/// The face animations that every species has (see `crate::files`).
-const FACE_KEEP: [usize; 5] = [0, 3, 9, 10, 11];
 /// The number of words of the shader values that the writer adds to the attribute setup of a mesh.
 const UNIFORM_WORDS: usize = 18;
 /// The places of the values of a material that the source gives to the material of the template: the colors of the light, the
@@ -271,6 +270,16 @@ fn put_values(made: Vec<u8>, values: &[Values], visibility: &[u32], switches: &[
 
 /// A model file (the model itself or its shadow) in the form of X and Y. `templates` are models of X or Y.
 pub fn model(data: &[u8], templates: &[Template]) -> Result<Vec<u8>, String> {
+    written(data, templates, &[])
+}
+
+/// A model file that has its pictures in it (the battle models of the trainers) in the form of X and Y. `templates` are models
+/// of the same kind of X or Y.
+pub fn model_with_textures(data: &[u8], templates: &[Template]) -> Result<Vec<u8>, String> {
+    written(data, templates, &read_textures(data)?)
+}
+
+fn written(data: &[u8], templates: &[Template], pictures: &[Texture]) -> Result<Vec<u8>, String> {
     let file = Template::open(data)?;
     let model = file.c32(file.c32(0));
     let model_name = file.string(file.c32(model + 33 * 4));
@@ -347,7 +356,7 @@ pub fn model(data: &[u8], templates: &[Template]) -> Result<Vec<u8>, String> {
     // Every picture that a material names is in the pictures of the model; the writer takes the others for the white picture.
     let texture_names: HashMap<String, String> = materials.iter().flat_map(|m| m.slots.iter().flatten()).map(|s| (s.clone(), s.trim_end_matches(".tga").to_string())).collect();
     let spec = ModelSpec { aabb: all.unwrap_or_default(), joints, materials, meshes };
-    let made = write_model_file(&spec, templates, &model_name, &texture_names)?;
+    let made = write_model_file_with(&spec, templates, &model_name, &texture_names, pictures)?;
     let shown = file.c32(model + 31 * 4);
     let visibility: Vec<u32> = (0..node_count.div_ceil(32)).map(|k| file.c32(shown + 4 * k) as u32).collect();
     put_values(made, &values, &visibility, &switches.concat())
@@ -357,27 +366,24 @@ fn owned(pack: &[u8]) -> Result<Vec<Vec<u8>>, String> {
     Ok(crate::pc::entries(pack)?.into_iter().map(<[u8]>::to_vec).collect())
 }
 
-/// A motion pack: the motions of the skeleton as they are. The animations of the meshes and of the materials that follow them
-/// are files of the newer form: they go away.
-fn motions(pack: &[u8]) -> Result<Vec<u8>, String> {
-    let mut entries = owned(pack)?;
-    for entry in entries.iter_mut().skip(2) {
-        if entry.starts_with(b"BCH") && !is_older(entry) {
-            entry.clear();
-        }
-    }
+/// A pack of motions or of face animations: the motions of the skeleton as they are, the animations of the meshes and of the
+/// materials in the form of X and Y.
+fn animations(pack: &[u8]) -> Result<Vec<u8>, String> {
+    let entries = owned(pack)?
+        .into_iter()
+        .map(|entry| if entry.starts_with(b"BCH") && !is_older(&entry) { older_motion::animation(&entry) } else { Ok(entry) })
+        .collect::<Result<Vec<_>, String>>()?;
     Ok(crate::pc::pack(&entries))
 }
 
-/// The 8 files of a model of Omega Ruby and Alpha Sapphire, in the form of X and Y. `templates` and `packs` come from X or Y.
-pub fn model_files(files: &[Vec<u8>], templates: &Templates, packs: &TemplatePacks) -> Result<Vec<Vec<u8>>, String> {
-    let [common, _, normal, shiny, ids, battle, amie, settings] = files else { return Err("A model has 8 files.".into()) };
+/// The 8 files of a model of Omega Ruby and Alpha Sapphire, in the form of X and Y. `templates` come from X or Y.
+pub fn model_files(files: &[Vec<u8>], templates: &Templates) -> Result<Vec<Vec<u8>>, String> {
+    let [common, face, normal, shiny, ids, battle, amie, settings] = files else { return Err("A model has 8 files.".into()) };
     let parts = owned(common)?;
     let [body, shadow, ..] = parts.as_slice() else { return Err("The pack of the model has no shadow model.".into()) };
     let body = model(body, &templates.models)?;
     let shadow = model(shadow, std::slice::from_ref(&templates.shadow))?;
 
-    let face: Vec<Vec<u8>> = owned(&packs.face)?.into_iter().enumerate().map(|(i, e)| if FACE_KEEP.contains(&i) { e } else { Vec::new() }).collect();
     let picture_pack = |pack: &[u8]| -> Result<Vec<u8>, String> {
         let entries = owned(pack)?
             .into_iter()
@@ -387,12 +393,12 @@ pub fn model_files(files: &[Vec<u8>], templates: &Templates, packs: &TemplatePac
     };
     Ok(vec![
         crate::pc::pack(&[body, shadow]),
-        crate::pc::pack(&face),
+        animations(face)?,
         picture_pack(normal)?,
         picture_pack(shiny)?,
         picture_pack(ids)?,
-        motions(battle)?,
-        motions(amie)?,
+        animations(battle)?,
+        animations(amie)?,
         settings.clone(),
     ])
 }

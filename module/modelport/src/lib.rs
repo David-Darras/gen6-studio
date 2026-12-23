@@ -39,6 +39,7 @@ pub mod merge;
 pub mod model;
 pub mod motion;
 pub mod older;
+pub mod older_motion;
 pub mod outline;
 pub mod patricia;
 pub mod pc;

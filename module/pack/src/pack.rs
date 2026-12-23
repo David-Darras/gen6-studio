@@ -273,7 +273,13 @@ pub enum FileKind {
     BackgroundChoices,
     /// A list of names for the menus of the plugin: `names/<name>.bin` (the plugin reads this folder before its own).
     NameList,
+    /// A new item of X and Y: its data `item/custom/<id>.bin` or its picture `item/custom/<id>.bclim`, with the ids from
+    /// [`FIRST_PACK_ITEM`] (the ids below stay free for the items that the user makes).
+    NewItem,
 }
+
+/// The first id that a pack gives to a new item: the new items have the ids 900 to 931, and the Item page takes the first free one.
+pub const FIRST_PACK_ITEM: u16 = 915;
 
 impl FileKind {
     pub fn label(self) -> &'static str {
@@ -286,6 +292,7 @@ impl FileKind {
             FileKind::Background => "Background",
             FileKind::BackgroundChoices => "Background list",
             FileKind::NameList => "Names",
+            FileKind::NewItem => "New item",
         }
     }
 }
@@ -321,6 +328,7 @@ impl PackFile {
             FileKind::Background => format!("battle/xy_background/{}.bin", self.target),
             FileKind::BackgroundChoices => format!("battle/xy_background/choices_{}.bin", self.target),
             FileKind::NameList => format!("names/{}.bin", self.target),
+            FileKind::NewItem => format!("item/custom/{}", self.target),
         }
     }
 
@@ -331,6 +339,7 @@ impl PackFile {
             return Some(format!("The file '{}' has a wrong name.", self.file));
         }
         let target_ok = match self.kind {
+            FileKind::NewItem => self.target.strip_suffix(".bin").or_else(|| self.target.strip_suffix(".bclim")).and_then(|id| id.parse::<u16>().ok()).is_some_and(|id| (FIRST_PACK_ITEM..=931).contains(&id)),
             FileKind::Music => plain(&self.target) && self.target.ends_with(".bcstm"),
             FileKind::Character | FileKind::TrainerModel | FileKind::TrainerIntro | FileKind::TrainerLayout | FileKind::Background => self.target.parse::<u16>().is_ok(),
             FileKind::BackgroundChoices => ["G", "F", "B", "O"].contains(&self.target.as_str()),

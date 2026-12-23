@@ -113,6 +113,7 @@ fn main() {
             FileKind::BackgroundChoices => "background_choices",
             FileKind::NameList => "names",
             FileKind::Music => "music",
+            FileKind::NewItem => "item",
         };
         let file = format!("{prefix}_{target}.bin");
         let label = match target.parse::<u16>() {

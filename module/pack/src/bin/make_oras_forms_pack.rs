@@ -14,19 +14,26 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 //! Makes the pack for X and Y with the forms of Omega Ruby and Alpha Sapphire, from the dump of one of these two games.
-//! The models stay as the game has them: the installation of the pack writes them in the form of X and Y.
+//! The models stay as the game has them: the installation of the pack writes them in the form of X and Y. The Mega Stones that X
+//! and Y do not have come as new items, with their data, texts and pictures.
 //!
 //! Usage: `make_oras_forms_pack <folder of the romfs of Omega Ruby or Alpha Sapphire> <output file>`
 
-use gen6_core::{game::Game, Clim, Dump, Garc};
-use gen6_pack::pack::{ModelRef, Pack, PackForm, PackGames, PackIcon, Ref, MODEL_FILES};
+use gen6_core::{game::Game, text, text::TextFile, Clim, Dump, Garc};
+use gen6_pack::pack::{FileKind, ModelRef, Pack, PackFile, PackForm, PackGames, PackIcon, Ref, FIRST_PACK_ITEM, MODEL_FILES};
 use gen6_pack::table::MegaCondition;
 
 const DATA_ARCHIVE: usize = 195;
 const ICON_ARCHIVE: usize = 91;
 const MODEL_ARCHIVE: usize = 8;
-/// The Life Orb: X and Y do not have the stones of these Mega Evolutions.
-const LIFE_ORB: u16 = 270;
+const ITEM_ARCHIVE: usize = 197;
+/// The texts of the items: the name and the description.
+const ITEM_TEXTS: [usize; 2] = [116, 117];
+/// The items of X and Y that two Primal forms, Latias and Latios take. Rayquaza needs a move that X and Y do not have: its Mega
+/// Evolution takes the Life Orb.
+const GAME_ITEMS: &[(u16, u16)] = &[(380, 684), (381, 685), (382, 535), (383, 534), (384, 270)];
+/// The species and its Mega Stone, for the stones that X and Y do not have.
+const NEW_STONES: &[(u16, u16)] = &[(15, 770), (18, 762), (80, 760), (208, 761), (254, 753), (260, 752), (302, 754), (319, 759), (323, 767), (334, 755), (362, 763), (373, 769), (376, 758), (428, 768), (475, 756), (531, 757), (719, 764)];
 /// Where the data of a species has the number of the file of its first form.
 const FIRST_FORM_FILE: usize = 0x1C;
 /// Where the data of a species has its three abilities.
@@ -75,8 +82,36 @@ const SPECIES: &[Species] = &[
     Species { number: 720, name: "Hoopa", forms: &[("Unbound", 971)], mega: false },
 ];
 
+/// The item that a Pokémon of this species holds to change its form in a battle.
+fn stone(species: u16) -> Result<u16, String> {
+    let new = NEW_STONES.iter().position(|&(number, _)| number == species).map(|place| FIRST_PACK_ITEM + place as u16);
+    new.or_else(|| GAME_ITEMS.iter().find(|(number, _)| *number == species).map(|&(_, item)| item)).ok_or_else(|| format!("The species {species} has no stone."))
+}
+
 fn file(archive: &Garc, id: usize) -> Result<Vec<u8>, String> {
     archive.first_file_decompressed(id).ok_or_else(|| format!("The file {id} is missing."))
+}
+
+/// The file of a new item as the Item page writes it (see `gen6_item::custom`): no rule and no action of the Bag.
+fn item_file(id: u16, texts: &[[TextFile; 2]], game_item: usize, data: &[u8]) -> Result<Vec<u8>, String> {
+    let mut out = b"SITM\x01".to_vec();
+    out.extend_from_slice(&id.to_le_bytes());
+    out.push(0);
+    for language in texts {
+        let [names, descriptions] = language;
+        let name = names.text(game_item).ok_or("A name of an item is missing.")?;
+        let description = descriptions.text(game_item).ok_or("A description of an item is missing.")?;
+        // The message of the Bag is empty: the item is not used from the Bag.
+        for line in [name.as_str(), description.as_str(), ""] {
+            let units = text::text_to_chars(line)?;
+            out.extend_from_slice(&(units.len() as u16).to_le_bytes());
+            out.extend(units.iter().flat_map(|unit| unit.to_le_bytes()));
+        }
+    }
+    out.extend_from_slice(data);
+    // Not used from the Bag, no picture of another item, no action.
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    Ok(out)
 }
 
 fn icon(archive: &Garc, id: u16) -> Result<Vec<u8>, String> {
@@ -108,6 +143,30 @@ fn main() -> Result<(), String> {
         games: Some(PackGames::Xy),
         ..Pack::default()
     };
+    let item_data = open(ITEM_ARCHIVE)?;
+    let item_icons = open(gen6_core::item_icons::ARCHIVE)?;
+    let texts = text::LANGUAGES
+        .iter()
+        .map(|language| {
+            let garc = open(language.archive)?;
+            let read = |number: usize| garc.first_file(text::native(number)).ok_or_else(|| "A file of texts is missing.".to_string()).and_then(TextFile::from_bytes);
+            Ok([read(ITEM_TEXTS[0])?, read(ITEM_TEXTS[1])?])
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    for (place, &(_, game_item)) in NEW_STONES.iter().enumerate() {
+        let id = FIRST_PACK_ITEM + place as u16;
+        let game_item = usize::from(game_item);
+        let picture = gen6_core::item_icons::file_of(game_item).ok_or("An item has no picture.")?;
+        let rgba = gen6_core::item_icons::decode(&file(&item_icons, picture)?)?;
+        let side = gen6_core::item_icons::SIZE;
+        let name = texts[2][0].text(game_item).ok_or("A name of an item is missing.")?;
+        for (suffix, bytes) in [("bin", item_file(id, &texts, game_item, &file(&item_data, game_item)?)?), ("bclim", Clim::from_rgba_icon(side, side, &rgba)?.to_bytes())] {
+            let target = format!("{id}.{suffix}");
+            pack.file_data.insert(target.clone(), bytes);
+            pack.files.push(PackFile { kind: FileKind::NewItem, target: target.clone(), file: target, label: name.clone() });
+        }
+    }
+
     // The name of each model of the pack, and the number of its file in the archive of the models.
     let mut sources = std::collections::BTreeMap::new();
     for species in SPECIES {
@@ -137,7 +196,7 @@ fn main() -> Result<(), String> {
                 model: Some(ModelRef::File { file: model }),
                 female_model: None,
                 data: gen6_pack::pack::to_hex(&bytes),
-                mega: Some(if species.mega { MegaCondition::Item(LIFE_ORB) } else { MegaCondition::Never }),
+                mega: Some(if species.mega { MegaCondition::Item(stone(species.number)?) } else { MegaCondition::Never }),
                 gender: None,
             });
             let name = format!("{}-{form}", species.number);

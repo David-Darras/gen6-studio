@@ -76,10 +76,9 @@ fn engine_ready(file: usize, bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
 
 
 /// What the conversion of a model to the form of X and Y takes from the game: the models that lend their materials, the shadow
-/// model, the motion packs and the face animations. The species is Pikachu.
+/// model and the motion packs. The species is Pikachu.
 struct OlderTemplates {
     templates: gen6_modelport::convert::Templates,
-    packs: gen6_modelport::files::TemplatePacks,
 }
 
 impl OlderTemplates {
@@ -91,10 +90,9 @@ impl OlderTemplates {
         };
         const TEMPLATE: u32 = 25;
         let pool = gen6_modelport::convert::POOL.iter().map(|&species| file(species, 0)).collect::<Result<Vec<_>, _>>()?;
-        let (face, battle, amie) = (file(TEMPLATE, 1)?, file(TEMPLATE, 5)?, file(TEMPLATE, 6)?);
+        let (battle, amie) = (file(TEMPLATE, 5)?, file(TEMPLATE, 6)?);
         let templates = gen6_modelport::convert::Templates::open(&file(TEMPLATE, 0)?, &pool, &battle, &amie)?;
-        let packs = gen6_modelport::files::TemplatePacks { face, battle, amie, setting: file(TEMPLATE, 7)? };
-        Ok(OlderTemplates { templates, packs })
+        Ok(OlderTemplates { templates })
     }
 }
 
@@ -105,7 +103,7 @@ fn for_game(files: Vec<Vec<u8>>, older: Option<&OlderTemplates>, name: &str) -> 
     if is_older {
         return Ok(files);
     }
-    gen6_modelport::older::model_files(&files, &older.templates, &older.packs).map_err(|e| format!("The model '{name}' cannot go to X and Y: {e}"))
+    gen6_modelport::older::model_files(&files, &older.templates).map_err(|e| format!("The model '{name}' cannot go to X and Y: {e}"))
 }
 
 /// The `model_form` of the model that has this place in the list of the models of the registry: the carrier and the form of
@@ -1311,7 +1309,8 @@ impl Library {
             for file in &pack.files {
                 // The numbers of the characters and the new files are those of Omega Ruby and Alpha Sapphire, which take them from
                 // X and Y: X and Y have this content already. A music goes by the name of its file.
-                let other_game = gen6_core::game::Game::current().is_x_y() && file.kind != crate::pack::FileKind::Music;
+                let for_x_y = matches!(file.kind, crate::pack::FileKind::Music | crate::pack::FileKind::NewItem);
+                let other_game = gen6_core::game::Game::current().is_x_y() && !for_x_y;
                 if self.is_enabled(&pack.id, &file.key()) && file.problem().is_none() && !other_game {
                     wanted.insert(file.sd_path(), (pack, file));
                 }
@@ -1319,13 +1318,17 @@ impl Library {
         }
         let state_path = "pack_files_state.json";
         let previous: Vec<String> = sd.read(state_path).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        for old in previous {
-            if !wanted.contains_key(&old) && sd.remove(&old)? {
-                sd.mark_changed(&old)?;
+        for old in &previous {
+            if !wanted.contains_key(old) && sd.remove(old)? {
+                sd.mark_changed(old)?;
             }
         }
         for (path, (pack, file)) in &wanted {
             let bytes = pack.read_file(&file.file)?;
+            // A new item that the user made with the same number stays.
+            if file.kind == crate::pack::FileKind::NewItem && !previous.contains(path) && sd.read(path).is_some_and(|own| own != bytes) {
+                return Err(format!("The pack '{}' needs {path}, but your card has a new item with this number: give your item another number first.", pack.id));
+            }
             if sd.read(path).as_deref() != Some(bytes.as_slice()) {
                 sd.write(path, &bytes)?;
                 sd.mark_changed(path)?;
