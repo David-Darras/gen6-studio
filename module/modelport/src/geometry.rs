@@ -67,6 +67,9 @@ pub struct Face {
     pub ib: Vec<u8>,
     /// The commands that set up the attributes, turn them off and draw.
     pub cmds: [Vec<u32>; 3],
+    /// True when the setup commands already hold the shader values of the mesh (the scale of its vertex numbers): the writer then
+    /// adds none.
+    pub own_values: bool,
 }
 
 /// The arrays of a primitive of the file, with the weights on the joints of the writer. `index` maps the joints of the skin to the
@@ -232,7 +235,7 @@ pub fn build_faces(prim: &Prim, material: &str, flip: bool) -> Vec<Face> {
         let mut draw = DRAW.to_vec();
         let at = find_word(&draw, 0x228).expect("the draw commands set the number of indices");
         draw[at] = idx.len() as u32;
-        faces.push(Face { material: material.to_string(), joints: bones, vertices: verts.len(), indices: idx.len(), vb, ib, cmds: [ENABLE.to_vec(), DISABLE.to_vec(), draw] });
+        faces.push(Face { material: material.to_string(), joints: bones, vertices: verts.len(), indices: idx.len(), vb, ib, cmds: [ENABLE.to_vec(), DISABLE.to_vec(), draw], own_values: false });
     }
     faces
 }

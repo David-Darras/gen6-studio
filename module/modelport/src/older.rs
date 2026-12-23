@@ -24,17 +24,23 @@
 use crate::convert::Templates;
 use crate::geometry::Face;
 use crate::older_motion;
-use crate::model::{write_model_file_with, Layout, MaterialSpec, MeshSpec, ModelSpec, Unit};
+use crate::model::{write_model_file_with, Layout, MaterialSpec, MeshSpec, ModelSpec, Unit, PROGRAM_NAME, SET_NAMES};
 use crate::skeleton::Joint;
 use crate::template::Template;
 use crate::texture::Texture;
 use std::collections::{BTreeMap, HashMap};
 
-/// The number of words of the shader values that the writer adds to the attribute setup of a mesh.
-const UNIFORM_WORDS: usize = 18;
 /// The places of the values of a material that the source gives to the material of the template: the colors of the light, the
 /// constant colors and the color that each mix step takes. The three texture units are before them, 0x18 bytes each.
-const VALUES: [std::ops::Range<usize>; 2] = [0x54..0x84, 0xC0..0xC4];
+const VALUES: &[std::ops::Range<usize>] = &[0x54..0x84, 0xA4..0xC4];
+/// Three colors that the newer files leave opaque black where X and Y have zero.
+const UNUSED_COLORS: [usize; 3] = [0x58, 0x64, 0x68];
+/// The byte of the layer settings that only the newer files use.
+const NEWER_LAYER_BYTE: usize = 0xA5;
+/// The most memory that a model of X and Y asks the game to keep for it: the two sizes of its header. The newer files give none.
+const WORK_SIZES: [u32; 2] = [11368, 33872];
+/// The places of the names of the three lookup tables that a material reads.
+const TABLE_NAMES: std::ops::RangeInclusive<usize> = 0xF8..=0x100;
 const UNIT_VALUES: usize = 0x0C;
 /// The registers that decide the color of a pixel: culling, the mix steps, blending, the alpha test, the depth and the access to
 /// the picture of the screen.
@@ -94,12 +100,10 @@ fn faces(file: &Template, mesh: usize, material: &str) -> Result<Vec<Face>, Stri
     let value = |register: u16| registers.get(&register).map(|&(value, _)| value).ok_or_else(|| "A mesh has no vertex setup.".to_string());
     let vertex_address = value(0x203)? as usize;
     let stride = ((value(0x205)? >> 16) & 0xFF) as usize;
-    // The writer adds its shader values before the last register of the setup: take the ones of the source away.
-    let mut setup = enable.clone();
-    let uniforms = (0..setup.len().saturating_sub(1)).find(|&i| setup[i] == 0x8000_0006 && setup[i + 1] == 0x804F_02C0);
-    if let Some(at) = uniforms {
-        setup.drain(at..(at + UNIFORM_WORDS).min(setup.len()));
-    }
+    // The shader values of the source stay: they give the scale of each number of its vertices (the bone weights are in percent
+    // for some meshes, the positions are not packed for others).
+    let setup = enable.clone();
+    let own_values = setup.windows(2).any(|w| w == [0x8000_0006, 0x804F_02C0]);
     let (list, count) = (file.c32(mesh + 16), file.c32(mesh + 20));
     (0..count)
         .map(|i| {
@@ -120,7 +124,7 @@ fn faces(file: &Template, mesh: usize, material: &str) -> Result<Vec<Face>, Stri
             let last = if wide { ib.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]]) as usize).max() } else { ib.iter().map(|&b| b as usize).max() };
             let vertices = last.map_or(0, |last| last + 1);
             let vb = bytes_at(&file.d, raw + vertex_address, vertices * stride)?.to_vec();
-            Ok(Face { material: material.to_string(), joints, vertices, indices, vb, ib, cmds: [setup.clone(), disable.clone(), draw] })
+            Ok(Face { material: material.to_string(), joints, vertices, indices, vb, ib, cmds: [setup.clone(), disable.clone(), draw], own_values })
         })
         .collect()
 }
@@ -175,7 +179,9 @@ fn material(file: &Template, model: usize, index: usize, name: &str) -> Result<(
     let blend = value(0x101).is_some_and(|v| v >> 24 != 0x01);
     let additive = value(0x101).is_some_and(|v| (v >> 20) & 0xF == 1 && v >> 24 != 1);
     let layout = Layout { units, sources, priority: 0, layer: 0 };
-    let spec = MaterialSpec { name: name.to_string(), slots, uv, blend: vec![test, blend, additive], layout, finish: None, as_it_is: true };
+    let spec = MaterialSpec { name: name.to_string(), slots, uv, blend: vec![test, blend, additive], layout, finish: None, as_it_is: true, names: Vec::new() };
+    let names = SET_NAMES.chain(TABLE_NAMES).chain([PROGRAM_NAME]).filter(|at| at % 4 == 0 && file.relocs.get(&(content + at)) == Some(&1)).map(|at| (at, file.string(file.c32(content + at)))).filter(|(_, name)| !name.is_empty()).collect();
+    let spec = MaterialSpec { names, ..spec };
     let metadata = file.metadata(file.c32(content + 0x10C));
     let units = std::array::from_fn(|unit| spec.slots[unit].is_some());
     Ok((spec, Values { block, units, commands, metadata }))
@@ -222,9 +228,15 @@ fn put_values(made: Vec<u8>, values: &[Values], visibility: &[u32], switches: &[
         let content = file.c32(materials + stride * index);
         let block = contents + content;
         let units = (0..3).filter(|&unit| source.units[unit]).map(|unit| UNIT_VALUES + 0x18 * unit..UNIT_VALUES + 0x18 * (unit + 1));
-        for range in units.chain(VALUES) {
+        for range in units.chain(VALUES.iter().cloned()) {
             out[block + range.start..block + range.end].copy_from_slice(&source.block[range]);
         }
+        for at in UNUSED_COLORS {
+            if out[block + at..block + at + 4] == [0, 0, 0, 0xFF] {
+                out[block + at + 3] = 0;
+            }
+        }
+        out[block + NEWER_LAYER_BYTE] = 0;
         // The light does not touch the material (the flames, the gas).
         let flags = |b: &[u8]| u32::from_le_bytes([b[4], b[5], b[6], b[7]]);
         let lit = flags(&out[block..block + 8]) & !0x0010_0000 | flags(&source.block) & 0x0010_0000;
@@ -264,6 +276,55 @@ fn put_values(made: Vec<u8>, values: &[Values], visibility: &[u32], switches: &[
                 out[at..at + 4].copy_from_slice(&value.to_le_bytes());
             }
         }
+    }
+    Ok(out)
+}
+
+/// The numbers that a model of the game keeps of its size and of the place of its parts, put over the ones that the writer
+/// computed: the game scales and sorts the model by them.
+fn put_sizes(made: Vec<u8>, source: &Template) -> Result<Vec<u8>, String> {
+    let file = Template::open(&made)?;
+    let model = file.c32(file.c32(0));
+    let other = source.c32(source.c32(0));
+    let contents = file.c;
+    let mut out = made.clone();
+    let mut put = |at: usize, value: u32| out[at..at + 4].copy_from_slice(&value.to_le_bytes());
+    // The numbers of a list of named values, by their names. A pointer (a text) stays.
+    let numbers = |map: usize, given: usize, put: &mut dyn FnMut(usize, u32)| {
+        let given = source.metadata(given);
+        let (entries, count) = (file.c32(map), file.c32(map + 4));
+        for i in 0..count {
+            let entry = entries + 12 * i;
+            let name = file.string(file.c32(entry));
+            let (words, data) = (file.c32(entry + 4) >> 16, file.c32(entry + 8));
+            let Some((_, _, values)) = given.iter().find(|(n, _, v)| *n == name && v.len() == words) else { continue };
+            for (k, &value) in values.iter().enumerate() {
+                if !file.relocs.contains_key(&(data + 4 * k)) {
+                    put(contents + data + 4 * k, value);
+                }
+            }
+        }
+    };
+    put(contents + model, source.c32(other) as u32);
+    numbers(file.c32(model + 0x94), source.c32(other + 0x94), &mut put);
+    // A mesh of the writer is the one of the source with the same material, node and drawing order.
+    let (list, count) = (file.c32(model + 16 * 4), file.c32(model + 17 * 4));
+    let (other_list, other_count) = (source.c32(other + 16 * 4), source.c32(other + 17 * 4));
+    let key = |f: &Template, mesh: usize| (f.c32(mesh) & 0xFFFF, f.c32(mesh + 4));
+    let mut used = vec![false; other_count];
+    for i in 0..count {
+        let mesh = list + 56 * i;
+        let Some(j) = (0..other_count).find(|&j| !used[j] && key(source, other_list + 56 * j) == key(&file, mesh)) else { continue };
+        used[j] = true;
+        let from = other_list + 56 * j;
+        put(contents + mesh, (file.c32(mesh) & 0xFFFF | source.c32(from) & !0xFFFF) as u32);
+        for word in (32..44).step_by(4) {
+            put(contents + mesh + word, source.c32(from + word) as u32);
+        }
+        numbers(file.c32(mesh + 52), source.c32(from + 52), &mut put);
+    }
+    for (k, &size) in WORK_SIZES.iter().enumerate() {
+        put(0x30 + 4 * k, size);
     }
     Ok(out)
 }
@@ -341,7 +402,7 @@ fn written(data: &[u8], templates: &[Template], pictures: &[Texture]) -> Result<
             let registers = gen6_core::pica::registers(&file.cmd(file.c32(draw + 44), file.c32(draw + 48)));
             // A unit without a picture takes the coordinates as they are.
             let absent = (0..3).filter(|&unit| !values[material].units[unit]).fold(0, |bits, unit| bits | 1 << (9 + unit));
-            switches[node].push(older_switches(registers.get(&0x2B0).map_or(0, |v| v.0), absent));
+            switches[node].push((order >> 8 & 3, older_switches(registers.get(&0x2B0).map_or(0, |v| v.0), absent)));
         }
         target.faces.extend(made);
         for vertex in parsed.meshes.get(i).map(|m| m.vertices.as_slice()).unwrap_or_default() {
@@ -356,10 +417,15 @@ fn written(data: &[u8], templates: &[Template], pictures: &[Texture]) -> Result<
     // Every picture that a material names is in the pictures of the model; the writer takes the others for the white picture.
     let texture_names: HashMap<String, String> = materials.iter().flat_map(|m| m.slots.iter().flatten()).map(|s| (s.clone(), s.trim_end_matches(".tga").to_string())).collect();
     let spec = ModelSpec { aabb: all.unwrap_or_default(), joints, materials, meshes };
-    let made = write_model_file_with(&spec, templates, &model_name, &texture_names, pictures)?;
+    let made = write_model_file_with(&spec, templates, &model_name, &texture_names, pictures, Some(&file))?;
     let shown = file.c32(model + 31 * 4);
     let visibility: Vec<u32> = (0..node_count.div_ceil(32)).map(|k| file.c32(shown + 4 * k) as u32).collect();
-    put_values(made, &values, &visibility, &switches.concat())
+    // The meshes of the file are in the order of the layers.
+    let mut switches = switches.concat();
+    switches.sort_by_key(|&(layer, _)| layer);
+    let switches: Vec<u32> = switches.into_iter().map(|(_, value)| value).collect();
+    let made = put_values(made, &values, &visibility, &switches)?;
+    put_sizes(made, &file)
 }
 
 fn owned(pack: &[u8]) -> Result<Vec<Vec<u8>>, String> {
@@ -374,6 +440,35 @@ fn animations(pack: &[u8]) -> Result<Vec<u8>, String> {
         .map(|entry| if entry.starts_with(b"BCH") && !is_older(&entry) { older_motion::animation(&entry) } else { Ok(entry) })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(crate::pc::pack(&entries))
+}
+
+/// The pack of the touch zones: it holds the model that finds the touched place, beside pictures. `templates` is the touch model of X or Y.
+fn touch_pack(pack: &[u8], templates: &[Template]) -> Result<Vec<u8>, String> {
+    let entries = owned(pack)?
+        .into_iter()
+        .map(|entry| {
+            if !entry.starts_with(b"BCH") || is_older(&entry) {
+                Ok(entry)
+            } else if holds_model(&entry)? {
+                if templates.is_empty() {
+                    return Err("The touch model needs a touch model of X or Y.".to_string());
+                }
+                let mut made = model(&entry, templates)?;
+                // The touch model of X and Y asks the game to keep no memory.
+                made.get_mut(0x30..0x38).ok_or("A model is too short.")?.fill(0);
+                Ok(made)
+            } else {
+                textures(&entry)
+            }
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(crate::pc::pack(&entries))
+}
+
+/// True when the list of the models of the file is not empty.
+fn holds_model(data: &[u8]) -> Result<bool, String> {
+    let file = Template::open(data)?;
+    Ok(file.c32(4) != 0)
 }
 
 /// The 8 files of a model of Omega Ruby and Alpha Sapphire, in the form of X and Y. `templates` come from X or Y.
@@ -396,7 +491,7 @@ pub fn model_files(files: &[Vec<u8>], templates: &Templates) -> Result<Vec<Vec<u
         animations(face)?,
         picture_pack(normal)?,
         picture_pack(shiny)?,
-        picture_pack(ids)?,
+        touch_pack(ids, &templates.touch)?,
         animations(battle)?,
         animations(amie)?,
         settings.clone(),

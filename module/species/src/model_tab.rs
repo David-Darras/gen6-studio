@@ -293,6 +293,8 @@ pub struct ModelTab {
     /// The form of the menu at the top of the page.
     top_form: usize,
     variants_of: Option<usize>,
+    /// When the list of the models of the SD card was written, at the time of the last reading.
+    sd_list_stamp: Option<std::time::SystemTime>,
     /// The import or the reset that runs in a thread.
     job: Option<std::sync::mpsc::Receiver<Result<String, String>>>,
     /// The folders of the SD card (the one of Studio) and of the dump, for the import.
@@ -419,7 +421,7 @@ fn save_picture_file(name: &str) -> Option<PathBuf> {
 
 impl Default for ModelTab {
     fn default() -> Self {
-        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
+        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, sd_list_stamp: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
     }
 }
 
@@ -696,7 +698,10 @@ impl ModelTab {
     /// Tells the tab where the model files of the packs are (`species/model` of the SD card): they are read again when the
     /// folder changes or when `changed` is true (a pack was installed).
     pub fn set_sd_folder(&mut self, folder: Option<PathBuf>, changed: bool) {
-        if self.sd_folder != folder || changed {
+        // Another page can write the list again (a pack that the user installs) and leave this page no other sign.
+        let stamp = folder.as_deref().and_then(|folder| std::fs::metadata(folder.join("0.raw")).and_then(|list| list.modified()).ok());
+        if self.sd_folder != folder || self.sd_list_stamp != stamp || changed {
+            self.sd_list_stamp = stamp;
             self.sd_models = folder.as_deref().and_then(SdModels::open);
             self.sd_folder = folder;
             self.variants_of = None;

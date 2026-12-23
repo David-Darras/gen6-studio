@@ -90,6 +90,9 @@ pub struct MaterialSpec {
     /// The pictures of the three units stay at their units, even when a picture is there two times or the first unit has none:
     /// for a material that comes from a model of the game.
     pub as_it_is: bool,
+    /// The names that a material of the game keeps in another version of the model file, by their places in the values of the
+    /// material: its lookup table sets, its lookup tables and its program. Empty for the names of the template.
+    pub names: Vec<(usize, String)>,
 }
 
 /// A mesh of the model (a node): its name, its bounding box and its draws.
@@ -444,7 +447,7 @@ struct LutSets {
     renamed: HashMap<(usize, String), String>,
 }
 
-fn collect_luts(templates: &[Template], keep: Option<&BTreeSet<String>>) -> LutSets {
+fn collect_luts(templates: &[&Template], keep: Option<&BTreeSet<String>>) -> LutSets {
     let mut sets: Vec<(String, Vec<Sampler>)> = Vec::new();
     let mut seen: HashMap<String, Vec<String>> = HashMap::new();
     let mut renamed = HashMap::new();
@@ -561,23 +564,30 @@ fn write_programs(sec: &mut Section, strs: &mut Strings, template: &Template, pr
 
 // ---------------------------------------------------------------------------------------------------------------- the model
 
+/// The places of the names of the lookup table sets and of the program in the values of a material.
+pub(crate) const SET_NAMES: std::ops::RangeInclusive<usize> = 0xE0..=0xE8;
+pub(crate) const PROGRAM_NAME: usize = 0x104;
+
 /// The start of the memory in the older form of the commands.
 const MEMORY_BASE: u32 = 0x0300_0000;
 
 /// The model file. `templates` are the models of the game that the materials are cloned from: the first one also gives the layout of the
 /// meshes, of the bones and of the metadata. `model_name` is the name of the model, `texture_names` the textures of the textures file
 /// (the name with `.tga` and the name in the file). `keep` is the set of the lookup table sets that the materials read, when known.
-pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &str, texture_names: &HashMap<String, String>, keep: Option<&BTreeSet<String>>, textures: &[crate::texture::Texture]) -> Result<(Vec<u8>, BTreeSet<String>), String> {
+pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &str, texture_names: &HashMap<String, String>, keep: Option<&BTreeSet<String>>, textures: &[crate::texture::Texture], source: Option<&Template>) -> Result<(Vec<u8>, BTreeSet<String>), String> {
     let tpl = templates.first().ok_or("No template.")?;
     let old = tpl.old;
     let (stride, pictures_at, name_at) = tpl.material_places();
     let programs = tpl.programs();
     let (mut sec, mut strs, mut cmds, mut raw) = (Section::new(), Strings::new(), Section::new(), Section::new());
+    // The tables of the source come first: a set of a template with the same names then takes the values of the source.
+    let lut_files: Vec<&Template> = source.into_iter().chain(templates).collect();
+    let own_places = usize::from(source.is_some());
     let has_luts = templates.iter().any(|t| t.c32(12 * 4 + 4) != 0);
-    let present: Vec<usize> = [0].into_iter().chain((!programs.is_empty()).then_some(2)).chain((!textures.is_empty()).then_some(3)).chain(has_luts.then_some(4)).collect();
+    let present: Vec<usize> = [0].into_iter().chain((!programs.is_empty()).then_some(2)).chain((!textures.is_empty()).then_some(3)).chain(has_luts.then_some(4)).chain(source.is_some().then_some(1)).collect();
     bch::main_header(&mut sec, &present);
     write_programs(&mut sec, &mut strs, tpl, &programs)?;
-    let luts = collect_luts(templates, keep);
+    let luts = collect_luts(&lut_files, keep);
     let lut_set = write_luts(&mut sec, &mut strs, &mut cmds, &luts);
     let mut used_luts: BTreeSet<String> = BTreeSet::new();
 
@@ -677,6 +687,12 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
             faces.push((mi, mesh, face));
         }
     }
+    // A model of the game keeps the parts of each layer together (opaque, translucent, subtractive, additive), and says where
+    // each layer starts and ends.
+    let layer_of = |material: &str| model.materials.iter().find(|m| m.name == material).map_or(0, |m| (m.layout.layer & 3) as usize);
+    if source.is_some() {
+        faces.sort_by_key(|(_, _, face)| layer_of(&face.material));
+    }
     let mesh_lst = sec.tell();
     for _ in &faces {
         sec.raw(&[0u8; 56]);
@@ -688,6 +704,15 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
     sec.patch_ptr(model_off + 19 * 4, 0, mesh_end as u32);
     for k in 20..26 {
         sec.patch_ptr(model_off + k * 4, 0, mesh_end as u32);
+    }
+    if source.is_some() {
+        let mut at = mesh_lst;
+        for layer in 0..4 {
+            let start = at;
+            at += 56 * faces.iter().filter(|(_, _, face)| layer_of(&face.material) == layer).count();
+            sec.patch((18 + 2 * layer) * 4 + model_off, start as u32);
+            sec.patch((19 + 2 * layer) * 4 + model_off, at as u32);
+        }
     }
 
     // The bones.
@@ -785,12 +810,13 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
             });
         }
     }
-    let pick = |name: &str, slots: &[Option<String>; 3], blend: &[bool], finish: Option<Finish>| -> usize {
+    let pick = |name: &str, slots: &[Option<String>; 3], blend: &[bool], finish: Option<Finish>, program: Option<&str>| -> usize {
         let (want, class) = (used_units(slots), material_class(name));
         let (mut best, mut score) = (0usize, i64::MIN);
         for (index, cand) in candidates.iter().enumerate() {
             // The first unit carries the color, so it weighs the most, and the third is only the normal map.
             let mut s: i64 = [8, 4, 2].iter().zip(cand.units.iter().zip(want.iter())).filter(|(_, (a, b))| a == b).map(|(w, _)| *w).sum();
+            s += if program.is_some_and(|p| p == cand.program) { 40 } else { 0 };
             s += if material_class(&cand.name) == class { 2 } else { 0 };
             s += if cand.name == name { 16 } else { common_prefix(&cand.name, name) as i64 };
             // A material that draws its outline from the color of its vertices only (the name ends with Vco) has no outline where the
@@ -826,12 +852,14 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
 
     // The cache is keyed by template and place: two models can have a material at the same offset.
     let mut cache: HashMap<(usize, usize), (usize, usize, Vec<(String, u32, Vec<u32>)>, (usize, usize), Vec<u32>)> = HashMap::new();
+    let mut contents = Vec::with_capacity(model.materials.len());
     for (i, spec) in model.materials.iter().enumerate() {
         let (slots, origin) = if spec.as_it_is { (spec.slots.clone(), std::array::from_fn(|k| spec.slots[k].as_ref().map(|_| k))) } else { normalize_units(&spec.slots) };
         let uv: [Option<[f64; 5]>; 3] = std::array::from_fn(|k| origin[k].and_then(|o| spec.uv[o]));
         let mappers: [Option<(u8, u8, u8, u8, u8, Option<u32>)>; 3] = std::array::from_fn(|k| origin[k].and_then(|o| spec.layout.units.get(&o)).map(|u| (u.wrap.0, u.wrap.1, u.mag, u.min, u.lod, u.border)));
         let sources: [f64; 4] = std::array::from_fn(|k| if k < 3 { origin[k].map_or(0.0, |o| spec.layout.sources[o]) } else { spec.layout.sources[3] });
-        let cand = &candidates[pick(&spec.name, &spec.slots, &spec.blend, spec.finish)];
+        let program = spec.names.iter().find(|(off, _)| *off == PROGRAM_NAME).map(|(_, name)| name.as_str());
+        let cand = &candidates[pick(&spec.name, &spec.slots, &spec.blend, spec.finish, program)];
         let tp = &templates[cand.place];
         let tmat = cand.material;
         let key = (cand.place, tmat);
@@ -850,6 +878,7 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         }
         let param = bch::emit_commands(&mut cmds, &param_words, &[]);
         let content = sec.tell();
+        contents.push(content);
         sec.raw(&tp.d[tp.c + tcontent..tp.c + tcontent + 0x110]);
         // The texture coordinators: one for each unit, 0x18 bytes from 0x0C: four bytes of flags, then scale x and y, rotation, translation x and y.
         for (k, transform) in uv.iter().enumerate() {
@@ -876,12 +905,23 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
             sec.patch_ptr(md + 24, 0, samplers as u32);
         }
         for off in (0..0x110).step_by(4) {
+            // A name of the source goes in place of the one of the template. A program must be one that the file carries.
+            if let Some((_, name)) = spec.names.iter().find(|(at, name)| *at == off && (off != PROGRAM_NAME || !old || programs.iter().any(|p| p.0 == *name))) {
+                let mut name = name.clone();
+                if SET_NAMES.contains(&off) {
+                    name = luts.renamed.get(&(0, name.clone())).cloned().unwrap_or(name);
+                    used_luts.insert(name.clone());
+                }
+                let at = strs.get(&name);
+                sec.patch_ptr(content + off, 1, at);
+                continue;
+            }
             match tp.relocs.get(&(tcontent + off)) {
                 Some(1) => {
                     let mut s = tp.string(tp.c32(tcontent + off));
                     if (0xE0..=0xE8).contains(&off) {
                         // the paths of the lookup tables 3 to 5 name the set of the tables.
-                        s = luts.renamed.get(&(cand.place, s.clone())).cloned().unwrap_or(s);
+                        s = luts.renamed.get(&(cand.place + own_places, s.clone())).cloned().unwrap_or(s);
                         used_luts.insert(s.clone());
                     } else if (0xF8..=0x100).contains(&off) {
                         // names 3 to 5 of the lookup tables: the table read for R, G and B stays the one of the template.
@@ -917,16 +957,34 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
     // The mesh data: the buffers, the commands and the structures of the sub-meshes.
     let mat_index: HashMap<&str, usize> = mat_names.iter().enumerate().map(|(i, n)| (*n, i)).collect();
     let layouts: HashMap<&str, &Layout> = model.materials.iter().map(|m| (m.name.as_str(), &m.layout)).collect();
+    // The parts of a mesh of a source file share their vertices: each part holds the start of the same list. The longest list is
+    // written once and the others point at it, as in the source.
+    let buffers: Vec<&[u8]> = faces.iter().map(|(_, _, face)| face.vb.as_slice()).collect();
+    let holders: Vec<usize> = buffers
+        .iter()
+        .enumerate()
+        .map(|(i, own)| {
+            let longer = (0..buffers.len()).filter(|&j| source.is_some() && buffers[j].starts_with(own));
+            longer.max_by_key(|&j| (buffers[j].len(), std::cmp::Reverse(j))).unwrap_or(i)
+        })
+        .collect();
+    let mut written: HashMap<usize, usize> = HashMap::new();
     for (fi, (mi, mesh, face)) in faces.iter().enumerate() {
-        raw.align(0x80);
-        let vb = raw.tell();
-        raw.raw(&face.vb);
+        let holder = holders[fi];
+        let vb = *written.entry(holder).or_insert_with(|| {
+            raw.align(0x80);
+            let at = raw.tell();
+            raw.raw(buffers[holder]);
+            at
+        });
         raw.align(0x10);
         let ib = raw.tell();
         raw.raw(&face.ib);
         let [enable, disable, draw] = &face.cmds;
         let mut en: Vec<u32> = enable[..enable.len() - 2].to_vec();
-        en.extend_from_slice(&uniform_block);
+        if !face.own_values {
+            en.extend_from_slice(&uniform_block);
+        }
         en.extend_from_slice(&enable[enable.len() - 2..]);
         let base = find_word(&en, 0x200).ok_or("The attribute setup has no buffer.")?;
         // The word before the address of the vertices is the start of the memory: a number in the older form, a place to fill
@@ -976,6 +1034,20 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         sec.patch_ptr(m + 52, 0, at as u32);
     }
 
+    // A model of the game also lists its materials for the whole file, by the name of the material in its model.
+    if source.is_some() {
+        let names: Vec<String> = model.materials.iter().map(|m| format!("{}@{model_name}", m.name)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        let dictionary = bch::write_dict(&mut sec, &mut strs, &names);
+        let list = sec.align(4);
+        for &content in &contents {
+            sec.ptr(0, content as u32);
+        }
+        sec.patch_ptr(12, 0, list as u32);
+        sec.patch(12 + 4, contents.len() as u32);
+        sec.patch_ptr(12 + 8, 0, dictionary as u32);
+    }
+
     let _ = lut_set;
     // The unused helpers of the other kinds of source (ported shaders) are not needed here.
     let _ = (multiply as fn(&Matrix, &Matrix) -> Matrix, invert as fn(&Matrix) -> Option<Matrix>);
@@ -989,15 +1061,15 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
 /// The model file, written in two passes: the second one keeps only the lookup table sets that the materials read (every set weighs about
 /// 1 KB per table, and the heap of the Pokémon models is small). `textures` go in the same file (the models of the trainers hold their
 /// textures); a Pokémon model has none, its textures are in another file.
-pub fn write_model_file_with(model: &ModelSpec, templates: &[Template], model_name: &str, texture_names: &HashMap<String, String>, textures: &[crate::texture::Texture]) -> Result<Vec<u8>, String> {
-    let (first, used) = write_model_bch(model, templates, model_name, texture_names, None, textures)?;
+pub fn write_model_file_with(model: &ModelSpec, templates: &[Template], model_name: &str, texture_names: &HashMap<String, String>, textures: &[crate::texture::Texture], source: Option<&Template>) -> Result<Vec<u8>, String> {
+    let (first, used) = write_model_bch(model, templates, model_name, texture_names, None, textures, source)?;
     if !templates.iter().any(|t| t.c32(12 * 4 + 4) != 0) {
         return Ok(first);
     }
-    Ok(write_model_bch(model, templates, model_name, texture_names, Some(&used), textures)?.0)
+    Ok(write_model_bch(model, templates, model_name, texture_names, Some(&used), textures, source)?.0)
 }
 
 /// The model file of a Pokémon (without textures).
 pub fn write_model_file(model: &ModelSpec, templates: &[Template], model_name: &str, texture_names: &HashMap<String, String>) -> Result<Vec<u8>, String> {
-    write_model_file_with(model, templates, model_name, texture_names, &[])
+    write_model_file_with(model, templates, model_name, texture_names, &[], None)
 }

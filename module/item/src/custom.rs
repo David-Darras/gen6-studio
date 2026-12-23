@@ -288,13 +288,15 @@ pub struct Store {
 impl Store {
     /// Reads the files of the SD card the first time, when the folder of the card changes, and when another page added or removed
     /// a new item (a pack that the user installs) while nothing waits to be written here.
-    pub fn ensure(&mut self, sd: Option<&SdCard>) {
+    /// True when it read the files.
+    pub fn ensure(&mut self, sd: Option<&SdCard>) -> bool {
         let root = sd.map(|sd| sd.local().to_path_buf());
         if self.loaded && self.root == root && (self.changed() || self.stamp == stamp(sd)) {
-            return;
+            return false;
         }
         self.root = root;
         self.reload(sd);
+        true
     }
 
     /// Reads the files of the SD card again.

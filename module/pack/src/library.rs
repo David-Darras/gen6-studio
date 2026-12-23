@@ -91,7 +91,7 @@ impl OlderTemplates {
         const TEMPLATE: u32 = 25;
         let pool = gen6_modelport::convert::POOL.iter().map(|&species| file(species, 0)).collect::<Result<Vec<_>, _>>()?;
         let (battle, amie) = (file(TEMPLATE, 5)?, file(TEMPLATE, 6)?);
-        let templates = gen6_modelport::convert::Templates::open(&file(TEMPLATE, 0)?, &pool, &battle, &amie)?;
+        let templates = gen6_modelport::convert::Templates::open(&file(TEMPLATE, 0)?, &pool, &battle, &amie)?.with_touch(&file(TEMPLATE, 4)?)?;
         Ok(OlderTemplates { templates })
     }
 }

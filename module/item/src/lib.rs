@@ -1052,7 +1052,10 @@ impl Module for Item {
         if self.root.as_deref() != Some(dump.root()) {
             self.open(&dump);
         }
-        self.store.ensure(session.sd.as_ref());
+        // A new item that came from another page brings its picture.
+        if self.store.ensure(session.sd.as_ref()) && !self.icons.changed() {
+            self.icons_ready = false;
+        }
         self.game_rules.ensure(session.sd.as_ref());
         if !self.icons_ready {
             self.icons.load_card(session.sd.as_ref());

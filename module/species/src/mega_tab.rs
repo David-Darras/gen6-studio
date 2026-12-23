@@ -193,6 +193,18 @@ impl Species {
             widget::card(ui, |ui| {
                 ui.set_width(TABLE_WIDTH);
                 ui.label(widget::title("Mega Evolutions"));
+                // The table is the one of the species: on a form that is a Mega Evolution, it would read as if that form changed again.
+                let is_mega = self.form > 0
+                    && (self.mega_table.as_ref().is_some_and(|t| t.entries.iter().any(|e| !e.is_empty() && usize::from(e.evolved_form) == self.form))
+                        || pack_forms.iter().any(|(form, condition)| condition.is_mega() && usize::from(*form) == self.form));
+                if is_mega {
+                    let base = crate::species_form_name(self.species, 0);
+                    ui.label(widget::hint(&format!("{} is a Mega Evolution. What it needs is set on {base}.", crate::species_form_name(self.species, self.form))));
+                    if ui.button(format!("Open {base}")).clicked() {
+                        open_form = Some(0);
+                    }
+                    return;
+                }
                 ui.horizontal(|ui| {
                     // The game changes the form only: a Mega Evolution is a form of the same species. A new form comes from "+ New species".
                     let species = self.species;

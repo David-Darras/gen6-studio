@@ -46,7 +46,7 @@ pub fn trainer_model_within(source: &Source, original: &[u8], joints: &[Joint], 
     keep_other_pictures(&mut textures, original);
     texture::fit_budget_to(&mut textures, budget);
     let template = Template::open(original)?;
-    model::write_model_file_with(&prepared.spec, std::slice::from_ref(&template), model_name, &prepared.texture_names, &textures)
+    model::write_model_file_with(&prepared.spec, std::slice::from_ref(&template), model_name, &prepared.texture_names, &textures, None)
 }
 
 /// The game finds some pictures of a model by their names, so the pictures keep the names that the original model gives them: for each

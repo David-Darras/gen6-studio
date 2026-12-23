@@ -35,6 +35,8 @@ pub struct Templates {
     /// The model of the species that lends its slot, then the models that widen the choice of materials.
     pub models: Vec<Template>,
     pub shadow: Template,
+    /// The model that finds the touched place, for a model that goes to X and Y. Empty until [`Templates::with_touch`].
+    pub touch: Vec<Template>,
     pub battle_motions: Vec<u8>,
     pub amie_motions: Vec<u8>,
 }
@@ -43,6 +45,13 @@ pub struct Templates {
 pub const POOL: [u32; 6] = [25, 494, 19, 51, 88, 26];
 
 impl Templates {
+    /// Takes the touch model of the species that lends its slot from its pack of touch zone files.
+    pub fn with_touch(mut self, zones: &[u8]) -> Result<Templates, String> {
+        let model = *crate::pc::entries(zones)?.get(1).ok_or("The pack of the touch zones has no model.")?;
+        self.touch = vec![Template::open(model)?];
+        Ok(self)
+    }
+
     /// From the first pack of the model of the species that lends its slot, the first packs of the models of the pool, and the battle and
     /// Pokémon-Amie motion packs of the first species. A first pack holds the model and the shadow model.
     pub fn open(own: &[u8], pool: &[Vec<u8>], battle: &[u8], amie: &[u8]) -> Result<Templates, String> {
@@ -53,7 +62,7 @@ impl Templates {
             models.push(Template::open(crate::pc::entries(pack)?.first().ok_or("A pack of the pool is empty.")?)?);
         }
         let first = |pack: &[u8]| -> Result<Vec<u8>, String> { Ok(crate::pc::entries(pack)?.first().ok_or("A motion pack is empty.")?.to_vec()) };
-        Ok(Templates { models, shadow: Template::open(shadow?)?, battle_motions: first(battle)?, amie_motions: first(amie)? })
+        Ok(Templates { models, shadow: Template::open(shadow?)?, touch: Vec::new(), battle_motions: first(battle)?, amie_motions: first(amie)? })
     }
 
     /// From the folder of extracted models of the tools of the repository (`pm0025_00_oras` and the like).
@@ -279,6 +288,7 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
             }
         };
         materials.push(MaterialSpec {
+            names: Vec::new(),
             name: info.name.clone(),
             slots: [Some(format!("{texture_name}.tga")), None, None],
             uv: [Some([1.0, 1.0, 0.0, 0.0, 0.0]), None, None],
@@ -366,6 +376,7 @@ pub fn convert_with(source: &Source, templates: &Templates, model_name: &str, sc
         }
     }
     let shadow_material = MaterialSpec {
+        names: Vec::new(),
         name: "PressShadowMaterial_PressShadow".into(),
         slots: [None, None, None],
         uv: [None, None, None],
