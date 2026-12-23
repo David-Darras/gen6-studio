@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["app", "module/*"]
+# `cargo run` and `cargo build` without a name work on the program only, not on the tools of the modules.
+default-members = ["app"]
 exclude = ["vendor"]
 
 [workspace.package]
