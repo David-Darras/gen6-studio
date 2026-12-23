@@ -399,6 +399,9 @@ impl Library {
     /// Nothing changes when the pack is refused.
     pub fn install(&mut self, pack: Pack) -> Result<(), String> {
         pack.check()?;
+        if pack.games == Some(crate::pack::PackGames::Xy) && !gen6_core::game::Game::current().is_x_y() {
+            return Err(format!("The pack '{}' is for X and Y: this game has its content already.", pack.id));
+        }
         for name in pack.needed_names() {
             if self.registry.species.iter().all(|s| s.name != name || !self.is_active(&s.pack)) {
                 return Err(format!("The pack '{}' needs the species '{name}': install the pack that has it first.", pack.id));

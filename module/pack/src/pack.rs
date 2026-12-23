@@ -340,6 +340,14 @@ impl PackFile {
     }
 }
 
+/// The games that a pack is for, when it is not for all of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PackGames {
+    /// X and Y: content that Omega Ruby and Alpha Sapphire have already.
+    Xy,
+}
+
 /// The description of a pack and its content.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pack {
@@ -355,6 +363,8 @@ pub struct Pack {
     /// The credit of the models and of the data: Studio shows it before the installation.
     #[serde(default)]
     pub credit: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub games: Option<PackGames>,
     #[serde(default)]
     pub species: Vec<PackSpecies>,
     #[serde(default)]
