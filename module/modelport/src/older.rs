@@ -416,7 +416,7 @@ fn written(data: &[u8], templates: &[Template], pictures: &[Texture]) -> Result<
 
     // Every picture that a material names is in the pictures of the model; the writer takes the others for the white picture.
     let texture_names: HashMap<String, String> = materials.iter().flat_map(|m| m.slots.iter().flatten()).map(|s| (s.clone(), s.trim_end_matches(".tga").to_string())).collect();
-    let spec = ModelSpec { aabb: all.unwrap_or_default(), joints, materials, meshes };
+    let spec = ModelSpec { aabb: all.unwrap_or_default(), joints, materials, meshes, tables: Vec::new() };
     let made = write_model_file_with(&spec, templates, &model_name, &texture_names, pictures, Some(&file))?;
     let shown = file.c32(model + 31 * 4);
     let visibility: Vec<u32> = (0..node_count.div_ceil(32)).map(|k| file.c32(shown + 4 * k) as u32).collect();

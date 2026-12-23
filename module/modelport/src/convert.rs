@@ -353,7 +353,7 @@ pub fn prepare_with(source: &Source, model_name: &str, scale_factor: f64, flip_p
     }
     let all_refs: Vec<&Prim> = all.iter().map(|(p, _, _)| p).collect();
     let aabb = geometry::bounds(&all_refs);
-    let spec = ModelSpec { aabb, joints: skeleton.joints.clone(), materials: materials.clone(), meshes };
+    let spec = ModelSpec { aabb, joints: skeleton.joints.clone(), materials: materials.clone(), meshes, tables: Vec::new() };
     Ok(Prepared { scale, skeleton, textures, shiny_textures, materials, texture_names, spec, aabb, all })
 }
 
@@ -385,7 +385,7 @@ pub fn convert_with(source: &Source, templates: &Templates, model_name: &str, sc
         finish: None,
         as_it_is: false,
     };
-    let shadow_spec = ModelSpec { aabb, joints: skeleton.joints.clone(), materials: vec![shadow_material], meshes: vec![MeshSpec { name: "BodySkin".into(), aabb, faces: shadow_faces }] };
+    let shadow_spec = ModelSpec { aabb, joints: skeleton.joints.clone(), materials: vec![shadow_material], meshes: vec![MeshSpec { name: "BodySkin".into(), aabb, faces: shadow_faces }], tables: Vec::new() };
     let shadow = model::write_model_file(&shadow_spec, std::slice::from_ref(&templates.shadow), &format!("{model_name}_shadow"), &texture_names)?;
 
     let old = templates.models.first().is_some_and(|t| t.old);

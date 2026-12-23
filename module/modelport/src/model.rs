@@ -110,6 +110,9 @@ pub struct ModelSpec {
     pub joints: Vec<Joint>,
     pub materials: Vec<MaterialSpec>,
     pub meshes: Vec<MeshSpec>,
+    /// Lighting tables that the model carries for itself: the name and the commands that load each one. They go to the first set of
+    /// the file, in place of a table of the same name.
+    pub tables: Vec<(String, Vec<u32>)>,
 }
 
 // ----------------------------------------------------------------------------------------------------------- the helpers
@@ -398,6 +401,32 @@ fn texture_sources(words: &[u32], sources: &[f64; 4]) -> Vec<u32> {
     out
 }
 
+/// The number of the color among the attributes of a vertex.
+const COLOR_ATTRIBUTE: u64 = 3;
+
+/// The place of the color of a vertex in its buffer and the size of a vertex, from the attribute setup of a mesh. None when the
+/// vertices have no color.
+pub(crate) fn color_place(enable: &[u32]) -> Option<(usize, usize)> {
+    let at = find_word(enable, 0x200)?;
+    let formats = u64::from(*enable.get(at + 2)?) | u64::from(*enable.get(at + 3)?) << 32;
+    let cfg = u64::from(*enable.get(at + 5)?) | u64::from(*enable.get(at + 6)? & 0xFFFF) << 32;
+    let perm = u64::from(enable[find_word(enable, 0x2BB)?]) | u64::from(enable[find_word(enable, 0x2BC)?]) << 32;
+    let stride = ((enable.get(at + 6)? >> 16) & 0xFF) as usize;
+    let mut offset = 0;
+    for slot in 0..=enable[find_word(enable, 0x242)?] {
+        if (formats >> (48 + slot)) & 1 == 1 {
+            continue;
+        }
+        let which = (cfg >> (4 * slot)) & 0xF;
+        let format = (formats >> (4 * which)) & 0xF;
+        if (perm >> (4 * which)) & 0xF == COLOR_ATTRIBUTE {
+            return Some((offset, stride));
+        }
+        offset += [1, 1, 2, 4][(format & 3) as usize] * ((format >> 2) as usize + 1);
+    }
+    None
+}
+
 /// How many components the bone weight of a vertex has in the attribute setup of a mesh (0 when it is not in the buffer).
 fn bone_weight_elements(enable: &[u32]) -> u32 {
     let at = find_word(enable, 0x200).expect("the attribute setup");
@@ -587,7 +616,15 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
     let present: Vec<usize> = [0].into_iter().chain((!programs.is_empty()).then_some(2)).chain((!textures.is_empty()).then_some(3)).chain(has_luts.then_some(4)).chain(source.is_some().then_some(1)).collect();
     bch::main_header(&mut sec, &present);
     write_programs(&mut sec, &mut strs, tpl, &programs)?;
-    let luts = collect_luts(&lut_files, keep);
+    let mut luts = collect_luts(&lut_files, keep);
+    if let Some((_, first)) = luts.sets.first_mut() {
+        for (name, words) in &model.tables {
+            match first.iter_mut().find(|s| s.2 == *name) {
+                Some(same) => same.1.clone_from(words),
+                None => first.push((0, words.clone(), name.clone())),
+            }
+        }
+    }
     let lut_set = write_luts(&mut sec, &mut strs, &mut cmds, &luts);
     let mut used_luts: BTreeSet<String> = BTreeSet::new();
 

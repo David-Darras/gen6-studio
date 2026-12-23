@@ -78,6 +78,9 @@ pub const LANGUAGE_COUNT: usize = 32;
 /// The only version of the format that this code reads.
 pub const SUPPORTED_VERSION: u16 = 0x0400;
 
+/// The version of the archives of Ultra Sun and Ultra Moon. Studio only reads them: the tables are at the same places.
+pub const NEWER_VERSION: u16 = 0x0600;
+
 const SIGNATURE: &[u8; 4] = b"CRAG";
 const OFFSET_TABLE_SIGNATURE: &[u8; 4] = b"OTAF";
 const RANGE_TABLE_SIGNATURE: &[u8; 4] = b"BTAF";
@@ -210,7 +213,7 @@ impl Garc {
             return Err("This archive is not little-endian.".into());
         }
         let version = u16_at(&data, 10)?;
-        if version != SUPPORTED_VERSION {
+        if version != SUPPORTED_VERSION && version != NEWER_VERSION {
             return Err(format!("This archive has version {version:#06x}. Only version {SUPPORTED_VERSION:#06x} is supported."));
         }
         let block_count = u16_at(&data, 12)?;
