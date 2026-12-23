@@ -128,6 +128,26 @@ fn game_file(archive: &Garc, id: usize) -> Option<Vec<u8>> {
     archive.first_file_decompressed(id)
 }
 
+/// The texts of a new species in each language: its name, and a category and a Pokédex entry that the user can change.
+fn first_texts(name: &str) -> crate::pack::SpeciesExtras {
+    const TEXTS: [(&str, &str, &str); 8] = [
+        ("ja", "しんしゅ", "みつかった ばかりの ポケモン。"),
+        ("ja_kanji", "新種", "見つかった ばかりの ポケモン。"),
+        ("en", "New", "A Pokémon that was found only recently."),
+        ("fr", "Inédit", "Un Pokémon découvert depuis peu."),
+        ("it", "Nuovo", "Un Pokémon scoperto da poco."),
+        ("de", "Neuling", "Ein Pokémon, das erst vor Kurzem entdeckt wurde."),
+        ("es", "Nuevo", "Un Pokémon descubierto hace poco."),
+        ("ko", "신종", "발견된 지 얼마 안 된 포켓몬."),
+    ];
+    let field = |pick: &dyn Fn(&(&str, &str, &str)) -> String| TEXTS.iter().map(|texts| (texts.0.to_string(), pick(texts))).collect();
+    let mut texts = std::collections::BTreeMap::new();
+    texts.insert("name".to_string(), field(&|_| name.to_string()));
+    texts.insert("category".to_string(), field(&|texts| texts.1.to_string()));
+    texts.insert("entry".to_string(), field(&|texts| texts.2.to_string()));
+    crate::pack::SpeciesExtras { texts, ..Default::default() }
+}
+
 fn pack_path(id: &str) -> String {
     format!("{FOLDER}/packs/{id}.gen6pack")
 }
@@ -718,6 +738,7 @@ impl Library {
         let old = self.packs.iter().find(|p| p.id == REPLACEMENT_PACK).cloned();
         let mut pack = old.clone().unwrap_or_else(|| Pack { id: REPLACEMENT_PACK.into(), name: "My models".into(), version: "1".into(), ..Pack::default() });
         pack.species.push(crate::pack::PackSpecies { name: name.to_string(), model: ModelRef::Native { native: native_model }, data: crate::pack::to_hex(data), moves: Vec::new(), evolutions: Vec::new() });
+        pack.extras.insert(name.to_string(), first_texts(name));
         self.store_user_pack(sd, old.as_ref(), pack, None)?;
         self.number_of(name).ok_or_else(|| format!("The species '{name}' has no number."))
     }
@@ -733,6 +754,7 @@ impl Library {
             .ok_or("Only a species made in Gen6 Studio can be deleted here: remove the pack that has it on the Pack page.")?;
         let mut pack = old.clone();
         pack.species.retain(|s| s.name != name);
+        pack.extras.remove(name);
         pack.forms.retain(|f| f.species != Ref::key(name));
         pack.icons.retain(|i| i.species != Ref::key(name));
         pack.icon_files.retain(|file, _| pack.icons.iter().any(|i| i.file == *file));
@@ -1468,13 +1490,16 @@ impl Library {
         const FIELDS: [(&str, &[usize]); 3] = [("name", &[98]), ("category", &[2]), ("entry", &[6, 7])];
         let mut files: std::collections::BTreeMap<(usize, usize), (TextFile, bool)> = std::collections::BTreeMap::new();
         for pack in self.packs.iter().filter(|pack| self.is_active(&pack.id)) {
-            for (name, extras) in &pack.extras {
+            // A species that the user made before its texts were kept in the pack gets the first ones.
+            let missing: Vec<_> = pack.species.iter().filter(|s| pack.id == REPLACEMENT_PACK && !pack.extras.contains_key(&s.name)).map(|s| (s.name.clone(), first_texts(&s.name))).collect();
+            for (name, extras) in pack.extras.iter().chain(missing.iter().map(|(name, extras)| (name, extras))) {
                 let Some(number) = self.number_of(name) else { continue };
                 for (field, targets) in FIELDS {
                     let Some(by_language) = extras.texts.get(field) else { continue };
                     for (language, info) in LANGUAGES.iter().enumerate() {
                         let Some(value) = by_language.get(info.folder) else { continue };
-                        for &file in targets {
+                        // X and Y have one file for the entry of the Pokédex, where the other games have two.
+                        for &file in targets.iter().filter(|&&file| gen6_core::game::Game::current().text_file(file).is_some()) {
                             if !files.contains_key(&(language, file)) {
                                 let on_card = sd.read(&text::sd_path(language, file)).and_then(|bytes| TextFile::from_bytes(&bytes).ok());
                                 let base = match on_card {
@@ -1484,7 +1509,12 @@ impl Library {
                                 files.insert((language, file), (base, false));
                             }
                             let entry = files.get_mut(&(language, file)).unwrap();
-                            if entry.0.text(usize::from(number)).as_deref() != Some(value.as_str()) {
+                            let now = entry.0.text(usize::from(number));
+                            // The texts of the species that the user made are a start: what the user wrote over them stays.
+                            if pack.id == REPLACEMENT_PACK && now.as_deref().is_some_and(|text| !text.is_empty()) {
+                                continue;
+                            }
+                            if now.as_deref() != Some(value.as_str()) {
                                 entry.0.set_text_growing(usize::from(number), value).map_err(|e| format!("{name}: {e}"))?;
                                 entry.1 = true;
                             }

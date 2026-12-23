@@ -1222,6 +1222,9 @@ impl Species {
             let result = gen6_pack::Library::open(sd).and_then(|mut library| {
                 let number = library.add_species(sd, &state.name, &data.to_bytes_sized(gen6_pack::pack::DATA_SIZE), native_model)?;
                 library.save(sd)?;
+                if let Some(dump) = session.dump.as_ref() {
+                    library.write_texts(sd, dump)?;
+                }
                 Ok(number)
             });
             match result {

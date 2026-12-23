@@ -268,6 +268,10 @@ impl CustomItem {
     }
 }
 
+fn stamp(sd: Option<&SdCard>) -> Option<std::time::SystemTime> {
+    std::fs::metadata(sd?.local().join(FOLDER)).and_then(|folder| folder.modified()).ok()
+}
+
 /// The new items of the user. The Item page lists them with the items of the game, and edits them with the same menus.
 #[derive(Default)]
 pub struct Store {
@@ -277,13 +281,16 @@ pub struct Store {
     saved: Vec<CustomItem>,
     loaded: bool,
     root: Option<std::path::PathBuf>,
+    /// When a file last came into the folder or left it, at the time of the last reading.
+    stamp: Option<std::time::SystemTime>,
 }
 
 impl Store {
-    /// Reads the files of the SD card the first time, and when the folder of the card changes.
+    /// Reads the files of the SD card the first time, when the folder of the card changes, and when another page added or removed
+    /// a new item (a pack that the user installs) while nothing waits to be written here.
     pub fn ensure(&mut self, sd: Option<&SdCard>) {
         let root = sd.map(|sd| sd.local().to_path_buf());
-        if self.loaded && self.root == root {
+        if self.loaded && self.root == root && (self.changed() || self.stamp == stamp(sd)) {
             return;
         }
         self.root = root;
@@ -305,6 +312,7 @@ impl Store {
         }
         self.list.sort_by_key(|i| i.id);
         self.saved = self.list.clone();
+        self.stamp = stamp(sd);
         self.loaded = true;
     }
 
