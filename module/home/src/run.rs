@@ -15,11 +15,12 @@
 
 //! The card "Run": builds the plugin and starts the game in the emulator.
 //!
-//! The build is the one of the plugin, in the shell of devkitPro: `make -j8 run-overlay GAME=ORAS`. It builds the overlay and copies it
-//! to the SD card of the emulator. The studio starts the emulator itself, with the paths of the file `config.mk` of the plugin, so that
+//! The build is the one of the plugin, in the shell of devkitPro: `make -j8 run-overlay GAME=...`, with the game of the dump that is
+//! open in the studio. It builds the overlay and copies it to the SD card of the emulator. The studio starts the emulator itself, with the paths of the file `config.mk` of the plugin, so that
 //! it knows when the build ends: it gives `EMULATOR=true` to make, which then starts nothing.
 
 use crate::{folder_row, Field, State};
+use gen6_core::game::Game;
 use gen6_core::setting;
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget};
@@ -29,8 +30,20 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-/// The command of the build, as the user would type it.
-const MAKE: &str = "make -j8 run-overlay GAME=ORAS";
+/// The name of a game for the Makefile of the plugin, and the line of `config.mk` that gives its game file.
+fn names_of(game: Game) -> (&'static str, &'static str) {
+    match game {
+        Game::X => ("X", "XY_GAME_PATH"),
+        Game::Y => ("Y", "Y_GAME_PATH"),
+        Game::OmegaRuby => ("OR", "OR_GAME_PATH"),
+        Game::AlphaSapphire => ("AS", "ORAS_GAME_PATH"),
+    }
+}
+
+/// The command of the build for a game, as the user would type it.
+fn make_command(game: Game) -> String {
+    format!("make -j8 run-overlay GAME={}", names_of(game).0)
+}
 /// The folder where the installer of devkitPro puts it.
 const USUAL_DEVKITPRO: &str = "C:/devkitPro";
 /// The shell of devkitPro, from its folder.
@@ -42,7 +55,16 @@ const KEPT_LINES: usize = 600;
 #[derive(Debug, PartialEq, Eq)]
 struct Config {
     emulator: String,
-    game: String,
+    /// The lines that can give a game file, by their names.
+    games: HashMap<String, String>,
+}
+
+impl Config {
+    /// The game file of a game. As in the Makefile, the line `GAME_PATH` comes before the line of the game.
+    fn game_file(&self, game: Game) -> Result<String, String> {
+        let name = names_of(game).1;
+        self.games.get("GAME_PATH").or_else(|| self.games.get(name)).cloned().ok_or_else(|| format!("The file config.mk of the plugin has no {name} (the game file of {}).", game.name()))
+    }
 }
 
 /// Reads the file `config.mk`: lines `NAME := value`, a value can be between quotes.
@@ -60,7 +82,7 @@ fn parse_config(text: &str) -> Result<Config, String> {
     }
     Ok(Config {
         emulator: value("EMULATOR").ok_or_else(|| missing("EMULATOR"))?.to_string(),
-        game: value("GAME_PATH").or_else(|| value("ORAS_GAME_PATH")).ok_or_else(|| missing("ORAS_GAME_PATH"))?.to_string(),
+        games: values.iter().filter(|(name, value)| name.ends_with("GAME_PATH") && !value.is_empty()).map(|(name, value)| (name.to_string(), value.to_string())).collect(),
     })
 }
 
@@ -73,6 +95,8 @@ fn read_config(plugin: &Path) -> Result<Config, String> {
 struct Job {
     shell: PathBuf,
     plugin: PathBuf,
+    /// The game that the plugin is built for.
+    target: Game,
     /// Words after the command of make (the tests give another folder for the plugin file).
     more: String,
     emulator: String,
@@ -131,7 +155,7 @@ fn quiet(program: &Path) -> Command {
 /// Runs make; each line of its output goes to the progress.
 fn build(shared: &Shared, job: &Job, repaint: &dyn Fn()) -> Result<(), String> {
     let folder = job.plugin.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
-    let script = format!("exec 2>&1; cd '{folder}' && {MAKE} EMULATOR=true{}", job.more);
+    let script = format!("exec 2>&1; cd '{folder}' && {} EMULATOR=true{}", make_command(job.target), job.more);
     let mut make = quiet(&job.shell)
         .args(["-lc", &script])
         .env("MSYSTEM", "MSYS")
@@ -244,7 +268,8 @@ fn checked_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, field: 
 }
 
 impl Run {
-    pub fn card(&mut self, ui: &mut egui::Ui) {
+    /// `open` is the game of the dump that the studio has, if it has one.
+    pub fn card(&mut self, ui: &mut egui::Ui, open: Option<Game>) {
         if !self.filled {
             self.filled = true;
             let settings = setting::read();
@@ -267,13 +292,17 @@ impl Run {
                 (progress.phase.clone(), runs)
             };
             let building = phase == Phase::Building;
-            let ready = plugin.zip(devkitpro);
+            let ready = plugin.zip(devkitpro).zip(open);
+            match open {
+                Some(game) => ui.label(widget::hint(&format!("{}: the game of the dump. {}", game.name(), make_command(game)))),
+                None => ui.label(widget::hint("Open a romfs dump first: the studio builds the plugin for its game.")),
+            };
             ui.horizontal(|ui| {
                 let clicked = ui
                     .add_enabled_ui(ready.is_some() && !building, |ui| {
                         let text = egui::RichText::new("▶ Run").color(color::WHITE).strong();
                         let (button, clicked) = widget::button_response(ui, text, Some(color::ACCENT));
-                        button.on_hover_text(format!("{MAKE}, then the emulator. The paths are in config.mk of the plugin. The emulator that this button started closes first."));
+                        button.on_hover_text("Builds the plugin, then starts the emulator with the game of the dump. The paths are in config.mk of the plugin. The emulator that this button started closes first.");
                         clicked
                     })
                     .inner;
@@ -287,10 +316,10 @@ impl Run {
                     Phase::Started => widget::badge(ui, "Built", color::GREEN),
                     Phase::Failed(_) => widget::badge(ui, "Failed", color::ROSE),
                 }
-                if let (true, Some((plugin, devkitpro))) = (clicked, ready) {
-                    match read_config(&plugin) {
-                        Ok(config) => {
-                            let job = Job { shell: devkitpro.join(SHELL), plugin, more: String::new(), emulator: config.emulator, game: config.game };
+                if let (true, Some(((plugin, devkitpro), target))) = (clicked, ready) {
+                    match read_config(&plugin).and_then(|config| Ok((config.game_file(target)?, config.emulator))) {
+                        Ok((game, emulator)) => {
+                            let job = Job { shell: devkitpro.join(SHELL), plugin, target, more: String::new(), emulator, game };
                             let ctx = ui.ctx().clone();
                             start(&self.shared, job, move || ctx.request_repaint());
                         }
@@ -332,9 +361,17 @@ mod test {
     fn the_paths_of_the_config_file_are_read() {
         let text = "# EMULATOR := no\n\n# GAME := XY\nSDMC     := C:/Azahar/sdmc\nEMULATOR := \"C:/Program Files/Azahar/azahar.exe\"\nORAS_GAME_PATH := \"C:/cia/gen6.3ds\"\nXY_GAME_PATH := \"C:/cia/kujira.cci\"\n";
         let config = parse_config(text).unwrap();
-        assert_eq!(config, Config { emulator: "C:/Program Files/Azahar/azahar.exe".into(), game: "C:/cia/gen6.3ds".into() });
-        assert!(parse_config("SDMC := a\nEMULATOR := b\n").unwrap_err().contains("ORAS_GAME_PATH"));
+        assert_eq!(config.emulator, "C:/Program Files/Azahar/azahar.exe");
+        assert_eq!(config.game_file(Game::AlphaSapphire).unwrap(), "C:/cia/gen6.3ds");
+        assert_eq!(config.game_file(Game::X).unwrap(), "C:/cia/kujira.cci");
+        assert!(config.game_file(Game::Y).unwrap_err().contains("Y_GAME_PATH"));
         assert!(parse_config("EMULATOR := b\nORAS_GAME_PATH := c\n").unwrap_err().contains("SDMC"));
+    }
+
+    #[test]
+    fn each_game_has_its_build() {
+        assert_eq!(make_command(Game::X), "make -j8 run-overlay GAME=X");
+        assert_eq!(make_command(Game::OmegaRuby), "make -j8 run-overlay GAME=OR");
     }
 
     #[test]
@@ -350,7 +387,7 @@ mod test {
         let folder = std::env::temp_dir().join(format!("gen6_run_{}", std::process::id()));
         let shell = Path::new(USUAL_DEVKITPRO).join(SHELL);
         let more = format!(" DEST='{}'", folder.to_string_lossy().replace('\\', "/"));
-        let job = Job { shell: shell.clone(), plugin: plugin.into(), more, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
+        let job = Job { shell: shell.clone(), plugin: plugin.into(), target: Game::X, more, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
         let shared = Shared::default();
         start(&shared, job, || {}).unwrap().join().unwrap();
         let progress = lock(&shared);

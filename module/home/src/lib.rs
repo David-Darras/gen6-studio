@@ -220,7 +220,7 @@ impl Home {
             }
         });
         ui.add_space(12.0);
-        self.run.card(ui);
+        self.run.card(ui, session.dump.as_ref().map(|dump| dump.game()));
     }
 }
 

@@ -216,6 +216,12 @@ impl Block {
 pub struct Event {
     pub name: String,
     pub blocks: Vec<Block>,
+    /// The script of the game that the event runs with, or 0. The script of the game stays.
+    #[serde(default)]
+    pub script: u32,
+    /// True when the event runs after this script, false when it runs before.
+    #[serde(default)]
+    pub after: bool,
 }
 
 impl Event {
@@ -360,6 +366,34 @@ pub fn compile(event: &Event) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// The most events that run with scripts of the game: the plugin keeps this number.
+pub const MAX_ATTACHED: usize = 64;
+
+/// The file that lists the events that run before or after scripts of the game (`event/attached.bin`), or `None` when no event does.
+pub fn attached_file(events: &[Event]) -> Result<Option<Vec<u8>>, String> {
+    let attached: Vec<(u16, u16, u16)> = events
+        .iter()
+        .enumerate()
+        .filter(|(_, event)| !event.is_empty() && event.script != 0)
+        .map(|(number, event)| (event.script.min(u32::from(u16::MAX)) as u16, number as u16, u16::from(event.after)))
+        .collect();
+    if attached.is_empty() {
+        return Ok(None);
+    }
+    if attached.len() > MAX_ATTACHED {
+        return Err(format!("The plugin keeps {MAX_ATTACHED} events with scripts of the game at most."));
+    }
+    let mut bytes = b"SEAT".to_vec();
+    bytes.extend_from_slice(&1u16.to_le_bytes());
+    bytes.extend_from_slice(&(attached.len() as u16).to_le_bytes());
+    for (script, event, after) in attached {
+        for value in [script, event, after, 0] {
+            bytes.extend_from_slice(&value.to_le_bytes());
+        }
+    }
+    Ok(Some(bytes))
+}
+
 /// The number of steps that the event makes in the file.
 pub fn step_count(event: &Event) -> Result<usize, String> {
     let mut steps = Vec::new();
@@ -414,7 +448,7 @@ mod test {
 
     #[test]
     fn the_file_has_the_header_and_the_steps() {
-        let event = Event { name: String::new(), blocks: vec![Block::Say { text: "Hi".into(), talk: true }, Block::GiveItem { item: 4, count: 2 }] };
+        let event = Event { name: String::new(), blocks: vec![Block::Say { text: "Hi".into(), talk: true }, Block::GiveItem { item: 4, count: 2 }], ..Event::default() };
         let bytes = compile(&event).unwrap();
         assert_eq!(&bytes[..4], b"SEVT");
         assert_eq!(u16::from_le_bytes([bytes[6], bytes[7]]), 2);
@@ -424,14 +458,23 @@ mod test {
     }
 
     #[test]
+    fn an_event_with_a_script_of_the_game_is_listed() {
+        let mut events = vec![Event::default(); 3];
+        assert_eq!(attached_file(&events), Ok(None));
+        events[2] = Event { blocks: vec![Block::Heal], script: 1234, after: true, ..Event::default() };
+        let bytes = attached_file(&events).unwrap().unwrap();
+        assert_eq!(bytes, [b'S', b'E', b'A', b'T', 1, 0, 1, 0, 0xD2, 0x04, 2, 0, 1, 0, 0, 0]);
+    }
+
+    #[test]
     fn too_many_steps_are_refused() {
-        let event = Event { name: String::new(), blocks: vec![Block::Heal; MAX_STEPS + 1] };
+        let event = Event { name: String::new(), blocks: vec![Block::Heal; MAX_STEPS + 1], ..Event::default() };
         assert!(compile(&event).is_err());
     }
 
     #[test]
     fn an_event_goes_through_json() {
-        let event = Event { name: "Gift".into(), blocks: vec![Block::If { condition: Condition::Item { item: 3, count: 2 }, then: vec![Block::Heal], otherwise: vec![] }] };
+        let event = Event { name: "Gift".into(), blocks: vec![Block::If { condition: Condition::Item { item: 3, count: 2 }, then: vec![Block::Heal], otherwise: vec![] }], ..Event::default() };
         let text = serde_json::to_string(&event).unwrap();
         assert_eq!(serde_json::from_str::<Event>(&text).unwrap(), event);
     }

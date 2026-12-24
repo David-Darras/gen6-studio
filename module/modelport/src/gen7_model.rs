@@ -550,6 +550,8 @@ fn put_colors(made: &mut [u8], materials: &[Material], programs: &HashMap<String
     let model = file.c32(file.c32(0));
     let (stride, _, _) = file.material_places();
     let list = file.c32(model + 0x34);
+    // The materials that take the opacity of the color of the vertex: the program makes it for the light of the rim.
+    let mut rimmed = Vec::new();
     for (index, m) in materials.iter().enumerate() {
         let Some(program) = programs.get(&m.program) else { continue };
         let content = file.c32(list + stride * index);
@@ -602,6 +604,9 @@ fn put_colors(made: &mut [u8], materials: &[Material], programs: &HashMap<String
                 own.insert(base + k as u16, value);
             }
         }
+        if steps.iter().any(|step| reads_vertex_opacity(step[0], step[1], step[2])) {
+            rimmed.push(index);
+        }
         for register in STATE {
             if let Some(&value) = m.registers.get(&register) {
                 own.insert(register, value);
@@ -627,7 +632,33 @@ fn put_colors(made: &mut [u8], materials: &[Material], programs: &HashMap<String
             }
         }
     }
+    // Without these switches the opacity of the vertex is 1 everywhere, and the light of the rim covers the whole body.
+    for mesh in 0..file.c32(model + 17 * 4) {
+        let entry = file.c32(model + 16 * 4) + 56 * mesh;
+        if !rimmed.contains(&(file.c32(entry) & 0xFFFF)) {
+            continue;
+        }
+        let sub = file.c32(entry + 16);
+        let (start, length) = (file.c32(sub + 44), file.c32(sub + 48));
+        if let Some(&(value, place)) = gen6_core::pica::registers(&file.cmd(start, length)).get(&0x2B0) {
+            let at = file.cm + start + 4 * place;
+            made.get_mut(at..at + 4).ok_or_else(cut)?.copy_from_slice(&(value | RIM_SWITCHES).to_le_bytes());
+        }
+    }
     Ok(())
+}
+
+/// The switches of the vertex program that make it compute a color, with the light of the rim as its opacity.
+const RIM_SWITCHES: u32 = 0x50;
+
+/// True when a color step (its sources, operands and mode registers) reads the opacity of the color of the vertex.
+fn reads_vertex_opacity(source: u32, operand: u32, mode: u32) -> bool {
+    let arguments = match mode & 0xF {
+        0 => 1,
+        4 | 8 | 9 => 3,
+        _ => 2,
+    };
+    (0..arguments).any(|k| source >> (4 * k) & 0xF == 0 && (operand >> (4 * k) & 0xF) & !1 == 2)
 }
 
 /// The mean opacity of the vertex colors of the draws of a material, 255 when they have none.
@@ -734,9 +765,34 @@ fn touch_zones(pack: &[u8]) -> Result<Vec<u8>, String> {
     Ok(crate::pc::pack(&[settings.to_vec(), Vec::new(), pictures]))
 }
 
+/// Where the motions of a motion file of the source go in a file of the game. The motions with a name have the same place
+/// in the two games. The motions after them (the loops of the eyes, of the flames...) do not: `others` gives, for a place
+/// of the game, the place of the source. A motion of the source that is not listed is left out.
+struct Places {
+    named: usize,
+    others: &'static [(usize, usize)],
+}
+
+const BATTLE_PLACES: Places = Places { named: 18, others: &[(18, 25), (22, 19), (25, 22)] };
+const AMIE_PLACES: Places = Places { named: 26, others: &[(26, 33), (30, 27), (33, 30)] };
+
+/// The motion file of the source with each motion at its place in the game.
+fn game_places(source: &[u8], places: &Places) -> Result<Vec<u8>, String> {
+    let entries = crate::pc::entries(source)?;
+    let count = places.others.iter().map(|&(place, _)| place + 1).fold(entries.len(), usize::max);
+    let moved: Vec<Vec<u8>> = (0..count)
+        .map(|place| {
+            let from = if place < places.named { Some(place) } else { places.others.iter().find(|p| p.0 == place).map(|p| p.1) };
+            from.and_then(|from| entries.get(from)).map_or_else(Vec::new, |entry| entry.to_vec())
+        })
+        .collect();
+    Ok(crate::pc::pack(&moved))
+}
+
 /// A motion pack of the game with the motions of the source. Its entries are the skeleton motions, the points of the model, then for
 /// each slot: the visibility animations, the material animations, a second material animation and the sounds.
-fn with_motions(template: &[u8], joints: &[crate::skeleton::Joint], source: &[u8], rest: &HashMap<(String, u32), [f32; 4]>, model_name: &str) -> Result<Vec<u8>, String> {
+fn with_motions(template: &[u8], joints: &[crate::skeleton::Joint], source: &[u8], places: &Places, box_bytes: &[u8], rest: &HashMap<(String, u32), [f32; 4]>, model_name: &str) -> Result<Vec<u8>, String> {
+    let source = &game_places(source, places)?;
     let mut entries: Vec<Vec<u8>> = crate::pc::entries(template)?.into_iter().map(<[u8]>::to_vec).collect();
     let slots = entries.len().saturating_sub(2) / 4;
     let first = entries.first_mut().ok_or("A motion pack is empty.")?;
@@ -771,6 +827,7 @@ fn with_motions(template: &[u8], joints: &[crate::skeleton::Joint], source: &[u8
     for entry in entries.iter_mut().skip(2 + 3 * slots) {
         entry.clone_from(&silent);
     }
+    crate::points::fit(&mut entries, box_bytes)?;
     Ok(crate::pc::pack(&entries))
 }
 
@@ -807,14 +864,16 @@ pub fn model_files(files: &[Vec<u8>], templates: &Templates, borrowed: &Borrowed
         crate::texture::fit_budget_to(&mut textures, PICTURE_BUDGET);
         crate::pc::pack(&[crate::texture::write_texture_bch_as_it_is(&textures, false)])
     };
+    let settings = settings(&files[SETTINGS_FILE])?;
+    let box_bytes = bytes(crate::pc::entries(&settings)?.first().ok_or("A model has no settings.")?, 12, 24)?.to_vec();
     Ok(vec![
         crate::pc::pack(&[body, shadow]),
         expression_pack(&files[BATTLE_FILE], &files[REFRESH_FILE], &rest, model_name)?,
         picture_pack(normal),
         picture_pack(shiny),
         touch,
-        crate::motion::short_entrance(&with_motions(borrowed.battle, &skeleton, &files[BATTLE_FILE], &rest, model_name)?)?,
-        with_motions(borrowed.amie, &skeleton, &files[REFRESH_FILE], &rest, model_name)?,
-        settings(&files[SETTINGS_FILE])?,
+        crate::motion::short_entrance(&with_motions(borrowed.battle, &skeleton, &files[BATTLE_FILE], &BATTLE_PLACES, &box_bytes, &rest, model_name)?)?,
+        with_motions(borrowed.amie, &skeleton, &files[REFRESH_FILE], &AMIE_PLACES, &box_bytes, &rest, model_name)?,
+        settings,
     ])
 }

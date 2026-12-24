@@ -50,6 +50,27 @@ fn turn(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| v[i] + q[3] * t[i] + u[i])
 }
 
+/// Gives the named points and the collision box of a model to the files of a motion pack: the first one holds the motions,
+/// the second one a box for each motion. `box_bytes` are the 6 numbers of the box, as the settings of the model hold them.
+pub fn fit(entries: &mut [Vec<u8>], box_bytes: &[u8]) -> Result<(), String> {
+    if box_bytes.len() != 24 {
+        return Err("The box of the model is cut.".into());
+    }
+    let box_cm: [f32; 6] = std::array::from_fn(|i| f32::from_le_bytes([box_bytes[4 * i], box_bytes[4 * i + 1], box_bytes[4 * i + 2], box_bytes[4 * i + 3]]));
+    let motions = entries.first_mut().ok_or("A motion pack is empty.")?;
+    *motions = add(motions, box_cm)?;
+    // The camera of the Box fits the collision box of the first motion: every motion that has a box gets the box of the model.
+    if let Some(boxes) = entries.get_mut(1) {
+        let whole = boxes.len() / 24 * 24;
+        for chunk in boxes[..whole].chunks_mut(24) {
+            if chunk.iter().any(|&b| b != 0) {
+                chunk.copy_from_slice(box_bytes);
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The motion file `pack` with the named points of a model whose box is `box_cm` (minimum then maximum, in centimetres). A file
 /// that has points already is not changed.
 pub fn add(pack: &[u8], box_cm: [f32; 6]) -> Result<Vec<u8>, String> {

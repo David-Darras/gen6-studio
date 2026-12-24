@@ -136,18 +136,8 @@ pub fn assemble(converted: &Converted, templates: &TemplatePacks, setting: &[u8]
     let box_bytes: Vec<u8> = setting.get(12..36).ok_or("The settings are cut.")?.to_vec();
     for (template, motions) in [(&templates.battle, &converted.battle_motions), (&templates.amie, &converted.amie_motions)] {
         let mut entries = entries_of(template)?;
-        let box_cm: [f32; 6] = std::array::from_fn(|i| f32::from_le_bytes([box_bytes[4 * i], box_bytes[4 * i + 1], box_bytes[4 * i + 2], box_bytes[4 * i + 3]]));
-        entries[0] = crate::points::add(motions, box_cm)?;
-        if entries.len() > 1 && entries[1].len() >= 24 {
-            // The camera of the Box fits the collision box of the first motion: every motion that has a box gets the box of the model.
-            let whole = entries[1].len() / 24 * 24;
-            let mut boxes = Vec::with_capacity(entries[1].len());
-            for chunk in entries[1][..whole].chunks(24) {
-                boxes.extend_from_slice(if chunk.iter().all(|&b| b == 0) { chunk } else { &box_bytes });
-            }
-            boxes.extend_from_slice(&entries[1][whole..]);
-            entries[1] = boxes;
-        }
+        *entries.first_mut().ok_or("A motion pack is empty.")? = motions.clone();
+        crate::points::fit(&mut entries, &box_bytes)?;
         // The animations of the meshes of the template have nothing to bind to in the new model.
         for (i, entry) in entries.iter_mut().enumerate() {
             if i >= 2 && entry.starts_with(b"BCH") {

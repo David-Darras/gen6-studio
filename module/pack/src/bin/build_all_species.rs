@@ -316,6 +316,23 @@ fn add_missing(pack: &mut Pack, source: &Source, names: &[Vec<String>]) -> Resul
     Ok(())
 }
 
+/// Gives the named points and the box of its settings to the motion files (5 and 6) of a model that has no point. A model
+/// that has points stays as it is.
+fn add_points(files: &mut [Vec<u8>]) -> Result<(), String> {
+    let entries = |file: &[u8]| gen6_modelport::pc::entries(file).map(|e| e.into_iter().map(<[u8]>::to_vec).collect::<Vec<_>>());
+    let settings = entries(&files[7])?;
+    let box_bytes = settings.first().and_then(|s| s.get(12..36)).ok_or("The settings of the model are cut.")?;
+    for file in &mut files[5..=6] {
+        let mut motions = entries(file)?;
+        let first = motions.first().ok_or("A motion pack is empty.")?;
+        if gen6_core::motion::MotionPack::parse(first)?.nodes.is_empty() {
+            gen6_modelport::points::fit(&mut motions, box_bytes)?;
+            *file = gen6_modelport::pc::pack(&motions);
+        }
+    }
+    Ok(())
+}
+
 fn french_name(number: usize) -> &'static str {
     ["Cerbyllin", "Hachécateur", "Ursaking", "Paragruel", "Farfurex", "Qwilpik", "Amovénus"][number - *MISSING.start()]
 }
@@ -450,6 +467,14 @@ fn main() -> Result<(), String> {
         }?;
         // The file 5 holds the battle motions. A model with no first entrance stays in its idle motion in the air.
         files[5] = gen6_modelport::motion::short_entrance(&files[5]).map_err(|e| format!("{name}: {e}"))?;
+        // The files 2 to 4 hold textures. A model that is kept from a pack can have compressed ones.
+        for file in &mut files[2..=4] {
+            if let Some(made) = gen6_modelport::texture::without_compressed(file).map_err(|e| format!("{name}: {e}"))? {
+                *file = made;
+            }
+        }
+        // A model that is kept from a pack can have no point for the camera, which then looks into the ground.
+        add_points(&mut files).map_err(|e| format!("{name}: {e}"))?;
         Ok(files)
     })?;
     println!("species {} forms {} models {count} converted {}", pack.species.len(), pack.forms.len(), jobs.len() - failed.len());

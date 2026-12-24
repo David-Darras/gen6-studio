@@ -21,6 +21,8 @@
 //! Studio keeps the blocks in `event_source/<n>.json` (on the computer only) and writes the file that the plugin reads as
 //! `event/<n>.bin` (see `create_model::compile`). The event `n` is the script `32100 + n`: a sign, a trigger or a character that has this
 //! script number starts it. The plugin reads the file each time that the event starts, so a change is used at once.
+//!
+//! An event can also run before or after a script of the game, which stays: `event/attached.bin` lists these events.
 
 use crate::create_model::{self as model, Block, Compare, Condition, Event, COUNT, FIRST_SCRIPT, MAX_STEPS};
 use gen6_core::SdCard;
@@ -109,6 +111,17 @@ impl Creator {
                 Ok(())
             })
         };
+        let result = result.and_then(|_| {
+            // The list of the events that run with scripts of the game, as they are on the card after this save.
+            let mut on_card = self.saved.clone();
+            on_card[number] = event.clone();
+            let path = "event/attached.bin";
+            match model::attached_file(&on_card)? {
+                Some(bytes) if sd.read(path).as_deref() != Some(&bytes) => sd.write(path, &bytes).and_then(|_| sd.mark_changed(path)),
+                None if sd.read(path).is_some() => sd.remove(path).and_then(|_| sd.mark_changed(path)),
+                _ => Ok(()),
+            }
+        });
         self.status = Some(match result {
             Ok(()) => {
                 self.saved[number] = event;
@@ -196,6 +209,15 @@ impl Creator {
                 ui.label(widget::hint("Name"));
                 ui.add(egui::TextEdit::singleline(&mut self.events[number].name).desired_width(240.0).hint_text("(optional)"));
                 ui.label(widget::hint(&format!("Script number {}", FIRST_SCRIPT as usize + number)));
+            });
+            ui.horizontal_wrapped(|ui| {
+                let event = &mut self.events[number];
+                ui.label(widget::hint("Add to a script of the game")).on_hover_text("The number of a script of the game (0: none). The script of the game stays.");
+                widget::spin(ui, &mut event.script, 0.0, f64::from(FIRST_SCRIPT - 1));
+                if event.script != 0 {
+                    ui.selectable_value(&mut event.after, false, "Before it");
+                    ui.selectable_value(&mut event.after, true, "After it");
+                }
             });
             match model::step_count(&self.events[number]) {
                 Ok(count) => {

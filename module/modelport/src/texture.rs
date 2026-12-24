@@ -36,7 +36,7 @@ pub const TEXTURE_BUDGET: usize = 600 * 1024;
 /// A texture is never made smaller than this: a normal map that is too small turns the lighting into blocks.
 pub const MIN_TEXTURE_DIM: usize = 128;
 
-/// The bytes of a pixel for each PICA format (the compressed formats are left out: they cannot be resampled).
+/// The bytes of a pixel for each PICA format (the compressed formats are left out: they are decompressed before a resize).
 pub fn bytes_per_pixel(format: u32) -> Option<usize> {
     match format {
         0 => Some(4),
@@ -112,6 +112,20 @@ fn resizable(t: &Texture) -> bool {
     bytes_per_pixel(t.format).is_some() && t.width >= 2 * MIN_TEXTURE_DIM && t.height >= 2 * MIN_TEXTURE_DIM
 }
 
+/// Turns a compressed texture into an uncompressed one (RGB8, or RGBA8 when it has an alpha channel). In battle, a
+/// Pokémon model with large compressed textures damages the textures of the other Pokémon. An uncompressed texture also
+/// can be made smaller to fit the limits.
+fn decompress(t: &mut Texture) {
+    let format = match t.format {
+        0xc => 1,
+        0xd => 0,
+        _ => return,
+    };
+    let Some(picture) = gen6_core::model::decode_texture(t.format, t.width, t.height, &t.pixels) else { return };
+    let Some(pixels) = gen6_core::model::encode_texture(format, t.width, t.height, &picture) else { return };
+    (t.format, t.mips, t.pixels) = (format, 1, pixels);
+}
+
 /// Makes the textures smaller, the biggest first, until they fit the limits (the size of one, then the weight of all).
 pub fn fit_budget(textures: &mut [Texture]) {
     fit_budget_to(textures, TEXTURE_BUDGET);
@@ -133,6 +147,7 @@ pub fn fit_budget_to(textures: &mut [Texture], budget: usize) {
         t.height = new_h;
         t.pixels = pixels;
     };
+    textures.iter_mut().for_each(decompress);
     for i in 0..textures.len() {
         while textures[i].width * textures[i].height > TEXTURE_LIMIT && resizable(&textures[i]) {
             shrink(textures, i);
@@ -202,6 +217,30 @@ pub fn write_texture_bch_as_it_is(textures: &[Texture], old: bool) -> Vec<u8> {
     }
 }
 
+/// A file of textures of a Pokémon model (a pack of BCH files) that was made with compressed textures: it is written again
+/// without them. `None` when the file has no compressed texture.
+pub fn without_compressed(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    if file.first() != Some(&b'P') {
+        return Ok(None);
+    }
+    let mut changed = false;
+    let mut entries = Vec::new();
+    for entry in crate::pc::entries(file)? {
+        let places = if entry.starts_with(b"BCH") { gen6_core::model::texture_places(entry)? } else { Vec::new() };
+        if !places.iter().any(|place| matches!(place.5, 0xc | 0xd)) {
+            entries.push(entry.to_vec());
+            continue;
+        }
+        let textures = places
+            .into_iter()
+            .map(|(name, start, size, width, height, format)| Texture { name, width, height, format, mips: 1, pixels: entry[start..start + size].to_vec() })
+            .collect();
+        entries.push(write_texture_bch(textures, entry[4] < 0x21));
+        changed = true;
+    }
+    Ok(changed.then(|| crate::pc::pack(&entries)))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;
@@ -212,6 +251,30 @@ mod test {
 
     fn texture(name: &str, w: usize, h: usize, format: u32, seed: usize) -> Texture {
         Texture { name: name.into(), width: w, height: h, format, mips: 1, pixels: pixels(w, h, bytes_per_pixel(format).unwrap(), seed) }
+    }
+
+    #[test]
+    fn a_compressed_texture_is_decompressed_and_fits_the_limit() {
+        for (format, made) in [(0xc, 1), (0xd, 0)] {
+            let pixels = vec![0; gen6_core::model::texture_size(format, 512, 512)];
+            let mut textures = vec![Texture { name: "Big".into(), width: 512, height: 512, format, mips: 1, pixels }];
+            fit_budget(&mut textures);
+            assert_eq!((textures[0].width, textures[0].height, textures[0].format), (256, 256, made));
+            assert_eq!(textures[0].pixels.len(), 256 * 256 * bytes_per_pixel(made).unwrap());
+        }
+    }
+
+    #[test]
+    fn a_file_with_a_compressed_texture_is_written_without_it() {
+        let pixels = vec![0; gen6_core::model::texture_size(0xc, 64, 64)];
+        let textures = [Texture { name: "Body".into(), width: 64, height: 64, format: 0xc, mips: 1, pixels }];
+        for old in [false, true] {
+            let file = crate::pc::pack(&[write_texture_bch_as_it_is(&textures, old)]);
+            let made = without_compressed(&file).unwrap().unwrap();
+            let entry = crate::pc::entries(&made).unwrap()[0];
+            assert_eq!(gen6_core::model::texture_places(entry).unwrap()[0].5, 1);
+            assert_eq!(without_compressed(&made).unwrap(), None);
+        }
     }
 
     #[test]
