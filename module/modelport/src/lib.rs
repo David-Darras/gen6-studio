@@ -36,6 +36,7 @@ pub mod files;
 pub mod gen7;
 pub mod gen7_anims;
 pub mod gen7_model;
+pub mod chrome;
 pub mod geometry;
 pub mod gltf;
 pub mod merge;

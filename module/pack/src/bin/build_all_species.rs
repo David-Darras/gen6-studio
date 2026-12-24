@@ -21,15 +21,29 @@
 //!
 //! The pictures of the Pokédex of the new models are made after, with `make_pictures`.
 
-use gen6_core::{game::Game, Dump, Garc};
-use gen6_modelport::{convert, gen7, gen7_model};
-use gen6_pack::pack::{cry_key, from_hex, to_hex, Gender, Move, PackForm, PackIcon, PackSpecies, SpeciesExtras, DATA_SIZE, MAX_MOVES};
+use gen6_core::{game::Game, Clim, Dump, Garc};
+use gen6_modelport::{chrome::Metal, convert, gen7, gen7_model};
+use gen6_pack::library::{MAX_FORMS, MAX_MODELS};
+use gen6_pack::table::MegaCondition;
+use gen6_pack::pack::{cry_key, from_hex, to_hex, FileKind, Gender, PackFile, Move, PackForm, PackIcon, PackSpecies, SpeciesExtras, DATA_SIZE, MAX_MOVES};
 use gen6_pack::{ModelRef, Pack, Ref};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 /// The archives of Ultra Moon, under its folder `a`.
 const PERSONAL: &str = "0/1/7";
+/// The data of the species in Alpha Sapphire, and the first number of a species of a pack.
+const GAME_PERSONAL: &str = "a/1/9/5";
+const FIRST_PACK_SPECIES: usize = 722;
+/// The new Mega Stones: the table of the Mega Evolutions, the files of the names and of the descriptions of the items in
+/// Ultra Moon, the numbers of the stones of Legends: Z-A there, the data of the items of Alpha Sapphire and the number of
+/// the first new stone (the pack of the forms of X and Y uses the numbers before it).
+const MEGA_TABLE: &str = "0/1/5";
+const ITEM_DESCRIPTION_FILE: usize = 39;
+const ITEM_NAME_FILE: usize = 40;
+const NEW_STONE_ITEMS: [std::ops::RangeInclusive<u16>; 2] = [505..=520, 995..=1023];
+const GAME_ITEMS: &str = "a/1/9/7";
+const FIRST_STONE: u16 = 932;
 const LEARNSETS: &str = "0/1/3";
 const ICONS: &str = "0/6/2";
 const CRIES: &str = "0/7/3";
@@ -307,6 +321,7 @@ fn add_missing(pack: &mut Pack, source: &Source, names: &[Vec<String>]) -> Resul
                 data: to_hex(&species_data(&source.personal_of(number, form)?)),
                 mega: None,
                 gender: female.then_some(Gender::Female),
+                moves: Vec::new(),
             });
         }
     }
@@ -314,6 +329,168 @@ fn add_missing(pack: &mut Pack, source: &Source, names: &[Vec<String>]) -> Resul
     let at = pack.species.iter().position(|s| s.name == names[2][*MISSING.end() + 1]).unwrap_or(pack.species.len());
     pack.species.splice(at..at, added);
     Ok(())
+}
+
+/// The name of a form that `add_forms` adds.
+fn form_label(species: usize, form: usize) -> &'static str {
+    match (species, form) {
+        (483 | 484, 1) => "Origin",
+        (128, 1) => "Paldean Combat",
+        (128, 2) => "Paldean Blaze",
+        (128, 3) => "Paldean Aqua",
+        (550, 2) => "White-Striped",
+        (658, 3) | (718, 5) => "Mega",
+        (678, 3) => "Mega Female",
+        (58 | 59 | 100 | 101 | 157 | 211 | 215 | 503 | 549 | 570 | 571 | 628 | 705 | 706 | 713, 1) => "Hisuian",
+        _ => "Form",
+    }
+}
+
+/// Every form of Ultra Moon that neither the game nor the packs have, and that has a model of its own. A form whose model the
+/// converter refuses is left out and named. `game` is the archive of the data of the species of Alpha Sapphire.
+fn add_forms(pack: &mut Pack, source: &Source, game: &Garc, names: &[Vec<String>], numbers: &HashMap<String, usize>, templates: &convert::Templates, borrowed: &gen7_model::Borrowed) -> Result<(Vec<String>, Vec<String>), String> {
+    // Each species: its number, and how the pack refers to it.
+    let mut all: Vec<(usize, Ref, usize)> = Vec::new();
+    for number in 1..FIRST_PACK_SPECIES {
+        // The forms that the game has itself.
+        let data = read(game, number)?;
+        let own = data.get(0x20).copied().ok_or("The data of a species of the game are cut.")?;
+        all.push((number, Ref::Game(number as u16), usize::from(own).max(1)));
+    }
+    for species in &pack.species {
+        let number = *numbers.get(&plain(&species.name)).ok_or_else(|| format!("Ultra Moon has no species {}.", species.name))?;
+        all.push((number, Ref::Key(species.name.clone()), 1));
+    }
+    let (mut added, mut refused) = (Vec::new(), Vec::new());
+    for (number, species, first) in all {
+        for form in first..source.form_count(number)? {
+            if pack.forms.iter().any(|f| f.species == species && usize::from(f.form) == form) {
+                continue;
+            }
+            // A form that Ultra Moon shows with the model of the species has nothing of its own to show.
+            let model = source.table.model(number, form);
+            if model.is_none() || model == source.table.model(number, 0) {
+                continue;
+            }
+            let label = form_label(number, form);
+            let title = format!("{} {form} {label}", names[2][number]);
+            if let Err(e) = source.convert(number, form, templates, borrowed) {
+                refused.push(format!("{title}: {e}"));
+                continue;
+            }
+            let file = match &species {
+                Ref::Game(_) => format!("{number}#{form}"),
+                Ref::Key(name) => format!("{name}#{form}"),
+            };
+            pack.forms.push(PackForm {
+                species: species.clone(),
+                form: form as u16,
+                name: label.to_string(),
+                model: Some(ModelRef::File { file }),
+                female_model: None,
+                data: to_hex(&species_data(&source.personal_of(number, form)?)),
+                mega: None,
+                gender: None,
+                moves: Vec::new(),
+            });
+            added.push(title);
+        }
+    }
+    Ok((added, refused))
+}
+
+/// The Mega Stones of Legends: Z-A: adds one new item for each stone of the table of the Mega Evolutions of Ultra Moon,
+/// and makes it the condition of its form. The names and the descriptions come from Ultra Moon; the data and the picture
+/// come from a stone of Alpha Sapphire. Returns the stones added and the ones with no form in the pack.
+fn add_stones(pack: &mut Pack, source: &Source, dump: &Dump, game_root: &Path, names: &[Vec<String>], numbers: &HashMap<String, usize>) -> Result<(Vec<String>, Vec<String>), String> {
+    let table = open(&source.root, MEGA_TABLE)?;
+    // Each stone: the species and the forms that it gives, by its number in Ultra Moon.
+    let mut stones: BTreeMap<u16, Vec<(usize, u16)>> = BTreeMap::new();
+    // The table goes on after the last species (the forms): those files are not species.
+    for number in 1..table.file_count().min(names[2].len()) {
+        for entry in read(&table, number)?.chunks_exact(8) {
+            let [form, method, item] = [0, 2, 4].map(|at| u16::from_le_bytes([entry[at], entry[at + 1]]));
+            if method == 1 && NEW_STONE_ITEMS.iter().any(|range| range.contains(&item)) {
+                stones.entry(item).or_default().push((number, form));
+            }
+        }
+    }
+    let texts = (0..LANGUAGES.len())
+        .map(|k| {
+            let archive = open(&source.root, &format!("0/3/{k}"))?;
+            Ok([lines(&read(&archive, ITEM_NAME_FILE)?), lines(&read(&archive, ITEM_DESCRIPTION_FILE)?)])
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let item_data = open(game_root, GAME_ITEMS)?;
+    let icons = Garc::open(&dump.archive(gen6_core::item_icons::ARCHIVE))?;
+    let (mut added, mut alone) = (Vec::new(), Vec::new());
+    for (place, (&item, forms)) in stones.iter().enumerate() {
+        let id = FIRST_STONE + place as u16;
+        let english = texts[2][0].get(usize::from(item)).cloned().ok_or("A name of a stone is missing.")?;
+        let mut used = false;
+        for &(number, form) in forms {
+            for entry in &mut pack.forms {
+                let own = match &entry.species {
+                    Ref::Game(n) => usize::from(*n),
+                    Ref::Key(name) => numbers.get(&plain(name)).copied().unwrap_or(0),
+                };
+                if own == number && entry.form == form {
+                    entry.mega = Some(MegaCondition::Item(id));
+                    entry.name = match english.rsplit(' ').next() {
+                        Some(letter @ ("X" | "Y" | "Z")) => format!("Mega {letter}"),
+                        _ => "Mega".into(),
+                    };
+                    used = true;
+                }
+            }
+        }
+        if !used {
+            alone.push(format!("{english} ({})", forms.iter().map(|&(n, f)| format!("{} {f}", names[2][n])).collect::<Vec<_>>().join(", ")));
+        }
+        // The stone of the game whose data and picture the new stone takes: the first stone of the species when the game has
+        // one (Absolite for Absolite Z), else Venusaurite.
+        let model = match forms.first().map(|f| f.0) {
+            Some(359) => 677,
+            Some(445) => 683,
+            Some(448) => 673,
+            _ => 659,
+        };
+        let mut file = b"SITM\x01".to_vec();
+        file.extend_from_slice(&id.to_le_bytes());
+        file.push(0);
+        for [item_names, descriptions] in &texts {
+            let line = |list: &[String]| list.get(usize::from(item)).cloned().ok_or("A text of a stone is missing.");
+            // The message of the Bag is empty: the item is not used from the Bag.
+            for text in [line(item_names)?, line(descriptions)?, String::new()] {
+                let units = gen6_core::text::text_to_chars(&text)?;
+                file.extend_from_slice(&(units.len() as u16).to_le_bytes());
+                file.extend(units.iter().flat_map(|unit| unit.to_le_bytes()));
+            }
+        }
+        file.extend_from_slice(&read(&item_data, model)?);
+        // Not used from the Bag, no picture of another item, no action.
+        file.extend_from_slice(&[0, 0, 0, 0]);
+        let picture = gen6_core::item_icons::file_of(model).ok_or("A stone of the game has no picture.")?;
+        let rgba = gen6_core::item_icons::decode(&read(&icons, picture)?)?;
+        let side = gen6_core::item_icons::SIZE;
+        for (suffix, bytes) in [("bin", file), ("bclim", Clim::from_rgba_icon(side, side, &rgba)?.to_bytes())] {
+            let target = format!("{id}.{suffix}");
+            pack.file_data.insert(target.clone(), bytes);
+            pack.files.push(PackFile { kind: FileKind::NewItem, target: target.clone(), file: target, label: english.clone() });
+        }
+        added.push(format!("{id} {english}"));
+    }
+    Ok((added, alone))
+}
+
+/// The color pictures that hold liquid metal, for the models made of it.
+fn liquid_metal(name: &str) -> Option<&'static [(&'static str, Metal)]> {
+    match name {
+        "Meltan" => Some(&[("pm0005_00_Body1", Metal::LightGrays)]),
+        "Melmetal" => Some(&[("pm0005_00_Body1", Metal::LightGrays), ("pm0005_00_Eye1", Metal::Whole)]),
+        "Melmetal#1" => Some(&[("pm0494_01_BodyBEnv", Metal::Whole), ("pm0494_01_BodyCEnv", Metal::Whole)]),
+        _ => None,
+    }
 }
 
 /// Gives the named points and the box of its settings to the motion files (5 and 6) of a model that has no point. A model
@@ -344,6 +521,7 @@ fn plain(name: &str) -> String {
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [dump, romfs, out, packs @ ..] = args.as_slice() else { return Err("Give the dump, the folder of Ultra Moon, the out pack and the packs.".into()) };
+    let game_root = dump.clone();
     let dump = Dump::open(dump)?;
     Game::set_current(dump.game());
     let root = std::path::PathBuf::from(romfs);
@@ -402,6 +580,28 @@ fn main() -> Result<(), String> {
     println!("repaired the data of {} forms: {}", repaired.len(), repaired.join(", "));
     println!("gave their type to {} forms of Silvally", repair_silvally(&mut pack, &source, &number_of)?);
     println!("completed: {}", complete_species(&mut pack, &source, &names, &numbers)?.join(", "));
+    // The templates of Alpha Sapphire.
+    let archive = Garc::open(&dump.archive(8))?;
+    let list = read(&archive, 0)?;
+    let of = |species: usize| -> Result<Vec<Vec<u8>>, String> {
+        let model = usize::from(u16::from_le_bytes([list[4 * species - 4], list[4 * species - 3]]));
+        (0..8).map(|k| read(&archive, Game::model_file(model) + k)).collect()
+    };
+    let pool = convert::POOL.iter().map(|&s| Ok(of(s as usize)?.remove(0))).collect::<Result<Vec<Vec<u8>>, String>>()?;
+    let pikachu = of(25)?;
+    let templates = convert::Templates::open(&pikachu[0], &pool, &pikachu[5], &pikachu[6])?;
+    let borrowed = gen7_model::Borrowed { battle: &pikachu[5], amie: &pikachu[6] };
+
+    let game_data = open(Path::new(&game_root), GAME_PERSONAL)?;
+    let (added, refused) = add_forms(&mut pack, &source, &game_data, &names, &numbers, &templates, &borrowed)?;
+    println!("added {} forms: {}", added.len(), added.join(", "));
+    println!("forms refused ({}): {}", refused.len(), refused.join(" | "));
+    let (stones, alone) = add_stones(&mut pack, &source, &dump, Path::new(&game_root), &names, &numbers)?;
+    println!("added {} stones: {}", stones.len(), stones.join(", "));
+    println!("stones with no form ({}): {}", alone.len(), alone.join(" | "));
+    if pack.forms.len() > MAX_FORMS || pack.carrier_model_names().len() > MAX_MODELS {
+        return Err(format!("{} forms and {} models of new species: the plugin holds {MAX_FORMS} and {MAX_MODELS} at most.", pack.forms.len(), pack.carrier_model_names().len()));
+    }
     let mut jobs: BTreeMap<String, (usize, usize)> = BTreeMap::new();
     let mut old = Vec::new();
     for species in &pack.species {
@@ -435,18 +635,6 @@ fn main() -> Result<(), String> {
         }
     }
 
-    // The templates of Alpha Sapphire.
-    let archive = Garc::open(&dump.archive(8))?;
-    let list = read(&archive, 0)?;
-    let of = |species: usize| -> Result<Vec<Vec<u8>>, String> {
-        let model = usize::from(u16::from_le_bytes([list[4 * species - 4], list[4 * species - 3]]));
-        (0..8).map(|k| read(&archive, Game::model_file(model) + k)).collect()
-    };
-    let pool = convert::POOL.iter().map(|&s| Ok(of(s as usize)?.remove(0))).collect::<Result<Vec<Vec<u8>>, String>>()?;
-    let pikachu = of(25)?;
-    let templates = convert::Templates::open(&pikachu[0], &pool, &pikachu[5], &pikachu[6])?;
-    let borrowed = gen7_model::Borrowed { battle: &pikachu[5], amie: &pikachu[6] };
-
     let count = pack.model_names().len();
     let mut done = 0;
     let mut failed = Vec::new();
@@ -475,6 +663,10 @@ fn main() -> Result<(), String> {
         }
         // A model that is kept from a pack can have no point for the camera, which then looks into the ground.
         add_points(&mut files).map_err(|e| format!("{name}: {e}"))?;
+        // Meltan and Melmetal are made of liquid metal: their gray paint becomes reflections.
+        if let Some(metals) = liquid_metal(name) {
+            gen6_modelport::chrome::apply(&mut files, metals).map_err(|e| format!("{name}: {e}"))?;
+        }
         Ok(files)
     })?;
     println!("species {} forms {} models {count} converted {}", pack.species.len(), pack.forms.len(), jobs.len() - failed.len());

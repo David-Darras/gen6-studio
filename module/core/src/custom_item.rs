@@ -29,7 +29,7 @@ const ENGLISH: usize = 2;
 
 /// The first id and the last id of a new move and of a new item.
 pub const FIRST_ID: usize = 900;
-pub const LAST_ID: usize = 931;
+pub const LAST_ID: usize = 995;
 
 /// A new move or a new item, as the menus need it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -67,12 +67,12 @@ fn read(bytes: &[u8], magic: &[u8; 4], texts: usize) -> Option<(usize, String, [
     Some((id, name?, data))
 }
 
-/// The new moves of the SD card, by id (900 to 931).
+/// The new moves of the SD card, by id (900 to 995).
 pub fn moves(sd: &SdCard) -> Vec<Custom> {
     load(sd, "move/custom", b"SMVR", 2, false)
 }
 
-/// The new items of the SD card, by id (900 to 931), with their pictures.
+/// The new items of the SD card, by id (900 to 995), with their pictures.
 pub fn items(sd: &SdCard) -> Vec<Custom> {
     load(sd, "item/custom", b"SITM", 3, true)
 }

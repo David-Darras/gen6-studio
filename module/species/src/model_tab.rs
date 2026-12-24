@@ -359,6 +359,7 @@ fn read_loaded(archive: &dyn Files, file: usize, shiny: bool, species: usize, fo
 /// A grid for each color picture of a model: squares that go from dark to light, red along the first texture position and green along
 /// the second one, with a line at each square. The pictures of the model keep their names, so every material draws the grid where it
 /// draws its picture; the pictures of the other units (the normal map) stay as they are.
+#[cfg(test)]
 fn uv_grid_pictures(model: &Model, pictures: &HashMap<String, Texture>) -> HashMap<String, Texture> {
     preview_pictures(model, pictures, true, true)
 }

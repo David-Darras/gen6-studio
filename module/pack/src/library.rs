@@ -40,6 +40,10 @@ use std::path::Path;
 pub const FOLDER: &str = "species";
 pub const REGISTRY_PATH: &str = "species/registry.json";
 pub const TABLE_PATH: &str = "species/table.bin";
+/// The Gigantamax forms, that a Pokémon takes when it uses Dynamax (see [`Library::gigantamax`]).
+pub const GIGANTAMAX_PATH: &str = "species/gigantamax.bin";
+/// The moves of the forms that do not learn the moves of their species (see [`Library::form_moves`]).
+pub const FORM_MOVES_PATH: &str = "species/form_moves.bin";
 
 /// The most species and forms that the plugin can hold. A pack that goes over is refused.
 pub const MAX_SPECIES: usize = 384;
@@ -685,7 +689,7 @@ impl Library {
         if pack.forms.iter().any(|f| f.species == species && f.form == form) {
             return Err(format!("The form {form} is already one of your forms."));
         }
-        pack.forms.push(PackForm { species, form, name: name.trim().to_string(), model: None, female_model: None, data: crate::pack::to_hex(data), mega: Some(mega), gender: None });
+        pack.forms.push(PackForm { species, form, name: name.trim().to_string(), model: None, female_model: None, data: crate::pack::to_hex(data), mega: Some(mega), gender: None, moves: Vec::new() });
         self.store_user_pack(sd, old.as_ref(), pack, None)
     }
 
@@ -905,11 +909,57 @@ impl Library {
             let legacy = crate::table::legacy_mega(rank);
             table.forms.push(match found {
                 // A form of a species of the game has its model in the list of that species, not in a carrier.
-                Some(form) => FormRecord { species, form: form.form, model_form: if registered.slots > 0 { 0 } else { self.model_form(&registered.pack, form.model.as_ref()) }, data: form.data_bytes()?, mega: form.mega.unwrap_or(legacy), gender: form.gender },
+                Some(form) => FormRecord { species, form: form.form, model_form: if registered.slots > 0 { 0 } else { self.model_form(&registered.pack, form.model.as_ref()) }, data: form.data_bytes()?, mega: if is_gigantamax(&form.name) { crate::table::MegaCondition::Never } else { form.mega.unwrap_or(legacy) }, gender: form.gender },
                 None => FormRecord { species, form: registered.form, model_form: 0, data: vec![0; crate::pack::DATA_SIZE], mega: crate::table::MegaCondition::Never, gender: None },
             });
         }
         Ok(table)
+    }
+
+    /// The file of the moves of the forms: `SFMV`, the number of forms, then for each of them its species, its number and
+    /// `table::MAX_MOVES` moves with their levels, like a species of the table.
+    pub fn form_moves(&self) -> Vec<u8> {
+        let mut entries = Vec::new();
+        let mut count = 0u32;
+        for registered in &self.registry.forms {
+            if !self.is_active(&registered.pack) {
+                continue;
+            }
+            let found = self.packs.iter().find(|p| p.id == registered.pack).and_then(|pack| pack.forms.iter().find(|f| f.species == registered.species && f.form == registered.form));
+            let (Some(form), Some(species)) = (found.filter(|f| !f.moves.is_empty()), self.resolve(&registered.species)) else { continue };
+            entries.extend_from_slice(&species.to_le_bytes());
+            entries.extend_from_slice(&form.form.to_le_bytes());
+            for place in 0..crate::pack::MAX_MOVES {
+                let (id, level) = form.moves.get(place).map_or((0, 0), |m| (m.id, m.level));
+                entries.extend_from_slice(&id.to_le_bytes());
+                entries.extend_from_slice(&[level, 0]);
+            }
+            count += 1;
+        }
+        let mut out = b"SFMV".to_vec();
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&entries);
+        out
+    }
+
+    /// The file of the Gigantamax forms: `SGMX`, their number, then for each of them its species, the form that takes it and
+    /// its own number. A Gigantamax form is never a Mega Evolution.
+    pub fn gigantamax(&self) -> Vec<u8> {
+        let mut entries = Vec::new();
+        for registered in &self.registry.forms {
+            if !self.is_active(&registered.pack) {
+                continue;
+            }
+            let found = self.packs.iter().find(|p| p.id == registered.pack).and_then(|pack| pack.forms.iter().find(|f| f.species == registered.species && f.form == registered.form));
+            let (Some(form), Some(species)) = (found.filter(|f| is_gigantamax(&f.name)), self.resolve(&registered.species)) else { continue };
+            // Urshifu has a Gigantamax form for each of its two styles.
+            let from = u16::from(form.name.ends_with("Rapid Strike"));
+            entries.extend_from_slice(&[species, from, form.form]);
+        }
+        let mut out = b"SGMX".to_vec();
+        out.extend_from_slice(&(entries.len() as u32 / 3).to_le_bytes());
+        out.extend(entries.iter().flat_map(|value| value.to_le_bytes()));
+        out
     }
 
     /// Writes the registry, the packs and the table on the SD card, and tells the plugin. The file of each pack is copied to the
@@ -934,6 +984,8 @@ impl Library {
             }
         }
         sd.write(REGISTRY_PATH, serde_json::to_string_pretty(&self.registry).map_err(|e| e.to_string())?.as_bytes())?;
+        sd.write(FORM_MOVES_PATH, &self.form_moves())?;
+        sd.write(GIGANTAMAX_PATH, &self.gigantamax())?;
         sd.write(TABLE_PATH, &table)?;
         sd.mark_changed(TABLE_PATH)
     }
@@ -1606,6 +1658,11 @@ impl Library {
         self.write_pictures(sd)?;
         Ok(models)
     }
+}
+
+/// True for the name of a Gigantamax form.
+fn is_gigantamax(name: &str) -> bool {
+    name.starts_with("Gigantamax")
 }
 
 #[cfg(test)]

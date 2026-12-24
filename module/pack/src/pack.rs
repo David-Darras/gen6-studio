@@ -192,6 +192,9 @@ pub struct PackForm {
     /// its own, like Rotom-Heat. A species has at most one form for each gender.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gender: Option<Gender>,
+    /// The moves that the form learns by level, when they are not the moves of its species.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub moves: Vec<Move>,
 }
 
 /// A model that replaces one of the models of a species of the game: the slot `slot` of its list of models (0 is the normal model).
@@ -278,7 +281,7 @@ pub enum FileKind {
     NewItem,
 }
 
-/// The first id that a pack gives to a new item: the new items have the ids 900 to 931, and the Item page takes the first free one.
+/// The first id that a pack gives to a new item: the new items have the ids 900 to 995, and the Item page takes the first free one.
 pub const FIRST_PACK_ITEM: u16 = 915;
 
 impl FileKind {
@@ -339,7 +342,7 @@ impl PackFile {
             return Some(format!("The file '{}' has a wrong name.", self.file));
         }
         let target_ok = match self.kind {
-            FileKind::NewItem => self.target.strip_suffix(".bin").or_else(|| self.target.strip_suffix(".bclim")).and_then(|id| id.parse::<u16>().ok()).is_some_and(|id| (FIRST_PACK_ITEM..=931).contains(&id)),
+            FileKind::NewItem => self.target.strip_suffix(".bin").or_else(|| self.target.strip_suffix(".bclim")).and_then(|id| id.parse::<u16>().ok()).is_some_and(|id| (FIRST_PACK_ITEM..=gen6_core::custom_item::LAST_ID as u16).contains(&id)),
             FileKind::Music => plain(&self.target) && self.target.ends_with(".bcstm"),
             FileKind::Character | FileKind::TrainerModel | FileKind::TrainerIntro | FileKind::TrainerLayout | FileKind::Background => self.target.parse::<u16>().is_ok(),
             FileKind::BackgroundChoices => ["G", "F", "B", "O"].contains(&self.target.as_str()),

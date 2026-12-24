@@ -46,12 +46,27 @@ struct State {
 
 static STATE: RwLock<State> = RwLock::new(State { table: Table { species: Vec::new(), forms: Vec::new() }, names: Vec::new(), genders: Vec::new(), bytes: Vec::new(), checked: None });
 
+static FORM_MOVES: RwLock<Vec<u8>> = RwLock::new(Vec::new());
+
+/// The moves of a form that a pack gives its own moves to, with their levels.
+pub fn pack_form_moves(species: usize, form: usize) -> Option<Vec<(u16, u8)>> {
+    let file = FORM_MOVES.read().ok()?;
+    let size = 4 + 4 * gen6_pack::pack::MAX_MOVES;
+    let number = |at: &[u8]| u16::from_le_bytes([at[0], at[1]]);
+    let entry = file.get(8..)?.chunks_exact(size).find(|e| usize::from(number(e)) == species && usize::from(number(&e[2..])) == form)?;
+    Some(entry[4..].chunks_exact(4).map(|m| (number(m), m[2])).take_while(|(id, _)| *id != 0).collect())
+}
+
 /// Reads `species/table.bin` of the SD card when it changed. It looks at the file once each second and a half at most.
 /// Returns true when the species or the forms changed.
 pub fn refresh(sd: Option<&SdCard>) -> bool {
     crate::refresh_icons(sd);
     if STATE.read().ok().and_then(|state| state.checked).is_some_and(|at| at.elapsed() < KEEP) {
         return false;
+    }
+    let moves = sd.and_then(|sd| sd.read(gen6_pack::library::FORM_MOVES_PATH)).unwrap_or_default();
+    if let Ok(mut stored) = FORM_MOVES.write() {
+        *stored = moves;
     }
     let bytes = sd.and_then(|sd| sd.read(gen6_pack::library::TABLE_PATH)).unwrap_or_default();
     let Ok(mut state) = STATE.write() else { return false };

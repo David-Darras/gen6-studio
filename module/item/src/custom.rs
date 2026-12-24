@@ -25,7 +25,7 @@
 //! | --- | --- | --- |
 //! | 0 | 4 | The text `SITM`. |
 //! | 4 | 1 | The version of the layout: 1. |
-//! | 5 | 2 | The id of the item (900 to 931). |
+//! | 5 | 2 | The id of the item (900 to 995). |
 //! | 7 | 1 | The number of rules. |
 //! | 8 | … | For each of the eight languages: the name, the description, the message of the Bag (a 16-bit length, then the UTF-16 units). |
 //! | … | 36 | The data of the item (see `data.rs`). |
@@ -45,9 +45,9 @@ use gen6_ui::{egui, widget};
 
 /// The first id and the last id of a new item.
 pub const FIRST_ID: u16 = 900;
-pub const LAST_ID: u16 = 931;
+pub const LAST_ID: u16 = 995;
 /// The most new items: the plugin keeps this number of items of the studio at the same time.
-pub const MAX_ITEMS: usize = 32;
+pub const MAX_ITEMS: usize = 96;
 /// The most actions of the Bag in one item.
 pub const MAX_BAG_ACTIONS: usize = 6;
 const MAGIC: &[u8; 4] = b"SITM";
@@ -343,7 +343,7 @@ impl Store {
             return Err(format!("The plugin keeps {MAX_ITEMS} new items at most: delete one first."));
         }
         let used: Vec<u16> = self.list.iter().map(|i| i.id).collect();
-        let id = CustomItem::free_id(&used).ok_or("All the ids from 900 to 931 are used.")?;
+        let id = CustomItem::free_id(&used).ok_or("All the ids from 900 to 995 are used.")?;
         let mut item = CustomItem::new(id, "New item", "");
         if let Some((data, icon_item)) = template {
             item.data = data.clone();
@@ -547,7 +547,7 @@ mod test {
         let mut item = CustomItem::new(100, " ", "");
         item.can_use_in_bag = true;
         let problems = item.problems().join("\n");
-        assert!(problems.contains("900 to 931") && problems.contains("English name") && problems.contains("no action"));
+        assert!(problems.contains("900 to 995") && problems.contains("English name") && problems.contains("no action"));
     }
 
     #[test]

@@ -159,10 +159,12 @@ impl GameData {
         let file = gen6_species_base::file_index(&self.species, usize::from(species), usize::from(form));
         let bytes = self.card(&learnset::level_up_sd_path(file)).or_else(|| self.learnsets.first_file(file).map(<[u8]>::to_vec));
         // A species of a pack has no file of the game: its moves are in the pack.
+        let own = gen6_species_base::extras::pack_form_moves(usize::from(species), usize::from(form));
         let learned: Vec<(u16, u16)> = match bytes.and_then(|b| LevelUp::from_bytes(&b).ok()) {
+            _ if own.is_some() => own.unwrap_or_default().into_iter().map(|(id, level)| (id, u16::from(level))).collect(),
             Some(table) => table.moves.iter().map(|m| (m.id, m.level)).collect(),
-            None if form == 0 => gen6_species_base::extras::pack_species(usize::from(species)).map_or(Vec::new(), |s| s.moves.iter().map(|&(id, level)| (id, u16::from(level))).collect()),
-            None => Vec::new(),
+            // A form of such a species learns the same moves, like in the game.
+            None => gen6_species_base::extras::pack_species(usize::from(species)).map_or(Vec::new(), |s| s.moves.iter().map(|&(id, level)| (id, u16::from(level))).collect()),
         };
         let mut known: Vec<u16> = Vec::new();
         for &(id, _) in learned.iter().filter(|&&(_, at)| at <= u16::from(level)) {

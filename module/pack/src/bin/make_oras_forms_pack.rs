@@ -198,6 +198,7 @@ fn main() -> Result<(), String> {
                 data: gen6_pack::pack::to_hex(&bytes),
                 mega: Some(if species.mega { MegaCondition::Item(stone(species.number)?) } else { MegaCondition::Never }),
                 gender: None,
+                moves: Vec::new(),
             });
             let name = format!("{}-{form}", species.number);
             pack.icon_files.insert(name.clone(), icon(&icons, icon_file)?);
