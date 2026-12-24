@@ -298,6 +298,11 @@ pub fn animation(motion: &[u8], joints: &[Joint], name_of_motion: &str) -> Resul
 /// Alpha Sapphire: it gives the number of slots. Each motion of the source goes to its slot, also when the template leaves it empty; a
 /// slot that only the template fills gets the first motion.
 pub fn motion_pack(template: &[u8], joints: &[Joint], source: &[u8]) -> Result<Vec<u8>, String> {
+    // The rest pose holds the number of joints and the size of each subtree in one byte.
+    let held = crate::motion::skeleton_order(joints).len();
+    if held > usize::from(u8::MAX) {
+        return Err(format!("A skeleton of {held} joints: a motion file holds 255 at most."));
+    }
     let mut animations = Vec::new();
     let mut table = HashMap::new();
     for (place, entry) in crate::pc::entries(source)?.into_iter().enumerate() {

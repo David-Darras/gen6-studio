@@ -813,7 +813,7 @@ pub fn model_files(files: &[Vec<u8>], templates: &Templates, borrowed: &Borrowed
         picture_pack(normal),
         picture_pack(shiny),
         touch,
-        with_motions(borrowed.battle, &skeleton, &files[BATTLE_FILE], &rest, model_name)?,
+        crate::motion::short_entrance(&with_motions(borrowed.battle, &skeleton, &files[BATTLE_FILE], &rest, model_name)?)?,
         with_motions(borrowed.amie, &skeleton, &files[REFRESH_FILE], &rest, model_name)?,
         settings(&files[SETTINGS_FILE])?,
     ])

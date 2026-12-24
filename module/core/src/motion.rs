@@ -99,6 +99,34 @@ pub struct Motion {
     channels: Vec<Channel>,
 }
 
+impl Motion {
+    /// The bytes of a motion of `frames` frames (255 at most) that holds the pose and the pictures of the first frame of this one.
+    pub fn held(&self, frames: u8) -> Vec<u8> {
+        // A curve with keys becomes a value for all the frames (kind 5): its first number is the value of the first frame.
+        let held: Vec<(u32, Option<f32>)> = self.curves.iter().map(|c| if c.kind >= 5 { (5, c.values.first().copied()) } else { (u32::from(c.kind), None) }).collect();
+        let mut out = Vec::new();
+        out.extend_from_slice(&(held.len() as u16).to_le_bytes());
+        out.extend_from_slice(&u16::from(frames).to_le_bytes());
+        for group in held.chunks(8) {
+            let word = group.iter().enumerate().fold(0u32, |word, (i, (kind, _))| word | kind << (3 * i));
+            out.extend_from_slice(&word.to_le_bytes()[..3]);
+        }
+        for channel in &self.channels {
+            match channel.values.first() {
+                Some(&value) => out.extend_from_slice(&[1, value]),
+                None => out.push(0),
+            }
+        }
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        for value in held.iter().filter_map(|(_, value)| *value) {
+            out.extend_from_slice(&value.to_le_bytes());
+        }
+        out
+    }
+}
+
 /// All the motions of a part, with the rest pose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MotionPack {

@@ -160,6 +160,65 @@ pub fn still_motion(order: &[(String, Option<usize>)]) -> Vec<u8> {
     out
 }
 
+/// The motions of the first entrance: jump out, falling loop, landing.
+const ENTRANCE: std::ops::RangeInclusive<usize> = 3..=5;
+/// The frames of each motion of an entrance that is made: as short as it can be seen.
+const ENTRANCE_FRAMES: u8 = 2;
+
+/// Gives a short first entrance to the file of the battle motions of a model that has none of its own: a motion of the entrance that
+/// is absent, or that only repeats the first idle motion, holds the first pose of that idle motion for a moment.
+pub fn short_entrance(file: &[u8]) -> Result<Vec<u8>, String> {
+    let mut files: Vec<Vec<u8>> = crate::pc::entries(file)?.into_iter().map(<[u8]>::to_vec).collect();
+    let pack = files.first_mut().ok_or("A motion pack is empty.")?;
+    let word = |data: &[u8], at: usize| data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or_else(|| "A motion pack is cut.".to_string());
+    let count = word(pack, 0)?;
+    // The entry 0 is the pose of rest, the entry k is the motion k - 1, and the last offset is the end of the pack.
+    let starts = (0..=count).map(|i| word(pack, 4 + 4 * i)).collect::<Result<Vec<_>, _>>()?;
+    if count < ENTRANCE.end() + 2 {
+        return Ok(file.to_vec());
+    }
+    let mut entries: Vec<Vec<u8>> = (0..count)
+        .map(|k| match starts[k] {
+            0 => Vec::new(),
+            start => {
+                let end = starts.iter().copied().filter(|&next| next > start).min().unwrap_or(pack.len());
+                pack.get(start..end).map(<[u8]>::to_vec).unwrap_or_default()
+            }
+        })
+        .collect();
+    let idle = entries[1].clone();
+    if idle.is_empty() {
+        return Ok(file.to_vec());
+    }
+    let absent: Vec<usize> = ENTRANCE.map(|motion| motion + 1).filter(|&k| entries[k].is_empty() || entries[k] == idle).collect();
+    if absent.is_empty() {
+        return Ok(file.to_vec());
+    }
+    let held = gen6_core::motion::MotionPack::parse(pack)?.motion(0)?.held(ENTRANCE_FRAMES);
+    for k in absent {
+        entries[k].clone_from(&held);
+    }
+    let header = 4 + 4 * (count + 1);
+    let (mut body, mut offsets) = (Vec::new(), Vec::new());
+    for entry in &entries {
+        if entry.is_empty() {
+            offsets.push(0);
+            continue;
+        }
+        while (header + body.len()) % 4 != 0 {
+            body.push(0);
+        }
+        offsets.push(header + body.len());
+        body.extend_from_slice(entry);
+    }
+    offsets.push(header + body.len());
+    let mut made = (count as u32).to_le_bytes().to_vec();
+    offsets.iter().for_each(|&offset| made.extend_from_slice(&(offset as u32).to_le_bytes()));
+    made.extend_from_slice(&body);
+    *pack = made;
+    Ok(crate::pc::pack(&files))
+}
+
 /// A motion pack with the slots of the template pack, every slot of the template that is used holding the pose of rest.
 pub fn rest_pose_pack(template: &[u8], joints: &[Joint]) -> Result<Vec<u8>, String> {
     let order = skeleton_order(joints);
