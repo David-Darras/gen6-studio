@@ -116,6 +116,8 @@ pub fn carrier_form(index: usize) -> u16 {
     ((index / MODELS_PER_CARRIER) * 256 + index % MODELS_PER_CARRIER + 1) as u16
 }
 
+/// The id of the pack of the icons of Pokémon HOME.
+const HOME_ICON_PACK: &str = "home-icons";
 /// The pack that holds the replacements of the models of the species of the game.
 pub const REPLACEMENT_PACK: &str = "studio-models";
 
@@ -1331,8 +1333,9 @@ impl Library {
         let mut files: std::collections::BTreeMap<u16, &[u8]> = Default::default();
         let mut map: Vec<(u16, u16, u16)> = Vec::new();
         let mut packs: Vec<&Pack> = self.packs.iter().filter(|pack| self.is_active(&pack.id)).collect();
-        // The pack of the user comes last: it wins.
-        packs.sort_by_key(|pack| pack.id == REPLACEMENT_PACK);
+        // The pack of HOME icons comes after the packs of species, which have icons of their own; the pack of the user comes
+        // last. The last one wins.
+        packs.sort_by_key(|pack| (pack.id == REPLACEMENT_PACK, pack.id == HOME_ICON_PACK));
         for pack in packs {
             for icon in &pack.icons {
                 if !self.is_enabled(&pack.id, &icon.key()) {
@@ -1382,8 +1385,8 @@ impl Library {
             }
             for file in &pack.files {
                 // The numbers of the characters and the new files are those of Omega Ruby and Alpha Sapphire, which take them from
-                // X and Y: X and Y have this content already. A music goes by the name of its file.
-                let for_x_y = matches!(file.kind, crate::pack::FileKind::Music | crate::pack::FileKind::NewItem);
+                // X and Y: X and Y have this content already. A music goes by the name of its file, and the types have the same numbers.
+                let for_x_y = matches!(file.kind, crate::pack::FileKind::Music | crate::pack::FileKind::NewItem | crate::pack::FileKind::TypeIcon);
                 let other_game = gen6_core::game::Game::current().is_x_y() && !for_x_y;
                 if self.is_enabled(&pack.id, &file.key()) && file.problem().is_none() && !other_game {
                     wanted.insert(file.sd_path(), (pack, file));
@@ -1705,6 +1708,14 @@ mod files_test {
         // A wrong target is refused by the check of the pack.
         let mut wrong = crate::Pack { id: "w".into(), name: "w".into(), version: "1".into(), ..crate::Pack::default() };
         wrong.files = vec![file(FileKind::Music, "../x.bcstm", "x.bcstm")];
+        assert_eq!(file(FileKind::TypeIcon, "9", "9.bclim").sd_path(), "type/icon/9.bclim");
+        assert!(file(FileKind::TypeIcon, "9", "9.bclim").problem().is_none());
+        assert!(file(FileKind::TypeIcon, "18", "18.bclim").problem().is_some());
+        assert_eq!(file(FileKind::TypeIcon, "fr/9", "9.bclim").sd_path(), "type/icon/fr/9.bclim");
+        assert!(file(FileKind::TypeIcon, "fr/9", "9.bclim").problem().is_none());
+        for wrong in ["en/9", "xx/9", "../9", "fr/18", "fr/fr/9"] {
+            assert!(file(FileKind::TypeIcon, wrong, "9.bclim").problem().is_some(), "{wrong}");
+        }
         assert!(wrong.check().is_err());
         let _ = std::fs::remove_dir_all(&folder);
     }

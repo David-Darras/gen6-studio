@@ -279,10 +279,17 @@ pub enum FileKind {
     /// A new item of X and Y: its data `item/custom/<id>.bin` or its picture `item/custom/<id>.bclim`, with the ids from
     /// [`FIRST_PACK_ITEM`] (the ids below stay free for the items that the user makes).
     NewItem,
+    /// The icon of a type of the game: a picture of 50 x 20 pixels. The target `<number>` (0 to 17) is the English icon,
+    /// `type/icon/<number>.bclim`, which a language without an icon of its own shows too. The target `<language>/<number>` is the
+    /// icon of a language (the folder of the language, as `fr`), `type/icon/<language>/<number>.bclim`.
+    TypeIcon,
 }
 
 /// The first id that a pack gives to a new item: the new items have the ids 900 to 995, and the Item page takes the first free one.
 pub const FIRST_PACK_ITEM: u16 = 915;
+
+/// The number of types of the game: the numbers of the icons that a pack can replace.
+pub const GAME_TYPE_COUNT: u8 = 18;
 
 impl FileKind {
     pub fn label(self) -> &'static str {
@@ -296,6 +303,7 @@ impl FileKind {
             FileKind::BackgroundChoices => "Background list",
             FileKind::NameList => "Names",
             FileKind::NewItem => "New item",
+            FileKind::TypeIcon => "Type icon",
         }
     }
 }
@@ -332,6 +340,7 @@ impl PackFile {
             FileKind::BackgroundChoices => format!("battle/xy_background/choices_{}.bin", self.target),
             FileKind::NameList => format!("names/{}.bin", self.target),
             FileKind::NewItem => format!("item/custom/{}", self.target),
+            FileKind::TypeIcon => format!("type/icon/{}.bclim", self.target),
         }
     }
 
@@ -344,12 +353,24 @@ impl PackFile {
         let target_ok = match self.kind {
             FileKind::NewItem => self.target.strip_suffix(".bin").or_else(|| self.target.strip_suffix(".bclim")).and_then(|id| id.parse::<u16>().ok()).is_some_and(|id| (FIRST_PACK_ITEM..=gen6_core::custom_item::LAST_ID as u16).contains(&id)),
             FileKind::Music => plain(&self.target) && self.target.ends_with(".bcstm"),
+            FileKind::TypeIcon => is_type_icon_target(&self.target),
             FileKind::Character | FileKind::TrainerModel | FileKind::TrainerIntro | FileKind::TrainerLayout | FileKind::Background => self.target.parse::<u16>().is_ok(),
             FileKind::BackgroundChoices => ["G", "F", "B", "O"].contains(&self.target.as_str()),
             FileKind::NameList => !self.target.is_empty() && self.target.len() <= 40 && self.target.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_'),
         };
         (!target_ok).then(|| format!("The file '{}' replaces '{}': this is not a file of the game.", self.file, self.target))
     }
+}
+
+/// True for `<number>` of a type of the game, or `<language>/<number>` with a language that has a folder of its own (English
+/// has none: its icons are the ones without a folder).
+fn is_type_icon_target(target: &str) -> bool {
+    let (folder, number) = match target.split_once('/') {
+        Some((folder, number)) => (Some(folder), number),
+        None => (None, target),
+    };
+    let folder_ok = folder.is_none_or(|folder| folder != "en" && gen6_core::text::LANGUAGES.iter().any(|language| language.folder == folder));
+    folder_ok && number.parse::<u8>().is_ok_and(|id| id < GAME_TYPE_COUNT)
 }
 
 /// The games that a pack is for, when it is not for all of them.

@@ -114,6 +114,7 @@ fn main() {
             FileKind::NameList => "names",
             FileKind::Music => "music",
             FileKind::NewItem => "item",
+            FileKind::TypeIcon => "type_icon",
         };
         let file = format!("{prefix}_{target}.bin");
         let label = match target.parse::<u16>() {

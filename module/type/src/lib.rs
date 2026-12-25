@@ -50,6 +50,9 @@ pub struct Type {
     root: Option<PathBuf>,
     /// False until the files of the SD card are read (and after a reset, an import or an undo).
     loaded: bool,
+    /// The number of changes of the SD card when the icons were read, and when this number was read for the last time.
+    card_changes: u32,
+    card_read_at: Option<std::time::Instant>,
     /// The chart as the user has it, and as it was loaded or saved.
     chart: Chart,
     /// Undo and redo of the chart and of the new types.
@@ -78,6 +81,8 @@ impl Default for Type {
         Type {
             root: None,
             loaded: false,
+            card_changes: 0,
+            card_read_at: None,
             chart: Chart::original(),
             history: Default::default(),
             chart_baseline: Chart::original(),
@@ -125,9 +130,25 @@ impl Type {
         self.chart_baseline = self.chart.clone();
         self.list_baseline = self.list.clone();
         self.icons.load_card(sd);
+        self.card_changes = sd.map_or(0, |sd| sd.reload_state().0);
         self.names = (0..GAME_TYPES).map(|kind| self.texts.name(sd, kind)).collect();
         self.loaded = true;
         self.status = problem.map(|message| (false, message));
+    }
+
+    /// Reads the icons again when the SD card changed since they were read (the packs write icons too), at most one time each
+    /// second. Icons that are not saved yet stay.
+    fn read_icons_again(&mut self, session: &Session) {
+        let Some(sd) = session.sd.as_ref() else { return };
+        if self.card_read_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(1)) {
+            return;
+        }
+        self.card_read_at = Some(std::time::Instant::now());
+        let changes = sd.reload_state().0;
+        if changes != self.card_changes && !self.icons.changed() {
+            self.card_changes = changes;
+            self.icons.load_card(Some(sd));
+        }
     }
 
     /// The color type of a type: the type itself for a type of the game.
@@ -675,6 +696,7 @@ impl Module for Type {
         if !self.loaded {
             self.load(session);
         }
+        self.read_icons_again(session);
         let session: &Session = session;
         self.top_bar(ui, session);
         self.reset_window(ui.ctx(), session);

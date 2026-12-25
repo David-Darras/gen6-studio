@@ -46,7 +46,7 @@ pub const SHAPES: usize = 14;
 pub const STATUS_ICONS: usize = 6;
 
 /// A picture: 4 bytes for each pixel.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct Image {
     width: usize,
     height: usize,
@@ -166,29 +166,53 @@ fn texture(ctx: &egui::Context, kind: &str, number: usize, pick: impl Fn(&Icons)
 /// The new types of the user, with their icons, and a number that changes when the list changes.
 struct CustomTypes {
     list: Vec<gen6_core::custom_type::CustomType>,
+    /// The English icons of the types of the game that the SD card replaces (the Type page or a pack wrote them).
+    replaced: Vec<Option<Image>>,
     generation: u32,
     /// When the SD card was read for the last time.
     read_at: Option<std::time::Instant>,
 }
 
-static CUSTOM: RwLock<CustomTypes> = RwLock::new(CustomTypes { list: Vec::new(), generation: 0, read_at: None });
+static CUSTOM: RwLock<CustomTypes> = RwLock::new(CustomTypes { list: Vec::new(), replaced: Vec::new(), generation: 0, read_at: None });
 
-/// Reads the new types of the SD card again (the list `type/types.csv` and the icons), at most one time each second. The
-/// menus of the types then show the new types after the 18 types of the game. Call it at the start of a page that has a menu
-/// of types.
+/// Reads the types of the SD card again (the list `type/types.csv` and the icons), at most one time each second. The menus of
+/// the types then show the new types after the 18 types of the game, and the icons of the card in place of the icons of the
+/// game. Call it at the start of a page that has a menu of types.
 pub fn refresh_custom_types(sd: Option<&gen6_core::SdCard>) {
     let due = CUSTOM.read().map_or(false, |c| c.read_at.map_or(true, |at| at.elapsed() >= std::time::Duration::from_secs(1)));
     if !due {
         return;
     }
     let list = sd.map(gen6_core::custom_type::load).unwrap_or_default();
+    let replaced: Vec<Option<Image>> = (0..18).map(|kind| sd.and_then(|sd| card_icon(sd, kind))).collect();
     if let Ok(mut custom) = CUSTOM.write() {
         custom.read_at = Some(std::time::Instant::now());
-        if custom.list != list {
+        if custom.list != list || custom.replaced != replaced {
             custom.list = list;
+            custom.replaced = replaced;
             custom.generation += 1;
         }
     }
+}
+
+/// The English icon of a type of the game that the SD card has, `type/icon/<number>.bclim`.
+fn card_icon(sd: &gen6_core::SdCard, kind: usize) -> Option<Image> {
+    let clim = Clim::parse(&sd.read(&format!("type/icon/{kind}.bclim"))?).ok()?;
+    let rgba = clim.to_rgba().ok()?;
+    Some(Image { width: clim.width(), height: clim.height(), rgba })
+}
+
+/// The texture of the icon that the SD card gives to a type of the game.
+fn replaced_texture(ctx: &egui::Context, kind: u8) -> Option<egui::TextureHandle> {
+    let custom = CUSTOM.read().ok()?;
+    let image = custom.replaced.get(usize::from(kind))?.as_ref()?;
+    let id = egui::Id::new(("card_type_icon", kind, custom.generation));
+    if let Some(handle) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(handle);
+    }
+    let handle = gen6_ui::textures::load(ctx, format!("card_type_{kind}"), egui::ColorImage::from_rgba_unmultiplied([image.width, image.height], &image.rgba), egui::TextureOptions::NEAREST);
+    ctx.data_mut(|d| d.insert_temp(id, handle.clone()));
+    Some(handle)
 }
 
 /// The numbers of the new types, in order.
@@ -224,7 +248,7 @@ pub fn type_texture(ctx: &egui::Context, kind: u8) -> Option<egui::TextureHandle
     if kind as usize >= gen6_core::custom_type::FIRST_ID {
         return custom_type_texture(ctx, kind);
     }
-    texture(ctx, "type", kind as usize, |icons| icons.types.get(kind as usize).cloned().flatten())
+    replaced_texture(ctx, kind).or_else(|| texture(ctx, "type", kind as usize, |icons| icons.types.get(kind as usize).cloned().flatten()))
 }
 
 /// The pixels of the icon of a type (50 × 20 pixels of RGBA), when the dump has it.
