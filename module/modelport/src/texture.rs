@@ -30,10 +30,15 @@ pub struct Texture {
 
 /// The biggest texture, in pixels: 256 x 256.
 pub const TEXTURE_LIMIT: usize = 256 * 256;
-/// How much all the textures of a model may weigh, close to what the game ships for one Pokémon. A battle with a bigger pack
-/// corrupted the textures of the other Pokémon.
+/// How much all the textures of a model may weigh, close to what the game ships for one Pokémon.
 pub const TEXTURE_BUDGET: usize = 600 * 1024;
-/// A texture is never made smaller than this: a normal map that is too small turns the lighting into blocks.
+/// The video memory that a battle gives to the color textures of one Pokémon, in pixels: three textures of 256 x 256. The
+/// game copies there, in 16 bits for each pixel, each texture that a material marks as a color (`$BakeTexture0` to `2`). It
+/// does not check the size: a bigger model overwrites the textures of the Pokémon at the next place. No model of the game
+/// is bigger.
+pub const COLOUR_PIXELS: usize = 3 * 256 * 256;
+/// A texture is not made smaller than this (a normal map that is too small turns the lighting into blocks), unless the
+/// textures of the model cannot fit in another way.
 pub const MIN_TEXTURE_DIM: usize = 128;
 
 /// The bytes of a pixel for each PICA format (the compressed formats are left out: they are decompressed before a resize).
@@ -93,23 +98,57 @@ pub fn tile(data: &[u8], w: usize, h: usize, bpp: usize) -> Vec<u8> {
     out
 }
 
-/// Halves both sizes with a box filter.
-fn halve(linear: &[u8], w: usize, h: usize, bpp: usize) -> (Vec<u8>, usize, usize) {
-    let (nw, nh) = (w / 2, h / 2);
+/// The bits of each channel of a pixel of 16 bits, from the low bits.
+fn channel_bits(format: u32) -> Option<&'static [u32]> {
+    match format {
+        2 => Some(&[1, 5, 5, 5]),
+        3 => Some(&[5, 6, 5]),
+        4 => Some(&[4, 4, 4, 4]),
+        _ => None,
+    }
+}
+
+/// The mean of two pixels, channel by channel.
+fn mean(format: u32, first: &[u8], second: &[u8], out: &mut [u8]) {
+    // LA4 has two channels in one byte: the mean of the whole byte moves one into the other.
+    if format == 9 {
+        let half = |shift: u32| (((first[0] >> shift) & 0xF) + ((second[0] >> shift) & 0xF) + 1) / 2;
+        out[0] = half(4) << 4 | half(0);
+        return;
+    }
+    let Some(bits) = channel_bits(format) else {
+        for c in 0..out.len() {
+            out[c] = ((first[c] as u32 + second[c] as u32 + 1) / 2) as u8;
+        }
+        return;
+    };
+    let (a, b) = (u16::from_le_bytes([first[0], first[1]]) as u32, u16::from_le_bytes([second[0], second[1]]) as u32);
+    let (mut value, mut shift) = (0, 0);
+    for &width in bits {
+        let mask = (1 << width) - 1;
+        value |= ((((a >> shift) & mask) + ((b >> shift) & mask) + 1) / 2) << shift;
+        shift += width;
+    }
+    out.copy_from_slice(&(value as u16).to_le_bytes());
+}
+
+/// Halves one side of rows of pixels: the width of the rows, or else their number.
+fn halve(linear: &[u8], w: usize, h: usize, format: u32, across: bool) -> (Vec<u8>, usize, usize) {
+    let bpp = bytes_per_pixel(format).expect("a format that can be resized");
+    let (nw, nh) = if across { (w / 2, h) } else { (w, h / 2) };
     let mut out = vec![0u8; nw * nh * bpp];
     for y in 0..nh {
         for x in 0..nw {
-            for c in 0..bpp {
-                let at = |yy: usize, xx: usize| linear[(yy * w + xx) * bpp + c] as u32;
-                out[(y * nw + x) * bpp + c] = ((at(2 * y, 2 * x) + at(2 * y, 2 * x + 1) + at(2 * y + 1, 2 * x) + at(2 * y + 1, 2 * x + 1)) / 4) as u8;
-            }
+            let (first, second) = if across { (y * w + 2 * x, y * w + 2 * x + 1) } else { (2 * y * w + x, (2 * y + 1) * w + x) };
+            let at = (y * nw + x) * bpp;
+            mean(format, &linear[first * bpp..(first + 1) * bpp], &linear[second * bpp..(second + 1) * bpp], &mut out[at..at + bpp]);
         }
     }
     (out, nw, nh)
 }
 
-fn resizable(t: &Texture) -> bool {
-    bytes_per_pixel(t.format).is_some() && t.width >= 2 * MIN_TEXTURE_DIM && t.height >= 2 * MIN_TEXTURE_DIM
+fn resizable(t: &Texture, min: usize) -> bool {
+    bytes_per_pixel(t.format).is_some() && t.width.max(t.height) >= 2 * min && t.width.min(t.height) >= min
 }
 
 /// Turns a compressed texture into an uncompressed one (RGB8, or RGBA8 when it has an alpha channel). In battle, a
@@ -126,6 +165,33 @@ fn decompress(t: &mut Texture) {
     (t.format, t.mips, t.pixels) = (format, 1, pixels);
 }
 
+/// Halves the longer side of a texture: a square one keeps its width.
+fn shrink(t: &mut Texture) {
+    let bpp = bytes_per_pixel(t.format).expect("a format that can be resized");
+    // The rows run along the dimension that the header gives second: the untiled image is (h, w) and not (w, h).
+    let lin = untile(&t.pixels, t.height, t.width, bpp);
+    let (lin, new_h, new_w) = halve(&lin, t.height, t.width, t.format, t.height >= t.width);
+    t.pixels = tile(&lin, new_h, new_w, bpp);
+    t.width = new_w;
+    t.height = new_h;
+    t.mips = 1;
+}
+
+/// Makes the color textures of a model smaller until they fit [`COLOUR_PIXELS`].
+pub fn fit_colour(textures: &mut [Texture], colour: &[String]) {
+    let is_colour = |t: &Texture| colour.contains(&t.name);
+    textures.iter_mut().filter(|t| is_colour(t)).for_each(decompress);
+    for min in [MIN_TEXTURE_DIM, MIN_TEXTURE_DIM / 2] {
+        while textures.iter().filter(|t| is_colour(t)).map(|t| t.width * t.height).sum::<usize>() > COLOUR_PIXELS {
+            let biggest = textures.iter_mut().filter(|t| is_colour(t) && resizable(t, min)).max_by_key(|t| t.width * t.height);
+            match biggest {
+                Some(t) => shrink(t),
+                None => break,
+            }
+        }
+    }
+}
+
 /// Makes the textures smaller, the biggest first, until they fit the limits (the size of one, then the weight of all).
 pub fn fit_budget(textures: &mut [Texture]) {
     fit_budget_to(textures, TEXTURE_BUDGET);
@@ -133,31 +199,20 @@ pub fn fit_budget(textures: &mut [Texture]) {
 
 /// The same with another weight for all the textures.
 pub fn fit_budget_to(textures: &mut [Texture], budget: usize) {
-    let mut linear: Vec<Option<Vec<u8>>> = vec![None; textures.len()];
-    let mut shrink = |textures: &mut [Texture], i: usize| {
-        let t = &textures[i];
-        let bpp = bytes_per_pixel(t.format).expect("a format that can be resized");
-        // The rows run along the dimension that the header gives second: the untiled image is (h, w) and not (w, h).
-        let lin = linear[i].take().unwrap_or_else(|| untile(&t.pixels, t.height, t.width, bpp));
-        let (lin, new_h, new_w) = halve(&lin, t.height, t.width, bpp);
-        let pixels = tile(&lin, new_h, new_w, bpp);
-        linear[i] = Some(lin);
-        let t = &mut textures[i];
-        t.width = new_w;
-        t.height = new_h;
-        t.pixels = pixels;
-    };
     textures.iter_mut().for_each(decompress);
     for i in 0..textures.len() {
-        while textures[i].width * textures[i].height > TEXTURE_LIMIT && resizable(&textures[i]) {
-            shrink(textures, i);
+        while textures[i].width * textures[i].height > TEXTURE_LIMIT && resizable(&textures[i], MIN_TEXTURE_DIM) {
+            shrink(&mut textures[i]);
         }
     }
-    while textures.iter().map(|t| t.pixels.len()).sum::<usize>() > budget {
-        let biggest = (0..textures.len()).filter(|&i| resizable(&textures[i])).max_by_key(|&i| textures[i].pixels.len());
-        match biggest {
-            Some(i) => shrink(textures, i),
-            None => break,
+    // A model with many textures needs smaller ones.
+    for min in [MIN_TEXTURE_DIM, MIN_TEXTURE_DIM / 2] {
+        while textures.iter().map(|t| t.pixels.len()).sum::<usize>() > budget {
+            let biggest = (0..textures.len()).filter(|&i| resizable(&textures[i], min)).max_by_key(|&i| textures[i].pixels.len());
+            match biggest {
+                Some(i) => shrink(&mut textures[i]),
+                None => break,
+            }
         }
     }
 }
@@ -217,9 +272,33 @@ pub fn write_texture_bch_as_it_is(textures: &[Texture], old: bool) -> Vec<u8> {
     }
 }
 
-/// A file of textures of a Pokémon model (a pack of BCH files) that was made with compressed textures: it is written again
-/// without them. `None` when the file has no compressed texture.
-pub fn without_compressed(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
+/// The names of the color textures of a model file (a pack whose first entry is the model): see [`COLOUR_PIXELS`].
+pub fn colour_textures(model: &[u8]) -> Result<Vec<String>, String> {
+    let entries = crate::pc::entries(model)?;
+    let template = crate::template::Template::open(entries.first().ok_or("The model file is empty.")?)?;
+    let (stride, pictures_at, _) = template.material_places();
+    let header = template.c32(template.c32(0));
+    let materials = template.c32(header + 0x34);
+    let mut names = Vec::new();
+    for material in 0..template.c32(header + 0x38) {
+        let at = materials + stride * material;
+        let metadata = template.metadata(template.c32(template.c32(at) + 0x10C));
+        for unit in 0..3 {
+            let flag = format!("$BakeTexture{unit}");
+            let marked = metadata.iter().any(|(name, _, words)| *name == flag && words.first().is_some_and(|&word| word != 0));
+            if marked && template.relocs.get(&(at + pictures_at + 4 * unit)) == Some(&1) {
+                names.push(template.string(template.c32(at + pictures_at + 4 * unit)));
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
+/// A file of textures of a Pokémon model (a pack of BCH files) with compressed textures, or with color textures (their
+/// names in `colour`) that are too big: it is written again. `None` when the file can stay as it is.
+pub fn refit(file: &[u8], colour: &[String]) -> Result<Option<Vec<u8>>, String> {
     if file.first() != Some(&b'P') {
         return Ok(None);
     }
@@ -227,18 +306,25 @@ pub fn without_compressed(file: &[u8]) -> Result<Option<Vec<u8>>, String> {
     let mut entries = Vec::new();
     for entry in crate::pc::entries(file)? {
         let places = if entry.starts_with(b"BCH") { gen6_core::model::texture_places(entry)? } else { Vec::new() };
-        if !places.iter().any(|place| matches!(place.5, 0xc | 0xd)) {
+        let pixels: usize = places.iter().filter(|place| colour.contains(&place.0)).map(|place| place.3 * place.4).sum();
+        if !places.iter().any(|place| matches!(place.5, 0xc | 0xd)) && pixels <= COLOUR_PIXELS {
             entries.push(entry.to_vec());
             continue;
         }
-        let textures = places
+        let mut textures: Vec<Texture> = places
             .into_iter()
             .map(|(name, start, size, width, height, format)| Texture { name, width, height, format, mips: 1, pixels: entry[start..start + size].to_vec() })
             .collect();
-        entries.push(write_texture_bch(textures, entry[4] < 0x21));
+        fit_budget(&mut textures);
+        fit_colour(&mut textures, colour);
+        entries.push(write_texture_bch_as_it_is(&textures, entry[4] < 0x21));
         changed = true;
     }
-    Ok(changed.then(|| crate::pc::pack(&entries)))
+    Ok(changed.then(|| {
+        let mut pack = crate::pc::pack(&entries);
+        pack[..2].copy_from_slice(&file[..2]);
+        pack
+    }))
 }
 
 #[cfg(test)]
@@ -270,11 +356,30 @@ mod test {
         let textures = [Texture { name: "Body".into(), width: 64, height: 64, format: 0xc, mips: 1, pixels }];
         for old in [false, true] {
             let file = crate::pc::pack(&[write_texture_bch_as_it_is(&textures, old)]);
-            let made = without_compressed(&file).unwrap().unwrap();
+            let made = refit(&file, &[]).unwrap().unwrap();
             let entry = crate::pc::entries(&made).unwrap()[0];
             assert_eq!(gen6_core::model::texture_places(entry).unwrap()[0].5, 1);
-            assert_eq!(without_compressed(&made).unwrap(), None);
+            assert_eq!(refit(&made, &[]).unwrap(), None);
         }
+    }
+
+    #[test]
+    fn colour_textures_fit_the_room_of_a_battle() {
+        let body = |number: usize| Texture { name: format!("Body{number}"), width: 256, height: 256, format: 3, mips: 1, pixels: vec![0x55; 256 * 256 * 2] };
+        let mut textures: Vec<Texture> = (0..6).map(body).collect();
+        textures.push(Texture { name: "Normals".into(), ..body(0) });
+        let colour: Vec<String> = (0..6).map(|number| format!("Body{number}")).collect();
+        fit_colour(&mut textures, &colour);
+        assert_eq!(textures[..6].iter().map(|t| t.width * t.height).sum::<usize>(), COLOUR_PIXELS);
+        assert_eq!((textures[6].width, textures[6].height), (256, 256), "not a color texture");
+        assert!(textures[0].pixels.iter().all(|&byte| byte == 0x55), "the mean of one color is this color");
+    }
+
+    #[test]
+    fn the_two_channels_of_a_byte_stay_apart() {
+        let mut out = [0];
+        mean(9, &[0x0F], &[0x10], &mut out);
+        assert_eq!(out, [0x18]);
     }
 
     #[test]

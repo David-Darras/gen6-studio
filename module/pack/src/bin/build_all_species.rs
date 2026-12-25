@@ -655,9 +655,12 @@ fn main() -> Result<(), String> {
         }?;
         // The file 5 holds the battle motions. A model with no first entrance stays in its idle motion in the air.
         files[5] = gen6_modelport::motion::short_entrance(&files[5]).map_err(|e| format!("{name}: {e}"))?;
-        // The files 2 to 4 hold textures. A model that is kept from a pack can have compressed ones.
-        for file in &mut files[2..=4] {
-            if let Some(made) = gen6_modelport::texture::without_compressed(file).map_err(|e| format!("{name}: {e}"))? {
+        // The files 2 to 4 hold textures. A model that is kept from a pack can have compressed ones, and a model can have
+        // color textures that are too big for a battle (the files 2 and 3).
+        let colour = gen6_modelport::texture::colour_textures(&files[0]).map_err(|e| format!("{name}: {e}"))?;
+        for (place, file) in files.iter_mut().enumerate().take(5).skip(2) {
+            let colour: &[String] = if place < 4 { &colour } else { &[] };
+            if let Some(made) = gen6_modelport::texture::refit(file, colour).map_err(|e| format!("{name}: {e}"))? {
                 *file = made;
             }
         }

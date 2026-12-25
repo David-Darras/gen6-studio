@@ -193,9 +193,11 @@ impl FeaturePage {
         self.status = None;
     }
 
-    /// The Dynamax button is in a layout file of the SD card: it is there when the setting is on, and gone when it is off.
+    /// The Dynamax and Tera buttons are in a layout file of the SD card: it is there when one of the two settings is on, and gone
+    /// when both are off.
     fn sync_dynamax_menu(&self, sd: &SdCard) -> Result<(), String> {
-        if matches!(self.choices.get("battle.dynamax"), Some(Value::Switch(true))) {
+        let is_on = |key: &str| matches!(self.choices.get(key), Some(Value::Switch(true)));
+        if is_on("battle.dynamax") || is_on("battle.terastallize") {
             let dump = self.dump.as_ref().ok_or("Choose the dump of the game on the Home page first.")?;
             gen6_layout::dynamax::install(dump, sd)
         } else {

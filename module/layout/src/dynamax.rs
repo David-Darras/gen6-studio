@@ -13,57 +13,42 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The Dynamax button on the lower screen of the move choice.
+//! The Dynamax and Tera buttons on the lower screen of the move choice.
 //!
-//! [`move_choice_with_dynamax`] changes the layout of the move choice: the Mega Evolution button goes to the left, smaller, and a
-//! copy of it with the Dynamax picture goes to the right of it. The plugin reads the touch on the Dynamax button itself, so the
-//! constants of this file are also the touch area.
+//! [`move_choice_with_dynamax`] changes the layout of the move choice: two copies of the Mega Evolution button, with the Dynamax
+//! picture and the Tera picture, stand at the same place as it. The plugin shows one of the three at a time (L and R choose) and reads
+//! the touch on its own two buttons itself.
 
 use crate::bclyt::Bclyt;
 use crate::bundle::Bundle;
 use crate::tex;
 use gen6_core::{Dump, Garc, SdCard};
 
-/// The size of the two buttons compared with the Mega Evolution button of the game.
-pub const BUTTON_SCALE: f32 = 0.75;
-/// The place of the middle of the Mega Evolution button, in pixels from the middle of the lower screen (to the right).
-pub const MEGA_X: f32 = -85.0;
-/// The place of the middle of the Dynamax button.
-pub const DYNAMAX_X: f32 = 30.0;
 /// The number of the pane of the Dynamax button (the first name that the move choice does not have in the game). The plugin uses it.
 pub const FIRST_NEW_PANE: usize = 138;
-/// The bottom of the screen: the buttons stand on it.
-const BOTTOM: f32 = -120.0;
 
 /// The name of the layout and of the picture that the new button uses.
 pub const LAYOUT: &str = "waza_select.bclyt";
 const NEW_IMAGE: &str = "dynamax_button.bclim";
-/// The three skins of the button: ready, bright (the button blinks between the two, and shows the second when it is touched), and
-/// off (used: no more animation). Each has its own pane, one after the other.
-const SKINS: [(&str, &[u8]); 3] = [
+/// The three skins of each button: ready, bright (the button blinks between the two, and shows the second when it is touched), and
+/// off (used: no more animation). Each has its own pane, one after the other: the Dynamax button first, then the Tera button.
+const SKINS: [(&str, &[u8]); 6] = [
     (NEW_IMAGE, include_bytes!("../assets/dynamax_button.png")),
     ("dynamax_button_glow.bclim", include_bytes!("../assets/dynamax_button_glow.png")),
     ("dynamax_button_off.bclim", include_bytes!("../assets/dynamax_button_off.png")),
+    ("tera_button.bclim", include_bytes!("../assets/tera_button.png")),
+    ("tera_button_glow.bclim", include_bytes!("../assets/tera_button_glow.png")),
+    ("tera_button_off.bclim", include_bytes!("../assets/tera_button_off.png")),
 ];
 /// The number of names that one copy of the button adds to the list of the panes.
 pub const NAMES_PER_BUTTON: usize = 4;
 
-/// The panes of the Mega Evolution button that stand directly under the root (the button, its glow, its ring and its sparks).
-const MEGA_ROOTS: [&str; 4] = ["2b", "2k", "2u", "2m"];
 /// The pane of the button.
 const BUTTON_PANE: &str = "2b";
 const MEGA_IMAGE: &str = "mega_button.bclim";
 
 fn block_of(layout: &Bclyt, name: &str) -> Result<usize, String> {
     layout.nodes().iter().find(|n| layout.name(n.block) == name).map(|n| n.block).ok_or_else(|| format!("The pane {name} is not in the layout."))
-}
-
-/// Moves a pane that stands on the bottom of the screen, and makes it smaller around the middle of the bottom.
-fn place(layout: &mut Bclyt, block: usize, x: f32) {
-    let p = layout.position(block);
-    layout.set_position(block, [x + p[0] * BUTTON_SCALE, BOTTOM + (p[1] - BOTTOM) * BUTTON_SCALE, p[2]]);
-    let s = layout.scale(block);
-    layout.set_scale(block, [s[0] * BUTTON_SCALE, s[1] * BUTTON_SCALE]);
 }
 
 /// The picture of a Dynamax button: the icon on the canvas of the Mega Evolution button, as RGBA pixels.
@@ -107,13 +92,7 @@ pub fn move_choice_with_dynamax(bundle: &mut Bundle) -> Result<(), String> {
         let material = layout.material_index(picture).and_then(|m| layout.copy_material(m)).ok_or("The material of the button is missing.")?;
         layout.set_material_texture(material, texture);
         layout.set_material_index(picture, material);
-        place(&mut layout, copy, DYNAMAX_X);
         bundle.darc.add_file(image_name, new_image)?;
-    }
-    for name in MEGA_ROOTS {
-        let block = block_of(&layout, name)?;
-        // The original button, not the copy (the copy has other names).
-        place(&mut layout, block, MEGA_X);
     }
     bundle.darc.replace(LAYOUT, layout.to_bytes());
     Ok(())

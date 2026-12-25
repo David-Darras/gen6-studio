@@ -133,6 +133,13 @@ pub fn assemble(converted: &Converted, templates: &TemplatePacks, setting: &[u8]
         pc::pack(&[converted.shiny_textures.clone()]),
         pc::pack(&[id_setting(&converted.material_names), Vec::new(), texture::write_texture_bch(ids, converted.model.get(4).is_some_and(|&version| version < 0x21))]),
     ];
+    // A battle has a fixed room for the color textures of a Pokémon.
+    let colour = texture::colour_textures(&files[0])?;
+    for file in &mut files[2..=3] {
+        if let Some(made) = texture::refit(file, &colour)? {
+            *file = made;
+        }
+    }
     let box_bytes: Vec<u8> = setting.get(12..36).ok_or("The settings are cut.")?.to_vec();
     for (template, motions) in [(&templates.battle, &converted.battle_motions), (&templates.amie, &converted.amie_motions)] {
         let mut entries = entries_of(template)?;
