@@ -105,31 +105,6 @@ pub fn render(model: &Model, textures: &HashMap<String, Texture>, camera: &Camer
     render_framed(model, textures, camera, frame, width, height)
 }
 
-/// The same for a model that is not a Pokémon and that the game draws with the same line around it: the clothes of
-/// the characters. The colors are the ones of `render`, and the line is the one of the Pokémon.
-pub fn render_outlined(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, width: usize, height: usize) -> Vec<u8> {
-    let frame = frame_of(std::slice::from_ref(model));
-    let (wide, high, line) = (width * 2, height * 2, OUTLINE_PIXELS as usize * 2);
-    let mut pixels = draw(model, textures, &Camera { outline: false, ..*camera }, frame, wide, high, line, false);
-    if camera.outline {
-        // Each pixel of this picture holds the part of its color that stays under the line.
-        let light = draw(model, textures, camera, frame, wide, high, line, true);
-        for (pixel, light) in pixels.chunks_exact_mut(4).zip(light.chunks_exact(4)) {
-            let light = f32::from(light[0]) / 255.0;
-            if light >= 1.0 {
-                continue;
-            }
-            let before = f32::from(pixel[3]) / 255.0;
-            let after = 1.0 - (1.0 - before) * light;
-            for value in &mut pixel[..3] {
-                *value = (f32::from(*value) * before * light / after.max(1e-3)).min(255.0) as u8;
-            }
-            pixel[3] = (after * 255.0).round() as u8;
-        }
-    }
-    half_size(&pixels, width, height)
-}
-
 /// The same, with the frame that the picture shows given (`frame_of`): a model that moves keeps the same place and size.
 pub fn render_framed(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize) -> Vec<u8> {
     render_framed_at(model, textures, camera, frame, width, height, 2)
@@ -137,10 +112,38 @@ pub fn render_framed(model: &Model, textures: &HashMap<String, Texture>, camera:
 
 /// The same, drawn `factor` times bigger before the pixels take the mean: 2 smooths the edges, 1 is four times faster.
 pub fn render_framed_at(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize, factor: usize) -> Vec<u8> {
-    if factor <= 1 {
-        return draw(model, textures, camera, frame, width, height, OUTLINE_PIXELS as usize, false);
+    let factor = if factor <= 1 { 1 } else { 2 };
+    let (wide, high, line) = (width * factor, height * factor, OUTLINE_PIXELS as usize * factor);
+    let pixels = if camera.outline && !has_chip_materials(model) {
+        lined(model, textures, camera, frame, wide, high, line)
+    } else {
+        draw(model, textures, camera, frame, wide, high, line, false)
+    };
+    if factor == 1 {
+        return pixels;
     }
-    half_size(&draw(model, textures, camera, frame, width * 2, height * 2, OUTLINE_PIXELS as usize * 2, false), width, height)
+    half_size(&pixels, width, height)
+}
+
+/// A model that is not a Pokémon (a trainer, a character, clothes) with the line of the Pokémon around it: the colors
+/// are drawn without a line, then the line of each pixel goes over them.
+fn lined(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize, line: usize) -> Vec<u8> {
+    let mut pixels = draw(model, textures, &Camera { outline: false, ..*camera }, frame, width, height, line, false);
+    // Each pixel of this picture holds the part of its color that stays under the line.
+    let light = draw(model, textures, camera, frame, width, height, line, true);
+    for (pixel, light) in pixels.chunks_exact_mut(4).zip(light.chunks_exact(4)) {
+        let light = f32::from(light[0]) / 255.0;
+        if light >= 1.0 {
+            continue;
+        }
+        let before = f32::from(pixel[3]) / 255.0;
+        let after = 1.0 - (1.0 - before) * light;
+        for value in &mut pixel[..3] {
+            *value = (f32::from(*value) * before * light / after.max(1e-3)).min(255.0) as u8;
+        }
+        pixel[3] = (after * 255.0).round() as u8;
+    }
+    pixels
 }
 
 /// A picture two times smaller: each pixel is the mean of four.

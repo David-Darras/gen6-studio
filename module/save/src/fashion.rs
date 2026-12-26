@@ -40,6 +40,42 @@ pub fn outfit_of_file(path: &std::path::Path) -> Result<(bool, [u8; OUTFIT_SIZE]
     Ok((boy, found))
 }
 
+/// Gives a character and its outfit to the player of a save file of X and Y, with the pieces that the player wears as
+/// owned. A copy of the file is kept first. The map loads again at the next "Continue": the save keeps the clothes of
+/// the player that stands on it.
+pub fn give_outfit_to_file(path: &std::path::Path, boy: bool, worn: &[u8; OUTFIT_SIZE], backups: &std::path::Path) -> Result<(), String> {
+    let loaded = Save::read(path)?;
+    if !loaded.is_x_y() {
+        return Err("This is not a save of X or Y.".to_string());
+    }
+    let mut edited = loaded.clone();
+    give_outfit(&mut edited, boy, worn);
+    format::write_changes(path, &loaded, &edited, Some(backups)).map(drop)
+}
+
+/// The changes of [`give_outfit_to_file`] in a save.
+pub(crate) fn give_outfit(save: &mut Save, boy: bool, worn: &[u8; OUTFIT_SIZE]) {
+    let trainer = save.block_mut(format::TRAINER);
+    let gender = u8::from(!boy);
+    if trainer[crate::data::GENDER_AT] == gender && trainer[OUTFIT_AT..OUTFIT_AT + OUTFIT_SIZE] == worn[..] {
+        return;
+    }
+    trainer[crate::data::GENDER_AT] = gender;
+    trainer[OUTFIT_AT..OUTFIT_AT + OUTFIT_SIZE].copy_from_slice(worn);
+    let owned = save.block_mut(format::FASHION);
+    for field in fields(boy) {
+        let Values::Piece(first, _) = field.values else { continue };
+        if let Some(place) = get(worn, field.bit, field.width).checked_sub(1) {
+            let piece = usize::from(first) + place;
+            owned[piece / 8] |= 1 << (piece % 8);
+        }
+    }
+    if !crate::data::moves_at_continue(save) {
+        let here = crate::data::place(save);
+        crate::data::move_player(save, here);
+    }
+}
+
 /// Gives the player every piece of its character. The block of the clothes starts with one bit for each number of a
 /// piece: the pieces that the player owns.
 pub fn unlock_all(owned: &mut [u8], boy: bool) {

@@ -19,7 +19,7 @@
 use crate::wardrobe::Wardrobe;
 use gen6_core::fashion::{self, Names, Values, OUTFIT_SIZE};
 use gen6_core::model::{Model, Texture};
-use gen6_core::render::{render_outlined, Camera};
+use gen6_core::render::{render, Camera};
 use gen6_core::{Dump, SdCard};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, focus, widget};
@@ -68,13 +68,13 @@ pub struct WardrobeView {
     /// The colors that the outfits choose from, the ones of the SD card when there are some.
     palette: Vec<u8>,
     places: [Place; 2],
-    /// Why the outfit of the save could not be taken.
-    save_error: Option<String>,
+    /// What the last button of the save did.
+    save_message: Option<Result<String, String>>,
 }
 
 impl Default for WardrobeView {
     fn default() -> Self {
-        WardrobeView { root: None, names: Names::default(), character: 0, outfits: [fashion::first_outfit(false), fashion::first_outfit(true)], expression: 0, palette: fashion::game_colors(), places: Default::default(), save_error: None }
+        WardrobeView { root: None, names: Names::default(), character: 0, outfits: [fashion::first_outfit(false), fashion::first_outfit(true)], expression: 0, palette: fashion::game_colors(), places: Default::default(), save_message: None }
     }
 }
 
@@ -135,24 +135,36 @@ impl WardrobeView {
     /// Takes the character and the outfit of the save that is open in the studio.
     fn save_bar(&mut self, ui: &mut egui::Ui, save: Option<&Path>) {
         match save {
-            Some(save) => {
+            Some(save) => ui.horizontal_wrapped(|ui| {
                 if widget::button(ui, "Use the outfit of my save") {
                     match gen6_save::outfit_of_file(save) {
                         Ok((boy, outfit)) => {
                             self.character = usize::from(boy);
                             self.outfits[self.character] = outfit;
-                            self.save_error = None;
+                            self.save_message = None;
                         }
-                        Err(message) => self.save_error = Some(message),
+                        Err(message) => self.save_message = Some(Err(message)),
                     }
                 }
-            }
+                if widget::button_tip(ui, "Give it to my save", "Writes this character and this outfit in your save. Close the game first.") {
+                    let boy = self.character == 1;
+                    let copies = gen6_core::setting::save_copies_folder();
+                    self.save_message = Some(gen6_save::give_outfit_to_file(save, boy, &self.outfits[self.character], &copies).map(|()| "Your save has this outfit.".to_string()));
+                }
+            })
+            .inner,
             None => {
                 ui.label(widget::hint("Choose your save on the Home page to use its outfit."));
             }
         }
-        if let Some(message) = &self.save_error {
-            ui.label(egui::RichText::new(message).color(color::ROSE));
+        match &self.save_message {
+            Some(Ok(message)) => {
+                ui.label(message);
+            }
+            Some(Err(message)) => {
+                ui.label(egui::RichText::new(message).color(color::ROSE));
+            }
+            None => {}
         }
         ui.add_space(6.0);
     }
@@ -213,7 +225,7 @@ impl WardrobeView {
             Some(Ok((model, textures))) => {
                 let camera = &place.camera;
                 let picture = place.picture.get_or_insert_with(|| {
-                    let pixels = render_outlined(model, textures, camera, VIEW, VIEW);
+                    let pixels = render(model, textures, camera, VIEW, VIEW);
                     let image = egui::ColorImage::from_rgba_unmultiplied([VIEW, VIEW], &pixels);
                     gen6_ui::textures::load(ui.ctx(), PICTURES[at], image, egui::TextureOptions::LINEAR)
                 });
@@ -226,8 +238,7 @@ impl WardrobeView {
         }
     }
 
-    /// The model and the pictures of one worn piece: Export writes them in a folder, Import takes the pictures of a
-    /// folder back.
+    /// One worn piece: Export writes its model and its pictures in one file, Import takes that file back.
     fn piece_bar(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>, at: usize) {
         let place = &mut self.places[at];
         let Some(Ok(wardrobe)) = &place.wardrobe else { return };
@@ -246,21 +257,17 @@ impl WardrobeView {
                 }
             });
             focus::combo_arrows(ui, &combo.response, &mut place.edited, &worn);
+            let (kind, extensions): (&str, &[&str]) = if wardrobe.has_model(&files) { ("3D model", &["glb", "gltf"]) } else { ("Picture", &["png"]) };
             if widget::button(ui, "Export") {
-                if let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Export the piece").pick_folder() {
-                    place.status = Some(wardrobe.export(&files, &folder).map(|count| format!("{count} pictures and the model are in the folder.")));
+                let name = format!("{}.{}", place.edited.to_lowercase().replace(' ', "_"), extensions[0]);
+                if let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("Export the piece").add_filter(kind, extensions).set_file_name(name).save_file() {
+                    place.status = Some(wardrobe.export(&files, &file).map(|()| "The piece is in the file.".to_string()));
                 }
             }
             let Some(sd) = sd else { return };
-            if widget::button(ui, "Import model") {
-                if let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("Import the model").add_filter("3D model", &["glb", "gltf"]).pick_file() {
-                    place.status = Some(wardrobe.import_model(sd, &files, &file).map(|()| "The model is changed.".to_string()));
-                    changed = true;
-                }
-            }
             if widget::button(ui, "Import") {
-                if let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Import the pictures").pick_folder() {
-                    place.status = Some(wardrobe.import(sd, &files, &folder).map(|count| format!("{count} pictures changed.")));
+                if let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("Import the piece").add_filter(kind, extensions).pick_file() {
+                    place.status = Some(wardrobe.import(sd, &files, &file));
                     changed = true;
                 }
             }

@@ -180,11 +180,18 @@ impl Wardrobe {
         files
     }
 
-    /// Writes the model (GLB) and the pictures (PNG) of the files of a piece in a folder. Gives the number of pictures.
-    pub fn export(&self, files: &[usize], folder: &Path) -> Result<usize, String> {
-        let mut count = 0;
+    /// True when the piece has a model of its own: the game paints some pieces on another one.
+    pub fn has_model(&self, files: &[usize]) -> bool {
+        files.first().and_then(|&file| self.file(file).ok()).is_some_and(|bytes| parse_model(&bytes).is_ok())
+    }
+
+    /// Writes a piece in one file: a GLB with the model and its pictures, or, for a piece without a model, its picture
+    /// (PNG).
+    pub fn export(&self, files: &[usize], path: &Path) -> Result<(), String> {
         let mut model = None;
-        let mut textures = HashMap::new();
+        // The textures that the pieces share are in other files: the model needs them to be seen whole.
+        let mut textures = self.textures.clone();
+        let mut names = Vec::new();
         let mut design = None;
         for (at, &file) in files.iter().enumerate() {
             let bytes = self.file(file)?;
@@ -192,27 +199,60 @@ impl Wardrobe {
                 model = parse_model(&bytes).ok();
             }
             for texture in parse_textures(&bytes).unwrap_or_default() {
-                gen6_ui::picture_box::write_png(&folder.join(format!("{}.png", texture.name)), &texture.rgba, texture.width, texture.height)?;
                 // The file after the model is the one of the design: the game puts its picture on the model.
-                if at == 1 && design.is_none() {
+                if at == 1 && design.is_none() && !texture.name.contains("_make_") {
                     design = Some(texture.name.clone());
                 }
+                names.push(texture.name.clone());
                 textures.insert(texture.name.clone(), texture);
-                count += 1;
             }
         }
-        if let Some(mut model) = model {
-            if let Some(design) = design {
-                give_texture(&mut model, &design);
-            }
-            std::fs::write(folder.join("model.glb"), gen6_species::glb_of_model(&model, &textures)?).map_err(|error| error.to_string())?;
+        let Some(mut model) = model else {
+            let texture = names.first().and_then(|name| textures.get(name)).ok_or("This piece has no picture.")?;
+            return gen6_ui::picture_box::write_png(path, &texture.rgba, texture.width, texture.height);
+        };
+        if let Some(design) = design {
+            give_texture(&mut model, &design);
         }
-        Ok(count)
+        // As in the preview: else the export cuts the shape of an eye in the pictures.
+        // Without the shading of the graphics chip, the file holds the pictures of the game as they are: an import takes
+        // them back.
+        model.materials.iter_mut().for_each(|material| {
+            material.transparent = false;
+            material.gpu = None;
+        });
+        let pictures: Vec<&Texture> = names.iter().filter_map(|name| textures.get(name)).collect();
+        std::fs::write(path, gen6_species::glb_of_model(&model, &textures, &pictures)?).map_err(|error| error.to_string())
+    }
+
+    /// Takes back a file that [`Wardrobe::export`] wrote and that was changed: the model and the pictures of a GLB or
+    /// glTF file, or the picture of a PNG. Gives what changed.
+    pub fn import(&self, sd: &SdCard, files: &[usize], path: &Path) -> Result<String, String> {
+        if !self.has_model(files) {
+            let mut bytes = self.file(*files.first().ok_or("This piece has no picture.")?)?;
+            let texture = parse_textures(&bytes)?.into_iter().next().ok_or("This piece has no picture.")?;
+            let rgba = gen6_ui::picture_box::read_png(path, texture.width, texture.height)?;
+            bytes = replace_texture(&bytes, &texture.name, &rgba)?;
+            self.store(sd, files[0], bytes)?;
+            return Ok("The picture is changed.".to_string());
+        }
+        let images = gen6_modelport::gltf::read(path)?.images;
+        self.import_model(sd, files, path)?;
+        let count = self.import_pictures(sd, files, &images)?;
+        Ok(format!("The model is changed, and {count} pictures."))
+    }
+
+    /// Writes a file of a piece on the SD card: the game gets it as its archive has it, compressed or not.
+    fn store(&self, sd: &SdCard, file: usize, mut bytes: Vec<u8>) -> Result<(), String> {
+        if lz::is_compressed(self.original(file)?) {
+            bytes = lz::compress_lz11(&bytes);
+        }
+        sd.write(&self.path(file), &bytes).map(drop)
     }
 
     /// Replaces the model of a piece (the first of its files) by the one of a glTF or GLB file. The skeleton of the
     /// game stays, and a material that keeps its name keeps the place of its picture.
-    pub fn import_model(&self, sd: &SdCard, files: &[usize], path: &Path) -> Result<(), String> {
+    fn import_model(&self, sd: &SdCard, files: &[usize], path: &Path) -> Result<(), String> {
         let &file = files.first().ok_or("This piece has no model.")?;
         let stored = self.original(file)?;
         let original = if lz::is_compressed(stored) { lz::decompress(stored)? } else { stored.to_vec() };
@@ -234,31 +274,39 @@ impl Wardrobe {
         sd.write(&self.path(file), &made).map(drop)
     }
 
-    /// Takes the pictures of a folder that have the name of a texture of the files and that differ from it. Gives the
-    /// number of pictures that changed.
-    pub fn import(&self, sd: &SdCard, files: &[usize], folder: &Path) -> Result<usize, String> {
+    /// Takes the pictures that have the name of a texture of the files and that differ from it. Gives the number of
+    /// pictures that changed.
+    fn import_pictures(&self, sd: &SdCard, files: &[usize], images: &[gen6_modelport::gltf::Image]) -> Result<usize, String> {
         let mut count = 0;
         for &file in files {
             let mut bytes = self.file(file)?;
             let mut changed = false;
-            for texture in parse_textures(&bytes).unwrap_or_default() {
-                let path = folder.join(format!("{}.png", texture.name));
-                if !path.is_file() {
+            // Only the pictures that the file of the game has: an import of a model can add the shared ones to it.
+            let stored = self.original(file)?;
+            let game = if lz::is_compressed(stored) { lz::decompress(stored)? } else { stored.to_vec() };
+            let own_names: Vec<String> = parse_textures(&game).unwrap_or_default().into_iter().map(|texture| texture.name).collect();
+            for texture in parse_textures(&bytes).unwrap_or_default().into_iter().filter(|texture| own_names.contains(&texture.name)) {
+                // A 3D program can add an extension or a number to a name.
+                let own = |name: &str| name == texture.name || name.strip_prefix(texture.name.as_str()).is_some_and(|rest| rest.starts_with('.'));
+                let Some(image) = images.iter().find(|image| own(&image.name)) else { continue };
+                if (image.width, image.height) != (texture.width, texture.height) {
+                    return Err(format!("The picture {} must have {} x {} pixels.", texture.name, texture.width, texture.height));
+                }
+                // The opacity of a picture of clothes says where the skin is. A file of an opaque material loses it:
+                // the one of the game stays then.
+                let mut rgba = image.rgba.clone();
+                if rgba.chunks_exact(4).all(|pixel| pixel[3] == 255) {
+                    rgba.chunks_exact_mut(4).zip(texture.rgba.chunks_exact(4)).for_each(|(pixel, old)| pixel[3] = old[3]);
+                }
+                if rgba == texture.rgba {
                     continue;
                 }
-                let rgba = gen6_ui::picture_box::read_png(&path, texture.width, texture.height)?;
-                if rgba != texture.rgba {
-                    bytes = replace_texture(&bytes, &texture.name, &rgba)?;
-                    changed = true;
-                    count += 1;
-                }
+                bytes = replace_texture(&bytes, &texture.name, &rgba)?;
+                changed = true;
+                count += 1;
             }
             if changed {
-                // The game gets the file as its archive has it: compressed or not.
-                if lz::is_compressed(self.original(file)?) {
-                    bytes = lz::compress_lz11(&bytes);
-                }
-                sd.write(&self.path(file), &bytes)?;
+                self.store(sd, file, bytes)?;
             }
         }
         Ok(count)
@@ -382,6 +430,10 @@ impl Wardrobe {
                     tint(&mut piece, &mut textures, color);
                 }
             }
+            // The renderer reads a transparent material as the iris of an eye, and cuts in it the shape of an eye that it
+            // looks for in the whole model. The pictures of the characters are whole: without this, a character gets holes
+            // (socks, shoes, arms, face).
+            piece.materials.iter_mut().for_each(|material| material.transparent = false);
             add(&mut whole, piece);
         }
         Ok((whole, textures))
@@ -622,14 +674,29 @@ mod tests {
         let outfit = fashion::first_outfit(false);
         let face = fashion::fields(false).iter().find(|field| field.name == "Face").unwrap();
         let files = wardrobe.files(&outfit, face);
-        assert!(wardrobe.export(&files, &folder).unwrap() > 0);
-        assert!(folder.join("model.glb").is_file());
-        assert_eq!(wardrobe.import(&sd, &files, &folder).unwrap(), 0, "the same pictures change nothing");
-        let picture = std::fs::read_dir(&folder).unwrap().filter_map(Result::ok).map(|entry| entry.path()).find(|path| path.extension().is_some_and(|extension| extension == "png")).unwrap();
-        let mut image = image::open(&picture).unwrap().to_rgba8();
-        image.pixels_mut().for_each(|pixel| *pixel = image::Rgba([255, 0, 0, 255]));
-        image.save(&picture).unwrap();
-        assert_eq!(wardrobe.import(&sd, &files, &folder).unwrap(), 1);
+        let path = folder.join("face.glb");
+        wardrobe.export(&files, &path).unwrap();
+        let images = gen6_modelport::gltf::read(&path).unwrap().images;
+        assert_eq!(wardrobe.import_pictures(&sd, &files, &images).unwrap(), 0, "the same pictures change nothing");
+        assert!(wardrobe.import(&sd, &files, &path).unwrap().starts_with("The model is changed"));
+        // Every worn piece of the two characters goes out and comes back without a change of its pictures.
+        for boy in [false, true] {
+            for battle in [false, true] {
+                let wardrobe = Wardrobe::open(&dump, Some(&sd), boy, battle).unwrap();
+                let outfit = fashion::first_outfit(boy);
+                for field in fashion::fields(boy) {
+                    let files = wardrobe.files(&outfit, field);
+                    if files.is_empty() || !wardrobe.has_model(&files) {
+                        continue;
+                    }
+                    let path = folder.join("piece.glb");
+                    wardrobe.export(&files, &path).unwrap();
+                    let images = gen6_modelport::gltf::read(&path).unwrap().images;
+                    let changed = wardrobe.import_pictures(&sd, &files, &images).unwrap();
+                    assert_eq!(changed, 0, "{} boy {boy} battle {battle}", field.name);
+                }
+            }
+        }
         assert!(wardrobe.reset(&sd, &files).unwrap() >= 1);
         let _ = std::fs::remove_dir_all(&base);
     }

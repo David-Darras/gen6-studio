@@ -40,5 +40,5 @@ mod wallpaper;
 mod tests;
 
 pub use context::language_of;
-pub use fashion::outfit_of_file;
+pub use fashion::{give_outfit_to_file, outfit_of_file};
 pub use page::SavePage;

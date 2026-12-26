@@ -542,6 +542,15 @@ fn toon_pictures(textures: &HashMap<String, Texture>, material: &Material, mesh:
 /// As `glb`. The file also keeps, for the add-on of Blender, the shiny pictures and the shadow of each material: they are in
 /// the extra values of the materials, which the other programs do not read.
 pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip], shiny: Option<(&Model, &HashMap<String, Texture>)>) -> Result<Vec<u8>, String> {
+    write(model, textures, clips, shiny, &[])
+}
+
+/// As `glb`. The file also holds these pictures as they are, under their names.
+pub fn glb_with_pictures(model: &Model, textures: &HashMap<String, Texture>, extra: &[&Texture]) -> Result<Vec<u8>, String> {
+    write(model, textures, &[], None, extra)
+}
+
+fn write(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip], shiny: Option<(&Model, &HashMap<String, Texture>)>, extra: &[&Texture]) -> Result<Vec<u8>, String> {
     let mut buffer = Buffer::default();
     // The skeleton: one node for each bone, then the node of the units and one node for each part, then the nodes that stand above the bones whose
     // parent has a scale.
@@ -723,6 +732,16 @@ pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips:
     buffer.align();
 
     let join = |list: &[String]| list.join(",");
+    for picture in extra {
+        let name = format!("\"name\":{},", json_text(&picture.name));
+        // A picture that the file made for a material under this name gives its place to the picture as it is.
+        let view = buffer.view(&png(picture)?, None);
+        let image = format!("{{{name}\"bufferView\":{view},\"mimeType\":\"image/png\"}}");
+        match images.iter_mut().find(|other| other.contains(&name)) {
+            Some(other) => *other = image,
+            None => images.push(image),
+        }
+    }
     let skin_joints = (0..model.bones.len()).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
     let scene_nodes = roots.iter().chain(std::iter::once(&marker_node)).chain(&mesh_nodes).map(|r| r.to_string()).collect::<Vec<_>>().join(",");
     let meshes: Vec<String> = part_names.iter().zip(&primitives).map(|(name, primitive)| format!("{{\"name\":{},\"primitives\":[{primitive}]}}", json_text(name))).collect();

@@ -579,3 +579,13 @@ fn unlocking_sets_one_bit_for_each_piece() {
         .sum();
     assert_eq!(owned.iter().map(|byte| byte.count_ones() as usize).sum::<usize>(), pieces);
 }
+
+#[test]
+fn an_outfit_given_to_a_save_is_owned_and_loads_the_map_again() {
+    let mut save = crate::format::empty_for_test();
+    let worn = crate::fashion::first_outfit(false);
+    crate::fashion::give_outfit(&mut save, false, &worn);
+    assert_eq!(crate::fashion::outfit(&save), &worn[..]);
+    assert!(crate::data::moves_at_continue(&save));
+    assert!(save.block(crate::format::FASHION).iter().any(|&byte| byte != 0));
+}
