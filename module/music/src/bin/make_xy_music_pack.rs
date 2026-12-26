@@ -81,7 +81,7 @@ fn main() {
             Ok(bytes) => {
                 let file = pairing.source.trim_end_matches(".aac").to_string() + ".bcstm";
                 let replaced: Vec<String> = pairing.target_names.iter().map(|n| readable(n)).collect();
-                pack.files.push(PackFile { kind: FileKind::Music, target: pairing.target.clone(), file: file.clone(), label: format!("{} (X and Y), in place of {}", readable(&pairing.source_name), replaced.join(", ")) });
+                pack.files.push(PackFile { kind: FileKind::Music, target: pairing.target.clone(), file: file.clone(), label: format!("{} (X and Y), in place of {}", readable(&pairing.source_name), replaced.join(", ")), games: None });
                 pack.file_data.insert(file, bytes);
             }
             Err(message) => eprintln!("{}: {message}", pairing.source),

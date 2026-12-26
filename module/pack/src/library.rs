@@ -49,7 +49,7 @@ pub const FORM_MOVES_PATH: &str = "species/form_moves.bin";
 
 /// The most species and forms that the plugin can hold. A pack that goes over is refused.
 pub const MAX_SPECIES: usize = 384;
-pub const MAX_FORMS: usize = 256;
+pub const MAX_FORMS: usize = 384;
 
 /// The species whose model slots hold the models of the packs (the *carriers*): Victini and Volcanion. A carrier has the form
 /// 0 (its own model) and the forms 1 to 254: the list of the models of the game keeps the number of slots in one byte, so a
@@ -587,7 +587,7 @@ impl Library {
             if !path.is_file() {
                 return Err(format!("The pack '{}' is in the registry but its file is missing.", installed.id));
             }
-            packs.push(Pack::open(&path).map_err(|e| format!("{}: {e}", installed.id))?);
+            packs.push(Pack::open(&path).map_err(|e| format!("{}: {e}", installed.id))?.for_this_game());
         }
         let pictures = pictures_of(&registry, sd);
         Ok(Library { registry, packs, pictures })
@@ -620,6 +620,28 @@ impl Library {
         }
     }
 
+    /// The forms of the registry in the order that the game needs: the forms of a species follow their numbers, because the game finds
+    /// the data and the model of a form by its place. A pack that comes later can have a smaller number (Mega Slowbro after Galarian
+    /// Slowbro). The places of the registry do not change: the files of the icons use them.
+    fn forms_in_order(&self) -> Vec<&RegisteredForm> {
+        let mut forms: Vec<&RegisteredForm> = self.registry.forms.iter().collect();
+        let mut done: Vec<&Ref> = Vec::new();
+        for start in 0..forms.len() {
+            let species = &self.registry.forms[start].species;
+            if done.contains(&species) {
+                continue;
+            }
+            done.push(species);
+            let places: Vec<usize> = (start..forms.len()).filter(|&place| forms[place].species == *species).collect();
+            let mut sorted: Vec<&RegisteredForm> = places.iter().map(|&place| forms[place]).collect();
+            sorted.sort_by_key(|form| form.form);
+            for (place, form) in places.into_iter().zip(sorted) {
+                forms[place] = form;
+            }
+        }
+        forms
+    }
+
     /// The names of the forms of the active packs that have one: `(species, form, name)`.
     pub fn form_names(&self) -> Vec<(u16, u16, String)> {
         let mut names = Vec::new();
@@ -649,12 +671,20 @@ impl Library {
         if pack.games == Some(crate::pack::PackGames::Xy) && !gen6_core::game::Game::current().is_x_y() {
             return Err(format!("The pack '{}' is for X and Y: this game has its content already.", pack.id));
         }
+        if let Some(owner) = self.packs.iter().find(|p| self.is_active(&p.id) && p.id != pack.id && p.replaces.contains(&pack.id)) {
+            return Err(format!("The pack '{}' has the content of the pack '{}' already.", owner.id, pack.id));
+        }
         for name in pack.needed_names() {
             if self.registry.species.iter().all(|s| s.name != name || !self.is_active(&s.pack)) {
                 return Err(format!("The pack '{}' needs the species '{name}': install the pack that has it first.", pack.id));
             }
         }
+        let pack = pack.for_this_game();
         let mut registry = self.registry.clone();
+        // The packs whose content is in this one go away: their species and forms belong to this pack now, with the same numbers.
+        for old in registry.packs.iter_mut().filter(|p| pack.replaces.contains(&p.id)) {
+            old.active = false;
+        }
         for species in &pack.species {
             match registry.species.iter().position(|s| s.name == species.name) {
                 Some(place) if registry.species[place].pack == pack.id => {}
@@ -662,7 +692,7 @@ impl Library {
                     // A species that a pack gave up (the pack was cut in two): the pack that installed it first no longer has it,
                     // so the new pack takes it over with the same number and the same model slot.
                     let old = registry.species[place].pack.clone();
-                    if self.packs.iter().any(|p| p.id == old && p.species.iter().any(|s| s.name == species.name)) {
+                    if !pack.replaces.contains(&old) && self.is_active(&old) && self.packs.iter().any(|p| p.id == old && p.species.iter().any(|s| s.name == species.name)) {
                         return Err(format!(
                             "The species '{}' is already installed by the pack '{old}'. If it moved to '{}', install the new version of '{old}' first, or both together.",
                             species.name, pack.id
@@ -680,8 +710,15 @@ impl Library {
         }
         for form in &pack.forms {
             let slots = if Pack::extends_game_species(form) { 1 + u8::from(form.female_model.is_some()) } else { 0 };
-            match registry.forms.iter_mut().find(|f| f.pack == pack.id && f.species == form.species && f.form == form.form) {
-                Some(known) => known.slots = slots,
+            // The form of a pack that is not installed any more is taken over too: a species has one place for each form.
+            let gone = |id: &str| registry.packs.iter().all(|p| p.id != id || !p.active);
+            let free: Vec<String> = registry.forms.iter().filter(|f| gone(&f.pack)).map(|f| f.pack.clone()).collect();
+            let own = |f: &&mut RegisteredForm| f.species == form.species && f.form == form.form && (f.pack == pack.id || free.contains(&f.pack));
+            match registry.forms.iter_mut().find(own) {
+                Some(known) => {
+                    known.slots = slots;
+                    known.pack = pack.id.clone();
+                }
                 None => registry.forms.push(RegisteredForm { species: form.species.clone(), form: form.form, pack: pack.id.clone(), slots }),
             }
         }
@@ -914,7 +951,7 @@ impl Library {
         if pack.forms.iter().any(|f| f.species == species && f.form == form) {
             return Err(format!("The form {form} is already one of your forms."));
         }
-        pack.forms.push(PackForm { species, form, name: name.trim().to_string(), model: None, female_model: None, data: crate::pack::to_hex(data), mega: Some(mega), gender: None, moves: Vec::new() });
+        pack.forms.push(PackForm { species, form, name: name.trim().to_string(), model: None, female_model: None, data: crate::pack::to_hex(data), mega: Some(mega), gender: None, moves: Vec::new(), games: None });
         self.store_user_pack(sd, old.as_ref(), pack, None)
     }
 
@@ -1130,7 +1167,7 @@ impl Library {
                 None => SpeciesRecord { id, model_form: 0, name: String::new(), data: vec![0; crate::pack::DATA_SIZE], moves: Vec::new(), evolutions: Vec::new() },
             });
         }
-        for registered in &self.registry.forms {
+        for registered in self.forms_in_order() {
             let found = self.is_active(&registered.pack).then(|| self.packs.iter().find(|p| p.id == registered.pack)).flatten().and_then(|pack| pack.forms.iter().find(|f| f.species == registered.species && f.form == registered.form));
             let species = self.resolve(&registered.species).unwrap_or(0);
             let rank = table.forms.iter().filter(|other| other.species == species).count();
@@ -1329,7 +1366,7 @@ impl Library {
         }
         for species in extended {
             let (first, count, flags) = entry(&list, species as usize).ok_or_else(|| format!("The species {species} is not in the list of the models."))?;
-            let owned: Vec<&RegisteredForm> = self.registry.forms.iter().filter(|f| f.slots > 0 && f.species == Ref::Game(species)).collect();
+            let owned: Vec<&RegisteredForm> = self.forms_in_order().into_iter().filter(|f| f.slots > 0 && f.species == Ref::Game(species)).collect();
             let extra: usize = owned.iter().map(|f| f.slots as usize).sum();
             let total = count + extra;
             let start = next;
@@ -2057,7 +2094,7 @@ mod files_test {
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(folder.join("sd")).unwrap();
         let sd = SdCard::open(folder.join("sd").to_str().unwrap()).unwrap();
-        let file = |kind, target: &str, name: &str| PackFile { kind, target: target.into(), file: name.into(), label: String::new() };
+        let file = |kind, target: &str, name: &str| PackFile { kind, target: target.into(), file: name.into(), label: String::new(), games: None };
         let mut a = crate::Pack { id: "a".into(), name: "a".into(), version: "1".into(), ..crate::Pack::default() };
         a.files = vec![file(FileKind::Music, "bgm_sg_bicycle.dspadpcm.bcstm", "bike.bcstm"), file(FileKind::Character, "172", "hero.bin")];
         a.file_data.insert("bike.bcstm".into(), b"music a".to_vec());

@@ -392,7 +392,7 @@ pub fn packs_from_inc(gen7: &[IncSpecies], gen8: &[IncSpecies], forms: &[IncForm
                 *offset += own;
             }
         }
-        made.push(PackForm { species: reference(form.species, &names)?, form: form.form, name: String::new(), model, female_model, data: to_hex(&form.data), mega: None, gender: None, moves: Vec::new() });
+        made.push(PackForm { species: reference(form.species, &names)?, form: form.form, name: String::new(), model, female_model, data: to_hex(&form.data), mega: None, gender: None, moves: Vec::new(), games: None });
     }
     extra.pack.forms = made;
     Ok(vec![seven, eight, extra])

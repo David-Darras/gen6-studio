@@ -322,6 +322,7 @@ fn add_missing(pack: &mut Pack, source: &Source, names: &[Vec<String>]) -> Resul
                 mega: None,
                 gender: female.then_some(Gender::Female),
                 moves: Vec::new(),
+                games: None,
             });
         }
     }
@@ -392,6 +393,7 @@ fn add_forms(pack: &mut Pack, source: &Source, game: &Garc, names: &[Vec<String>
                 mega: None,
                 gender: None,
                 moves: Vec::new(),
+                games: None,
             });
             added.push(title);
         }
@@ -476,7 +478,7 @@ fn add_stones(pack: &mut Pack, source: &Source, dump: &Dump, game_root: &Path, n
         for (suffix, bytes) in [("bin", file), ("bclim", Clim::from_rgba_icon(side, side, &rgba)?.to_bytes())] {
             let target = format!("{id}.{suffix}");
             pack.file_data.insert(target.clone(), bytes);
-            pack.files.push(PackFile { kind: FileKind::NewItem, target: target.clone(), file: target, label: english.clone() });
+            pack.files.push(PackFile { kind: FileKind::NewItem, target: target.clone(), file: target, label: english.clone(), games: None });
         }
         added.push(format!("{id} {english}"));
     }

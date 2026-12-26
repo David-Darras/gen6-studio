@@ -195,6 +195,9 @@ pub struct PackForm {
     /// The moves that the form learns by level, when they are not the moves of its species.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub moves: Vec<Move>,
+    /// The games that get the form, when the other games have it already (see [`Pack::for_this_game`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub games: Option<PackGames>,
 }
 
 /// A model that replaces one of the models of a species of the game: the slot `slot` of its list of models (0 is the normal model).
@@ -320,6 +323,9 @@ pub struct PackFile {
     /// The name that Studio shows, for example `Bicycle (X and Y)`.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub label: String,
+    /// The games that get the file, when the other games have it already (see [`Pack::for_this_game`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub games: Option<PackGames>,
 }
 
 impl PackFile {
@@ -373,7 +379,7 @@ fn is_type_icon_target(target: &str) -> bool {
     folder_ok && number.parse::<u8>().is_ok_and(|id| id < GAME_TYPE_COUNT)
 }
 
-/// The games that a pack is for, when it is not for all of them.
+/// The games that a pack, a form or a file is for, when it is not for all of them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum PackGames {
@@ -409,6 +415,9 @@ pub struct Pack {
     pub credit: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<PackGames>,
+    /// The ids of the packs whose content is in this one: its installation removes them, and their species and forms keep their numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replaces: Vec<String>,
     #[serde(default)]
     pub species: Vec<PackSpecies>,
     #[serde(default)]
@@ -532,7 +541,24 @@ impl ModelReader<'_> {
     }
 }
 
+impl PackGames {
+    /// True when the content is for the game that Studio edits. Without a value it is for all the games.
+    pub fn fits(games: Option<PackGames>) -> bool {
+        match games {
+            Some(PackGames::Xy) => gen6_core::game::Game::current().is_x_y(),
+            None => true,
+        }
+    }
+}
+
 impl Pack {
+    /// The pack without the forms and the files that the game of the user has already.
+    pub fn for_this_game(mut self) -> Pack {
+        self.forms.retain(|form| PackGames::fits(form.games));
+        self.files.retain(|file| PackGames::fits(file.games));
+        self
+    }
+
     /// All the models that the species and the forms name, in the order of use.
     pub fn model_refs(&self) -> Vec<&ModelRef> {
         self.species.iter().map(|s| &s.model).chain(self.forms.iter().flat_map(|f| f.model.iter().chain(f.female_model.iter()))).collect()

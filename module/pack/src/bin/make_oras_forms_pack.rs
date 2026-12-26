@@ -163,7 +163,7 @@ fn main() -> Result<(), String> {
         for (suffix, bytes) in [("bin", item_file(id, &texts, game_item, &file(&item_data, game_item)?)?), ("bclim", Clim::from_rgba_icon(side, side, &rgba)?.to_bytes())] {
             let target = format!("{id}.{suffix}");
             pack.file_data.insert(target.clone(), bytes);
-            pack.files.push(PackFile { kind: FileKind::NewItem, target: target.clone(), file: target, label: name.clone() });
+            pack.files.push(PackFile { kind: FileKind::NewItem, target: target.clone(), file: target, label: name.clone(), games: None });
         }
     }
 
@@ -199,6 +199,7 @@ fn main() -> Result<(), String> {
                 mega: Some(if species.mega { MegaCondition::Item(stone(species.number)?) } else { MegaCondition::Never }),
                 gender: None,
                 moves: Vec::new(),
+                games: None,
             });
             let name = format!("{}-{form}", species.number);
             pack.icon_files.insert(name.clone(), icon(&icons, icon_file)?);

@@ -308,7 +308,7 @@ pub const SETTINGS: &[Setting] = &[
     setting(4, "Pokémon", "pokemon.no_ev_limit", "No limit of the base points", "Vitamins and wings raise a base point of a stat up to 255.", Kind::Switch(false)),
     setting(4, "Pokémon", "pokemon.starter_preview", "Real starters on the choice screen", "The starter choice screen shows the Pokémon that the game gives: shiny, form, gender and the random choices.", Kind::Switch(false)),
     setting(4, "Day Care", "pokemon.instant_egg_hatch", "Eggs hatch at once", "An Egg of the team hatches without the walk.", Kind::Switch(false)),
-    setting(5, "Speed", "system.game_speed", "Speed of the game", "1: the speed of the game. 2 to 5 faster, -2 to -5 slower.", Kind::Whole { default: 1, min: -5, max: 5 }),
+    setting(5, "Speed", "system.game_speed", "Speed of the game", "1: the speed of the game. 2 to 5: faster.", Kind::Whole { default: 1, min: 1, max: 5 }),
     setting(5, "Speed", "system.frame_rate", "Frames each second", "At 60, some animations and scripts run too fast.", Kind::Choice { default: 0, names: &FRAME_RATES }),
     setting(5, "Sound", "system.no_music_files", "No music from the SD card", "The game does not play the music files of the SD card.", Kind::Switch(false)),
     setting(5, "Sound", "system.music_lock", "Music lock", "The music that plays stays: it does not change in a battle, on another map or at the other places where the game changes it.", Kind::Switch(false)),

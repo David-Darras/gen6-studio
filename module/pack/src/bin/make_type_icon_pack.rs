@@ -41,7 +41,7 @@ fn build(folder: &Path, out: &Path, name: &str, credit: &str) -> Result<(), Stri
             _ => (format!("type-{language}-{id}.bclim"), format!("{language}/{id}")),
         };
         pack.file_data.insert(file.clone(), Clim::from_rgba4(50, 20, picture.as_raw())?.to_bytes());
-        pack.files.push(PackFile { kind: FileKind::TypeIcon, label: format!("Type {target}"), target, file });
+        pack.files.push(PackFile { kind: FileKind::TypeIcon, label: format!("Type {target}"), target, file, games: None });
     }
     pack.check()?;
     pack.save(out)

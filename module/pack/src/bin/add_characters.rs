@@ -123,7 +123,7 @@ fn main() {
         }
         .unwrap_or_else(|| format!("{} {target}", kind.label()));
         pack.files.retain(|f| f.file != file);
-        pack.files.push(PackFile { kind, target: target.clone(), file: file.clone(), label });
+        pack.files.push(PackFile { kind, target: target.clone(), file: file.clone(), label, games: None });
         pack.file_data.insert(file, data);
         added += 1;
     }

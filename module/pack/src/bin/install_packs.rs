@@ -17,20 +17,21 @@
 //!
 //! Usage: `install_packs <folder of the SD card> <folder of the romfs dump> <pack file>...`
 //!
-//! The packs are installed in the order of the command line. Packs that are already installed are skipped.
+//! The packs are installed in the order of the command line. Packs that are already installed with the same version are skipped.
 
 use gen6_core::{Dump, SdCard};
 use gen6_pack::{Library, Pack};
 use std::path::Path;
 
 fn run(sd_folder: &str, dump_folder: &str, files: &[String]) -> Result<(), String> {
-    let sd = SdCard::open(sd_folder)?;
+    // The dump tells the game, and each game has its own folder on the card.
     let dump = Dump::open(dump_folder)?;
+    let sd = SdCard::open(sd_folder)?;
     let mut library = Library::open(&sd)?;
     let mut packs = Vec::new();
     for file in files {
         let pack = Pack::open(Path::new(file))?;
-        if library.registry.packs.iter().any(|p| p.id == pack.id && p.active) {
+        if library.registry.packs.iter().any(|p| p.id == pack.id && p.version == pack.version && p.active) {
             println!("{}: already installed", pack.id);
         } else {
             packs.push(pack);
