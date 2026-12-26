@@ -59,6 +59,40 @@ pub fn repair(model_pack: &[u8]) -> Result<Option<Vec<u8>>, String> {
     Ok(changed.then_some(out))
 }
 
+/// The kind of outline of each material of a model file, by its name: `kinds` gives the materials to change. Gives the number of
+/// materials that changed. The change is one word for each: the file keeps its size.
+pub fn set_kinds(model_file: &mut [u8], kinds: &std::collections::HashMap<String, u32>) -> Result<usize, String> {
+    let mut words = Vec::new();
+    {
+        let template = Template::open(model_file)?;
+        let model = template.c32(template.c32(0));
+        let materials = template.c32(model + 0x34);
+        for place in 0..template.c32(model + 0x38) {
+            let (stride, _, name_at) = template.material_places();
+            let md = materials + stride * place;
+            let Some(&kind) = kinds.get(&template.string(template.c32(md + name_at))) else { continue };
+            // The map of the metadata: the entries (name, type and count, words), 12 bytes each.
+            let map = template.c32(template.c32(md) + 0x10C);
+            let (entries_at, count) = (template.c32(map), template.c32(map + 4));
+            for k in 0..count {
+                let e = entries_at + 12 * k;
+                if template.string(template.c32(e)) == "$EdgeType" {
+                    words.push((template.c + template.c32(e + 8), kind));
+                }
+            }
+        }
+    }
+    let mut changed = 0;
+    for (word, kind) in words {
+        let bytes = model_file.get_mut(word..word + 4).ok_or("The kind of outline of a material is outside the file.")?;
+        if bytes != kind.to_le_bytes() {
+            bytes.copy_from_slice(&kind.to_le_bytes());
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

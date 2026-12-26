@@ -31,15 +31,16 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-pub const TABS: [&str; 6] = ["Party", "Map", "Events", "Bag", "Boxes", "Settings"];
+pub const TABS: [&str; 7] = ["Party", "Map", "Events", "Bag", "Boxes", "Settings", "Outfit"];
 /// The blocks that each tab changes, to mark the tabs that have changes.
-const TAB_BLOCKS: [&[usize]; 6] = [
+const TAB_BLOCKS: [&[usize]; 7] = [
     &[format::PARTY],
     &[format::POSITION],
     &[format::EVENTS],
     &[format::ITEMS],
     &[format::BOXES, format::BOX_NAMES],
     &[format::TRAINER, format::MISC, format::PLAY_TIME, format::OPTIONS],
+    &[format::TRAINER],
 ];
 
 /// The changed blocks of the save: what the undo and the redo keep.
@@ -75,6 +76,8 @@ pub struct SavePage {
     pub(crate) bank: usize,
     /// The bank that is shown when it is not the one of the save.
     pub(crate) other_bank: Option<bank::Shown>,
+    /// The names of the clothes, read when the tab Outfit opens.
+    pub(crate) clothes: Option<crate::fashion::Names>,
     pub(crate) pocket: usize,
     /// The kind of events that the tab Events shows, and the text that it looks for.
     pub(crate) events_group: usize,
@@ -214,7 +217,8 @@ impl SavePage {
 
     /// Writes the changes in the file and sends them to the running game.
     fn save(&mut self, session: &Session) {
-        let (Some(file), Some(loaded), Some(edited)) = (&session.save_file, &self.loaded, &self.edited) else { return };
+        let (Some(file), Some(loaded), Some(edited)) = (&session.save_file, &self.loaded, &mut self.edited) else { return };
+        data::reload_for_new_gender(loaded, edited);
         let copies = gen6_core::setting::save_copies_folder();
         let (now, changed) = match format::write_changes(file, loaded, edited, (!self.backed_up).then_some(copies.as_path())) {
             Ok(done) => done,
@@ -368,7 +372,12 @@ impl SavePage {
         let (Some(loaded), Some(mut work)) = (self.loaded.take(), self.edited.take()) else { return };
         let changed = work.changed_blocks(&loaded);
         let mut tab = self.tab;
-        widget::marked_tabs(ui, "save", &TABS, |at| TAB_BLOCKS[at].iter().map(|&block| if block == format::BOXES { work.boxes() } else { block }).any(|block| changed.contains(&block)), &mut tab);
+        // The outfit is one of X and Y.
+        let tabs = &TABS[..if work.is_x_y() { TABS.len() } else { TABS.len() - 1 }];
+        if tab >= tabs.len() {
+            tab = 0;
+        }
+        widget::marked_tabs(ui, "save", tabs, |at| TAB_BLOCKS[at].iter().map(|&block| if block == format::BOXES { work.boxes() } else { block }).any(|block| changed.contains(&block)), &mut tab);
         self.tab = tab;
         ui.add_space(6.0);
         egui::ScrollArea::both().id_salt(("save_scroll", tab)).auto_shrink([false, false]).show(ui, |ui| match tab {
@@ -377,7 +386,8 @@ impl SavePage {
             2 => self.events_tab(ui, &loaded, &mut work),
             3 => self.bag_tab(ui, &mut work),
             4 => self.boxes_tab(ui, &loaded, &mut work),
-            _ => self.settings_tab(ui, &loaded, &mut work),
+            5 => self.settings_tab(ui, &loaded, &mut work),
+            _ => self.outfit_tab(ui, &mut work),
         });
         let mut changes = overrides(&loaded, &work);
         if self.history.track(ui, self.reads, &mut changes) {

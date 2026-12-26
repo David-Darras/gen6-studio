@@ -28,6 +28,7 @@ mod event_names;
 mod events;
 mod badges;
 mod bank;
+mod fashion;
 mod format;
 mod live;
 mod page;
@@ -39,4 +40,5 @@ mod wallpaper;
 mod tests;
 
 pub use context::language_of;
+pub use fashion::outfit_of_file;
 pub use page::SavePage;

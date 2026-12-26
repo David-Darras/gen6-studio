@@ -105,6 +105,31 @@ pub fn render(model: &Model, textures: &HashMap<String, Texture>, camera: &Camer
     render_framed(model, textures, camera, frame, width, height)
 }
 
+/// The same for a model that is not a Pokémon and that the game draws with the same line around it: the clothes of
+/// the characters. The colors are the ones of `render`, and the line is the one of the Pokémon.
+pub fn render_outlined(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, width: usize, height: usize) -> Vec<u8> {
+    let frame = frame_of(std::slice::from_ref(model));
+    let (wide, high, line) = (width * 2, height * 2, OUTLINE_PIXELS as usize * 2);
+    let mut pixels = draw(model, textures, &Camera { outline: false, ..*camera }, frame, wide, high, line, false);
+    if camera.outline {
+        // Each pixel of this picture holds the part of its color that stays under the line.
+        let light = draw(model, textures, camera, frame, wide, high, line, true);
+        for (pixel, light) in pixels.chunks_exact_mut(4).zip(light.chunks_exact(4)) {
+            let light = f32::from(light[0]) / 255.0;
+            if light >= 1.0 {
+                continue;
+            }
+            let before = f32::from(pixel[3]) / 255.0;
+            let after = 1.0 - (1.0 - before) * light;
+            for value in &mut pixel[..3] {
+                *value = (f32::from(*value) * before * light / after.max(1e-3)).min(255.0) as u8;
+            }
+            pixel[3] = (after * 255.0).round() as u8;
+        }
+    }
+    half_size(&pixels, width, height)
+}
+
 /// The same, with the frame that the picture shows given (`frame_of`): a model that moves keeps the same place and size.
 pub fn render_framed(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize) -> Vec<u8> {
     render_framed_at(model, textures, camera, frame, width, height, 2)
@@ -113,9 +138,9 @@ pub fn render_framed(model: &Model, textures: &HashMap<String, Texture>, camera:
 /// The same, drawn `factor` times bigger before the pixels take the mean: 2 smooths the edges, 1 is four times faster.
 pub fn render_framed_at(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize, factor: usize) -> Vec<u8> {
     if factor <= 1 {
-        return draw(model, textures, camera, frame, width, height, OUTLINE_PIXELS as usize);
+        return draw(model, textures, camera, frame, width, height, OUTLINE_PIXELS as usize, false);
     }
-    half_size(&draw(model, textures, camera, frame, width * 2, height * 2, OUTLINE_PIXELS as usize * 2), width, height)
+    half_size(&draw(model, textures, camera, frame, width * 2, height * 2, OUTLINE_PIXELS as usize * 2, false), width, height)
 }
 
 /// A picture two times smaller: each pixel is the mean of four.
@@ -285,7 +310,7 @@ fn set_pixel(pixels: &mut [u8], size: usize, x: i32, y: i32, color: [u8; 3]) {
 /// width does not change with the smoothing.
 const OUTLINE_PIXELS: f32 = 3.0;
 
-fn draw(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize, outline_width: usize) -> Vec<u8> {
+fn draw(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize, outline_width: usize, line_only: bool) -> Vec<u8> {
     let mut pixels = vec![0u8; width * height * 4];
     let mut depth = vec![f32::MAX; width * height];
     let (centre, radius) = frame;
@@ -321,11 +346,15 @@ fn draw(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, fra
     let (half_x, half_y) = (width as f32 / 2.0, height as f32 / 2.0);
     // A Pokémon is drawn as the game draws it: each material says what the graphics chip does for each pixel. The other
     // models (trainers, characters, backgrounds) are drawn the simple way below.
-    if has_chip_materials(model) {
+    if line_only || has_chip_materials(model) {
         let place = |p: [f32; 3]| if camera.inside { turn_inside(p) } else { turn(p) };
-        let view = View { inside: camera.inside, near, radius, half: [half_x, half_y], scale, focal, outline: camera.outline.then_some(outline_width), table_view: !camera.inside, mirrored: false, tint: None };
+        let view = View { inside: camera.inside, near, radius, half: [half_x, half_y], scale, focal, outline: camera.outline.then_some(outline_width).filter(|_| !line_only), table_view: !camera.inside, mirrored: false, tint: None };
         let mut pixels = vec![crate::gpu::Pixel::EMPTY; width * height];
         draw_chip(model, textures, &view, &place, &turn_direction, width, height, &mut pixels);
+        if line_only {
+            let light = body_outline_light(&pixels, width, (outline_width * 2 / 3).max(2));
+            return light.iter().flat_map(|&light| [(light * 255.0).round() as u8; 4]).collect();
+        }
         return rgba_of(&pixels);
     }
     // The meshes that mix their pictures with several steps (the iris of the eyes, the flames, the gas) are drawn after

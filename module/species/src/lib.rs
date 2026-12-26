@@ -95,6 +95,11 @@ pub fn glb_of_bch(bytes: &[u8]) -> Result<Vec<u8>, String> {
     model_export::glb(&model, &by_name, &[])
 }
 
+/// The same for a model that is read already, with the pictures that its materials ask for.
+pub fn glb_of_model(model: &gen6_core::model::Model, textures: &HashMap<String, gen6_core::model::Texture>) -> Result<Vec<u8>, String> {
+    model_export::glb(model, textures, &[])
+}
+
 /// The tabs of the page. Only the first one works for now.
 const TABS: [&str; 4] = ["General", "Model", "Learnset", "Evolution"];
 

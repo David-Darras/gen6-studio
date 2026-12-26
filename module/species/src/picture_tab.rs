@@ -146,7 +146,7 @@ pub fn make_pack_pictures(pack_file: &std::path::Path, dump_root: &str, out_file
         pack.file_data.insert(file.file.clone(), bytes);
     }
     let source = pack.clone();
-    pack.save_with_models(out_file, &mut |name| source.read_model(name))?;
+    pack.save_with_models(out_file, &mut source.models())?;
     Ok(count)
 }
 

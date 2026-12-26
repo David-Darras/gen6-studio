@@ -104,6 +104,10 @@ impl GameData {
     }
 
     /// The files of the SD card that the page reads first.
+    pub fn dump(&self) -> &Dump {
+        &self.dump
+    }
+
     pub fn sd(&self) -> Option<&SdCard> {
         self.sd.as_ref()
     }

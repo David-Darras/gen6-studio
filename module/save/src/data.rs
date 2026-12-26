@@ -91,7 +91,7 @@ const TRAINER_NAME_AT: usize = 0x48;
 const MEGA_AT: usize = 0x14A;
 const MONEY_AT: usize = 0x08;
 const BADGES_AT: usize = 0x0C;
-const GENDER_AT: usize = 5;
+pub(crate) const GENDER_AT: usize = 5;
 const LANGUAGE_AT: usize = 0x2D;
 const POINTS_AT: usize = 0x30;
 /// Where X and Y keep the Battle Points.
@@ -331,6 +331,16 @@ pub fn place(save: &Save) -> Place {
     }
 }
 
+/// A save keeps the model and the clothes of the player that is on the map: with another gender, the game stops on a
+/// black screen at "Continue". The map then loads from the start, with the player where they are.
+pub fn reload_for_new_gender(loaded: &Save, edited: &mut Save) {
+    let gender = |save: &Save| save.block(format::TRAINER)[GENDER_AT];
+    if gender(loaded) != gender(edited) && !moves_at_continue(edited) {
+        let here = place(edited);
+        move_player(edited, here);
+    }
+}
+
 /// Asks the game to move the player at the next "Continue", in the way that the game does it after the Hall of Fame: the map loads
 /// from the start, with its characters. The player is then on foot.
 pub fn move_player(save: &mut Save, to: Place) {
@@ -350,6 +360,17 @@ pub fn move_player(save: &mut Save, to: Place) {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn a_new_gender_loads_the_map_again() {
+        let loaded = format::empty_for_test();
+        let mut edited = loaded.clone();
+        reload_for_new_gender(&loaded, &mut edited);
+        assert!(!moves_at_continue(&edited));
+        edited.block_mut(format::TRAINER)[GENDER_AT] = 1;
+        reload_for_new_gender(&loaded, &mut edited);
+        assert!(moves_at_continue(&edited));
+    }
 
     #[test]
     fn the_trainer_comes_back() {

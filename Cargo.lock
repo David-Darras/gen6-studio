@@ -1595,6 +1595,7 @@ dependencies = [
  "gen6-core",
  "gen6-layout",
  "gen6-modelport",
+ "gen6-save",
  "gen6-species",
  "gen6-trainer",
  "gen6-ui",

@@ -192,6 +192,10 @@ struct Material {
     priority: u32,
     layer: u32,
     registers: HashMap<u16, u32>,
+    /// The kind of outline: 0 from the normals and the color of the vertices, 1 from the color of the vertices, 2 none.
+    edge: u32,
+    /// The power and the strength of the light at the rim, then the ones of the shine (the bits of 4 numbers).
+    rim: [u32; 4],
     /// The hashes of the names of the lighting tables that the red, the green and the blue reflection read.
     tables: [u32; 3],
 }
@@ -212,6 +216,8 @@ fn material(c: &[u8]) -> Result<Material, String> {
     for (k, color) in colors.iter_mut().enumerate() {
         *color = word(c, at + 4 * k)?;
     }
+    let edge = word(c, at + 48)?;
+    let rim = [word(c, at + 64)?, word(c, at + 68)?, word(c, at + 72)?, word(c, at + 76)?];
     at += 48 + 16 + 16 + 4 + 4 + 36 + 4 + 16;
     let count = size(c, at)?;
     at += 4;
@@ -269,7 +275,7 @@ fn material(c: &[u8]) -> Result<Material, String> {
             index += 1;
         }
     }
-    Ok(Material { name, program, bump, constants, colors, units, sources, priority, layer, registers: own, tables: [0; 3] })
+    Ok(Material { name, program, bump, constants, colors, units, sources, priority, layer, registers: own, tables: [0; 3], edge, rim })
 }
 
 /// A draw of a mesh of the source.
@@ -427,6 +433,33 @@ fn shown(motion: &[u8]) -> Result<HashMap<String, bool>, String> {
     Ok(out)
 }
 
+/// What a model of the source says about its materials, by their names.
+#[derive(Default)]
+pub struct SourceLooks {
+    /// The names of its pictures: they say which model of the source a converted model comes from.
+    pub pictures: Vec<String>,
+    /// The kind of outline of each material.
+    pub kinds: HashMap<String, u32>,
+    /// The numbers of the light at the rim and of the shine of each material.
+    pub rims: HashMap<String, [u32; 4]>,
+}
+
+/// What a model of the source (its model file, a pack of files) says about its materials.
+pub fn outline_kinds(model_pack: &[u8]) -> Result<SourceLooks, String> {
+    let data = *crate::pc::entries(model_pack)?.first().ok_or("The pack of the model is empty.")?;
+    let mut out = SourceLooks::default();
+    for (name, at, length) in sections(data)? {
+        if name.as_slice() != b"material" {
+            continue;
+        }
+        let found = material(bytes(data, at, length)?)?;
+        out.pictures.extend(found.units.values().map(|(picture, ..)| picture.rsplit_once('.').map_or(picture.as_str(), |(stem, _)| stem).to_string()));
+        out.rims.insert(found.name.clone(), found.rim);
+        out.kinds.insert(found.name, found.edge);
+    }
+    Ok(out)
+}
+
 /// The model file of the game from a model file of the source and its programs.
 fn model(data: &[u8], programs_pack: &[u8], textures: &[Texture], hidden: &HashMap<String, bool>, templates: &[Template], model_name: &str) -> Result<Vec<u8>, String> {
     let mut materials = Vec::new();
@@ -519,8 +552,76 @@ fn model(data: &[u8], programs_pack: &[u8], textures: &[Texture], hidden: &HashM
     let spec = ModelSpec { aabb: all, joints, materials: specs, meshes: mesh_specs, tables: tables.into_iter().collect() };
     let mut made = write_model_file_with(&spec, templates, model_name, &texture_names, &[], None)?;
     put_colors(&mut made, &materials, &programs, &spec)?;
+    // The template gives its own kind of outline: the source says it for each material (the layers of the eyes have none).
+    crate::outline::set_kinds(&mut made, &materials.iter().map(|m| (m.name.clone(), m.edge)).collect())?;
+    see_through_rim(&mut made, &materials.iter().map(|m| (m.name.clone(), m.rim)).collect())?;
     put_visibility(&mut made, &spec, hidden)?;
     Ok(made)
+}
+
+/// The switch of the vertex program that adds the shine to the color of a vertex.
+const SHINE_SWITCH: u32 = 0x08;
+
+/// True when a step of the opacity reads the blue of the color of the vertex: the vertex program puts the shine there.
+fn reads_shine_opacity(source: u32, operand: u32, mode: u32) -> bool {
+    let arguments = match mode >> 16 & 0xF {
+        0 => 1,
+        4 | 8 | 9 => 3,
+        _ => 2,
+    };
+    (0..arguments).any(|k| source >> (16 + 4 * k) & 0xF == 0 && (operand >> (12 + 4 * k) & 0x7) & !1 == 6)
+}
+
+/// Makes the vertex program compute the color of the vertices for the see-through materials whose opacity reads the shine
+/// (a bubble of water). Without it the color stays white and the material is opaque. `rims` gives the numbers of the light of
+/// each material, by its name. Gives the number of meshes that changed. The file keeps its size.
+pub fn see_through_rim(made: &mut [u8], rims: &HashMap<String, [u32; 4]>) -> Result<usize, String> {
+    let mut words: Vec<(usize, u32)> = Vec::new();
+    let mut meshes = 0;
+    {
+        let file = Template::open(made)?;
+        let model = file.c32(file.c32(0));
+        let (stride, _, name_at) = file.material_places();
+        let list = file.c32(model + 0x34);
+        let mut chosen = HashMap::new();
+        for index in 0..file.c32(model + 0x38) {
+            let md = list + stride * index;
+            let Some(rim) = rims.get(&file.string(file.c32(md + name_at))) else { continue };
+            let content = file.c32(md);
+            let registers = gen6_core::pica::registers(&file.cmd(file.c32(content + 0xC8), file.c32(content + 0xCC)));
+            let get = |register: u16| registers.get(&register).map_or(0, |v| v.0);
+            // The blending register: a material that does not mix with the picture behind it is opaque.
+            let see_through = get(0x101) & 0xFFFF_0000 != 0x0001_0000;
+            if !see_through || !STEPS.iter().any(|&base| reads_shine_opacity(get(base), get(base + 1), get(base + 2))) {
+                continue;
+            }
+            chosen.insert(index, f32::from_bits(rim[3]) > 0.0);
+            // The numbers of the light, in the metadata of the material.
+            let map = file.c32(content + 0x10C);
+            let (entries_at, count) = (file.c32(map), file.c32(map + 4));
+            for k in 0..count {
+                let e = entries_at + 12 * k;
+                let key = file.string(file.c32(e));
+                if let Some(n) = ["$RimPow", "$RimScale", "$PhongPow", "$PhongScale"].iter().position(|name| *name == key) {
+                    words.push((file.c + file.c32(e + 8), rim[n]));
+                }
+            }
+        }
+        for mesh in 0..file.c32(model + 17 * 4) {
+            let entry = file.c32(model + 16 * 4) + 56 * mesh;
+            let Some(&shines) = chosen.get(&(file.c32(entry) & 0xFFFF)) else { continue };
+            let sub = file.c32(entry + 16);
+            let (start, length) = (file.c32(sub + 44), file.c32(sub + 48));
+            if let Some(&(value, place)) = gen6_core::pica::registers(&file.cmd(start, length)).get(&0x2B0) {
+                words.push((file.cm + start + 4 * place, value | RIM_SWITCHES | if shines { SHINE_SWITCH } else { 0 }));
+                meshes += 1;
+            }
+        }
+    }
+    for (at, value) in words {
+        made.get_mut(at..at + 4).ok_or_else(cut)?.copy_from_slice(&value.to_le_bytes());
+    }
+    Ok(meshes)
 }
 
 /// Clears the bit of each mesh node that the source hides at rest.

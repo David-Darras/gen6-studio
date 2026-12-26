@@ -22,5 +22,8 @@
 mod icons;
 mod page;
 mod store;
+mod avatar;
+mod wardrobe;
+mod wardrobe_view;
 
 pub use page::PlayerPage;

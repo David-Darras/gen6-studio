@@ -40,6 +40,8 @@ const BACKUPS: usize = 30;
 
 /// The blocks that the page reads and writes.
 pub const ITEMS: usize = 1;
+/// The clothes that the player of X and Y owns.
+pub const FASHION: usize = 7;
 pub const POSITION: usize = 4;
 pub const PLAY_TIME: usize = 6;
 pub const MISC: usize = 11;
@@ -53,7 +55,8 @@ pub const BOXES: usize = 56;
 pub const BOXES_X_Y: usize = 53;
 
 /// The sizes of the blocks that X and Y have in common with the other games.
-const SIZES_X_Y: [(usize, usize); 9] = [
+const SIZES_X_Y: &[(usize, usize)] = &[
+    (FASHION, 0x1C0),
     (POSITION, 0x150),
     (PLAY_TIME, 8),
     (MISC, 0x140),
@@ -66,7 +69,7 @@ const SIZES_X_Y: [(usize, usize); 9] = [
 ];
 
 /// The sizes of these blocks: a file with other sizes is not a save of the game.
-const SIZES: [(usize, usize); 10] = [
+const SIZES: &[(usize, usize)] = &[
     (ITEMS, 0xB90),
     (POSITION, 0x150),
     (PLAY_TIME, 8),
@@ -83,6 +86,7 @@ const SIZES: [(usize, usize); 10] = [
 pub fn block_name(block: usize) -> String {
     match block {
         ITEMS => "the Bag".to_string(),
+        FASHION => "the clothes".to_string(),
         POSITION => "the place of the player".to_string(),
         PLAY_TIME => "the play time".to_string(),
         MISC => "the money and the badges".to_string(),
@@ -143,7 +147,7 @@ impl Save {
             table.push((offset, size));
             offset += size.div_ceil(ALIGNMENT) * ALIGNMENT;
         }
-        let sizes: &[(usize, usize)] = if x_y { &SIZES_X_Y } else { &SIZES };
+        let sizes: &[(usize, usize)] = if x_y { SIZES_X_Y } else { SIZES };
         for &(block, size) in sizes {
             if table[block].1 != size {
                 return Err(format!("The size of {} is not the size of the game.", block_name(block)));

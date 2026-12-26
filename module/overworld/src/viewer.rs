@@ -947,6 +947,17 @@ fn block_objects(editor: &Editor, name: &str, shift: [f32; 2], direct_v: bool) -
 }
 
 /// The distance along a ray to a triangle, if the ray hits it.
+/// The map of a tile of a world, from the grid of the maps: one cell for 10 x 10 tiles.
+fn map_at(matrix: &crate::events::MatrixLayout, tile_x: f32, tile_z: f32) -> Option<usize> {
+    const TILES: f32 = 10.0;
+    let cells = matrix.width * (crate::events::BLOCK_TILES / TILES as usize);
+    let (column, row) = ((tile_x / TILES).floor(), (tile_z / TILES).floor());
+    if column < 0.0 || row < 0.0 || column as usize >= cells {
+        return None;
+    }
+    matrix.zones.get(row as usize * cells + column as usize).filter(|&&map| map != 0xFFFF).map(|&map| usize::from(map))
+}
+
 fn ray_triangle(origin: Vec3, direction: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Option<f32> {
     let e1 = b - a;
     let e2 = c - a;
@@ -3023,12 +3034,11 @@ impl Viewer {
         };
         let (Some(at), Some(map)) = (self.ev.at(), self.current_map()) else { return };
         let point = hit.point;
-        self.place_picked = Some(gen6_ui::widget::PlacePicked {
-            map: map as u16,
-            tile_x: crate::events::local_to_tile(point.x, at.column),
-            tile_z: crate::events::local_to_tile(point.z, at.row),
-            height: point.y,
-        });
+        let tile_x = crate::events::local_to_tile(point.x, at.column);
+        let tile_z = crate::events::local_to_tile(point.z, at.row);
+        // A block can hold parts of several maps: the one of the clicked place, not the open one.
+        let map = self.ev.matrix.as_ref().and_then(|matrix| map_at(matrix, tile_x, tile_z)).unwrap_or(map);
+        self.place_picked = Some(gen6_ui::widget::PlacePicked { map: map as u16, tile_x, tile_z, height: point.y });
     }
 
     /// Opens a map at the next frame: its world, and a block that has a part of it.
@@ -4527,5 +4537,20 @@ mod place_tests {
         assert!(super::place_blocks(&two, (3, 1), 4, 2, &ids).is_err(), "out of the grid");
         // The second block can be at the left of the first one.
         assert_eq!(super::place_blocks(&[(5, 3, 9), (4, 4, 10)], (1, 0), 4, 2, &ids), Ok(vec![(1, 0, 9), (0, 1, 10)]));
+    }
+}
+
+#[cfg(test)]
+mod map_at_test {
+    #[test]
+    fn a_tile_gives_the_map_of_its_cell() {
+        let mut zones = vec![0xFFFF; 8 * 4];
+        (zones[0], zones[5]) = (3, 7);
+        let matrix = crate::events::MatrixLayout { width: 2, height: 1, ids: vec![0, 1], zones };
+        assert_eq!(super::map_at(&matrix, 9.5, 9.5), Some(3));
+        assert_eq!(super::map_at(&matrix, 50.5, 0.5), Some(7));
+        assert_eq!(super::map_at(&matrix, 10.5, 0.5), None);
+        assert_eq!(super::map_at(&matrix, 80.5, 0.5), None);
+        assert_eq!(super::map_at(&matrix, -1.0, 0.5), None);
     }
 }

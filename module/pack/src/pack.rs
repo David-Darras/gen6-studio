@@ -483,6 +483,29 @@ impl PackForm {
     }
 }
 
+/// A pack that is open to read its models.
+pub struct ModelReader<'a> {
+    id: &'a str,
+    zip: zip::ZipArchive<std::io::BufReader<std::fs::File>>,
+}
+
+impl ModelReader<'_> {
+    /// The files of a model.
+    pub fn read(&mut self, name: &str) -> Result<Vec<Vec<u8>>, String> {
+        (0..MODEL_FILES)
+            .map(|place| {
+                let mut bytes = Vec::new();
+                self.zip
+                    .by_name(&format!("models/{name}/{place}.pc"))
+                    .map_err(|_| format!("The pack '{}' has no file {place} for the model '{name}'.", self.id))?
+                    .read_to_end(&mut bytes)
+                    .map_err(|e| e.to_string())?;
+                Ok(bytes)
+            })
+            .collect()
+    }
+}
+
 impl Pack {
     /// All the models that the species and the forms name, in the order of use.
     pub fn model_refs(&self) -> Vec<&ModelRef> {
@@ -781,18 +804,25 @@ impl Pack {
 
     /// Reads the 8 files of a model of the pack from the pack file.
     pub fn read_model(&self, name: &str) -> Result<Vec<Vec<u8>>, String> {
+        self.model_reader()?.read(name)
+    }
+
+    /// A reader of the models for a loop: the file is opened at the first model that is asked for, then stays open.
+    pub fn models(&self) -> impl FnMut(&str) -> Result<Vec<Vec<u8>>, String> + '_ {
+        let mut reader = None;
+        move |name| {
+            if reader.is_none() {
+                reader = Some(self.model_reader()?);
+            }
+            reader.as_mut().map_or_else(|| Err("The pack is not open.".to_string()), |reader| reader.read(name))
+        }
+    }
+
+    /// Opens the file of the pack to read several models: the list of a big pack takes time to read, so it is read once.
+    pub fn model_reader(&self) -> Result<ModelReader<'_>, String> {
         let path = self.file.as_ref().ok_or_else(|| format!("The pack '{}' was not read from a file.", self.id))?;
         let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| e.to_string())?;
-        (0..MODEL_FILES)
-            .map(|place| {
-                let mut bytes = Vec::new();
-                zip.by_name(&format!("models/{name}/{place}.pc"))
-                    .map_err(|_| format!("The pack '{}' has no file {place} for the model '{name}'.", self.id))?
-                    .read_to_end(&mut bytes)
-                    .map_err(|e| e.to_string())?;
-                Ok(bytes)
-            })
-            .collect()
+        let zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| e.to_string())?;
+        Ok(ModelReader { id: &self.id, zip })
     }
 }

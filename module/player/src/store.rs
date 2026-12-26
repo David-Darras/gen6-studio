@@ -377,6 +377,11 @@ impl Store {
         }
     }
 
+    /// The file 0 of the archive of the icons: in X and Y, which picture goes with which piece of the outfit.
+    pub fn icon_table(&self) -> Option<Vec<u8>> {
+        self.icons.first_file(0).map(<[u8]>::to_vec)
+    }
+
     /// The GLB file of a model. The overworld models have their motions in it.
     pub fn export_model(&self, sd: Option<&SdCard>, kind: Kind) -> Result<Vec<u8>, String> {
         match kind {

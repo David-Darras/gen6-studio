@@ -110,6 +110,23 @@ fn for_game(files: Vec<Vec<u8>>, older: Option<&OlderTemplates>, name: &str) -> 
     gen6_modelport::older::model_files(&files, &older.templates).map_err(|e| format!("The model '{name}' cannot go to X and Y: {e}"))
 }
 
+/// The most models that are converted at the same time.
+const MOST_THREADS: usize = 8;
+
+/// The packs that are open while the models are written.
+#[derive(Default)]
+struct Readers<'a>(std::collections::HashMap<&'a str, crate::pack::ModelReader<'a>>);
+
+impl<'a> Readers<'a> {
+    fn read(&mut self, pack: &'a Pack, name: &str) -> Result<Vec<Vec<u8>>, String> {
+        let reader = match self.0.entry(pack.id.as_str()) {
+            std::collections::hash_map::Entry::Occupied(found) => found.into_mut(),
+            std::collections::hash_map::Entry::Vacant(place) => place.insert(pack.model_reader()?),
+        };
+        reader.read(name)
+    }
+}
+
 /// The `model_form` of the model that has this place in the list of the models of the registry: the carrier and the form of
 /// the carrier, as the plugin reads them (1 to 254 for the first carrier, 257 to 510 for the second).
 pub fn carrier_form(index: usize) -> u16 {
@@ -280,6 +297,16 @@ pub struct RegisteredModel {
     pub pack: String,
 }
 
+/// A model whose waiting motions show parts that only some motions show (see `gen6_core::idle_parts`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PartsChoice {
+    pub species: u16,
+    /// The model of the species (0 is the normal one).
+    pub slot: u8,
+    /// The names of the nodes of the parts.
+    pub nodes: Vec<String>,
+}
+
 /// A model of a species of the game whose waiting motions keep the glow of the attacks on (see `gen6_core::glow`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlowChoice {
@@ -322,6 +349,8 @@ pub struct Registry {
     pub models: Vec<RegisteredModel>,
     #[serde(default)]
     pub idle_glow: Vec<GlowChoice>,
+    #[serde(default)]
+    pub idle_parts: Vec<PartsChoice>,
     #[serde(default)]
     pub model_edits: Vec<ModelEdit>,
     /// The pictures of the models of the game that the user painted again.
@@ -383,6 +412,14 @@ impl Library {
         }
         let pictures = registry.model_pictures.iter().filter_map(|picture| Some((picture.clone(), sd.read(&picture.path())?))).collect();
         Ok(Library { registry, packs, pictures })
+    }
+
+    /// The choices of the user without the packs and the painted pictures: what a page needs to show its check boxes. The
+    /// packs are big and take time to open.
+    pub fn open_choices(sd: &SdCard) -> Result<Library, String> {
+        let Some(bytes) = sd.read(REGISTRY_PATH) else { return Ok(Library::default()) };
+        let registry: Registry = serde_json::from_slice(&bytes).map_err(|e| format!("{REGISTRY_PATH}: {e}"))?;
+        Ok(Library { registry, ..Library::default() })
     }
 
     /// The number of a species of a pack, by its name.
@@ -862,10 +899,13 @@ impl Library {
             ModelRef::Native { .. } => None,
         }).collect();
         pack.borrowed_models.retain(|name, _| used.contains(name));
+        let mut old_models = old.map(Pack::models);
         pack.save_with_models(&temporary, &mut |model| match &new_model {
             Some((name, files)) if model == name => Ok(files.clone()),
-            _ => old.ok_or_else(|| format!("The model '{model}' has no files.").to_string())?.read_model(model),
+            _ => old_models.as_mut().ok_or_else(|| format!("The model '{model}' has no files."))?(model),
         })?;
+        // The old file is closed before the new one takes its place.
+        drop(old_models);
         std::fs::rename(&temporary, &target).map_err(|e| format!("{}: {e}", target.display()))?;
         pack.file = Some(target);
         let before = (self.registry.clone(), self.packs.clone());
@@ -1011,7 +1051,7 @@ impl Library {
     pub fn write_models(&self, folder: &Path, dump: &Dump) -> Result<usize, String> {
         let folder = folder.to_path_buf();
         let replacements: Vec<(&Pack, &ModelReplacement)> = self.packs.iter().filter(|p| self.is_active(&p.id)).flat_map(|p| p.replacements.iter().map(move |r| (p, r))).collect();
-        if self.registry.models.is_empty() && self.registry.forms.iter().all(|f| f.slots == 0) && replacements.is_empty() && self.registry.idle_glow.is_empty() && self.registry.model_edits.is_empty() && self.registry.model_pictures.is_empty() {
+        if self.registry.models.is_empty() && self.registry.forms.iter().all(|f| f.slots == 0) && replacements.is_empty() && self.registry.idle_glow.is_empty() && self.registry.idle_parts.is_empty() && self.registry.model_edits.is_empty() && self.registry.model_pictures.is_empty() {
             // Nothing is left to write: the files of an earlier write must not stay (the plugin would still load the old models).
             if folder.exists() {
                 std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -1089,6 +1129,7 @@ impl Library {
         // its own models copied from the archive, and the models of the forms after them (one or two slots for each form, in the
         // order of the registry).
         let mut written = 0;
+        let mut readers = Readers::default();
         let mut extended: Vec<u16> = Vec::new();
         for form in self.registry.forms.iter().filter(|f| f.slots > 0) {
             if let Ref::Game(number) = form.species {
@@ -1126,7 +1167,7 @@ impl Library {
                 if let Some((pack, form)) = form {
                     for (place, model) in [form.model.as_ref(), form.female_model.as_ref()].into_iter().flatten().enumerate() {
                         let ModelRef::File { file: name } = model else { continue };
-                        for (file, bytes) in for_game(pack.read_model(name)?, older.as_ref(), name)?.iter().enumerate() {
+                        for (file, bytes) in for_game(readers.read(pack, name)?, older.as_ref(), name)?.iter().enumerate() {
                             write(gen6_core::game::Game::model_file(start + offset + place) + file, &engine_ready(file, bytes))?;
                         }
                         written += 1;
@@ -1136,7 +1177,7 @@ impl Library {
             }
             // The models that replace the models of the game: they come last, so they win over the models of the forms.
             for (pack, replacement) in replacements.iter().filter(|(_, r)| r.species == species && (r.slot as usize) < total) {
-                for (file, bytes) in for_game(pack.read_model(&replacement.model)?, older.as_ref(), &replacement.model)?.iter().enumerate() {
+                for (file, bytes) in for_game(readers.read(pack, &replacement.model)?, older.as_ref(), &replacement.model)?.iter().enumerate() {
                     write(gen6_core::game::Game::model_file(start + replacement.slot as usize) + file, &engine_ready(file, bytes))?;
                 }
                 written += 1;
@@ -1144,101 +1185,57 @@ impl Library {
             next += total;
         }
 
-        for (index_in_registry, model) in self.registry.models.iter().enumerate() {
-            let Some(pack) = self.packs.iter().find(|p| p.id == model.pack && self.is_active(&p.id)) else { continue };
+        // The models of the packs, a few at a time: each one goes to the form of the game by its own thread (X and Y need a long
+        // conversion), and only a few models are in memory together.
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(MOST_THREADS);
+        let models: Vec<_> = self.registry.models.iter().enumerate().filter_map(|(index_in_registry, model)| {
+            let pack = self.packs.iter().find(|p| p.id == model.pack && self.is_active(&p.id))?;
+            Some((index_in_registry, pack, &model.name))
+        }).collect();
+        let mut names: std::collections::HashMap<&str, std::collections::HashSet<String>> = std::collections::HashMap::new();
+        let models: Vec<_> = models.into_iter().filter(|(_, pack, name)| {
             // A model that the pack does not have any more (an imported model that was reset) keeps its slot, empty.
-            if !pack.model_names().contains(&model.name) {
-                continue;
+            names.entry(pack.id.as_str()).or_insert_with(|| pack.model_names().into_iter().map(Into::into).collect()).contains(name.as_str())
+        }).collect();
+        for batch in models.chunks(threads) {
+            let mut read = Vec::with_capacity(batch.len());
+            for &(index_in_registry, pack, name) in batch {
+                read.push((index_in_registry, name, readers.read(pack, name)?));
             }
-            let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
-            let files = for_game(pack.read_model(&model.name)?, older.as_ref(), &model.name)?;
-            for (file, bytes) in files.iter().enumerate() {
-                write(gen6_core::game::Game::model_file(block_start[carrier] + form) + file, &engine_ready(file, bytes))?;
-            }
-            written += 1;
-        }
-
-        // The waiting motions that keep the glow of the attacks on: the motion file of the model, changed.
-        for choice in &self.registry.idle_glow {
-            let Some((first, count, _)) = entry(&list, choice.species as usize) else { continue };
-            let slots: Vec<usize> = match usize::try_from(choice.slot) {
-                Ok(slot) if slot < count => vec![slot],
-                Ok(_) => continue,
-                Err(_) => (0..count).collect(),
-            };
-            for slot in slots {
-                let id = gen6_core::game::Game::model_file(first + slot) + BATTLE_MOTION_FILE;
-                let current = match std::fs::read(folder.join(format!("{id}.pc"))) {
-                    Ok(raw) if raw.len() > 4 => raw[4..].to_vec(),
-                    _ => match game_file(&archive, id) {
-                        Some(bytes) => bytes,
-                        None => continue,
-                    },
-                };
-                if let Some(changed) = gen6_core::glow::keep_on(current).map_err(|e| format!("The motions of the species {}: {e}", choice.species))? {
-                    write(id, &changed)?;
+            let older = older.as_ref();
+            let converted = std::thread::scope(|scope| {
+                let workers: Vec<_> = read.into_iter().map(|(index_in_registry, name, files)| scope.spawn(move || for_game(files, older, name).map(|files| (index_in_registry, files)))).collect();
+                workers.into_iter().map(|worker| worker.join().map_err(|_| "A model could not be converted.".to_string())?).collect::<Result<Vec<_>, String>>()
+            })?;
+            for (index_in_registry, files) in converted {
+                let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
+                for (file, bytes) in files.iter().enumerate() {
+                    write(gen6_core::game::Game::model_file(block_start[carrier] + form) + file, &engine_ready(file, bytes))?;
                 }
+                written += 1;
             }
         }
 
-        // The files that the user changed: the settings file (numbers and shiny colors) and the model (its own colors). A file that an
-        // earlier step wrote (a replaced model) is the one that changes, else the file of the game.
-        for edit in &self.registry.model_edits {
-            let Some((first, count, _)) = entry(&list, edit.species as usize) else { continue };
-            if usize::from(edit.slot) >= count {
+        // What the user chose for single models: each changed file keeps a copy of the file without the choices beside it, so that
+        // `apply_model` can write one model again.
+        for (species, slot) in self.chosen_models(|species| entry(&list, species as usize).map_or(0, |e| e.1)) {
+            let Some((first, count, _)) = entry(&list, species as usize) else { continue };
+            if usize::from(slot) >= count {
                 continue;
             }
-            let model_first = gen6_core::game::Game::model_file(first + usize::from(edit.slot));
+            let model_first = gen6_core::game::Game::model_file(first + usize::from(slot));
             let current = |id: usize| -> Option<Vec<u8>> {
                 match std::fs::read(folder.join(format!("{id}.pc"))) {
                     Ok(raw) if raw.len() > 4 => Some(raw[4..].to_vec()),
                     _ => game_file(&archive, id),
                 }
             };
-            if edit.numbers.is_some() || edit.colors.is_some() {
-                let id = model_first + gen6_core::model_settings::FILE_OFFSET;
-                let Some(original) = current(id) else { continue };
-                let changed = gen6_core::model_settings::rewrite(&original, edit.numbers.as_ref(), edit.colors.as_deref()).map_err(|e| format!("The settings of the species {}: {e}", edit.species))?;
-                write(id, &changed)?;
+            for (id, bytes) in self.user_edits(species, slot, model_first, &current)? {
+                if let Some(before) = current(id) {
+                    gen6_core::write_whole(&folder.join(format!("{id}.base")), before).map_err(|e| format!("The file {id}: {e}"))?;
+                }
+                write(id, &bytes)?;
             }
-            if let Some(base) = edit.base_colors.as_ref().filter(|b| !b.is_empty()) {
-                let Some(original) = current(model_first) else { continue };
-                let changes: Vec<(String, u8, [u8; 3])> = base.iter().map(|c| (c.material.clone(), c.constant, c.rgb)).collect();
-                let fail = |e: String| format!("The colors of the species {}: {e}", edit.species);
-                // The file of the model is a bundle: its first resource is the model.
-                let (_, resources) = gen6_core::bundle::split(&original).map_err(fail)?;
-                let model = gen6_core::model_colors::write(resources.first().ok_or("The file of the model is empty.")?, &changes).map_err(fail)?;
-                let changed = gen6_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?;
-                write(model_first, &changed)?;
-            }
-            if let Some(shadow) = edit.shadow {
-                let Some(original) = current(model_first) else { continue };
-                let fail = |e: String| format!("The shadow of the species {}: {e}", edit.species);
-                let (_, resources) = gen6_core::bundle::split(&original).map_err(fail)?;
-                let model = gen6_core::shading::write(resources.first().ok_or("The file of the model is empty.")?, shadow).map_err(fail)?;
-                write(model_first, &gen6_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?)?;
-            }
-        }
-
-        // The painted pictures: each one takes the place of the pixels of the picture of the same name in the file of the pictures
-        // (the file 2 of the model, or 3 for the shiny Pokémon).
-        for (picture, rgba) in &self.pictures {
-            let Some((first, count, _)) = entry(&list, picture.species as usize) else { continue };
-            if usize::from(picture.slot) >= count {
-                continue;
-            }
-            let id = gen6_core::game::Game::model_file(first + usize::from(picture.slot)) + 2 + usize::from(picture.shiny);
-            let current = match std::fs::read(folder.join(format!("{id}.pc"))) {
-                Ok(raw) if raw.len() > 4 => raw[4..].to_vec(),
-                _ => match game_file(&archive, id) {
-                    Some(bytes) => bytes,
-                    None => continue,
-                },
-            };
-            let fail = |e: String| format!("The picture {} of the species {}: {e}", picture.name, picture.species);
-            let (_, resources) = gen6_core::bundle::split(&current).map_err(fail)?;
-            let changed = gen6_core::model::replace_texture(resources.first().ok_or("The file of the pictures is empty.")?, &picture.name, rgba).map_err(fail)?;
-            write(id, &gen6_core::bundle::replace_part_with(&current, 0, &changed, 1).map_err(fail)?)?;
         }
 
         index.sort_unstable();
@@ -1470,6 +1467,19 @@ impl Library {
         Ok(files.len())
     }
 
+    /// The parts that the waiting motions of a model show (see [`PartsChoice`]).
+    pub fn idle_parts(&self, species: u16, slot: u8) -> Vec<String> {
+        self.registry.idle_parts.iter().find(|c| c.species == species && c.slot == slot).map_or_else(Vec::new, |c| c.nodes.clone())
+    }
+
+    /// Chooses the parts that the waiting motions of a model show. Call [`Library::apply_models`] to write the change.
+    pub fn set_idle_parts(&mut self, species: u16, slot: u8, nodes: Vec<String>) {
+        self.registry.idle_parts.retain(|c| !(c.species == species && c.slot == slot));
+        if !nodes.is_empty() {
+            self.registry.idle_parts.push(PartsChoice { species, slot, nodes });
+        }
+    }
+
     /// True when the waiting motions of a model keep the glow of the attacks on (see [`GlowChoice`]).
     pub fn glow_on(&self, species: u16, slot: u8) -> bool {
         self.registry.idle_glow.iter().any(|c| c.species == species && (c.slot < 0 || c.slot == i16::from(slot)))
@@ -1518,6 +1528,155 @@ impl Library {
             }
         }
         Ok(())
+    }
+
+    /// The models that have a choice of the user. `count` gives the number of models of a species.
+    fn chosen_models(&self, count: impl Fn(u16) -> usize) -> std::collections::BTreeSet<(u16, u8)> {
+        let mut out = std::collections::BTreeSet::new();
+        for choice in &self.registry.idle_glow {
+            match u8::try_from(choice.slot) {
+                Ok(slot) => {
+                    out.insert((choice.species, slot));
+                }
+                Err(_) => out.extend((0..count(choice.species).min(256)).map(|slot| (choice.species, slot as u8))),
+            }
+        }
+        out.extend(self.registry.idle_parts.iter().map(|c| (c.species, c.slot)));
+        out.extend(self.registry.model_edits.iter().map(|c| (c.species, c.slot)));
+        out.extend(self.pictures.iter().map(|(p, _)| (p.species, p.slot)));
+        out
+    }
+
+    /// True when the user chose something for a model: what [`Library::apply_model`] has to know from before a change.
+    pub fn has_choice(&self, species: u16, slot: u8) -> bool {
+        self.glow_on(species, slot) || !self.idle_parts(species, slot).is_empty() || self.model_edit(species, slot).is_some() || self.pictures.iter().any(|(p, _)| (p.species, p.slot) == (species, slot))
+    }
+
+    /// The files of a model that the choices of the user change, with their new bytes. `model_first` is the first file of the
+    /// model and `read` gives a file without the choices.
+    fn user_edits(&self, species: u16, slot: u8, model_first: usize, read: &dyn Fn(usize) -> Option<Vec<u8>>) -> Result<std::collections::BTreeMap<usize, Vec<u8>>, String> {
+        let mut out: std::collections::BTreeMap<usize, Vec<u8>> = std::collections::BTreeMap::new();
+        let motions = model_first + BATTLE_MOTION_FILE;
+        let current = |out: &std::collections::BTreeMap<usize, Vec<u8>>, id: usize| out.get(&id).cloned().or_else(|| read(id));
+        // The waiting motions that keep the glow of the attacks on.
+        if self.glow_on(species, slot) {
+            if let Some(bytes) = current(&out, motions) {
+                if let Some(changed) = gen6_core::glow::keep_on(bytes).map_err(|e| format!("The motions of the species {species}: {e}"))? {
+                    out.insert(motions, changed);
+                }
+            }
+        }
+        // The waiting motions that show parts that only some motions show.
+        let parts = self.idle_parts(species, slot);
+        if !parts.is_empty() {
+            if let Some(bytes) = current(&out, motions) {
+                if let Some(changed) = gen6_core::idle_parts::keep_shown(bytes, &parts).map_err(|e| format!("The motions of the species {species}: {e}"))? {
+                    out.insert(motions, changed);
+                }
+            }
+        }
+        // The settings file (numbers and shiny colors) and the model (its own colors and its shadow).
+        for edit in self.registry.model_edits.iter().filter(|e| (e.species, e.slot) == (species, slot)) {
+            if edit.numbers.is_some() || edit.colors.is_some() {
+                let id = model_first + gen6_core::model_settings::FILE_OFFSET;
+                if let Some(original) = current(&out, id) {
+                    let changed = gen6_core::model_settings::rewrite(&original, edit.numbers.as_ref(), edit.colors.as_deref()).map_err(|e| format!("The settings of the species {species}: {e}"))?;
+                    out.insert(id, changed);
+                }
+            }
+            if let Some(base) = edit.base_colors.as_ref().filter(|b| !b.is_empty()) {
+                if let Some(original) = current(&out, model_first) {
+                    let changes: Vec<(String, u8, [u8; 3])> = base.iter().map(|c| (c.material.clone(), c.constant, c.rgb)).collect();
+                    let fail = |e: String| format!("The colors of the species {species}: {e}");
+                    // The file of the model is a bundle: its first resource is the model.
+                    let (_, resources) = gen6_core::bundle::split(&original).map_err(fail)?;
+                    let model = gen6_core::model_colors::write(resources.first().ok_or("The file of the model is empty.")?, &changes).map_err(fail)?;
+                    out.insert(model_first, gen6_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?);
+                }
+            }
+            if let Some(shadow) = edit.shadow {
+                if let Some(original) = current(&out, model_first) {
+                    let fail = |e: String| format!("The shadow of the species {species}: {e}");
+                    let (_, resources) = gen6_core::bundle::split(&original).map_err(fail)?;
+                    let model = gen6_core::shading::write(resources.first().ok_or("The file of the model is empty.")?, shadow).map_err(fail)?;
+                    out.insert(model_first, gen6_core::bundle::replace_part_with(&original, 0, &model, 1).map_err(fail)?);
+                }
+            }
+        }
+        // The painted pictures: each one takes the place of the pixels of the picture of the same name in the file of the pictures
+        // (the file 2 of the model, or 3 for the shiny Pokémon).
+        for (picture, rgba) in self.pictures.iter().filter(|(p, _)| (p.species, p.slot) == (species, slot)) {
+            let id = model_first + 2 + usize::from(picture.shiny);
+            let Some(bytes) = current(&out, id) else { continue };
+            let fail = |e: String| format!("The picture {} of the species {species}: {e}", picture.name);
+            let (_, resources) = gen6_core::bundle::split(&bytes).map_err(fail)?;
+            let changed = gen6_core::model::replace_texture(resources.first().ok_or("The file of the pictures is empty.")?, &picture.name, rgba).map_err(fail)?;
+            out.insert(id, gen6_core::bundle::replace_part_with(&bytes, 0, &changed, 1).map_err(fail)?);
+        }
+        Ok(out)
+    }
+
+    /// Writes the choices of the user for one model, without the other files of the card. `had_choice` is [`Library::has_choice`]
+    /// before the change. When the card does not have what this needs, all the models are written (see [`Library::apply_models`]).
+    pub fn apply_model(&mut self, sd: &SdCard, dump: &Dump, species: u16, slot: u8, had_choice: bool) -> Result<(), String> {
+        let folder = sd.models_folder();
+        let (Ok(raw), Ok(index_bytes)) = (std::fs::read(folder.join("0.raw")), std::fs::read(folder.join("index.bin"))) else {
+            return self.apply_models(sd, dump).map(|_| ());
+        };
+        let word = |at: usize| index_bytes.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        let mut index: std::collections::BTreeMap<u32, u32> = (0..word(0) as usize).map(|k| (word(4 + 8 * k), word(8 + 8 * k))).collect();
+        let at = 4 + usize::from(species).saturating_sub(1) * 4;
+        let Some(entry) = raw.get(at..at + 4).filter(|e| usize::from(slot) < usize::from(e[2])) else {
+            return self.apply_models(sd, dump).map(|_| ());
+        };
+        let model_first = gen6_core::game::Game::model_file(usize::from(u16::from_le_bytes([entry[0], entry[1]])) + usize::from(slot));
+        // The files of the model that are on the card, without the choices.
+        let mut originals = std::collections::BTreeMap::new();
+        let mut kept = std::collections::BTreeSet::new();
+        for id in model_first..model_first + 8 {
+            if let Ok(base) = std::fs::read(folder.join(format!("{id}.base"))) {
+                originals.insert(id, base);
+                kept.insert(id);
+            } else if let Ok(written) = std::fs::read(folder.join(format!("{id}.pc"))) {
+                // A file that was written with a choice and has no copy: only the whole write gives it back.
+                if had_choice {
+                    return self.apply_models(sd, dump).map(|_| ());
+                }
+                originals.insert(id, written.get(4..).unwrap_or_default().to_vec());
+            }
+        }
+        self.save(sd)?;
+        let archive = Garc::open(&dump.archive(MODEL_ARCHIVE)).map_err(|e| format!("Archive {MODEL_ARCHIVE}: {e}"))?;
+        let read = |id: usize| originals.get(&id).cloned().or_else(|| game_file(&archive, id));
+        let changes = self.user_edits(species, slot, model_first, &read)?;
+        for id in model_first..model_first + 8 {
+            let changed = changes.get(&id);
+            let Some(bytes) = changed.cloned().or_else(|| kept.contains(&id).then(|| originals[&id].clone())) else { continue };
+            if changed.is_some() && !kept.contains(&id) {
+                if let Some(before) = read(id) {
+                    gen6_core::write_whole(&folder.join(format!("{id}.base")), before).map_err(|e| format!("The file {id}: {e}"))?;
+                }
+            }
+            // A file that is back to the one of the game leaves the card: the plugin reads the game.
+            if changed.is_none() && game_file(&archive, id).as_ref() == Some(&bytes) {
+                for name in [format!("{id}.pc"), format!("{id}.base")] {
+                    std::fs::remove_file(folder.join(name)).map_err(|e| format!("The file {id}: {e}"))?;
+                }
+                index.remove(&(id as u32));
+                continue;
+            }
+            let mut data = (bytes.len() as u32).to_le_bytes().to_vec();
+            data.extend_from_slice(&bytes);
+            gen6_core::write_whole(&folder.join(format!("{id}.pc")), data).map_err(|e| format!("The file {id}: {e}"))?;
+            index.insert(id as u32, bytes.len() as u32);
+        }
+        let mut out = (index.len() as u32).to_le_bytes().to_vec();
+        for (id, size) in &index {
+            out.extend_from_slice(&id.to_le_bytes());
+            out.extend_from_slice(&size.to_le_bytes());
+        }
+        gen6_core::write_whole(&folder.join("index.bin"), out).map_err(|e| format!("The list of the model files: {e}"))?;
+        sd.bump_reload("species")
     }
 
     pub fn apply_models(&mut self, sd: &SdCard, dump: &Dump) -> Result<usize, String> {

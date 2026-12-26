@@ -489,6 +489,57 @@ fn a_showdown_set_is_applied_and_exported() {
 
 /// Every species and form replaces the boxes once, at level 50 and not shiny. A bank keeps its boxes in its file.
 #[test]
+fn the_outfit_of_a_save_is_read_and_written() {
+    use crate::fashion::{self, Values};
+    for boy in [false, true] {
+        let fields = fashion::fields(boy);
+        // No two fields share a bit, and each value fits.
+        let mut used = 0u128;
+        for field in fields {
+            let mask = ((1u128 << field.width) - 1) << field.bit;
+            assert_eq!(used & mask, 0, "{}", field.name);
+            used |= mask;
+            let largest = match field.values {
+                Values::Piece(_, count) => usize::from(count),
+                Values::Color(colors) => colors.len() - 1,
+                Values::Choice(choices) => choices.len(),
+            };
+            assert!(largest < 1 << field.width, "{}", field.name);
+        }
+        assert!(fashion::is_of(&fashion::first_outfit(boy), boy));
+        assert!(!fashion::is_of(&fashion::first_outfit(boy), !boy));
+    }
+    // A real save of X or Y has an outfit that the fields can read.
+    let Ok(path) = std::env::var("GEN6_XY_SAVE") else { return };
+    let save = Save::read(std::path::Path::new(&path)).unwrap();
+    let boy = save.block(crate::format::TRAINER)[crate::data::GENDER_AT] == 0;
+    let outfit = fashion::outfit(&save);
+    assert!(fashion::is_of(outfit, boy), "{outfit:?}");
+    for field in fashion::fields(boy) {
+        let value = fashion::get(outfit, field.bit, field.width);
+        let count = match field.values {
+            Values::Piece(_, count) => usize::from(count) + 1,
+            Values::Color(colors) => colors.len(),
+            Values::Choice(choices) => choices.len() + 1,
+        };
+        println!("{}: {value}", field.name);
+        assert!(value < count, "{}: {value}", field.name);
+    }
+    if let Ok(dump) = std::env::var("GEN6_DUMP") {
+        let names = fashion::Names::read(&gen6_core::Dump::open(&dump).unwrap());
+        assert!(names.len() > 250, "{}", names.len());
+        for field in fashion::fields(boy) {
+            if let Values::Piece(first, _) = field.values {
+                let value = fashion::get(outfit, field.bit, field.width);
+                if value > 0 {
+                    println!("{}: {}", field.name, names.piece(boy, field, first + value as u16 - 1, value - 1));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     let Some(dump) = dump() else { return };
     let mut game = GameData::open(&dump, None).unwrap();
@@ -513,4 +564,18 @@ fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     let back = crate::bank::read(&folder, 2, &empty_save()).unwrap();
     assert_eq!(crate::data::boxed(&back, 0, 0).data, first.data);
     std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn unlocking_sets_one_bit_for_each_piece() {
+    let mut owned = [0u8; 46];
+    crate::fashion::unlock_all(&mut owned, true);
+    let pieces: usize = crate::fashion::fields(true)
+        .iter()
+        .filter_map(|field| match field.values {
+            crate::fashion::Values::Piece(_, count) => Some(usize::from(count)),
+            _ => None,
+        })
+        .sum();
+    assert_eq!(owned.iter().map(|byte| byte.count_ones() as usize).sum::<usize>(), pieces);
 }

@@ -324,6 +324,8 @@ pub struct ModelTab {
     glow: Option<(usize, u8, Option<usize>, bool)>,
     /// The glow of the model that is shown, to draw it on the waiting motions when it stays on.
     glow_plan: Option<gen6_core::glow::Plan>,
+    /// The card of the hidden parts: the species and the model, and the parts that show while the Pokémon waits.
+    shown_parts: Option<(usize, u8, Vec<String>)>,
     /// The card of the settings of the model that is shown.
     settings: Option<crate::model_settings_card::SettingsCard>,
     /// The species that the tab shows.
@@ -420,7 +422,7 @@ fn save_picture_file(name: &str) -> Option<PathBuf> {
 
 impl Default for ModelTab {
     fn default() -> Self {
-        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, sd_list_stamp: None, job: None, sd_root: None, dump_root: None, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
+        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, sd_list_stamp: None, job: None, sd_root: None, dump_root: None, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, shown_parts: None, settings: None, shown_species: 0 }
     }
 }
 
@@ -1071,6 +1073,13 @@ impl ModelTab {
                         }
                     }
                 }
+                // The hidden parts that stay are shown when the Pokémon waits, like the glow.
+                if let Some((species, slot, nodes)) = &self.shown_parts {
+                    let waits = self.playing.as_ref().map_or(true, |playing| playing.battle && playing.index < 3);
+                    if waits && loaded.species == *species && loaded.form == *slot && !nodes.is_empty() {
+                        gen6_core::idle_parts::show(moved.get_or_insert_with(|| loaded.model.clone()), nodes);
+                    }
+                }
                 let zones = self.zones.as_ref().filter(|_| self.show_zones);
                 let (pixels, frame, height) = match moved {
                     Some(moved) => {
@@ -1189,6 +1198,7 @@ impl ModelTab {
         self.egg_card(ui, species);
         ui.add_space(8.0);
         self.glow_card(ui, species);
+        self.parts_card(ui, species);
         self.pictures(ui);
     }
 
@@ -1228,7 +1238,7 @@ impl ModelTab {
     /// True when the registry of the packs keeps the glow of a model on.
     fn glow_is_on(&self, species: u16, slot: u8) -> bool {
         let Some(sd) = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()) else { return false };
-        gen6_pack::Library::open(&sd).map_or(false, |library| library.glow_on(species, slot))
+        gen6_pack::Library::open_choices(&sd).map_or(false, |library| library.glow_on(species, slot))
     }
 
     /// The card of the glow: some Pokémon light a part of their body only when they attack (the tail of Reshiram, the sparks of
@@ -1270,6 +1280,63 @@ impl ModelTab {
         ui.add_space(8.0);
     }
 
+    /// The card of the hidden parts: some parts show only in some motions (the bow of Decidueye, the vines of Bulbasaur).
+    /// The user can keep each of them while the Pokémon waits.
+    fn parts_card(&mut self, ui: &mut egui::Ui, species: usize) {
+        let Ok(number) = u16::try_from(species) else { return };
+        if self.job.is_some() || self.sd_root.is_none() || self.dump_root.is_none() {
+            return;
+        }
+        let slot = self.form;
+        if self.shown_parts.as_ref().map(|p| (p.0, p.1)) != Some((species, slot)) {
+            let library = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| gen6_pack::Library::open_choices(&sd).ok());
+            self.shown_parts = Some((species, slot, library.map_or_else(Vec::new, |library| library.idle_parts(number, slot))));
+            self.dirty = true;
+        }
+        let Some((_, _, chosen)) = self.shown_parts.clone() else { return };
+        let Some(loaded) = self.loaded.as_ref().filter(|l| l.species == species && l.form == slot) else { return };
+        let mut nodes = loaded.battle.as_ref().map_or_else(Vec::new, |file| gen6_core::idle_parts::hidden_parts(&loaded.model, &file.looks));
+        // A part that already stays is not hidden in the files of the SD card: it stays in the list.
+        nodes.extend(chosen.iter().filter(|c| !nodes.contains(c)).cloned().collect::<Vec<_>>());
+        if nodes.is_empty() {
+            return;
+        }
+        nodes.sort();
+        let mut now = chosen.clone();
+        widget::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(widget::title("Hidden parts"));
+                widget::help(ui, "Some parts of this Pokémon show only in some motions. A part that is checked also shows while the Pokémon waits. Studio changes the waiting motions of the model on the SD card. Restart the game to see it.");
+            });
+            for node in &nodes {
+                // `pm0001_00_LTutaSkin` shows as `LTuta`.
+                let short = node.splitn(3, '_').nth(2).unwrap_or(node).trim_end_matches("Skin");
+                let mut on = now.contains(node);
+                if widget::checkbox(ui, &mut on, short).changed() {
+                    if on {
+                        now.push(node.clone());
+                    } else {
+                        now.retain(|n| n != node);
+                    }
+                }
+            }
+        });
+        ui.add_space(8.0);
+        if now != chosen {
+            self.shown_parts = Some((species, slot, now.clone()));
+            self.dirty = true;
+            let (Some(sd_root), Some(dump_root)) = (self.sd_root.clone(), self.dump_root.clone()) else { return };
+            let request = crate::model_import::Request::IdleParts { species: number, slot, nodes: now };
+            let (sender, receiver) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(crate::model_import::run(&sd_root, &dump_root, &request));
+            });
+            self.job = Some(receiver);
+            self.status = None;
+        }
+    }
+
     /// The card of the settings of a model of the game: the colors of the shiny Pokémon and the numbers of the model.
     fn settings_card(&mut self, ui: &mut egui::Ui, species: usize) {
         use crate::model_settings_card::{Action, SettingsCard};
@@ -1289,7 +1356,7 @@ impl ModelTab {
                 Some((gen6_core::model_settings::ModelNumbers::parse(parts.first()?).ok()?, gen6_core::model_settings::parse_changes(parts.get(1)?).ok()?))
             });
             let Some(original) = original else { return };
-            let edit = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| gen6_pack::Library::open(&sd).ok()).and_then(|library| library.model_edit(number, slot).cloned());
+            let edit = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| gen6_pack::Library::open_choices(&sd).ok()).and_then(|library| library.model_edit(number, slot).cloned());
             let shadow = self.loaded.as_ref().and_then(|loaded| loaded.base_gpu.iter().flatten().find_map(|gpu| gpu.shadow()));
             let card = SettingsCard::new((number, slot), original, shadow, edit.as_ref());
             self.settings = Some(card);
@@ -1710,7 +1777,7 @@ impl ModelTab {
             return;
         };
         if self.job.is_some() {
-            ui.label(widget::hint("Working: the model is converted and the files of the packs are written…"));
+            ui.label(widget::hint("Working: Studio writes the model files on the SD card…"));
             return;
         }
         let target = self.import_target(species);

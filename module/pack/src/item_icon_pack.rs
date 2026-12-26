@@ -88,7 +88,7 @@ pub fn add_item_icons(pack_file: &Path, folder: &Path, credit: &str) -> Result<R
     pack.check()?;
     let temporary = pack_file.with_extension("gen6pack.tmp");
     match &source {
-        Some(old) => pack.save_with_models(&temporary, &mut |name| old.read_model(name))?,
+        Some(old) => pack.save_with_models(&temporary, &mut old.models())?,
         None => pack.save(&temporary)?,
     }
     std::fs::rename(&temporary, pack_file).map_err(|e| format!("{}: {e}", pack_file.display()))?;

@@ -98,7 +98,7 @@ pub fn clear_icons(pack_file: &Path) -> Result<usize, String> {
     pack.icons.clear();
     pack.icon_files.clear();
     let temporary = pack_file.with_extension("gen6pack.tmp");
-    pack.save_with_models(&temporary, &mut |name| source.read_model(name))?;
+    pack.save_with_models(&temporary, &mut source.models())?;
     std::fs::rename(&temporary, pack_file).map_err(|e| format!("{}: {e}", pack_file.display()))?;
     Ok(count)
 }
@@ -163,7 +163,7 @@ pub fn add_icons(pack_file: &Path, folder: &Path, game: bool) -> Result<Report, 
     pack.check()?;
     let temporary = pack_file.with_extension("gen6pack.tmp");
     match &source {
-        Some(old) => pack.save_with_models(&temporary, &mut |name| old.read_model(name))?,
+        Some(old) => pack.save_with_models(&temporary, &mut old.models())?,
         None => pack.save(&temporary)?,
     }
     std::fs::rename(&temporary, pack_file).map_err(|e| format!("{}: {e}", pack_file.display()))?;

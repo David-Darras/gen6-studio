@@ -16,6 +16,8 @@
 //! The Player page: the list of the things of a character on the left, the chosen one on the right.
 
 use crate::icons;
+use crate::avatar;
+use crate::wardrobe_view::WardrobeView;
 use crate::store::{entries, Entry, Kind, Store, ICON_SIDE, PLAYERS};
 use gen6_core::game::Game;
 use gen6_core::model::{parse_model, parse_textures, Model, Texture};
@@ -72,6 +74,7 @@ pub struct PlayerPage {
     /// The pictures of the screen, by their file and name. Emptied at each change.
     pictures: HashMap<String, Option<egui::TextureHandle>>,
     shown: Option<Shown>,
+    wardrobe: WardrobeView,
     status: Option<(bool, String)>,
     reset_open: bool,
     steps: Steps<Replaced>,
@@ -81,7 +84,7 @@ pub struct PlayerPage {
 
 impl Default for PlayerPage {
     fn default() -> Self {
-        PlayerPage { root: None, card: None, store: None, error: None, player: 0, line: 0, icon: 38, source: 38, other_character: 182, other_trainer: 8, joints: None, pictures: HashMap::new(), shown: None, status: None, reset_open: false, steps: Steps::default(), editor: None }
+        PlayerPage { wardrobe: WardrobeView::default(), root: None, card: None, store: None, error: None, player: 0, line: 0, icon: 38, source: 38, other_character: 182, other_trainer: 8, joints: None, pictures: HashMap::new(), shown: None, status: None, reset_open: false, steps: Steps::default(), editor: None }
     }
 }
 
@@ -333,6 +336,98 @@ impl PlayerPage {
         });
     }
 
+    /// Under the character of X and Y: its PSS icon, made of the pictures of its outfit, and the pictures that can be
+    /// changed (the layers of the icon, the Town Map and every icon).
+    fn icons_card(&mut self, ui: &mut egui::Ui, sd: Option<&SdCard>, outfit: &[u8], boy: bool) {
+        let Some(table) = self.store.as_ref().and_then(Store::icon_table) else { return };
+        let layers = avatar::layers(&table, boy, outfit);
+        ui.set_width(340.0);
+        ui.label(widget::title("PSS icon"));
+        let key = format!("avatar/{layers:?}");
+        if !self.pictures.contains_key(&key) {
+            let made = self.avatar(sd, &layers).map(|(width, height, rgba)| {
+                let image = egui::ColorImage::from_rgba_unmultiplied([width, height], &rgba);
+                gen6_ui::textures::load(ui.ctx(), "player/avatar", image, egui::TextureOptions::NEAREST)
+            });
+            self.pictures.insert(key.clone(), made);
+        }
+        let whole = self.pictures.get(&key).cloned().flatten();
+        let mut things: Vec<Entry> = avatar::LAYERS.iter().zip(layers).filter_map(|(&name, file)| Some(Entry { name, note: "", kind: Kind::Icon(file?) })).collect();
+        things.extend(entries(0));
+        things.push(Entry { name: "Another icon", note: "", kind: Kind::Icon(self.icon) });
+        self.line = self.line.min(things.len() - 1);
+        ui.horizontal(|ui| {
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 96.0), egui::Sense::hover());
+            ui.painter().rect_filled(rect, egui::Rounding::same(8.0), color::surface_strong());
+            if let Some(texture) = &whole {
+                paint_picture(ui, rect.shrink(8.0), texture);
+            }
+            ui.vertical(|ui| {
+                let lines: Vec<usize> = (0..things.len()).collect();
+                let combo = gen6_ui::menu::ComboBox::from_id_salt("player_avatar_picture").selected_text(things[self.line].name).width(170.0).show_ui(ui, |ui| {
+                    for (line, thing) in things.iter().enumerate() {
+                        widget::menu_value(ui, &mut self.line, line, thing.name);
+                    }
+                });
+                focus::combo_arrows(ui, &combo.response, &mut self.line, &lines);
+                if things[self.line].name == "Another icon" {
+                    let mut icon = self.icon;
+                    self.icon_menu(ui, "player_avatar_other", &mut icon, sd);
+                    self.icon = icon;
+                } else if let Some(texture) = self.texture(ui.ctx(), sd, things[self.line].kind) {
+                    let (rect, _) = ui.allocate_exact_size(egui::vec2(48.0, 48.0), egui::Sense::hover());
+                    paint_picture(ui, rect, &texture);
+                }
+            });
+        });
+        let thing = things[self.line];
+        ui.horizontal(|ui| {
+            let (_, edit) = widget::button_response(ui, "Edit", None);
+            if let (true, None, Some(store)) = (edit, &self.editor, &self.store) {
+                if let Ok((width, height, rgba)) = store.picture(sd, thing.kind) {
+                    self.editor = Some((gen6_ui::pixel_editor::PixelEditor::new("Edit the picture", width, height, &rgba), thing.kind, width, height));
+                }
+            }
+            if widget::button(ui, "Export") {
+                self.export(sd, thing);
+            }
+            if let Some(sd) = sd {
+                if widget::button(ui, "Import") {
+                    self.import(sd, thing);
+                }
+                if widget::button(ui, "Reset") {
+                    self.change(sd, thing.kind, "The picture of the game is back.", |_| Store::put(sd, &thing.kind.path(), None));
+                }
+            }
+            if widget::button(ui, "Export icon") {
+                if let (Some((width, height, rgba)), Some(path)) = (self.avatar(sd, &layers), gen6_ui::dialog::FileDialog::new().set_title("Export").set_file_name("pss_icon.png").add_filter("PNG picture", &["png"]).save_file()) {
+                    self.status = Some(match gen6_ui::picture_box::write_png(&path, &rgba, width, height) {
+                        Ok(()) => (true, format!("Exported to {}.", path.display())),
+                        Err(message) => (false, message),
+                    });
+                }
+            }
+        });
+        if let Some((good, message)) = &self.status {
+            ui.colored_label(if *good { color::ACCENT } else { color::ROSE }, message);
+        }
+    }
+
+    /// The layers of the icon one over the other.
+    fn avatar(&self, sd: Option<&SdCard>, layers: &[Option<usize>]) -> Option<(usize, usize, Vec<u8>)> {
+        let store = self.store.as_ref()?;
+        let mut whole: Option<(usize, usize, Vec<u8>)> = None;
+        for &file in layers.iter().flatten() {
+            let Ok((width, height, rgba)) = store.picture(sd, Kind::Icon(file)) else { continue };
+            match &mut whole {
+                Some((w, h, under)) if (*w, *h) == (width, height) => avatar::over(under, &rgba),
+                Some(_) => {}
+                None => whole = Some((width, height, rgba)),
+            }
+        }
+        whole
+    }
+
     /// The window of the pixel editor, when it is open: the icon that it gives goes on the SD card.
     fn editor_window(&mut self, ctx: &egui::Context, sd: Option<&SdCard>) {
         use gen6_ui::pixel_editor::Outcome;
@@ -568,8 +663,14 @@ impl Module for PlayerPage {
             self.steps.clear();
         }
         if Game::current().is_x_y() {
-            ui.label(widget::hint("The hero of X and Y is made of clothing pieces: the Town Map and the icons are here. The pieces of the avatars are the icons 40 and more."));
-        } else if widget::tabs(ui, "player", &PLAYERS, &mut self.player) {
+            let mut wardrobe = std::mem::take(&mut self.wardrobe);
+            wardrobe.show(ui, dump, sd.as_ref(), session.save_file.as_deref(), |ui, outfit, boy| {
+                widget::card(ui, |ui| self.icons_card(ui, sd.as_ref(), outfit, boy));
+            });
+            self.wardrobe = wardrobe;
+            return;
+        }
+        if widget::tabs(ui, "player", &PLAYERS, &mut self.player) {
             // The icon of the menu "Use the picture of" follows the character.
             if let Kind::Icon(file) = entries(self.player)[0].kind {
                 (self.source, self.icon) = (file, file);

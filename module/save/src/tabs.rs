@@ -756,19 +756,22 @@ impl SavePage {
             let mut fields = gen6_overworld::PlaceFields { map: place.map, x: (place.x / TILE).floor() as i32, z: (place.z / TILE).floor() as i32, height: place.y };
             let maps: Vec<(u16, String)> = game.maps.iter().map(|m| (m.id, map_label(m.id, &m.name))).collect();
             if gen6_overworld::place_widget(ui, "save_place", "Save", &mut fields, Some(&maps), false) {
-                if fields.map != place.map {
-                    // A new map starts where Fly lands on it, looking down, so the player is never in a wall. A map that Fly does not land on
-                    // starts at the point that the game uses to arrive on it.
+                let (tile_x, tile_z) = ((place.x / TILE).floor() as i32, (place.z / TILE).floor() as i32);
+                if fields.map != place.map && (fields.x, fields.z) == (tile_x, tile_z) {
+                    // A map chosen in the list: the tiles did not change. A new map starts where Fly lands on it, looking down, so the
+                    // player is never in a wall. A map that Fly does not land on starts at the point that the game uses to arrive on it.
                     if let Some(found) = game.map(fields.map) {
                         to = if found.fly.map == fields.map { found.fly } else { found.start };
                         to.facing = 1;
                     }
                 } else {
-                    // On the tile that was chosen, the player stands in the middle of it.
-                    if fields.x != (place.x / TILE).floor() as i32 {
+                    // On the tile that was chosen (typed, or clicked on the ground of this map or of another), the player stands in
+                    // the middle of it.
+                    to.map = fields.map;
+                    if fields.x != tile_x {
                         to.x = (fields.x as f32 + 0.5) * TILE;
                     }
-                    if fields.z != (place.z / TILE).floor() as i32 {
+                    if fields.z != tile_z {
                         to.z = (fields.z as f32 + 0.5) * TILE;
                     }
                     to.y = fields.height;

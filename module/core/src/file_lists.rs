@@ -77,6 +77,9 @@ pub fn folders() -> Vec<(String, usize)> {
         ("overworld/special_motion".to_string(), 169),
         // The Player page: the PSS icons, the portraits of the introduction and the models of the player in the Soar sequence.
         ("player/icon".to_string(), 108),
+        // The clothes of X and Y: on the maps and in battle.
+        ("player/clothes".to_string(), 88),
+        ("player/battle_clothes".to_string(), 89),
         ("player/intro".to_string(), 269),
         ("player/soaring_model".to_string(), 254),
         // The Soaring page: the sky map with its islands, ship and birds, and the effects (the models of Latias, Latios and the riders are in

@@ -31,9 +31,10 @@ fn run(args: &[String]) -> Result<String, String> {
         pack.file_data.insert(file.file.clone(), bytes);
     }
     let source = pack.clone();
+    let mut models = source.models();
     let (mut repaired, mut total) = (0usize, 0usize);
     pack.save_with_models(Path::new(&args[1]), &mut |name| {
-        let mut files = source.read_model(name)?;
+        let mut files = models(name)?;
         total += 1;
         if let Some(fixed) = gen6_modelport::outline::repair(&files[0])? {
             files[0] = fixed;

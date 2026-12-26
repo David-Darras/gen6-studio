@@ -44,6 +44,8 @@ pub enum Request {
     ResetGame { species: u16, slot: u8 },
     /// Keeps the glow of the attacks on (or off) while a model of a species of the game waits.
     Glow { species: u16, slot: u8, on: bool },
+    /// Chooses the hidden parts that a model of a species shows while it waits.
+    IdleParts { species: u16, slot: u8, nodes: Vec<String> },
     /// Changes the settings file of a model of a species of the game (`None` puts the file of the game back).
     Settings { species: u16, slot: u8, edit: Option<gen6_pack::library::ModelEdit> },
     /// The same for a model of a species of a pack: the change goes into the files of the model.
@@ -327,13 +329,23 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
             "The model of the game is back.".to_string()
         }
         Request::Glow { species, slot, on } => {
+            let had = library.has_choice(*species, *slot);
             library.set_glow(*species, i16::from(*slot), *on);
-            if *on { "The glow stays on while the Pokémon waits.".to_string() } else { "The glow is only in the attacks again.".to_string() }
+            // Only the files of this model change.
+            library.apply_model(&sd, &dump, *species, *slot, had)?;
+            return Ok(if *on { "The glow stays on while the Pokémon waits.".to_string() } else { "The glow is only in the attacks again.".to_string() });
+        }
+        Request::IdleParts { species, slot, nodes } => {
+            let had = library.has_choice(*species, *slot);
+            library.set_idle_parts(*species, *slot, nodes.clone());
+            library.apply_model(&sd, &dump, *species, *slot, had)?;
+            return Ok(if nodes.is_empty() { "The parts show only in their motions again.".to_string() } else { "The parts show while the Pokémon waits.".to_string() });
         }
         Request::Picture { picture, rgba } => {
             let message = if rgba.is_some() { "The picture is written." } else { "The picture of the game is back." };
+            let had = library.has_choice(picture.species, picture.slot);
             library.set_model_picture(&sd, picture.clone(), rgba.clone())?;
-            library.apply_models(&sd, &dump)?;
+            library.apply_model(&sd, &dump, picture.species, picture.slot, had)?;
             return Ok(message.to_string());
         }
         Request::PackSettings { owner, edit } => {
@@ -345,9 +357,10 @@ pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, 
         }
         Request::Settings { species, slot, edit } => {
             let message = if edit.is_some() { "The settings are written." } else { "The settings of the game are back." };
+            let had = library.has_choice(*species, *slot);
             library.set_model_edit(*species, *slot, edit.clone());
-            // Only the models change: the other files of the packs are not written again.
-            library.apply_models(&sd, &dump)?;
+            // Only the files of this model change.
+            library.apply_model(&sd, &dump, *species, *slot, had)?;
             return Ok(message.to_string());
         }
     };
@@ -366,6 +379,40 @@ mod test {
         fn get(&self, id: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
             self.0.get(id).map(|f| std::borrow::Cow::Borrowed(f.as_slice()))
         }
+    }
+
+    /// With the dump: the choice of a hidden part writes the battle motions of the model on the SD card, and no choice takes
+    /// the file away.
+    #[test]
+    fn a_hidden_part_is_written_in_the_waiting_motions() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let folder = std::env::temp_dir().join(format!("gen6_parts_{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let sd = folder.to_string_lossy().into_owned();
+        let archive = Garc::open(&Dump::open(&root).unwrap().archive(8)).unwrap();
+        let (model, _) = crate::model_tab::read_game_model(&archive, 1, 0).unwrap();
+        // The vines of Bulbasaur.
+        let nodes: Vec<String> = model.meshes.iter().map(|m| m.node.clone()).filter(|n| n.contains("Tuta")).collect();
+        assert!(!nodes.is_empty());
+        let written = || {
+            let mut found = Vec::new();
+            let mut folders = vec![folder.clone()];
+            while let Some(at) = folders.pop() {
+                for entry in std::fs::read_dir(at).unwrap().flatten() {
+                    if entry.path().is_dir() {
+                        folders.push(entry.path());
+                    } else if entry.path().extension().is_some_and(|e| e == "pc") {
+                        found.push(entry.path());
+                    }
+                }
+            }
+            found
+        };
+        run(&sd, &root, &Request::IdleParts { species: 1, slot: 0, nodes: nodes.clone() }).unwrap();
+        assert_eq!(written().len(), 1, "one motion file");
+        run(&sd, &root, &Request::IdleParts { species: 1, slot: 0, nodes: Vec::new() }).unwrap();
+        assert!(written().is_empty(), "the file of the game is read again");
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     /// With the dump of the game: an exported file keeps its shiny pictures and its shadows.
