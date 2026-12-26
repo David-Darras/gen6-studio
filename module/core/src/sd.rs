@@ -190,6 +190,43 @@ pub fn write_whole(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> std::io::
     std::fs::write(path, bytes)
 }
 
+/// The size and the time of a file.
+struct Details {
+    size: u64,
+    time: std::time::SystemTime,
+}
+
+/// The files that the menu of the plugin writes on the SD card.
+const PLUGIN_WRITES: &[&str] = &["species/data/", "move/data/", "item/data/", "machine/moves.csv", "type/chart.bin"];
+
+/// Two files that the studio writes one after the other have about the same time.
+const CLOCK_STEP: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// True when the two files are there with the same bytes.
+fn same_bytes(a: &Path, b: &Path) -> bool {
+    let size = |path: &Path| std::fs::metadata(path).ok().map(|data| data.len());
+    size(a).is_some() && size(a) == size(b) && matches!((std::fs::read(a), std::fs::read(b)), (Ok(a), Ok(b)) if a == b)
+}
+
+/// True when the file is there with these bytes.
+fn has_bytes(path: &Path, bytes: &[u8]) -> bool {
+    std::fs::metadata(path).is_ok_and(|data| data.len() == bytes.len() as u64) && std::fs::read(path).is_ok_and(|found| found == bytes)
+}
+
+/// What [`SdCard::batch`] keeps for its end.
+#[derive(Default)]
+struct Batch {
+    /// The folders whose list must be written again.
+    folders: std::collections::BTreeSet<String>,
+    /// The changed paths, and if the plugin must have the path in its list.
+    changes: Vec<(String, bool)>,
+}
+
+thread_local! {
+    /// The work of [`SdCard::batch`] that runs in this thread.
+    static BATCH: std::cell::RefCell<Option<Batch>> = const { std::cell::RefCell::new(None) };
+}
+
 /// True for the name of the folder of one game: its number.
 fn is_game_folder(name: &str) -> bool {
     name.len() == 16 && crate::game::Game::from_title_id(name).is_some()
@@ -206,6 +243,8 @@ pub struct SdCard {
     base_root: PathBuf,
     /// The folder of the files of the studio on the computer: the same as `base_root` when there is no workspace.
     base_local: PathBuf,
+    /// The game that was open when the card opened. A work that runs in the background keeps its game when the user opens another one.
+    game: Game,
 }
 
 impl SdCard {
@@ -217,6 +256,23 @@ impl SdCard {
 
     /// The same, with the folder of the files of the studio on the computer (None: the SD card holds everything).
     pub fn open_with(path: &str, workspace: Option<PathBuf>) -> Result<SdCard, String> {
+        let card = Self::find(path, workspace)?;
+        card.move_the_files_of_one_game()?;
+        if card.is_split() {
+            std::fs::create_dir_all(card.local()).map_err(|e| format!("Cannot make {}: {e}", card.local().display()))?;
+            card.move_files_to_the_computer()?;
+        }
+        Ok(card)
+    }
+
+    /// Opens the folder of a card that is open already, from its [`SdCard::root`]. It does not compare all the files of the card and of the
+    /// computer as [`SdCard::open`] does: a page can call it while it draws.
+    pub fn open_again(path: &str) -> Result<SdCard, String> {
+        Self::find(path, WORKSPACE.get().cloned())
+    }
+
+    /// Checks a folder, and gives the card without a look at its files.
+    fn find(path: &str, workspace: Option<PathBuf>) -> Result<SdCard, String> {
         let path = path.trim().trim_matches('"');
         if path.is_empty() {
             return Err("Give the folder of the SD card.".into());
@@ -256,13 +312,7 @@ impl SdCard {
         std::fs::write(&probe, b"x").map_err(|e| format!("Cannot write in this folder: {e}"))?;
         let _ = std::fs::remove_file(&probe);
         let local = workspace.unwrap_or_else(|| root.clone());
-        let card = SdCard { base_root: root, base_local: local };
-        card.move_the_files_of_one_game()?;
-        if card.is_split() {
-            std::fs::create_dir_all(card.local()).map_err(|e| format!("Cannot make {}: {e}", card.local().display()))?;
-            card.move_files_to_the_computer()?;
-        }
-        Ok(card)
+        Ok(SdCard { base_root: root, base_local: local, game: Game::current() })
     }
 
     /// The older versions named the folder of the studio `sango-studio`: it takes the new name when the new folder is not there.
@@ -278,17 +328,17 @@ impl SdCard {
     }
 
     fn root_dir(&self) -> PathBuf {
-        self.base_root.join(crate::game::Game::current().title_id())
+        self.base_root.join(self.game.title_id())
     }
 
     fn local_dir(&self) -> PathBuf {
-        self.base_local.join(crate::game::Game::current().title_id())
+        self.base_local.join(self.game.title_id())
     }
 
     /// The versions before the folders of the games kept the files of Omega Ruby and Alpha Sapphire in the folder of the studio itself.
     /// They go in the folder of the game that is open, once, when it is Omega Ruby or Alpha Sapphire and its folder does not exist yet.
     fn move_the_files_of_one_game(&self) -> Result<(), String> {
-        if Game::current().is_x_y() {
+        if self.game.is_x_y() {
             return Ok(());
         }
         let is_game_folder = |name: &std::ffi::OsStr| Game::ALL.iter().any(|game| name.eq_ignore_ascii_case(game.title_id()));
@@ -308,6 +358,11 @@ impl SdCard {
             }
         }
         Ok(())
+    }
+
+    /// The game whose files this card holds.
+    pub fn game(&self) -> Game {
+        self.game
     }
 
     /// The folder of the files of the plugin that all the games share.
@@ -372,8 +427,8 @@ impl SdCard {
             }
         }
         ERASED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        // A game that runs must forget the files that are gone.
-        self.write_reload(counter.wrapping_add(1), &[], &[])?;
+        // A game that runs must forget the files that are gone: with more changes than the notice can tell, it reads everything again.
+        self.write_reload(counter.wrapping_add(RECENT_MAX as u32 + 1), &[], &[])?;
         Ok(done)
     }
 
@@ -399,42 +454,63 @@ impl SdCard {
         self.move_the_old_models()?;
         self.move_the_old_music()?;
         self.move_the_old_maps()?;
-        let mut found = Vec::new();
-        Self::collect(&self.root_dir(), "", &mut found);
-        for relative in found.iter().map(|f| f.trim_start_matches('/').to_string()) {
+        let card = Self::details(&self.root_dir());
+        let computer = Self::details(&self.local_dir());
+        for (relative, seen) in &card {
             if relative == ".gen6_write_test" || CARD_ONLY.iter().any(|prefix| relative.starts_with(prefix)) {
                 continue;
             }
-            let (from, to) = (self.root_dir().join(&relative), self.local_dir().join(&relative));
-            if !to.exists() {
+            let (from, to) = (self.root_dir().join(relative), self.local_dir().join(relative));
+            let is_newer = |own: &Details| {
+                // The menu of the plugin writes these files while the game runs: the newer file is the one that the player wants.
+                PLUGIN_WRITES.iter().any(|start| relative.starts_with(start)) && seen.time > own.time + CLOCK_STEP && !same_bytes(&from, &to)
+            };
+            if computer.get(relative).is_none_or(is_newer) {
                 if let Some(folder) = to.parent() {
                     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
                 }
                 std::fs::copy(&from, &to).map_err(|e| format!("{} to {}: {e}", from.display(), to.display()))?;
             }
-            if !Self::published(&relative) {
+            if !Self::published(relative) {
                 std::fs::remove_file(&from).map_err(|e| format!("{}: {e}", from.display()))?;
             }
         }
         Self::remove_empty_folders(&self.root_dir());
         self.move_to_the_new_places()?;
-        // The files that the plugin reads are on the SD card, as the computer has them.
-        let mut local_files = Vec::new();
-        Self::collect(&self.local_dir(), "", &mut local_files);
-        for relative in local_files.iter().map(|f| f.trim_start_matches('/').to_string()).filter(|f| Self::published(f)) {
-            let (from, to) = (self.local_dir().join(&relative), self.root_dir().join(&relative));
-            let same = match (std::fs::read(&from), std::fs::read(&to)) {
-                (Ok(a), Ok(b)) => a == b,
-                _ => false,
-            };
-            if !same {
-                if let Some(folder) = to.parent() {
-                    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-                }
-                std::fs::read(&from).and_then(|bytes| write_whole(&to, bytes)).map_err(|e| format!("{} to {}: {e}", from.display(), to.display()))?;
+        // The files that the plugin reads are on the SD card, as the computer has them. The studio writes the copy of the SD card after its
+        // own file: a copy with the same size that is not older is the same file. There can be thousands of files, so only the others are read.
+        for (relative, own) in Self::details(&self.local_dir()).iter().filter(|(relative, _)| Self::published(relative)) {
+            let (from, to) = (self.local_dir().join(relative), self.root_dir().join(relative));
+            if card.get(relative).is_some_and(|copy| copy.size == own.size && copy.time >= own.time) && to.exists() || same_bytes(&from, &to) {
+                continue;
             }
+            if let Some(folder) = to.parent() {
+                std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+            }
+            std::fs::read(&from).and_then(|bytes| write_whole(&to, bytes)).map_err(|e| format!("{} to {}: {e}", from.display(), to.display()))?;
+        }
+        for folder in crate::file_lists::DATA_FOLDERS {
+            crate::file_lists::write_index(self, folder)?;
         }
         Ok(())
+    }
+
+    /// The files of a folder and of the folders inside it, with their size and their time.
+    fn details(folder: &Path) -> std::collections::BTreeMap<String, Details> {
+        fn walk(path: &Path, start: &str, found: &mut std::collections::BTreeMap<String, Details>) {
+            for entry in std::fs::read_dir(path).into_iter().flatten().flatten() {
+                let relative = format!("{start}{}", entry.file_name().to_string_lossy());
+                let Ok(data) = entry.metadata() else { continue };
+                if data.is_dir() {
+                    walk(&entry.path(), &format!("{relative}/"), found);
+                } else if data.is_file() {
+                    found.insert(relative, Details { size: data.len(), time: data.modified().unwrap_or(std::time::UNIX_EPOCH) });
+                }
+            }
+        }
+        let mut found = std::collections::BTreeMap::new();
+        walk(folder, "", &mut found);
+        found
     }
 
     /// The models that the older versions wrote in `sango/pokemodel` (next to the folder of the studio) come into the folder of the studio.
@@ -555,9 +631,15 @@ impl SdCard {
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
         }
+        let is_copied = self.is_split() && Self::published(relative);
+        // A file that has these bytes already is not written: a big import then writes only what changes.
+        if !Self::is_file_list(relative) && relative != RELOAD_FILE && has_bytes(&path, bytes) && (!is_copied || has_bytes(&self.root_dir().join(relative), bytes)) {
+            crate::file_lists::update_missing(self, relative)?;
+            return Ok(path);
+        }
         write_whole(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         // The plugin reads some files from the SD card.
-        if self.is_split() && Self::published(relative) {
+        if is_copied {
             let copy = self.root_dir().join(relative);
             if let Some(folder) = copy.parent() {
                 std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -567,9 +649,7 @@ impl SdCard {
         count_change();
         // The files that replace a file of an archive of the game are copied where the plugin reads them.
         crate::file_lists::update(self, relative)?;
-        if Self::is_file_list(relative) {
-            self.bump_reload(relative)?;
-        }
+        self.tell(relative)?;
         Ok(path)
     }
 
@@ -578,21 +658,97 @@ impl SdCard {
         relative.ends_with("/index.bin")
     }
 
+    /// Tells the plugin that a file that it reads changed. A file of a folder with a list needs nothing: the list tells it. The lists of the
+    /// data are for the start of the game only.
+    fn tell(&self, relative: &str) -> Result<(), String> {
+        let is_data_list = relative.strip_suffix("/index.bin").is_some_and(|folder| crate::file_lists::DATA_FOLDERS.contains(&folder));
+        if is_data_list || relative == RELOAD_FILE || !Self::published(relative) || crate::file_lists::folder_of(relative).is_some() {
+            return Ok(());
+        }
+        self.bump_reload(relative)
+    }
+
+    /// Runs a work that writes or removes many files. The lists of the folders and the notice for the plugin are written once, at the end:
+    /// without this, each file writes them again. What was written before an error is told too.
+    pub fn batch<T>(&self, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        let is_inside = BATCH.with(|batch| batch.borrow().is_some());
+        if is_inside {
+            return work();
+        }
+        BATCH.with(|batch| *batch.borrow_mut() = Some(Batch::default()));
+        let result = work();
+        let folders = BATCH.with(|batch| batch.borrow_mut().as_mut().map(|batch| std::mem::take(&mut batch.folders))).unwrap_or_default();
+        let lists = folders.iter().try_for_each(|folder| crate::file_lists::write_index(self, folder));
+        let changes = BATCH.with(|batch| batch.borrow_mut().take()).map(|batch| batch.changes).unwrap_or_default();
+        let told = self.tell_all(changes);
+        let value = result?;
+        lists.and(told).map(|()| value)
+    }
+
+    /// Keeps a folder for the end of the [`SdCard::batch`] that runs. False when none runs.
+    pub(crate) fn keep_folder(folder: &str) -> bool {
+        BATCH.with(|batch| batch.borrow_mut().as_mut().map(|batch| batch.folders.insert(folder.to_string()))).is_some()
+    }
+
+    /// Writes the notice for the plugin, for these changed paths.
+    fn tell_all(&self, mut changes: Vec<(String, bool)>) -> Result<(), String> {
+        let mut seen = std::collections::HashSet::new();
+        changes.retain(|change| seen.insert(change.clone()));
+        if changes.len() > RECENT_MAX {
+            // The notice has room for a few changes: the files of a folder with a list count as one. The plugin loads each font by its path.
+            let mut seen = std::collections::HashSet::new();
+            changes.retain_mut(|(path, _)| {
+                if let Some(folder) = crate::file_lists::folder_of(path).filter(|folder| folder != "font") {
+                    *path = format!("{folder}/index.bin");
+                }
+                seen.insert(path.clone())
+            });
+        }
+        if changes.is_empty() {
+            return Ok(());
+        }
+        let (mut counter, mut paths) = self.reload_state();
+        // The older versions put the files of the folders with a list here too: they took the places of the others.
+        paths.retain(|path| Self::needs_path(path));
+        let mut recent = self.recent_changes();
+        for (what, is_listed) in &changes {
+            counter = counter.wrapping_add(1);
+            if *is_listed && Self::needs_path(what) && !paths.contains(what) {
+                if paths.len() >= RELOAD_MAX_PATHS {
+                    paths.remove(0);
+                }
+                paths.push(what.clone());
+            }
+            // A path that comes again right away keeps one line.
+            if recent.last().is_some_and(|(_, last)| last == what) {
+                recent.pop();
+            }
+            recent.push((counter, what.clone()));
+        }
+        let old = recent.len().saturating_sub(RECENT_MAX);
+        self.write_reload(counter, &paths, &recent.split_off(old))
+    }
+
+    /// True for a path that the list of `reload.bin` must have: the plugin finds the files of a folder with a list by itself.
+    fn needs_path(relative: &str) -> bool {
+        !Self::is_file_list(relative) && crate::file_lists::folder_of(relative).is_none()
+    }
+
+    /// Keeps a change for the end of the [`SdCard::batch`] that runs, or tells it now.
+    fn tell_or_keep(&self, what: &str, is_listed: bool) -> Result<(), String> {
+        let change = (what.to_string(), is_listed);
+        let is_kept = BATCH.with(|batch| batch.borrow_mut().as_mut().map(|batch| batch.changes.push(change.clone()))).is_some();
+        if is_kept {
+            return Ok(());
+        }
+        self.tell_all(vec![change])
+    }
+
     /// Tells the plugin that a list of files changed, so that it reads the lists again while the game runs. Call it after the files and
     /// their list are written. [`SdCard::write`] and [`SdCard::remove`] call it for the lists that they write. `what` is the changed
     /// path: the plugin shows its first folder.
     pub fn bump_reload(&self, what: &str) -> Result<(), String> {
-        let (counter, paths) = self.reload_state();
-        let counter = counter.wrapping_add(1);
-        self.write_reload(counter, &paths, &self.recent_with(counter, what))
-    }
-
-    /// The last changes, with one more.
-    fn recent_with(&self, counter: u32, what: &str) -> Vec<(u32, String)> {
-        let mut recent = self.recent_changes();
-        recent.push((counter, what.to_string()));
-        let old = recent.len().saturating_sub(RECENT_MAX);
-        recent.split_off(old)
+        self.tell_or_keep(what, false)
     }
 
     /// The last changes that `reload.bin` tells: the counter of each change and the changed path.
@@ -661,15 +817,7 @@ impl SdCard {
         if relative.len() >= RELOAD_PATH_SIZE {
             return Err(format!("The path {relative} is too long."));
         }
-        let (mut counter, mut paths) = self.reload_state();
-        if !paths.iter().any(|p| p == relative) {
-            if paths.len() >= RELOAD_MAX_PATHS {
-                paths.remove(0);
-            }
-            paths.push(relative.to_string());
-        }
-        counter = counter.wrapping_add(1);
-        self.write_reload(counter, &paths, &self.recent_with(counter, relative))
+        self.tell_or_keep(relative, true)
     }
 
     /// Reads `reload.bin`: the counter and the paths. A missing or bad file is an empty state.
@@ -700,9 +848,7 @@ impl SdCard {
             Ok(()) => {
                 count_change();
                 crate::file_lists::update(self, relative)?;
-                if Self::is_file_list(relative) {
-                    self.bump_reload(relative)?;
-                }
+                self.tell(relative)?;
                 Ok(true)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
@@ -772,7 +918,7 @@ mod test {
         sources(&std::path::Path::new(&plugin).join("lib"), &mut files);
         assert!(!files.is_empty(), "no source in {plugin}");
         // Paths that the plugin writes or that a page of the studio keeps on the card only.
-        let allowed = ["saves", "save/", "overworld", "music/", "species/model", "species/icon.", "species/picture."];
+        let allowed = ["plugin", "saves", "save/", "overworld", "music/", "species/model", "species/icon.", "species/picture."];
         let mut missing = std::collections::BTreeSet::new();
         for file in files {
             let text = std::fs::read_to_string(&file).unwrap_or_default();
@@ -836,12 +982,16 @@ mod test {
         sd.remove("game_text/en/98.bin").unwrap();
         let fourth = sd.reload_state().0;
         assert!(fourth > third);
-        // A file without a list changes nothing.
+        // The data of a species has a list for the start of the game only: the file tells its own path, once.
         sd.write("species/data/25_0.bin", &[0; 80]).unwrap();
-        assert_eq!(sd.reload_state().0, fourth);
+        let fifth = sd.reload_state().0;
+        assert_eq!(fifth, fourth + 1);
+        // A file that the plugin does not read changes nothing.
+        sd.write("species/registry.json", b"{}").unwrap();
+        assert_eq!(sd.reload_state().0, fifth);
         // After "Start from zero" the counter still grows.
         sd.erase_everything().unwrap();
-        assert!(sd.reload_state().0 > fourth);
+        assert!(sd.reload_state().0 > fifth);
         let _ = std::fs::remove_dir_all(&folder);
     }
 
@@ -993,7 +1143,8 @@ mod test {
         assert!(card.join("gen6-studio/plugin/menu.ini").exists() && !work.join("plugin").exists());
         let before = erase_count();
         let counted = sd.count_everything();
-        assert_eq!((counted.computer.0, counted.card.0), (2, 3));
+        // The notice for the plugin (reload.bin) is one of the files, on the computer and on the card.
+        assert_eq!((counted.computer.0, counted.card.0), (3, 4));
         assert_eq!(sd.erase_everything().unwrap(), counted);
         assert!(sd.files_in("species").is_empty() && !card.join("gen6-studio").join(Game::AlphaSapphire.title_id()).join("species/model").exists());
         assert!(!sd.overworld_folder().join("land/0.bin").exists(), "the maps go too");

@@ -309,7 +309,7 @@ impl EncounterPage {
         let Some(table) = self.table.as_ref() else { return };
         let name = format!("wild_{}.csv", self.zone);
         let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the wild Pokémon").set_file_name(name).add_filter("CSV", &["csv"]).save_file() else { return };
-        self.status = Some(match std::fs::write(&path, table.to_csv()) {
+        self.status = Some(match gen6_core::csv_text::write_file(&path, table.to_csv()) {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(e) => (false, format!("{}: {e}", path.display())),
         });
@@ -319,7 +319,7 @@ impl EncounterPage {
     fn import_csv(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import the wild Pokémon").add_filter("CSV", &["csv"]).pick_file() else { return };
         let base = self.table.clone().unwrap_or_default();
-        self.status = Some(match std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|text| data::Encounter::from_csv(&text, &base)) {
+        self.status = Some(match gen6_core::csv_text::read_file(&path).and_then(|text| data::Encounter::from_csv(&text, &base)) {
             Ok(table) => {
                 self.table = Some(table);
                 (true, "Imported.".to_string())

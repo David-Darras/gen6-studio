@@ -100,7 +100,7 @@ impl Nature {
 
     fn export_csv(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("natures.csv").save_file() else { return };
-        self.status = Some(match std::fs::write(&path, self.table.to_csv()) {
+        self.status = Some(match gen6_core::csv_text::write_file(&path, self.table.to_csv()) {
             Ok(()) => (true, format!("Exported natures.csv to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
         });
@@ -108,8 +108,7 @@ impl Nature {
 
     fn import_csv(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        let result = std::fs::read_to_string(&path)
-            .map_err(|error| format!("{}: {error}", path.display()))
+        let result = gen6_core::csv_text::read_file(&path)
             .and_then(|text| NatureTable::parse(&text));
         self.status = Some(match result {
             Ok(table) => {

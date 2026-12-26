@@ -45,6 +45,8 @@ impl Backup {
     /// The files that exist now in the folders, and the single files that exist.
     fn paths(sd: &SdCard, folders: &[String], loose: &[String]) -> Vec<String> {
         let mut paths: Vec<String> = folders.iter().flat_map(|folder| sd.files_in(folder)).collect();
+        // The card writes the lists of the files by itself.
+        paths.retain(|path| !path.ends_with("/index.bin"));
         paths.extend(loose.iter().filter(|path| sd.read(path).is_some()).cloned());
         paths
     }
@@ -60,6 +62,10 @@ impl Backup {
     /// Puts the files back as they were, and tells the plugin about the files that were written. Gives the number of
     /// files that were changed back.
     pub fn restore(&self, sd: &SdCard) -> Result<usize, String> {
+        sd.batch(|| self.restore_files(sd))
+    }
+
+    fn restore_files(&self, sd: &SdCard) -> Result<usize, String> {
         let mut count = 0;
         for path in Self::paths(sd, &self.folders, &self.loose) {
             if !self.files.contains_key(&path) && sd.remove(&path)? {

@@ -102,7 +102,7 @@ impl Formula {
         } else {
             self.formulas.to_csv()
         };
-        self.status = Some(match std::fs::write(&path, content) {
+        self.status = Some(match gen6_core::csv_text::write_file(&path, content) {
             Ok(()) => (true, format!("Exported formulas to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
         });
@@ -115,8 +115,7 @@ impl Formula {
         else {
             return;
         };
-        let result = std::fs::read_to_string(&path)
-            .map_err(|error| format!("{}: {error}", path.display()))
+        let result = gen6_core::csv_text::read_file(&path)
             .and_then(|text| Formulas::parse(&text));
         self.status = Some(match result {
             Ok(formulas) => {

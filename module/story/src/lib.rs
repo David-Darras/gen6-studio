@@ -253,7 +253,7 @@ impl StoryPage {
         let Some(file) = self.files.get(&key) else { return };
         let name = format!("story_{}_{}.csv", LANGUAGES[key.0].folder, key.1);
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
-            self.status = Some(match std::fs::write(&path, csv_of(file)) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, csv_of(file)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -262,7 +262,7 @@ impl StoryPage {
 
     fn import(&mut self, key: (usize, usize)) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        let result = std::fs::read_to_string(&path).map_err(|error| error.to_string()).and_then(|text| match self.files.get_mut(&key) {
+        let result = gen6_core::csv_text::read_file(&path).and_then(|text| match self.files.get_mut(&key) {
             Some(file) => {
                 let mut copy = file.clone();
                 let changed = apply_csv(&mut copy, &text)?;

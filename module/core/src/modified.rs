@@ -27,12 +27,17 @@ use std::time::{Duration, Instant};
 /// How long a result is kept before it is computed again.
 const KEEP: Duration = Duration::from_millis(1500);
 
+/// The name of an entry, from the path of its file. The list of the files of the folder (`index.bin`) is not an entry.
+fn entry_name(path: &str) -> Option<&str> {
+    path.rsplit('/').next()?.strip_suffix(".bin").filter(|name| *name != "index")
+}
+
 /// The names (without the folder and without `.bin`) of the files of a folder of the SD card that are not the same as
 /// the file of the game. `romfs` gives the bytes of the game for a name. A file that the game does not have is a change.
 pub fn changed_files(sd: &SdCard, folder: &str, romfs: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<String> {
     let mut found = Vec::new();
     for path in sd.files_in(folder) {
-        let Some(name) = path.rsplit('/').next().and_then(|file| file.strip_suffix(".bin")) else { continue };
+        let Some(name) = entry_name(&path) else { continue };
         let Some(bytes) = sd.read(&path) else { continue };
         if romfs(name).as_deref() != Some(bytes.as_slice()) {
             found.push(name.to_string());
@@ -44,9 +49,13 @@ pub fn changed_files(sd: &SdCard, folder: &str, romfs: &dyn Fn(&str) -> Option<V
 /// Removes the files of a folder of the SD card that are the same as the file of the game: they change nothing, and the
 /// entry is not a modified entry. Gives the number of removed files. `romfs` is as for [`changed_files`].
 pub fn remove_unchanged(sd: &SdCard, folder: &str, romfs: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<usize, String> {
+    sd.batch(|| remove_same_files(sd, folder, romfs))
+}
+
+fn remove_same_files(sd: &SdCard, folder: &str, romfs: &dyn Fn(&str) -> Option<Vec<u8>>) -> Result<usize, String> {
     let mut removed = 0;
     for path in sd.files_in(folder) {
-        let Some(name) = path.rsplit('/').next().and_then(|file| file.strip_suffix(".bin")) else { continue };
+        let Some(name) = entry_name(&path) else { continue };
         let Some(bytes) = sd.read(&path) else { continue };
         if romfs(name).as_deref() == Some(bytes.as_slice()) && sd.remove(&path)? {
             sd.mark_changed(&path)?;

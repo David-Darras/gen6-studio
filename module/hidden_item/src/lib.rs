@@ -184,7 +184,7 @@ impl HiddenItemPage {
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.tables.clone();
-                (true, "Saved. The game reads the hidden items when it starts.".to_string())
+                (true, "Saved. A game that runs reads the hidden items again by itself.".to_string())
             }
             Err(message) => (false, message),
         });

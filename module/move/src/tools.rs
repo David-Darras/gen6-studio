@@ -323,7 +323,7 @@ impl Move {
                 Part::Reactions => continue,
             };
             let path = folder.join(file);
-            if let Err(error) = std::fs::write(&path, &text) {
+            if let Err(error) = gen6_core::csv_text::write_file(&path, &text) {
                 result = Err(format!("{}: {error}", path.display()));
                 break;
             }
@@ -348,7 +348,7 @@ impl Move {
             if !self.tools.csv_parts[place] || !Path::new(&path).is_file() {
                 continue;
             }
-            let outcome = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display())).and_then(|text| self.import_one(*part, &text, sd));
+            let outcome = gen6_core::csv_text::read_file(&path).and_then(|text| sd.batch(|| self.import_one(*part, &text, sd)));
             match outcome {
                 Ok(count) => report.push(format!("{label} {count}")),
                 Err(message) => {

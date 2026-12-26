@@ -262,7 +262,7 @@ const MOTION_FILES: [(usize, bool); 2] = [(5, true), (6, false)];
 
 /// Does the work and writes everything on the SD card (the pack, the registry, the table and the model files of the plugin).
 pub fn run(sd_root: &str, dump_root: &str, request: &Request) -> Result<String, String> {
-    let sd = SdCard::open(sd_root)?;
+    let sd = SdCard::open_again(sd_root)?;
     let dump = Dump::open(dump_root)?;
     let mut library = Library::open(&sd)?;
     let message = match request {

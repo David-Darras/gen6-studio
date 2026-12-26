@@ -802,7 +802,7 @@ impl LevelingRate {
     fn export_csv(&mut self) {
         let Some(table) = &self.table else { return };
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).set_file_name("leveling_rates.csv").save_file() else { return };
-        self.status = Some(match std::fs::write(&path, csv::export(table, &self.added_rates())) {
+        self.status = Some(match gen6_core::csv_text::write_file(&path, csv::export(table, &self.added_rates())) {
             Ok(()) => (true, format!("Exported 100 levels to {}.", path.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
         });
@@ -817,7 +817,7 @@ impl LevelingRate {
     fn import_csv(&mut self, session: &Session) {
         let Some(sd) = &session.sd else { return };
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        let result = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display())).and_then(|text| self.import_text(&text, sd));
+        let result = gen6_core::csv_text::read_file(&path).and_then(|text| self.import_text(&text, sd));
         self.status = Some(match result {
             Ok(0) => (true, "The file matches the current tables: nothing to write.".to_string()),
             Ok(files) => (true, format!("Imported: {files} file(s) written on the SD card. The game loads them again by itself.")),

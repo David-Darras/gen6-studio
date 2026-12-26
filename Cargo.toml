@@ -93,9 +93,24 @@ opt-level = 3
 [profile.dev.package.gen6-stage]
 opt-level = 3
 
+# The import, the export and the packs convert and compress whole models.
+[profile.dev.package.gen6-modelport]
+opt-level = 3
+
+[profile.dev.package.gen6-pack]
+opt-level = 3
+
+# A build for the work of each day: only the parts that changed are compiled again.
 [profile.release]
+codegen-units = 16
+incremental = true
+
+# The build to give to the players: `cargo build --profile dist`. It is a little faster to run, and much slower to make.
+[profile.dist]
+inherits = "release"
 lto = "thin"
 codegen-units = 4
+incremental = false
 
 # egui-wgpu 0.29.1 (MIT OR Apache-2.0) with one change: it destroyed a texture before the frame that draws it was sent,
 # which stopped the program. See free_texture in vendor/egui-wgpu/src/renderer.rs. Remove this with a newer eframe.

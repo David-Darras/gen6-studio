@@ -105,6 +105,19 @@ pub fn folders() -> Vec<(String, usize)> {
     found
 }
 
+/// The folders of the data of the species, the moves and the items: they have a list too, but their files do not replace a file of the game.
+/// The plugin reads the list when the game starts. The number of a species has its form in the high 16 bits.
+pub const DATA_FOLDERS: &[&str] = &["species/data", "move/data", "item/data"];
+
+/// The number of a file of a folder with a list, from its name: `98.bin`, or `25_1.bin` for the form 1 of the species 25.
+fn file_number(name: &str) -> Option<u32> {
+    let stem = name.strip_suffix(".bin")?;
+    match stem.split_once('_') {
+        Some((species, form)) => Some(species.parse::<u16>().ok()? as u32 | (form.parse::<u16>().ok()? as u32) << 16),
+        None => stem.parse().ok(),
+    }
+}
+
 /// The folder with a list that a path is in, when it is.
 pub fn folder_of(relative: &str) -> Option<String> {
     let (folder, file) = relative.rsplit_once('/')?;
@@ -136,34 +149,54 @@ pub fn parse_index(bytes: &[u8]) -> Result<Vec<(u32, u32)>, String> {
 
 /// Writes the list of the files of a folder.
 pub fn write_index(sd: &SdCard, folder: &str) -> Result<(), String> {
+    let path = format!("{folder}/index.bin");
     let mut files: Vec<(u32, u32)> = Vec::new();
     for found in sd.files_in(folder) {
-        let Some(number) = found.rsplit('/').next().and_then(|name| name.strip_suffix(".bin")).and_then(|n| n.parse::<u32>().ok()) else { continue };
-        let size = sd.read(&found).map_or(0, |bytes| bytes.len() as u32);
+        let Some(number) = found.rsplit('/').next().and_then(file_number) else { continue };
+        // The size only: the files can be big.
+        let size = std::fs::metadata(sd.path(&found)?).map_or(0, |data| data.len() as u32);
         files.push((number, size));
     }
     // A folder without a file has no list.
     if files.is_empty() {
-        return sd.remove(&format!("{folder}/index.bin")).map(|_| ());
+        return sd.remove(&path).map(|_| ());
     }
     files.sort_unstable();
-    sd.write(&format!("{folder}/index.bin"), &index_bytes(&files)).map(|_| ())
+    let bytes = index_bytes(&files);
+    // The plugin reads the changed data by the paths: it needs this list only when the game starts.
+    if DATA_FOLDERS.contains(&folder) && sd.read(&path).is_some_and(|old| old == bytes) {
+        return Ok(());
+    }
+    sd.write(&path, &bytes).map(|_| ())
 }
 
-/// After a write or a removal: writes the list of the folder of the path, when it has one.
+/// The folder whose list a path changes.
+fn folder_to_list(relative: &str) -> Option<String> {
+    let data = relative.rsplit_once('/').filter(|(folder, file)| *file != "index.bin" && DATA_FOLDERS.contains(folder));
+    folder_of(relative).or_else(|| data.map(|(folder, _)| folder.to_string()))
+}
+
+/// After a write or a removal: writes the list of the folder of the path, when it has one. In a [`SdCard::batch`], its end writes it.
 pub fn update(sd: &SdCard, relative: &str) -> Result<(), String> {
-    match folder_of(relative) {
+    match folder_to_list(relative) {
+        Some(folder) if SdCard::keep_folder(&folder) => Ok(()),
         Some(folder) => write_index(sd, &folder),
+        None => Ok(()),
+    }
+}
+
+/// The same for a file that did not change: only a list that is not there is written.
+pub fn update_missing(sd: &SdCard, relative: &str) -> Result<(), String> {
+    match folder_to_list(relative) {
+        Some(folder) if sd.path(&format!("{folder}/index.bin"))?.exists() => Ok(()),
+        Some(_) => update(sd, relative),
         None => Ok(()),
     }
 }
 
 /// Removes all the files of a folder with a list, and the list.
 pub fn clear(sd: &SdCard, folder: &str) -> Result<(), String> {
-    for found in sd.files_in(folder) {
-        sd.remove(&found)?;
-    }
-    Ok(())
+    sd.batch(|| sd.files_in(folder).iter().try_for_each(|found| sd.remove(found).map(|_| ())))
 }
 
 #[cfg(test)]
@@ -180,6 +213,36 @@ mod test {
         assert_eq!(folder_of("layout/other/0.bin"), None);
         assert_eq!(folder_of("species/data/25_0.bin"), None);
         assert_eq!(folder_of("species/icon/index.bin"), None);
+    }
+
+    #[test]
+    fn many_files_write_their_list_and_the_notice_once() {
+        let outer = std::env::temp_dir().join(format!("gen6_file_batch_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outer);
+        std::fs::create_dir_all(&outer).unwrap();
+        let sd = SdCard::open(outer.to_str().unwrap()).unwrap();
+        sd.batch(|| {
+            for number in 0..300u32 {
+                let picture = format!("species/picture/{number}.bin");
+                sd.write(&picture, &number.to_le_bytes())?;
+                sd.mark_changed(&picture)?;
+                let data = format!("species/data/{number}_1.bin");
+                sd.write(&data, &[number as u8; 80])?;
+                sd.mark_changed(&data)?;
+            }
+            assert!(sd.read("species/picture/index.bin").is_none(), "the list waits for the end");
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(parse_index(&sd.read("species/picture/index.bin").unwrap()).unwrap().len(), 300);
+        let data = parse_index(&sd.read("species/data/index.bin").unwrap()).unwrap();
+        assert_eq!((data.len(), data[299]), (300, (299 | 1 << 16, 80)), "the plugin finds all the species, also after the 256 paths");
+        let (counter, paths) = sd.reload_state();
+        assert!(paths.iter().all(|path| path.starts_with("species/data/")), "the pictures do not take the places of the data");
+        // A file that is the same is not written, and the same work again keeps the lists.
+        sd.write("species/picture/4.bin", &4u32.to_le_bytes()).unwrap();
+        assert_eq!(sd.reload_state().0, counter);
+        let _ = std::fs::remove_dir_all(&outer);
     }
 
     #[test]

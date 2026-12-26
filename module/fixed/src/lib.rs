@@ -170,20 +170,22 @@ impl Tables {
     }
 }
 
-fn encounter_text(entries: &[Encounter]) -> String {
+/// The text of the table: all the lines for an export, or only the ones that are not of the game.
+fn encounter_text(entries: &[Encounter], all: bool) -> String {
     let mut text = String::from("# number,species,form,level,item,shiny,gender,ability,kind,background,ground,animation\n");
     for (at, (now, game)) in entries.iter().zip(game_encounters().iter()).enumerate() {
-        if now != game {
+        if all || now != game {
             text.push_str(&format!("{at},{},{},{},{},{},{},{},{},{},{},{}\n", now.species, now.form, now.level, now.item, now.shiny, now.gender, now.ability, now.kind, now.background, now.ground, now.animation));
         }
     }
     text
 }
 
-fn gift_text(entries: &[Gift]) -> String {
+/// The text of the table: all the lines for an export, or only the ones that are not of the game.
+fn gift_text(entries: &[Gift], all: bool) -> String {
     let mut text = String::from("# number,species,form,level,shiny,ability,nature,item,gender,egg_place,move,iv x6,contest x6\n");
     for (at, (now, game)) in entries.iter().zip(game_gifts().iter()).enumerate() {
-        if now != game {
+        if all || now != game {
             let iv: Vec<String> = now.iv.iter().map(i8::to_string).collect();
             let contest: Vec<String> = now.contest.iter().map(u8::to_string).collect();
             text.push_str(&format!("{at},{},{},{},{},{},{},{},{},{},{},{},{}\n", now.species, now.form, now.level, now.shiny, now.ability, now.nature, now.item, now.gender, now.egg_place, now.move_id, iv.join(","), contest.join(",")));
@@ -202,7 +204,9 @@ fn numbers(text: &str) -> Vec<Vec<i64>> {
 }
 
 /// Puts the lines of a file over the encounters of `entries`. A line with a wrong number of values or a value out of range is skipped.
-pub fn read_encounters(text: &str, entries: &mut [Encounter]) {
+/// Gives how many lines are good.
+pub fn read_encounters(text: &str, entries: &mut [Encounter]) -> usize {
+    let mut count = 0;
     for line in numbers(text) {
         let [at, species, form, level, item, shiny, gender, ability, kind, background, ground, animation] = line[..] else { continue };
         let fits = |value: i64, last: i64| (0..=last).contains(&value);
@@ -210,11 +214,14 @@ pub fn read_encounters(text: &str, entries: &mut [Encounter]) {
             continue;
         }
         entries[at as usize] = Encounter { species: species as u16, form: form as u8, level: level as u8, item: item as u16, shiny: shiny as u8, gender: gender as u8, ability: ability as u8, kind: kind as u8, background: background as u8, ground: ground as u8, animation: animation as u8 };
+        count += 1;
     }
+    count
 }
 
 /// Puts the lines of a file over the gifts of `entries`.
-pub fn read_gifts(text: &str, entries: &mut [Gift]) {
+pub fn read_gifts(text: &str, entries: &mut [Gift]) -> usize {
+    let mut count = 0;
     for line in numbers(text) {
         if line.len() != 23 {
             continue;
@@ -243,7 +250,9 @@ pub fn read_gifts(text: &str, entries: &mut [Gift]) {
             contest[k] = line[17 + k] as u8;
         }
         entries[line[0] as usize] = Gift { species: line[1] as u16, form: line[2] as u8, level: line[3] as u8, shiny: line[4] as u8, ability: line[5] as i8, nature: line[6] as i8, item: line[7] as i32, gender: line[8] as u8, egg_place: line[9] as u16, move_id: line[10] as u16, iv, contest };
+        count += 1;
     }
+    count
 }
 
 /// The tables as the SD card has them.
@@ -272,8 +281,8 @@ pub fn save(sd: &SdCard, tables: &Tables) -> Result<(), String> {
         }
         sd.mark_changed(path)
     };
-    put(ENCOUNTER_PATH, (tables.encounters != game.encounters).then(|| encounter_text(&tables.encounters)))?;
-    put(GIFT_PATH, (tables.gifts != game.gifts).then(|| gift_text(&tables.gifts)))
+    put(ENCOUNTER_PATH, (tables.encounters != game.encounters).then(|| encounter_text(&tables.encounters, false)))?;
+    put(GIFT_PATH, (tables.gifts != game.gifts).then(|| gift_text(&tables.gifts, false)))
 }
 
 /// The key of a gift in the menu: the static encounters come first.
@@ -344,7 +353,7 @@ impl FixedPage {
         self.status = Some(match save(sd, &self.tables) {
             Ok(()) => {
                 self.saved = self.tables.clone();
-                (true, "Saved. The game reads the tables when it starts.".to_string())
+                (true, "Saved. A game that runs reads the tables when it loads a map.".to_string())
             }
             Err(message) => (false, message),
         });
@@ -352,9 +361,9 @@ impl FixedPage {
 
     fn export(&mut self) {
         let key = self.selected as usize;
-        let (name, text) = if key < encounter_count() { ("static_encounters.csv", encounter_text(&self.tables.encounters)) } else { ("static_gifts.csv", gift_text(&self.tables.gifts)) };
+        let (name, text) = if key < encounter_count() { ("static_encounters.csv", encounter_text(&self.tables.encounters, true)) } else { ("static_gifts.csv", gift_text(&self.tables.gifts, true)) };
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
-            self.status = Some(match std::fs::write(&path, text) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -363,15 +372,13 @@ impl FixedPage {
 
     fn import(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                // The lines that have 12 numbers are encounters, the ones that have 23 are gifts.
-                read_encounters(&text, &mut self.tables.encounters);
-                read_gifts(&text, &mut self.tables.gifts);
-                self.status = Some((true, "Read.".to_string()));
-            }
-            Err(error) => self.status = Some((false, error.to_string())),
-        }
+        // The lines that have 12 numbers are encounters, the ones that have 23 are gifts.
+        let read = gen6_core::csv_text::read_file(&path).map(|text| read_encounters(&text, &mut self.tables.encounters) + read_gifts(&text, &mut self.tables.gifts));
+        self.status = Some(match read {
+            Ok(0) => (false, "The file has no line of a static encounter or of a gift.".to_string()),
+            Ok(count) => (true, format!("{count} lines were read.")),
+            Err(error) => (false, error),
+        });
     }
 
     fn bar(&mut self, ui: &mut egui::Ui) {
@@ -713,6 +720,21 @@ mod test {
         // A table of the game removes its file.
         save(&sd, &Tables::game()).unwrap();
         assert!(sd.read(ENCOUNTER_PATH).is_none() && sd.read(GIFT_PATH).is_none());
+    }
+
+    #[test]
+    fn an_export_gives_all_the_lines_back() {
+        let mut tables = Tables::game();
+        tables.encounters[0].species = 263;
+        tables.gifts[1].iv = [31, 31, -1, -1, 0, 0];
+        // Over tables with other changes: the file wins for each line.
+        let mut other = Tables::game();
+        other.encounters[4].level = 99;
+        other.gifts[2].item = 50;
+        assert_eq!(read_encounters(&encounter_text(&tables.encounters, true), &mut other.encounters), encounter_count());
+        assert_eq!(read_gifts(&gift_text(&tables.gifts, true), &mut other.gifts), gift_count());
+        assert_eq!(other, tables);
+        assert_eq!(read_encounters("name,power\n1,2\n", &mut other.encounters), 0, "a file of another page");
     }
 
     #[test]

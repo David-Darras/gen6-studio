@@ -127,7 +127,7 @@ impl MaisonPage {
             (format!("maison_sets_{}.csv", POOLS[self.pool].to_lowercase()), data.sets_text(self.pool))
         };
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
-            self.status = Some(match std::fs::write(&path, text) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -138,12 +138,12 @@ impl MaisonPage {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let (tab, rank, pool) = (self.tab, self.rank, self.pool);
         let Some(data) = &mut self.data else { return };
-        match std::fs::read_to_string(&path) {
+        match gen6_core::csv_text::read_file(&path) {
             Ok(text) => {
                 let read = if tab == 0 { data.read_trainers(rank, &text) } else { data.read_sets(pool, &text) };
                 self.status = Some((read > 0, format!("{read} lines were read.")));
             }
-            Err(error) => self.status = Some((false, error.to_string())),
+            Err(error) => self.status = Some((false, error)),
         }
     }
 

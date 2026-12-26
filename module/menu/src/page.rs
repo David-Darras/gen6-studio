@@ -291,7 +291,7 @@ mod test {
             known.extend(line.split('|').map(str::to_string));
         }
         let mut missing = std::collections::BTreeSet::new();
-        let folder = std::path::Path::new(&plugin).join("lib/src/ui/page");
+        let folder = std::path::Path::new(&plugin).join("overlay/src/page");
         for file in std::fs::read_dir(folder).unwrap().flatten() {
             let text = std::fs::read_to_string(file.path()).unwrap_or_default();
             let mut rest = text.as_str();
@@ -368,7 +368,7 @@ mod test {
         frame(&mut page, Default::default());
         assert!(page.nodes.len() > 100, "the list of the studio is read");
         assert!(!page.unsaved(), "the page changes nothing by itself");
-        // The boxes of the list are in the same order as the lines: the page Cheats is one of them.
+        // The boxes of the list are in the same order as the lines: the page Gameplay is one of them.
         let list = |ctx: &egui::Context| ctx.data(|d| d.get_temp::<Vec<widget::FocusableWidget>>(egui::Id::new("gen6_focusable_widgets"))).unwrap_or_default();
         let mut hidden_by_key = false;
         let mut seen = 0;
@@ -383,12 +383,12 @@ mod test {
             frame(&mut page, Default::default());
             let key = egui::RawInput { events: vec![egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat: false, modifiers: Default::default() }], ..Default::default() };
             frame(&mut page, key);
-            if page.setup.is_hidden("Cheats") {
+            if page.setup.is_hidden("Gameplay") {
                 hidden_by_key = true;
                 break;
             }
         }
-        assert!(hidden_by_key, "no box hides the page Cheats ({seen} widgets): {:?}", page.setup);
+        assert!(hidden_by_key, "no box hides the page Gameplay ({seen} widgets): {:?}", page.setup);
         frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(page.setup.hidden.is_empty(), "undone: {:?}", page.setup);
         page.setup.set_hidden("Overworld > Teleport", true);

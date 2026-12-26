@@ -124,7 +124,7 @@ impl BerryTreePage {
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.trees.clone();
-                (true, "Saved. The game reads the Berry trees when it starts. A save that exists keeps its trees.".to_string())
+                (true, "Saved. A game that runs reads the Berry trees again by itself. A save that exists keeps its trees.".to_string())
             }
             Err(message) => (false, message),
         });

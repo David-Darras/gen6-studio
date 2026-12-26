@@ -212,8 +212,8 @@ impl StatusPage {
             gen6_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
                 let last = if self.custom.is_some() { custom::ICON } else { COUNT };
                 let failed: Vec<String> = (1..=last).filter_map(|n| self.icons.export(n, self.language, &folder.join(Self::file_name(n))).err()).collect();
-                let written = std::fs::write(folder.join("reaction.csv"), self.reactions.to_csv()).map_err(|e| e.to_string()).and_then(|_| match &self.custom {
-                    Some(custom) => std::fs::write(folder.join("custom.csv"), custom.to_csv()).map_err(|e| e.to_string()),
+                let written = gen6_core::csv_text::write_file(folder.join("reaction.csv"), self.reactions.to_csv()).map_err(|e| e.to_string()).and_then(|_| match &self.custom {
+                    Some(custom) => gen6_core::csv_text::write_file(folder.join("custom.csv"), custom.to_csv()).map_err(|e| e.to_string()),
                     None => Ok(()),
                 });
                 match (failed.first(), written) {
@@ -251,7 +251,7 @@ impl StatusPage {
         let result = if all {
             gen6_ui::dialog::FileDialog::new().pick_folder().map(|folder| {
                 let mut done = 0;
-                if let Ok(text) = std::fs::read_to_string(folder.join("custom.csv")) {
+                if let Ok(text) = gen6_core::csv_text::read_file(folder.join("custom.csv")) {
                     match Custom::from_csv(&text) {
                         Ok(custom) => {
                             self.custom = Some(custom);
@@ -270,7 +270,7 @@ impl StatusPage {
                         done += 1;
                     }
                 }
-                if let Ok(text) = std::fs::read_to_string(folder.join("reaction.csv")) {
+                if let Ok(text) = gen6_core::csv_text::read_file(folder.join("reaction.csv")) {
                     match Reactions::from_csv(&text) {
                         Ok(reactions) => {
                             self.reactions = reactions;

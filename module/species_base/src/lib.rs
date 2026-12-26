@@ -294,7 +294,7 @@ struct IconSource {
     files: std::collections::BTreeMap<(usize, usize), u16>,
     /// The bytes of the table and the time of the folder: when they change, the textures are made again.
     stamp: (Vec<u8>, Option<std::time::SystemTime>),
-    checked: Option<std::time::Instant>,
+    checked: Option<(std::time::Instant, u64)>,
     /// Grows each time that the table or the folder changed.
     generation: u32,
 }
@@ -305,15 +305,16 @@ static ICON_SOURCE: std::sync::Mutex<Option<IconSource>> = std::sync::Mutex::new
 const UNKNOWN_ICON_FILE: usize = 0;
 
 /// Reads the table of the icons of the packs (`species/icon_map.bin`) when it changed, and finds the folder of the icon files of the SD
-/// card. It looks once each second and a half at most. The textures of the icons are made again when something changed.
+/// card. It looks when the studio wrote a file or opened another card, else once each second and a half at most. The textures of the icons are made again when something changed.
 pub fn refresh_icons(sd: Option<&gen6_core::SdCard>) {
     let Ok(mut guard) = ICON_SOURCE.lock() else { return };
     let source = guard.get_or_insert_with(|| IconSource { folder: None, files: Default::default(), stamp: (Vec::new(), None), checked: None, generation: 0 });
-    if source.checked.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(1500)) {
+    let folder = sd.and_then(|sd| sd.path("species/icon").ok());
+    let changes = gen6_core::change_count();
+    if source.folder == folder && source.checked.is_some_and(|(at, seen)| seen == changes && at.elapsed() < std::time::Duration::from_millis(1500)) {
         return;
     }
-    source.checked = Some(std::time::Instant::now());
-    let folder = sd.and_then(|sd| sd.path("species/icon").ok());
+    source.checked = Some((std::time::Instant::now(), changes));
     let bytes = sd.and_then(|sd| sd.read(gen6_pack::library::ICON_MAP_PATH)).unwrap_or_default();
     // A file that is written again does not change the date of its folder: the list of the files is written at each change.
     let date = |path: &std::path::Path| std::fs::metadata(path).ok().and_then(|m| m.modified().ok());

@@ -160,12 +160,7 @@ pub fn reset(sd: &SdCard, scope: Scope, parts: &[Part], species: usize, form: us
         Scope::Species => (0..csv::form_count(library.species, species)).collect(),
         Scope::All => Vec::new(),
     };
-    let remove = |paths: Vec<String>| -> Result<(), String> {
-        for path in paths {
-            sd.remove(&path)?;
-        }
-        Ok(())
-    };
+    let remove = |paths: Vec<String>| sd.batch(|| paths.iter().try_for_each(|path| sd.remove(path).map(|_| ())));
     for part in parts {
         match (part, scope) {
             (Part::Data, Scope::All) => {
@@ -581,7 +576,7 @@ impl Species {
                 break;
             };
             let path = folder.join(file);
-            if let Err(error) = std::fs::write(&path, &text) {
+            if let Err(error) = gen6_core::csv_text::write_file(&path, &text) {
                 result = Err(format!("{}: {error}", path.display()));
                 break;
             }
@@ -606,7 +601,7 @@ impl Species {
             if !self.tools.csv_parts[place] || !Path::new(&path).is_file() {
                 continue;
             }
-            let outcome = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display())).and_then(|text| self.import_one(*part, &text, sd));
+            let outcome = gen6_core::csv_text::read_file(&path).and_then(|text| sd.batch(|| self.import_one(*part, &text, sd)));
             match outcome {
                 Ok(count) => report.push(format!("{label} {count}")),
                 Err(message) => {

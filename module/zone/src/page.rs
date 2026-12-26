@@ -310,7 +310,7 @@ impl ZonePage {
     fn export(&mut self, sd: Option<&SdCard>) {
         let Some(store) = &self.store else { return };
         let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Export the settings of all the maps").set_file_name("maps.csv").add_filter("CSV", &["csv"]).save_file() else { return };
-        let result = store.to_csv(sd).and_then(|csv| std::fs::write(&path, csv).map_err(|e| e.to_string()));
+        let result = store.to_csv(sd).and_then(|csv| gen6_core::csv_text::write_file(&path, csv).map_err(|e| e.to_string()));
         self.status = Some(match result {
             Ok(()) => (true, format!("Exported to {}.", path.display())),
             Err(message) => (false, format!("{}: {message}", path.display())),
@@ -320,7 +320,7 @@ impl ZonePage {
     fn import(&mut self, sd: &SdCard) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().set_title("Import settings of maps").add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(store) = &self.store else { return };
-        let result = std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display())).and_then(|csv| store.import_csv(sd, &csv));
+        let result = gen6_core::csv_text::read_file(&path).and_then(|csv| store.import_csv(sd, &csv));
         match result {
             Ok(count) => {
                 self.refresh_changed(Some(sd));

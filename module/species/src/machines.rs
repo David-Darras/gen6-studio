@@ -70,22 +70,45 @@ pub fn moves_text(moves: &[u16; ALL]) -> String {
     text
 }
 
+/// The text of all the machines, for the export.
+pub fn all_moves_text(moves: &[u16; ALL]) -> String {
+    moves.iter().enumerate().fold(String::from("# machine,move\n"), |text, (bit, id)| text + &format!("{},{id}\n", bit + 1))
+}
+
+/// Reads a file that the user chose: an error when it has no line of a machine. A machine that the file does not name keeps its move.
+pub fn import_moves(text: &str, moves: &[u16; ALL]) -> Result<([u16; ALL], usize), String> {
+    let mut moves = *moves;
+    let count = put_moves(text, &mut moves);
+    if count == 0 {
+        return Err("The file has no line with a machine and its move.".into());
+    }
+    Ok((moves, count))
+}
+
 /// The moves that a text gives: a machine that the text does not name keeps the move of the game. A bad line is skipped.
 pub fn read_moves(text: &str) -> [u16; ALL] {
     let mut moves = game_moves();
+    put_moves(text, &mut moves);
+    moves
+}
+
+/// Puts the lines of a text over the moves. Gives how many lines are good: a line has two numbers.
+fn put_moves(text: &str, moves: &mut [u16; ALL]) -> usize {
+    let mut count = 0;
     for line in text.lines() {
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
         let mut part = line.split(',').map(|word| word.trim().parse::<u32>());
-        if let (Some(Ok(number)), Some(Ok(id))) = (part.next(), part.next()) {
+        if let (Some(Ok(number)), Some(Ok(id)), None) = (part.next(), part.next(), part.next()) {
             if (1..=ALL as u32).contains(&number) && (1..=u16::MAX as u32).contains(&id) {
                 moves[number as usize - 1] = id as u16;
+                count += 1;
             }
         }
     }
-    moves
+    count
 }
 
 /// The moves of the machines as the SD card has them.

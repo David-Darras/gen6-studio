@@ -243,7 +243,7 @@ impl Ability {
         let romfs = |language: usize, file: usize| text.romfs(language, file);
         let csv = texts::export(&texts::Library { sd: session.sd.as_ref(), romfs: &romfs });
         let path = folder.join("ability_texts.csv");
-        self.status = Some(match std::fs::write(&path, csv) {
+        self.status = Some(match gen6_core::csv_text::write_file(&path, csv) {
             Ok(()) => (true, format!("Exported ability_texts.csv for all the abilities to {}.", folder.display())),
             Err(error) => (false, format!("{}: {error}", path.display())),
         });
@@ -261,7 +261,7 @@ impl Ability {
         let backup = snapshot(sd, format!("Import of ability_texts.csv from {}", folder.display()));
         let text = &self.texts;
         let romfs = |language: usize, file: usize| text.romfs(language, file);
-        let result = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display())).and_then(|text| texts::parse(&text)).and_then(|rows| texts::apply(&rows, &texts::Library { sd: Some(sd), romfs: &romfs }, sd));
+        let result = gen6_core::csv_text::read_file(&path).and_then(|text| texts::parse(&text)).and_then(|rows| texts::apply(&rows, &texts::Library { sd: Some(sd), romfs: &romfs }, sd));
         match result {
             Ok(count) => {
                 let done = format!("Imported ability_texts.csv ({count} files).");

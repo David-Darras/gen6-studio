@@ -116,6 +116,115 @@ const COPIES_MARK: &str = "copies";
 /// The most models that are converted at the same time.
 const MOST_THREADS: usize = 8;
 
+/// Runs `work` for each item with some threads, and gives the results in the order of the items. The first error stops the work. Each
+/// thread has its own `State` (for example its open files).
+fn in_parallel<T: Sync, R: Send, State: Default>(items: &[T], work: impl Fn(&mut State, &T) -> Result<R, String> + Sync) -> Result<Vec<R>, String> {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(MOST_THREADS).min(items.len());
+    let (next, is_stopped) = (AtomicUsize::new(0), AtomicBool::new(false));
+    let run = || -> Result<Vec<(usize, R)>, String> {
+        let mut state = State::default();
+        let mut done = Vec::new();
+        while !is_stopped.load(Ordering::Relaxed) {
+            let place = next.fetch_add(1, Ordering::Relaxed);
+            let Some(item) = items.get(place) else { break };
+            match work(&mut state, item) {
+                Ok(result) => done.push((place, result)),
+                Err(message) => {
+                    is_stopped.store(true, Ordering::Relaxed);
+                    return Err(message);
+                }
+            }
+        }
+        Ok(done)
+    };
+    let parts = std::thread::scope(|scope| {
+        let workers: Vec<_> = (0..threads).map(|_| scope.spawn(run)).collect();
+        workers.into_iter().map(|worker| worker.join().map_err(|_| "A part of the work stopped without an answer.".to_string())?).collect::<Vec<_>>()
+    });
+    let mut all: Vec<(usize, R)> = parts.into_iter().collect::<Result<Vec<_>, String>>()?.into_iter().flatten().collect();
+    all.sort_unstable_by_key(|(place, _)| *place);
+    Ok(all.into_iter().map(|(_, result)| result).collect())
+}
+
+/// The files of the models in the folder of the SD card, while [`Library::write_models`] writes them. A file that has the right bytes
+/// already is not written again: most of the models stay the same when the user adds one pack.
+struct ModelFolder {
+    folder: std::path::PathBuf,
+    /// The number and the size of each file of this write.
+    sizes: std::sync::Mutex<std::collections::BTreeMap<u32, u32>>,
+    /// The files of this write that have a copy without the choices of the user.
+    copies: std::collections::BTreeSet<u32>,
+}
+
+impl ModelFolder {
+    /// Opens the folder. The list goes away first: a write that stops in the middle must not leave a list of other files.
+    fn open(folder: &Path) -> Result<ModelFolder, String> {
+        std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+        for name in ["index.bin", COPIES_MARK] {
+            let path = folder.join(name);
+            if path.exists() {
+                std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        }
+        Ok(ModelFolder { folder: folder.to_path_buf(), sizes: Default::default(), copies: Default::default() })
+    }
+
+    /// Writes bytes in a file, after the bytes of `start`, when the file does not have them.
+    fn put(&self, name: &str, start: &[u8], bytes: &[u8]) -> Result<(), String> {
+        let path = self.folder.join(name);
+        let size = (start.len() + bytes.len()) as u64;
+        let is_same = std::fs::metadata(&path).is_ok_and(|data| data.len() == size) && std::fs::read(&path).is_ok_and(|old| old.starts_with(start) && &old[start.len()..] == bytes);
+        if is_same {
+            return Ok(());
+        }
+        gen6_core::write_whole(&path, [start, bytes].concat()).map_err(|e| format!("{}: {e}", path.display()))
+    }
+
+    /// Writes a file of a model. A file that is written again (a replaced model over the model of the game) keeps one entry in the list.
+    fn write(&self, id: usize, bytes: &[u8]) -> Result<(), String> {
+        self.put(&format!("{id}.pc"), &(bytes.len() as u32).to_le_bytes(), bytes)?;
+        self.sizes.lock().map_err(|_| "The list of the model files is lost.".to_string())?.insert(id as u32, bytes.len() as u32);
+        Ok(())
+    }
+
+    /// Keeps the bytes that a file has without the choices of the user.
+    fn write_copy(&mut self, id: usize, bytes: &[u8]) -> Result<(), String> {
+        self.copies.insert(id as u32);
+        self.put(&format!("{id}.base"), &[], bytes)
+    }
+
+    /// The bytes of a file that this write made. The other files of the folder are old.
+    fn read(&self, id: usize) -> Option<Vec<u8>> {
+        self.sizes.lock().ok()?.get(&(id as u32))?;
+        std::fs::read(self.folder.join(format!("{id}.pc"))).ok().filter(|raw| raw.len() > 4).map(|mut raw| raw.split_off(4))
+    }
+
+    /// Removes the files of the earlier writes, then writes the list of the models (`0.raw`) and the list of the files.
+    fn close(self, raw: &[u8]) -> Result<(), String> {
+        let sizes = self.sizes.lock().map_err(|_| "The list of the model files is lost.".to_string())?;
+        for entry in std::fs::read_dir(&self.folder).map_err(|e| format!("{}: {e}", self.folder.display()))?.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            let is_kept = match name.split_once('.') {
+                Some((id, "pc")) => id.parse().is_ok_and(|id| sizes.contains_key(&id)),
+                Some((id, "base")) => id.parse().is_ok_and(|id| self.copies.contains(&id)),
+                _ => name == "0.raw",
+            };
+            if !is_kept && entry.file_type().is_ok_and(|kind| kind.is_file()) {
+                std::fs::remove_file(entry.path()).map_err(|e| format!("{}: {e}", entry.path().display()))?;
+            }
+        }
+        let mut list = (sizes.len() as u32).to_le_bytes().to_vec();
+        for (id, size) in sizes.iter() {
+            list.extend_from_slice(&id.to_le_bytes());
+            list.extend_from_slice(&size.to_le_bytes());
+        }
+        self.put("0.raw", &[], raw)?;
+        self.put("index.bin", &[], &list)?;
+        gen6_core::write_whole(self.folder.join(COPIES_MARK), []).map_err(|e| format!("{COPIES_MARK}: {e}"))
+    }
+}
+
 /// The packs that are open while the models are written.
 #[derive(Default)]
 struct Readers<'a>(std::collections::HashMap<&'a str, crate::pack::ModelReader<'a>>);
@@ -368,6 +477,11 @@ impl ModelPicture {
     }
 }
 
+/// The painted pictures of a registry, with their pixels.
+fn pictures_of(registry: &Registry, sd: &SdCard) -> Vec<(ModelPicture, Vec<u8>)> {
+    registry.model_pictures.iter().filter_map(|picture| Some((picture.clone(), sd.read(&picture.path())?))).collect()
+}
+
 /// The registry and the packs that it names.
 #[derive(Clone, Debug, Default)]
 pub struct Library {
@@ -401,8 +515,15 @@ impl Library {
             }
             packs.push(Pack::open(&path).map_err(|e| format!("{}: {e}", installed.id))?);
         }
-        let pictures = registry.model_pictures.iter().filter_map(|picture| Some((picture.clone(), sd.read(&picture.path())?))).collect();
+        let pictures = pictures_of(&registry, sd);
         Ok(Library { registry, packs, pictures })
+    }
+
+    /// [`Library::open_choices`] with the pictures that the user painted.
+    pub fn open_pictures(sd: &SdCard) -> Result<Library, String> {
+        let library = Library::open_choices(sd)?;
+        let pictures = pictures_of(&library.registry, sd);
+        Ok(Library { pictures, ..library })
     }
 
     /// The choices of the user without the packs and the painted pictures: what a page needs to show its check boxes. The
@@ -1037,15 +1158,14 @@ impl Library {
     /// - `<file>.pc` has the size of the file (4 bytes) and its data, and `index.bin` lists the files (number and size,
     ///   sorted by number).
     ///
-    /// The folder is made again each time: the files that were there are removed. A model of a pack that was removed has
+    /// The files of an earlier write that are not needed any more are removed. A model of a pack that was removed has
     /// its slot but no files.
     pub fn write_models(&self, folder: &Path, dump: &Dump) -> Result<usize, String> {
-        let folder = folder.to_path_buf();
         let replacements: Vec<(&Pack, &ModelReplacement)> = self.packs.iter().filter(|p| self.is_active(&p.id)).flat_map(|p| p.replacements.iter().map(move |r| (p, r))).collect();
         if self.registry.models.is_empty() && self.registry.forms.iter().all(|f| f.slots == 0) && replacements.is_empty() && self.registry.idle_glow.is_empty() && self.registry.model_edits.is_empty() && self.registry.model_pictures.is_empty() {
             // Nothing is left to write: the files of an earlier write must not stay (the plugin would still load the old models).
             if folder.exists() {
-                std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+                std::fs::remove_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
             }
             return Ok(0);
         }
@@ -1069,24 +1189,8 @@ impl Library {
         list.truncate(per_slot);
         let older = if dump.game().is_x_y() { Some(OlderTemplates::read(&archive, &list)?) } else { None };
 
-        if folder.exists() {
-            std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        }
-        std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        let mut index: Vec<(u32, u32)> = Vec::new();
-        let mut write = |id: usize, bytes: &[u8]| -> Result<(), String> {
-            let mut data = (bytes.len() as u32).to_le_bytes().to_vec();
-            data.extend_from_slice(bytes);
-            let path = folder.join(format!("{id}.pc"));
-            gen6_core::write_whole(&path, data).map_err(|e| format!("{}: {e}", path.display()))?;
-            // A file that is written again (a replaced model over the model of the game) keeps one entry: the list of the plugin
-            // looks a file up by its number and must find the size of the file that is on the SD card.
-            match index.iter_mut().find(|entry| entry.0 == id as u32) {
-                Some(entry) => entry.1 = bytes.len() as u32,
-                None => index.push((id as u32, bytes.len() as u32)),
-            }
-            Ok(())
-        };
+        let mut files = ModelFolder::open(folder)?;
+        let write = |id: usize, bytes: &[u8]| files.write(id, bytes);
 
         // The blocks of the carriers, one after the other after the slots of the game.
         let mut block_start = [0usize; CARRIERS.len()];
@@ -1176,9 +1280,7 @@ impl Library {
             next += total;
         }
 
-        // The models of the packs, a few at a time: each one goes to the form of the game by its own thread (X and Y need a long
-        // conversion), and only a few models are in memory together.
-        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(MOST_THREADS);
+        // The models of the packs: some threads read, convert (long for X and Y) and write them, so only a few models are in memory together.
         let models: Vec<_> = self.registry.models.iter().enumerate().filter_map(|(index_in_registry, model)| {
             let pack = self.packs.iter().find(|p| p.id == model.pack && self.is_active(&p.id))?;
             Some((index_in_registry, pack, &model.name))
@@ -1188,24 +1290,12 @@ impl Library {
             // A model that the pack does not have any more (an imported model that was reset) keeps its slot, empty.
             names.entry(pack.id.as_str()).or_insert_with(|| pack.model_names().into_iter().map(Into::into).collect()).contains(name.as_str())
         }).collect();
-        for batch in models.chunks(threads) {
-            let mut read = Vec::with_capacity(batch.len());
-            for &(index_in_registry, pack, name) in batch {
-                read.push((index_in_registry, name, readers.read(pack, name)?));
-            }
-            let older = older.as_ref();
-            let converted = std::thread::scope(|scope| {
-                let workers: Vec<_> = read.into_iter().map(|(index_in_registry, name, files)| scope.spawn(move || for_game(files, older, name).map(|files| (index_in_registry, files)))).collect();
-                workers.into_iter().map(|worker| worker.join().map_err(|_| "A model could not be converted.".to_string())?).collect::<Result<Vec<_>, String>>()
-            })?;
-            for (index_in_registry, files) in converted {
-                let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
-                for (file, bytes) in files.iter().enumerate() {
-                    write(gen6_core::game::Game::model_file(block_start[carrier] + form) + file, &engine_ready(file, bytes))?;
-                }
-                written += 1;
-            }
-        }
+        written += in_parallel(&models, |readers: &mut Readers, &(index_in_registry, pack, name)| {
+            let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
+            let first = gen6_core::game::Game::model_file(block_start[carrier] + form);
+            for_game(readers.read(pack, name)?, older.as_ref(), name)?.iter().enumerate().try_for_each(|(file, bytes)| files.write(first + file, &engine_ready(file, bytes)))
+        })?
+        .len();
 
         // What the user chose for single models: each changed file keeps a copy of the file without the choices beside it, so that
         // `apply_model` can write one model again.
@@ -1215,33 +1305,19 @@ impl Library {
                 continue;
             }
             let model_first = gen6_core::game::Game::model_file(first + usize::from(slot));
-            let current = |id: usize| -> Option<Vec<u8>> {
-                match std::fs::read(folder.join(format!("{id}.pc"))) {
-                    Ok(raw) if raw.len() > 4 => Some(raw[4..].to_vec()),
-                    _ => game_file(&archive, id),
+            let changes = self.user_edits(species, slot, model_first, &|id| files.read(id).or_else(|| game_file(&archive, id)))?;
+            for (id, bytes) in changes {
+                if let Some(before) = files.read(id).or_else(|| game_file(&archive, id)) {
+                    files.write_copy(id, &before)?;
                 }
-            };
-            for (id, bytes) in self.user_edits(species, slot, model_first, &current)? {
-                if let Some(before) = current(id) {
-                    gen6_core::write_whole(&folder.join(format!("{id}.base")), before).map_err(|e| format!("The file {id}: {e}"))?;
-                }
-                write(id, &bytes)?;
+                files.write(id, &bytes)?;
             }
         }
 
-        index.sort_unstable();
-        let mut index_bytes = (index.len() as u32).to_le_bytes().to_vec();
-        for (id, size) in &index {
-            index_bytes.extend_from_slice(&id.to_le_bytes());
-            index_bytes.extend_from_slice(&size.to_le_bytes());
-        }
         list.extend_from_slice(&slot_entries);
         let mut raw = (list.len() as u32).to_le_bytes().to_vec();
         raw.extend_from_slice(&list);
-        for (name, bytes) in [("index.bin", index_bytes), ("0.raw", raw), (COPIES_MARK, Vec::new())] {
-            let path = folder.join(name);
-            gen6_core::write_whole(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-        }
+        files.close(&raw)?;
         Ok(written)
     }
 
@@ -1267,8 +1343,12 @@ impl Library {
     /// user wins over every other one. The files that an earlier call wrote and that no pack asks for now are removed (the list is in
     /// `species/icon_state.json`, on the computer). Returns the number of files that the packs ask for.
     pub fn write_icons(&self, sd: &SdCard) -> Result<usize, String> {
+        sd.batch(|| self.write_icons_now(sd))
+    }
+
+    fn write_icons_now(&self, sd: &SdCard) -> Result<usize, String> {
         let (files, map) = self.icon_choices();
-        let files: std::collections::BTreeMap<u16, Vec<u8>> = files.into_iter().map(|(file, png)| Ok((file, icon_file_bytes(png)?))).collect::<Result<_, String>>()?;
+        let files: std::collections::BTreeMap<u16, Vec<u8>> = in_parallel(&files.into_iter().collect::<Vec<_>>(), |_: &mut (), &(file, png)| Ok((file, icon_file_bytes(png)?)))?.into_iter().collect();
         let previous: Vec<u16> = sd.read(ICON_STATE_PATH).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         for old in previous {
             if !files.contains_key(&old) {
@@ -1364,6 +1444,10 @@ impl Library {
     /// are removed: the game has its own file again (the list is in `pack_files_state.json`, on the computer). A file that the
     /// Music or the Character page wrote is replaced by the file of a pack. Returns the number of files that the packs ask for.
     pub fn write_files(&self, sd: &SdCard) -> Result<usize, String> {
+        sd.batch(|| self.write_files_now(sd))
+    }
+
+    fn write_files_now(&self, sd: &SdCard) -> Result<usize, String> {
         use std::collections::BTreeMap;
         // The place on the SD card of each file, and the pack and the file that give it.
         let mut wanted: BTreeMap<String, (&crate::Pack, &crate::pack::PackFile)> = BTreeMap::new();
@@ -1415,8 +1499,12 @@ impl Library {
     /// an earlier call wrote and that no pack asks for now are removed: the game shows its own picture again (the list is in
     /// `item/icon_state.json`, on the computer). Returns the number of files that the packs ask for.
     pub fn write_item_icons(&self, sd: &SdCard) -> Result<usize, String> {
+        sd.batch(|| self.write_item_icons_now(sd))
+    }
+
+    fn write_item_icons_now(&self, sd: &SdCard) -> Result<usize, String> {
         use std::collections::BTreeMap;
-        let mut files: BTreeMap<u16, Vec<u8>> = BTreeMap::new();
+        let mut pictures: BTreeMap<u16, &Vec<u8>> = BTreeMap::new();
         for pack in &self.packs {
             if !self.is_active(&pack.id) {
                 continue;
@@ -1428,10 +1516,11 @@ impl Library {
                 let Some(png) = pack.item_icon_files.get(&icon.file) else { continue };
                 let file = if gen6_core::game::Game::current().is_x_y() { gen6_core::item_icons::x_y_file(icon.game_file) } else { Some(icon.game_file) };
                 if let Some(file) = file {
-                    files.insert(file, item_icon_file_bytes(png)?);
+                    pictures.insert(file, png);
                 }
             }
         }
+        let files: BTreeMap<u16, Vec<u8>> = in_parallel(&pictures.into_iter().collect::<Vec<_>>(), |_: &mut (), &(file, png)| Ok((file, item_icon_file_bytes(png)?)))?.into_iter().collect();
         let state_path = "item/icon_state.json";
         let previous: Vec<u16> = sd.read(state_path).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         for old in previous {
@@ -1712,6 +1801,10 @@ impl Library {
     /// plus the place of the species (the same place as the table). A cry that the user made for a species stays: only the cries that
     /// a pack gives are written, and the file of a species whose pack has no cry is not touched. Returns the number of files written.
     pub fn write_cries(&self, sd: &SdCard) -> Result<usize, String> {
+        sd.batch(|| self.write_cries_now(sd))
+    }
+
+    fn write_cries_now(&self, sd: &SdCard) -> Result<usize, String> {
         let mut written = 0;
         for pack in self.packs.iter().filter(|pack| self.is_active(&pack.id)) {
             for species in &pack.species {
@@ -1732,6 +1825,10 @@ impl Library {
     /// `FIRST_PICTURE_FILE` plus the place of the species, and the other colors `PICTURE_SHINY_OFFSET` files after. Returns the number
     /// of files written.
     pub fn write_pictures(&self, sd: &SdCard) -> Result<usize, String> {
+        sd.batch(|| self.write_pictures_now(sd))
+    }
+
+    fn write_pictures_now(&self, sd: &SdCard) -> Result<usize, String> {
         let mut written = 0;
         for pack in self.packs.iter().filter(|pack| self.is_active(&pack.id)) {
             for species in &pack.species {
@@ -1769,6 +1866,10 @@ impl Library {
     /// Writes everything: the registry, the packs and the table (see [`Library::save`]), the models (see
     /// [`Library::write_models`]) and the icons (see [`Library::write_icons`]).
     pub fn apply(&mut self, sd: &SdCard, dump: &Dump) -> Result<usize, String> {
+        sd.batch(|| self.apply_all(sd, dump))
+    }
+
+    fn apply_all(&mut self, sd: &SdCard, dump: &Dump) -> Result<usize, String> {
         self.save(sd)?;
         let models = self.write_models(&sd.models_folder(), dump)?;
         // The list of the models is written without the SD card object: the plugin must read it again.

@@ -875,7 +875,7 @@ pub fn rename_map(folder: &std::path::Path, map: usize, name: &str) -> Result<()
 fn english_place_name(arc_dir: &str, sd_dir: &str, line: usize) -> Option<String> {
     use gen6_core::text::{sd_path, TextFile, LANGUAGES};
     const ENGLISH: usize = 2;
-    let on_card = gen6_core::SdCard::open(sd_dir).ok().and_then(|sd| sd.read(&sd_path(ENGLISH, PLACE_NAMES)));
+    let on_card = gen6_core::SdCard::open_again(sd_dir).ok().and_then(|sd| sd.read(&sd_path(ENGLISH, PLACE_NAMES)));
     let bytes = on_card.or_else(|| {
         let dump = gen6_core::Dump::open(arc_dir).ok()?;
         let garc = gen6_core::Garc::open(&dump.archive(LANGUAGES[ENGLISH].archive)).ok()?;

@@ -593,6 +593,7 @@ mod test {
     /// A form that a pack adds has its own picture file, found from its icon in the table.
     #[test]
     fn a_form_of_a_pack_has_a_picture_file_of_its_own() {
+        let _alone = crate::ICON_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let folder = std::env::temp_dir().join(format!("gen6_form_picture_{}", std::process::id()));
         std::fs::create_dir_all(folder.join("species")).unwrap();
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();

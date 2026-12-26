@@ -424,9 +424,22 @@ impl App {
 
     /// Draws one page that is not open, out of sight, at each frame once the window is ready. Each page reads its files and
     /// makes its textures the first time that it is drawn, which takes a few seconds for the big ones: this way the wait
-    /// is at the start and the click on a page is quick.
+    /// is at the start and the click on a page is quick. It waits while the user does something: a big page stops the window for a moment.
     fn warm_up(&mut self, ctx: &egui::Context) {
         if self.frames < 12 || self.session.missing().is_some() {
+            return;
+        }
+        if self.warmed >= self.modules.len() {
+            return;
+        }
+        const QUIET: f64 = 1.0;
+        let last_input = egui::Id::new("last_input");
+        let (now, is_busy) = ctx.input(|i| (i.time, !i.events.is_empty() || i.pointer.any_down()));
+        if is_busy {
+            ctx.data_mut(|data| data.insert_temp(last_input, now));
+        }
+        if let Some(wait) = ctx.data(|data| data.get_temp::<f64>(last_input)).map(|last| last + QUIET - now).filter(|wait| *wait > 0.0) {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
             return;
         }
         if self.warmed == self.current {

@@ -705,8 +705,10 @@ impl Pack {
                 zip.write_all(bytes).map_err(|e| e.to_string())?;
             }
         }
+        // The files of a model and the PNG pictures do not shrink: they are stored.
+        let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(true);
         for (name, bytes) in &self.icon_files {
-            zip.start_file(format!("icons/{name}.png"), options).map_err(|e| e.to_string())?;
+            zip.start_file(format!("icons/{name}.png"), stored).map_err(|e| e.to_string())?;
             zip.write_all(bytes).map_err(|e| e.to_string())?;
         }
         for (name, bytes) in &self.picture_files {
@@ -718,7 +720,7 @@ impl Pack {
             zip.write_all(bytes).map_err(|e| e.to_string())?;
         }
         for (name, bytes) in &self.item_icon_files {
-            zip.start_file(format!("{ITEM_ICON_FOLDER}{name}.png"), options).map_err(|e| e.to_string())?;
+            zip.start_file(format!("{ITEM_ICON_FOLDER}{name}.png"), stored).map_err(|e| e.to_string())?;
             zip.write_all(bytes).map_err(|e| e.to_string())?;
         }
         for file in &self.files {

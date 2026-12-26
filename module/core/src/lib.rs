@@ -127,6 +127,10 @@ impl Session {
             // A folder of the update that is gone must not stop the dump of the game.
             let _ = dump.set_update(&update);
         }
+        // Each game has its own folder on the card.
+        if let Some(sd) = self.sd.take() {
+            self.sd = if sd.game() == dump.game() { Some(sd) } else { SdCard::open(&sd.root().to_string_lossy()).ok() };
+        }
         self.dump = Some(dump);
         self.save();
         Ok(())

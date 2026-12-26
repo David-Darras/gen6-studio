@@ -436,12 +436,14 @@ impl Battles {
         Ok(())
     }
 
+    /// The first line of the CSV text of a kind.
+    fn header(table: &Table) -> String {
+        table.fields.iter().fold(String::from("number"), |line, f| format!("{line},{} {}", f.group, f.name))
+    }
+
     /// The CSV text of a kind: one line for each record, one column for each field.
     pub fn text(&self, t: usize, table: &Table) -> String {
-        let mut out = String::from("number");
-        for f in &table.fields {
-            out += &format!(",{} {}", f.group, f.name);
-        }
+        let mut out = Self::header(table);
         out.push('\n');
         for (i, record) in self.records[t].iter().enumerate() {
             out += &i.to_string();
@@ -453,8 +455,12 @@ impl Battles {
         out
     }
 
-    /// Puts the lines of a CSV text over the records of a kind. A line that is not right is left out. Gives how many were read.
+    /// Puts the lines of a CSV text over the records of a kind. A line that is not right is left out. Gives how many were read:
+    /// none when the text is the one of another kind.
     pub fn read(&mut self, t: usize, table: &Table, text: &str) -> usize {
+        if text.lines().next().map(str::trim) != Some(Self::header(table).as_str()) {
+            return 0;
+        }
         let mut read = 0;
         for line in text.lines().skip(1) {
             let cells: Vec<&str> = line.split(',').map(str::trim).collect();
@@ -517,6 +523,10 @@ mod tests {
         assert_eq!(a.read(0, &tables[0], &text), 3);
         assert_eq!(a, before);
         assert_eq!(a.read(0, &tables[0], "number\n9,1,2\n"), 0);
+        // The text of another kind changes nothing.
+        let other = a.text(1, &tables[1]);
+        assert_eq!(a.read(0, &tables[0], &other), 0);
+        assert_eq!(a, before);
     }
 
     /// With the dump (GEN6_DUMP): the twelve archives are read, and the fields that the game uses have numbers that make sense.

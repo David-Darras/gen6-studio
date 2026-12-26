@@ -106,8 +106,13 @@ pub fn decompress(bytes: &[u8]) -> Result<Vec<u8>, String> {
             if distance > out.len() {
                 return Err("A copy in the compressed data points before the start.".into());
             }
-            for _ in 0..count.min(length - out.len()) {
-                out.push(out[out.len() - distance]);
+            // A copy that is longer than its distance repeats the bytes that it writes: each turn has more bytes to copy at once.
+            let start = out.len() - distance;
+            let mut left = count.min(length - out.len());
+            while left > 0 {
+                let part = left.min(out.len() - start);
+                out.extend_from_within(start..start + part);
+                left -= part;
             }
         }
     }
@@ -119,6 +124,9 @@ const LZ11_MAX_COPY: usize = 0x110;
 
 /// The farthest place that a copy can read from.
 const LZ11_WINDOW: usize = 4096;
+
+/// The most places that the search of a copy looks at: data with many equal parts takes too long without a limit.
+const LZ11_MAX_TRIES: usize = 512;
 
 /// For each place of `data`, the longest copy of what comes next from the bytes before it, as its length and its distance (the
 /// nearest one for this length). The length is 0 when there is no copy of 3 bytes or more.
@@ -134,7 +142,9 @@ fn longest_copies(data: &[u8]) -> Vec<(u16, u16)> {
         let longest = LZ11_MAX_COPY.min(data.len() - at);
         let (mut best_length, mut best_distance) = (2, 0);
         let mut start = first[key];
-        while start != NONE && at - start <= LZ11_WINDOW {
+        let mut tries = 0;
+        while start != NONE && at - start <= LZ11_WINDOW && tries < LZ11_MAX_TRIES {
+            tries += 1;
             // Only a copy that is longer than the best one counts, so its byte after the best length is looked at first.
             if data[start + best_length] == data[at + best_length] {
                 // A copy can read bytes that it writes itself, so it can repeat a short pattern.

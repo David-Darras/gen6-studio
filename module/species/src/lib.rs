@@ -83,8 +83,12 @@ pub use extras::{is_species, max_species, species_ids, species_name};
 pub use names::{is_unused_rate, LEVELING_RATE, SPECIES};
 pub use gen6_species_base::{rate_names, set_rate_name};
 pub use learners::{machine_learners, move_learners, Learners, WAYS as LEARNING_WAYS};
-pub use machines::{load_moves as load_machine_moves, machine_name, moves_text as machine_moves_text, set_moves as set_machine_moves, read_moves as read_machine_moves, game_moves as game_machine_moves, tutor_slot, ALL as MACHINE_ALL, MACHINE_COUNT, PATH as MACHINE_PATH, TM_COUNT};
+pub use machines::{load_moves as load_machine_moves, machine_name, moves_text as machine_moves_text, all_moves_text as all_machine_moves_text, import_moves as import_machine_moves, set_moves as set_machine_moves, read_moves as read_machine_moves, game_moves as game_machine_moves, tutor_slot, ALL as MACHINE_ALL, MACHINE_COUNT, PATH as MACHINE_PATH, TM_COUNT};
 pub use table::SpeciesTable;
+
+/// The tests of the icons run one at a time: the program looks at the icons of one card only.
+#[cfg(test)]
+static ICON_TEST: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// A GLB file of a model of the game that is a plain BCH with its textures (the models of the trainers): the skeleton, the meshes and
 /// the pictures, in the rest pose.
@@ -3224,6 +3228,7 @@ mod test {
     /// The icon of a Pokémon that the page already shows is made again when its file changes on the SD card.
     #[test]
     fn an_icon_that_changes_on_the_card_is_made_again() {
+        let _alone = crate::ICON_TEST.lock().unwrap_or_else(|e| e.into_inner());
         let folder = std::env::temp_dir().join(format!("gen6_species_icon_cache_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
@@ -3240,8 +3245,6 @@ mod test {
         let first = icon();
         assert_eq!(icon(), first, "the picture is kept");
         write([0, 0, 255, 255]);
-        // The card is looked at once each second and a half at most.
-        std::thread::sleep(std::time::Duration::from_millis(1600));
         assert_ne!(icon(), first, "the picture is made again");
         let _ = std::fs::remove_dir_all(&folder);
     }

@@ -130,15 +130,11 @@ impl Packs {
     /// Starts an action in a thread.
     fn start(&mut self, session: &Session, action: Action) {
         let (Some(sd), Some(dump)) = (session.sd.as_ref(), session.dump.as_ref()) else { return };
-        let (sd_root, dump_root) = (sd.root().to_string_lossy().to_string(), dump.root().to_string_lossy().to_string());
+        let (sd, dump) = (sd.clone(), dump.clone());
         let library = self.library.clone();
         let (sender, receiver) = channel();
         std::thread::spawn(move || {
-            let outcome = match (SdCard::open(&sd_root), Dump::open(&dump_root)) {
-                (Ok(sd), Ok(dump)) => run_action(library, &sd, &dump, &action),
-                (Err(message), _) | (_, Err(message)) => (library, (false, message)),
-            };
-            let _ = sender.send(outcome);
+            let _ = sender.send(run_action(library, &sd, &dump, &action));
         });
         self.job = Some(Job { receiver });
         self.status = None;

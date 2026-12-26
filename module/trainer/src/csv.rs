@@ -149,7 +149,7 @@ pub fn write(store: &mut Store, sd: &SdCard, imported: Imported) -> Result<usize
 }
 
 fn read(folder: &Path, name: &str) -> Result<String, String> {
-    std::fs::read_to_string(folder.join(name)).map_err(|e| format!("{}: {e}", folder.join(name).display()))
+    gen6_core::csv_text::read_file(folder.join(name))
 }
 
 

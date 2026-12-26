@@ -135,17 +135,17 @@ impl FusionPage {
 
     /// Starts what is missing for the choice of the user. One work of each kind runs at a time.
     fn start_work(&mut self, ctx: &egui::Context, dump: &Dump) {
-        let root = dump.root().to_string_lossy().to_string();
         let parts = self.recipe.parts;
         let known = self.branches.as_ref().is_some_and(|b| b.0 == parts);
         if !known && self.branches_job.is_none() {
-            let root = root.clone();
-            self.branches_job = Some(Job::start(ctx, parts, move |species| make::branches(&Dump::open(&root)?, species)));
+            let dump = dump.clone();
+            self.branches_job = Some(Job::start(ctx, parts, move |species| make::branches(&dump, species)));
         }
         let changed = self.model.as_ref().is_none_or(|m| m.0 != self.recipe);
         // The bars wait for the end of a drag.
         if known && changed && !self.recipe.settings.parts.is_empty() && self.model_job.is_none() && !ctx.input(|i| i.pointer.primary_down()) {
-            self.model_job = Some(Job::start(ctx, self.recipe.clone(), move |recipe| make::build(&Dump::open(&root)?, &recipe)));
+            let dump = dump.clone();
+            self.model_job = Some(Job::start(ctx, self.recipe.clone(), move |recipe| make::build(&dump, &recipe)));
         }
         let pair = (self.recipe.body, self.recipe.parts);
         if self.sheet.as_ref().is_none_or(|s| s.0 != pair) && self.sheet_job.is_none() {

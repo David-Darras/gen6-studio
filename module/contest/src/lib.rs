@@ -110,7 +110,7 @@ impl ContestPage {
         let table = &self.tables[self.tab];
         let name = format!("contest_{}.csv", table.name.to_lowercase().replace(' ', "_"));
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
-            self.status = Some(match std::fs::write(&path, data.text(self.tab, table)) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, data.text(self.tab, table)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -120,12 +120,12 @@ impl ContestPage {
     fn import(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
         let Some(data) = &mut self.data else { return };
-        match std::fs::read_to_string(&path) {
+        match gen6_core::csv_text::read_file(&path) {
             Ok(text) => {
                 let read = data.read(self.tab, &self.tables[self.tab], &text);
-                self.status = Some((read > 0, format!("{read} lines were read.")));
+                self.status = Some(if read > 0 { (true, format!("{read} lines were read.")) } else { (false, "This is not a CSV file of the table that is open.".to_string()) });
             }
-            Err(error) => self.status = Some((false, error.to_string())),
+            Err(error) => self.status = Some((false, error)),
         }
     }
 

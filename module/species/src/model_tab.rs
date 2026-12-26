@@ -1236,7 +1236,7 @@ impl ModelTab {
 
     /// True when the registry of the packs keeps the glow of a model on.
     fn glow_is_on(&self, species: u16, slot: u8) -> bool {
-        let Some(sd) = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()) else { return false };
+        let Some(sd) = self.sd_root.as_deref().and_then(|root| SdCard::open_again(root).ok()) else { return false };
         gen6_pack::Library::open_choices(&sd).map_or(false, |library| library.glow_on(species, slot))
     }
 
@@ -1336,7 +1336,7 @@ impl ModelTab {
                 Some((gen6_core::model_settings::ModelNumbers::parse(parts.first()?).ok()?, gen6_core::model_settings::parse_changes(parts.get(1)?).ok()?))
             });
             let Some(original) = original else { return };
-            let edit = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| gen6_pack::Library::open_choices(&sd).ok()).and_then(|library| library.model_edit(number, slot).cloned());
+            let edit = self.sd_root.as_deref().and_then(|root| SdCard::open_again(root).ok()).and_then(|sd| gen6_pack::Library::open_choices(&sd).ok()).and_then(|library| library.model_edit(number, slot).cloned());
             let shadow = self.loaded.as_ref().and_then(|loaded| loaded.base_gpu.iter().flatten().find_map(|gpu| gpu.shadow()));
             let card = SettingsCard::new((number, slot), original, shadow, edit.as_ref());
             self.settings = Some(card);
@@ -1406,14 +1406,14 @@ impl ModelTab {
             return;
         }
         let Some(root) = self.sd_root.clone() else { return };
-        let text = gen6_core::SdCard::open(&root).ok().and_then(|sd| sd.read(egg_design::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
+        let text = gen6_core::SdCard::open_again(&root).ok().and_then(|sd| sd.read(egg_design::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
         self.egg_list = Some(text.map_or_else(EggList::default, |text| EggList::parse(&text)));
     }
 
     /// Writes the list of the egg designs on the SD card.
     fn save_egg_list(&mut self) {
         let (Some(root), Some(list)) = (self.sd_root.clone(), self.egg_list.as_ref()) else { return };
-        let result = gen6_core::SdCard::open(&root).and_then(|sd| sd.write(egg_design::PATH, list.text().as_bytes()));
+        let result = gen6_core::SdCard::open_again(&root).and_then(|sd| sd.write(egg_design::PATH, list.text().as_bytes()));
         self.egg_status = Some(match result {
             Ok(_) => (true, "Saved. The game reads the list when it starts.".to_string()),
             Err(message) => (false, message),
@@ -1432,7 +1432,7 @@ impl ModelTab {
             .or_else(|| self.glb(usize::from(design_species), 0))
             .ok_or("This species has no model.")??;
         let file = crate::hatch_egg::build(&glb, &original)?;
-        gen6_core::SdCard::open(&root)?.write(&crate::hatch_egg::path(design_species, design_form), &file).map(|_| ())
+        gen6_core::SdCard::open_again(&root)?.write(&crate::hatch_egg::path(design_species, design_form), &file).map(|_| ())
     }
 
     /// The card of the egg design: the model and the icon that the Egg of this species shows.
@@ -1499,7 +1499,7 @@ impl ModelTab {
             return;
         }
         let Some(root) = self.sd_root.clone() else { return };
-        let text = gen6_core::SdCard::open(&root).ok().and_then(|sd| sd.read(idle_effect::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
+        let text = gen6_core::SdCard::open_again(&root).ok().and_then(|sd| sd.read(idle_effect::PATH)).map(|bytes| String::from_utf8_lossy(&bytes).to_string());
         self.idle_list = Some(text.map_or_else(IdleList::default, |text| IdleList::parse(&text)));
     }
 
@@ -1531,7 +1531,7 @@ impl ModelTab {
     /// Writes the list of the idle effects on the SD card.
     fn save_idle_list(&mut self) {
         let (Some(root), Some(list)) = (self.sd_root.clone(), self.idle_list.as_ref()) else { return };
-        let result = gen6_core::SdCard::open(&root).and_then(|sd| sd.write(idle_effect::PATH, list.text().as_bytes()));
+        let result = gen6_core::SdCard::open_again(&root).and_then(|sd| sd.write(idle_effect::PATH, list.text().as_bytes()));
         self.idle_status = Some(match result {
             Ok(_) => (true, "Saved. The game reads the list when a battle starts.".to_string()),
             Err(message) => (false, message),
@@ -1945,7 +1945,7 @@ impl ModelTab {
     fn paint_pictures(&mut self) {
         let (Some(loaded), Some(root)) = (&mut self.loaded, &self.sd_root) else { return };
         let Ok(species) = u16::try_from(loaded.species) else { return };
-        let Some(library) = SdCard::open(root).ok().and_then(|sd| gen6_pack::Library::open(&sd).ok()) else { return };
+        let Some(library) = SdCard::open_again(root).ok().and_then(|sd| gen6_pack::Library::open_pictures(&sd).ok()) else { return };
         for texture in &mut loaded.textures {
             let Some(rgba) = library.model_picture(species, loaded.form, loaded.shiny, &texture.name) else { continue };
             if rgba.len() == texture.rgba.len() {

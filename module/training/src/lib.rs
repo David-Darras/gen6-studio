@@ -121,7 +121,14 @@ impl Bags {
     /// Puts the lines of a file over the bags of the game. A line that is not understood is left out.
     pub fn read(text: Option<&str>) -> Bags {
         let mut bags = Bags::game();
-        for line in text.unwrap_or("").lines().filter(|l| !l.trim_start().starts_with('#')) {
+        bags.put(text.unwrap_or(""));
+        bags
+    }
+
+    /// Puts the lines of a text over the bags. Gives how many lines are good.
+    fn put(&mut self, text: &str) -> usize {
+        let mut count = 0;
+        for line in text.lines().filter(|l| !l.trim_start().starts_with('#')) {
             let fields: Vec<&str> = line.split(',').map(str::trim).collect();
             if fields.len() != 6 {
                 continue;
@@ -130,11 +137,12 @@ impl Bags {
             let strength = fields[3].parse::<f32>();
             if let (Ok(number), Ok(kind), Ok(effect), Ok(strength), Ok(points), Ok(message)) = (number, kind, effect, strength, points, message) {
                 if (1..=26).contains(&number) && kind < 8 && usize::from(effect) < EFFECTS.len() && strength.is_finite() && (0.0..=1000.0).contains(&strength) && usize::from(message) < MESSAGES {
-                    bags.0[number - 1] = Bag { kind, effect, strength, points, message };
+                    self.0[number - 1] = Bag { kind, effect, strength, points, message };
+                    count += 1;
                 }
             }
         }
-        bags
+        count
     }
 
     /// Reads the file of the SD card.
@@ -175,7 +183,7 @@ impl TrainingPage {
         self.status = Some(match result {
             Ok(()) => {
                 self.saved = self.bags.clone();
-                (true, "Saved. The game reads the bags when it starts.".to_string())
+                (true, "Saved. A game that runs reads the bags again by itself.".to_string())
             }
             Err(message) => (false, message),
         });
@@ -183,7 +191,7 @@ impl TrainingPage {
 
     fn export(&mut self) {
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("training_bags.csv").add_filter("CSV", &["csv"]).save_file() {
-            self.status = Some(match std::fs::write(&path, self.bags.export()) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, self.bags.export()) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -192,13 +200,11 @@ impl TrainingPage {
 
     fn import(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                self.bags = Bags::read(Some(&text));
-                self.status = Some((true, "Read.".to_string()));
-            }
-            Err(error) => self.status = Some((false, error.to_string())),
-        }
+        self.status = Some(match gen6_core::csv_text::read_file(&path).map(|text| self.bags.put(&text)) {
+            Ok(0) => (false, "The file has no line of a training bag.".to_string()),
+            Ok(count) => (true, format!("{count} lines were read.")),
+            Err(error) => (false, error),
+        });
     }
 
     fn name(&mut self, sd: Option<&SdCard>, index: usize) -> String {

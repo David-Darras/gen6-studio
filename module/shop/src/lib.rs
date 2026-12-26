@@ -199,6 +199,27 @@ pub fn read_pokemon(text: &str) -> Vec<Sold> {
     numbers(text, 4).into_iter().filter(|n| n[0] != 0 && n[0] <= 0xFFFF).take(MAX_ENTRIES).map(|n| Sold { species: n[0] as u16, form: (n[1] & 0xFF) as u8, level: (n[2] as u8).max(1), price: n[3] }).collect()
 }
 
+/// The stock of a file that the user chose. A file with four numbers on each line holds Pokémon, a file with two holds things. Gives an
+/// error when it has neither, or when the shop cannot sell Pokémon.
+fn import_stock(text: &str, stock: &Stock, kind: Kind) -> Result<Stock, String> {
+    let has_lines = |count: usize| {
+        let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty() && !line.starts_with('#')).peekable();
+        lines.peek().is_some() && lines.all(|line| line.split(',').count() == count && line.split(',').all(|part| part.trim().parse::<u32>().is_ok()))
+    };
+    if has_lines(4) && kind == Kind::Money {
+        return Ok(Stock { pokemon: read_pokemon(text), items: stock.items.clone() });
+    }
+    if has_lines(4) {
+        return Err("Only a shop with money sells Pokémon.".into());
+    }
+    // An export of a shop that sells nothing has only its first line.
+    let is_empty = text.trim() == items_text(&[]).trim();
+    if has_lines(2) || is_empty {
+        return Ok(Stock { items: read_items(text), pokemon: Vec::new() });
+    }
+    Err("This is not a CSV file of a shop: each line has a number and a price, or a species, a form, a level and a price.".into())
+}
+
 fn items_path(shop: &VanillaShop) -> String {
     format!("shop/{}/{}.csv", shop.kind.folder(), shop.id)
 }
@@ -367,7 +388,7 @@ impl ShopPage {
         let name = format!("shop_{}_{}.csv", shop.kind.folder(), shop.id);
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name(name).add_filter("CSV", &["csv"]).save_file() {
             let text = if stock.pokemon.is_empty() { items_text(&stock.items) } else { pokemon_text(&stock.pokemon) };
-            self.status = Some(match std::fs::write(&path, text) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, text) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -376,23 +397,16 @@ impl ShopPage {
 
     fn import(&mut self, sd: Option<&SdCard>, at: usize) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) => {
-                self.status = Some((false, error.to_string()));
-                return;
-            }
-        };
+        let kind = self.shops[at].kind;
         let stock = self.stock(sd, at);
-        // A file with four numbers on a line holds Pokémon, a file with two holds things.
-        let pokemon = read_pokemon(&text);
-        if !pokemon.is_empty() {
-            stock.pokemon = pokemon;
-        } else {
-            stock.items = read_items(&text);
-            stock.pokemon.clear();
-        }
-        self.status = Some((true, "Read.".to_string()));
+        let read = gen6_core::csv_text::read_file(&path).and_then(|text| import_stock(&text, stock, kind));
+        self.status = Some(match read {
+            Ok(new) => {
+                *stock = new;
+                (true, "The shop has the things of the file.".to_string())
+            }
+            Err(message) => (false, message),
+        });
     }
 
     fn bar(&mut self, ui: &mut egui::Ui, sd: &SdCard) {
@@ -748,6 +762,18 @@ mod test {
         stock.pokemon.clear();
         save(&sd, &shop, &stock).unwrap();
         assert!(sd.read("shop/pokemon/3.csv").is_none());
+    }
+
+    #[test]
+    fn an_export_comes_back_and_another_file_changes_nothing() {
+        let stock = Stock { items: vec![Entry { id: 4, price: 0 }, Entry { id: 17, price: 300 }], pokemon: Vec::new() };
+        let other = Stock { items: vec![Entry { id: 1, price: 0 }], pokemon: Vec::new() };
+        assert_eq!(import_stock(&items_text(&stock.items), &other, Kind::Money), Ok(stock.clone()));
+        let sold = vec![Sold { species: 25, form: 0, level: 5, price: 1000 }];
+        assert_eq!(import_stock(&pokemon_text(&sold), &stock, Kind::Money), Ok(Stock { pokemon: sold.clone(), ..stock.clone() }));
+        assert_eq!(import_stock(&items_text(&[]), &stock, Kind::Money).unwrap().items, Vec::new());
+        assert!(import_stock("1,2,3,4,5,6\n", &stock, Kind::Money).is_err(), "a file of another page");
+        assert!(import_stock("name,price\nPotion,300\n", &stock, Kind::Money).is_err());
     }
 
     #[test]

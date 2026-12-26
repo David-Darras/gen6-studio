@@ -88,7 +88,7 @@ impl MachinePage {
             Ok(()) => {
                 self.saved = self.moves;
                 set_machine_moves(self.moves);
-                (true, "Saved. The game reads the machines when it starts.".to_string())
+                (true, "Saved. A game that runs reads the machines again by itself.".to_string())
             }
             Err(message) => (false, message),
         });
@@ -96,7 +96,7 @@ impl MachinePage {
 
     fn export(&mut self) {
         if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("machine_moves.csv").add_filter("CSV", &["csv"]).save_file() {
-            self.status = Some(match std::fs::write(&path, machine_moves_text(&self.moves)) {
+            self.status = Some(match gen6_core::csv_text::write_file(&path, gen6_species::all_machine_moves_text(&self.moves)) {
                 Ok(()) => (true, format!("Saved {}.", path.display())),
                 Err(error) => (false, error.to_string()),
             });
@@ -105,13 +105,14 @@ impl MachinePage {
 
     fn import(&mut self) {
         let Some(path) = gen6_ui::dialog::FileDialog::new().add_filter("CSV", &["csv"]).pick_file() else { return };
-        match std::fs::read_to_string(&path) {
-            Ok(text) => {
-                self.moves = gen6_species::read_machine_moves(&text);
-                self.status = Some((true, "Read.".to_string()));
+        let read = gen6_core::csv_text::read_file(&path).and_then(|text| gen6_species::import_machine_moves(&text, &self.moves));
+        self.status = Some(match read {
+            Ok((moves, count)) => {
+                self.moves = moves;
+                (true, format!("{count} lines were read."))
             }
-            Err(error) => self.status = Some((false, error.to_string())),
-        }
+            Err(message) => (false, message),
+        });
     }
 
     fn picker_ui(&mut self, ui: &mut egui::Ui) {
@@ -311,6 +312,19 @@ mod test {
         page.moves = game();
         page.save(&sd);
         assert!(sd.read(MACHINE_PATH).is_none());
+    }
+
+    #[test]
+    fn an_export_gives_all_the_moves_back() {
+        let mut moves = game();
+        moves[3] = 33;
+        let text = gen6_species::all_machine_moves_text(&moves);
+        assert_eq!(text.lines().count(), 1 + moves.len(), "all the machines, not only the changed ones");
+        // Over other moves: the file wins for each machine.
+        let mut other = game();
+        other[7] = 1;
+        assert_eq!(gen6_species::import_machine_moves(&text, &other), Ok((moves, moves.len())));
+        assert!(gen6_species::import_machine_moves("name,power,type\n1,2,3\n", &other).is_err(), "a file of another page");
     }
 
     #[test]

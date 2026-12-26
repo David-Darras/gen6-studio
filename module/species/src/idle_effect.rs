@@ -136,7 +136,7 @@ pub struct Played {
 
 /// Reads an effect: the file of the SD card first, then the file of the game.
 pub fn load_effect(dump_root: Option<&str>, sd_root: Option<&str>, number: u16) -> Option<Rc<Played>> {
-    let from_card = sd_root.and_then(|root| SdCard::open(root).ok()).and_then(|sd| sd.read(&format!("effect/{number}.bin")));
+    let from_card = sd_root.and_then(|root| SdCard::open_again(root).ok()).and_then(|sd| sd.read(&format!("effect/{number}.bin")));
     let bytes = match from_card {
         Some(bytes) if lz::is_compressed(&bytes) => lz::decompress(&bytes).ok()?,
         Some(bytes) => bytes,
