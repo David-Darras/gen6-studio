@@ -107,7 +107,7 @@ impl Default for EventsState {
             show: [true; 5],
             npc: None,
             decoration: 0,
-            only_map: true,
+            only_map: false,
             neigh_radius: ALL_BLOCKS,
             neigh_key: None,
             matrix: None,

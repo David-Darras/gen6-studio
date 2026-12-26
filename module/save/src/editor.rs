@@ -151,7 +151,11 @@ pub fn change_species(data: &mut GameData, pokemon: &mut Pokemon, species: u16, 
 /// A new Pokémon of the player: level 100, the best friendship and individual values, and the last moves of its levels with
 /// the most PP Ups. It says that it was met at level 5.
 pub fn new_pokemon(data: &mut GameData, trainer: &Trainer, origin: Origin, species: u16) -> Pokemon {
-    const LEVEL: u8 = 100;
+    made_pokemon(data, trainer, origin, species, 0, 100)
+}
+
+/// The same, with a form and a level. The Pokémon is not shiny.
+pub fn made_pokemon(data: &mut GameData, trainer: &Trainer, origin: Origin, species: u16, form: u8, level: u8) -> Pokemon {
     const MET_LEVEL: u8 = 5;
     const PP_UPS: u8 = 3;
     let mut new = Pokemon::empty();
@@ -163,24 +167,25 @@ pub fn new_pokemon(data: &mut GameData, trainer: &Trainer, origin: Origin, speci
     new.set_language(origin.language);
     new.set_origin(origin.version, origin.country, origin.region, origin.console, origin.language);
     new.set_species(species);
+    new.set_form(form);
     new.set_ability_slot(1);
     let name = data.species_name(species, origin.language);
     new.set_nickname(&name);
-    if let Some(found) = data.species(species, 0) {
+    if let Some(found) = data.species(species, form) {
         new.set_ability(found.ability_1);
         new.set_friendship(u8::MAX);
         let allowed = genders(found.gender_ratio);
         let female = allowed.len() > 1 && (random() & 0xFF) < u32::from(found.gender_ratio);
         new.set_gender(if female { 1 } else { allowed[0] });
     }
-    if let Some(points) = data.experience(species, 0, LEVEL) {
+    if let Some(points) = data.experience(species, form, level) {
         new.set_experience(points);
     }
     new.set_nature((random() % 25) as u8);
     for stat in 0..6 {
         new.set_iv(stat, 31);
     }
-    for (slot, id) in data.moves_at(species, 0, LEVEL).into_iter().enumerate() {
+    for (slot, id) in data.moves_at(species, form, level).into_iter().enumerate() {
         new.set_move_id(slot, id);
         new.set_pp_ups(slot, PP_UPS);
         let points = data.full_points(id, PP_UPS);
@@ -189,7 +194,7 @@ pub fn new_pokemon(data: &mut GameData, trainer: &Trainer, origin: Origin, speci
     new.set_trainer_name(&trainer.name);
     new.set_trainer_gender(trainer.gender);
     new.set_ball(4);
-    new.set_met_level(MET_LEVEL);
+    new.set_met_level(MET_LEVEL.min(level));
     new.set_met_date(today());
     new.set_met_location(origin.place);
     data.calculate(&mut new);

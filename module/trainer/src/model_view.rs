@@ -54,13 +54,11 @@ pub struct ModelView {
     /// The file of the model, for the export.
     source: Option<Vec<u8>>,
     status: Option<(bool, String)>,
-    /// The scale of an import.
-    scale: f32,
 }
 
 impl Default for ModelView {
     fn default() -> Self {
-        ModelView { number: None, loaded: None, error: None, camera: None, picture: None, dirty: false, retired: Retired::default(), source: None, status: None, scale: 1.0 }
+        ModelView { number: None, loaded: None, error: None, camera: None, picture: None, dirty: false, retired: Retired::default(), source: None, status: None }
     }
 }
 
@@ -149,7 +147,7 @@ impl ModelView {
             ui.add_enabled_ui(can_write, |ui| {
                 if widget::button(ui, "Import") {
                     if let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() {
-                        action = Some(Action::Import(file, f64::from(self.scale)));
+                        action = Some(Action::Import(file, 1.0));
                     }
                 }
             });
@@ -157,8 +155,6 @@ impl ModelView {
             if reset {
                 action = Some(Action::Reset);
             }
-            ui.label(widget::hint("Scale"));
-            ui.add(egui::DragValue::new(&mut self.scale).speed(0.01).range(0.05..=20.0)).on_hover_text("The size of an imported model");
         });
         if let Some((good, message)) = &self.status {
             ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));

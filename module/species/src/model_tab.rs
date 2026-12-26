@@ -300,8 +300,6 @@ pub struct ModelTab {
     /// The folders of the SD card (the one of Studio) and of the dump, for the import.
     sd_root: Option<String>,
     dump_root: Option<String>,
-    /// The size factor of an imported model.
-    import_scale: f32,
     /// The change of a motion that the card of the motions proposes.
     change: MotionChange,
     /// The species, the form and the gender of the import that runs, and of the last import that ended well (the page takes it).
@@ -422,7 +420,7 @@ fn save_picture_file(name: &str) -> Option<PathBuf> {
 
 impl Default for ModelTab {
     fn default() -> Self {
-        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, sd_list_stamp: None, job: None, sd_root: None, dump_root: None, import_scale: 1.0, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
+        ModelTab { archive: None, sd_folder: None, sd_models: None, form: 0, shiny: false, show_box: false, show_skeleton: false, show_uv: false, show_relief: true, show_zones: false, zones: None, uv_pictures: None, camera: Camera::default(), loaded: None, error: None, picture: None, dirty: true, rough: false, thumbnails: HashMap::new(), retired: Default::default(), status: None, playing: None, running: false, frame: 0.0, clock: 0.0, last_tick: None, focus: None, slow: false, female: false, shows_own_model: true, top_form: 0, variants: Vec::new(), variants_of: None, sd_list_stamp: None, job: None, sd_root: None, dump_root: None, change: MotionChange::default(), import_for: None, imported: None, pick_model_file, pick_picture_file, save_picture_file, picture_selected: None, idle_list: None, idle_played: None, idle_time: 0.0, idle_tick: None, idle_status: None, egg_list: None, egg_status: None, glow: None, glow_plan: None, settings: None, shown_species: 0 }
     }
 }
 
@@ -1701,7 +1699,7 @@ impl ModelTab {
         }
     }
 
-    /// The Export, Import, and Reset buttons cote à cote, with scale factor.
+    /// The Export, Import, and Reset buttons cote à cote, side by side.
     fn actions_row(&mut self, ui: &mut egui::Ui, species: usize) {
         let (Some(sd_root), Some(dump_root)) = (self.sd_root.clone(), self.dump_root.clone()) else {
             ui.horizontal(|ui| {
@@ -1724,10 +1722,9 @@ impl ModelTab {
             if let Some((target, model_name)) = &target {
                 if widget::button(ui, "Import") {
                     if let Some(file) = (self.pick_model_file)() {
-                        let scale = f64::from(self.import_scale);
                         request = Some(match target {
-                            Target::Pack(species, form) => crate::model_import::Request::Import { file, species: species.clone(), form: *form, model_name: model_name.clone(), scale },
-                            Target::Game(species, slot) => crate::model_import::Request::ImportGame { file, species: *species, slot: *slot, model_name: model_name.clone(), scale },
+                            Target::Pack(species, form) => crate::model_import::Request::Import { file, species: species.clone(), form: *form, model_name: model_name.clone(), scale: 1.0 },
+                            Target::Game(species, slot) => crate::model_import::Request::ImportGame { file, species: *species, slot: *slot, model_name: model_name.clone(), scale: 1.0 },
                         });
                     }
                 }
@@ -1737,8 +1734,6 @@ impl ModelTab {
                         Target::Game(species, slot) => crate::model_import::Request::ResetGame { species: *species, slot: *slot },
                     });
                 }
-                ui.label(widget::hint("Scale"));
-                widget::decimal(ui, &mut self.import_scale, 0.01, 0.05..=20.0);
             }
         });
         if let Some(request) = request {
@@ -2294,10 +2289,6 @@ mod test {
         });
         assert!(reached && tab.zones.as_ref().is_some_and(|(_, present)| !present.is_empty()), "the keys show the touch zones");
         (tab.show_zones, tab.show_uv, tab.show_box, tab.show_skeleton, tab.show_relief) = (false, false, false, false, true);
-        // The scale: down past the two rows of check boxes to the row of the buttons, then right to the number.
-        press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, ArrowRight, ArrowRight, ArrowRight, ArrowUp]);
-        assert!((tab.import_scale - 1.01).abs() < 0.001, "the keys change the scale: {}", tab.import_scale);
-        tab.import_scale = 1.0;
 
         // Import: Export, then Import at its right.
         press(&mut tab, &[ArrowDown, ArrowDown, ArrowRight, egui::Key::Enter]);

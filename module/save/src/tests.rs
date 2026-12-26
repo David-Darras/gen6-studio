@@ -486,3 +486,31 @@ fn a_showdown_set_is_applied_and_exported() {
     let back = crate::sets::export(&game, &pokemon);
     assert!(back.contains("Garchomp") && back.contains("Choice Band") && back.contains("Jolly Nature") && back.contains("Level: 50"), "{back}");
 }
+
+/// Every species and form replaces the boxes once, at level 50 and not shiny. A bank keeps its boxes in its file.
+#[test]
+fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
+    let Some(dump) = dump() else { return };
+    let mut game = GameData::open(&dump, None).unwrap();
+    let mut save = empty_save();
+    let trainer = Trainer::read(&save);
+    let list = crate::all::every_pokemon(&mut game, &trainer, crate::editor::Origin::default());
+    let count = list.len();
+    assert!((722..=930).contains(&count), "{count}");
+    crate::data::set_boxed(&mut save, 30, 29, &list[0]);
+    assert_eq!(crate::all::fill(&mut save, &mut list.into_iter()), count);
+    assert!(crate::data::boxed(&save, 30, 29).is_empty(), "the boxes are replaced");
+    let first = crate::data::boxed(&save, 0, 0);
+    assert_eq!((first.species(), first.form(), first.is_shiny(), first.item()), (1, 0, false, 0));
+    assert_eq!(game.level(1, 0, first.experience()), Some(50));
+    assert!(first.move_id(0) != 0 && first.sound);
+
+    let folder = std::env::temp_dir().join(format!("gen6-banks-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    assert_eq!(crate::bank::current(&folder), 1);
+    assert!(crate::data::boxed(&crate::bank::read(&folder, 2, &save).unwrap(), 0, 0).is_empty());
+    crate::bank::write(&folder, 2, &save).unwrap();
+    let back = crate::bank::read(&folder, 2, &empty_save()).unwrap();
+    assert_eq!(crate::data::boxed(&back, 0, 0).data, first.data);
+    std::fs::remove_dir_all(&folder).unwrap();
+}

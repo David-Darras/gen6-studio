@@ -477,6 +477,27 @@ fn bake(model: &Model, textures: &HashMap<String, Texture>, material: &Material,
     look.picture = Some((format!("baked {}", look.name), Texture { name: look.name.clone(), width, height, rgba }));
 }
 
+/// The parts of the model that are drawn.
+fn drawn_parts(model: &Model) -> Vec<usize> {
+    (0..model.meshes.len()).filter(|&i| !model.meshes[i].triangles.is_empty() && !model.meshes[i].vertices.is_empty()).collect()
+}
+
+/// The name of each part: the name of its node in the game (or of its material when it has none), then `/0`, `/1`... The
+/// import puts the parts of a same name together again (see `gen6_modelport::gltf`).
+fn part_names(model: &Model, drawn: &[usize]) -> Vec<String> {
+    let mut used: HashMap<&str, usize> = HashMap::new();
+    drawn
+        .iter()
+        .map(|&place| {
+            let mesh = &model.meshes[place];
+            let name = if mesh.node.is_empty() { model.materials.get(mesh.material).map_or("mesh", |m| m.name.as_str()) } else { mesh.node.as_str() };
+            let number = used.entry(name).or_insert(0);
+            *number += 1;
+            format!("{name}/{}", *number - 1)
+        })
+        .collect()
+}
+
 /// A model as a .glb file: `textures` are the pictures that the materials use (by name), `clips` the motions.
 pub fn glb(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip]) -> Result<Vec<u8>, String> {
     glb_with_shiny(model, textures, clips, None)
@@ -522,10 +543,10 @@ fn toon_pictures(textures: &HashMap<String, Texture>, material: &Material, mesh:
 /// the extra values of the materials, which the other programs do not read.
 pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips: &[Clip], shiny: Option<(&Model, &HashMap<String, Texture>)>) -> Result<Vec<u8>, String> {
     let mut buffer = Buffer::default();
-    // The skeleton: one node for each bone, then one node for the meshes, then the nodes that stand above the bones whose
+    // The skeleton: one node for each bone, then the node of the units and one node for each part, then the nodes that stand above the bones whose
     // parent has a scale.
     let rest = rest_worlds(&model.bones);
-    let above = scale_nodes(model, clips, model.bones.len() + 1);
+    let above = scale_nodes(model, clips, model.bones.len() + 1 + drawn_parts(model).len());
     let mut children: Vec<Vec<usize>> = vec![Vec::new(); model.bones.len()];
     let mut roots = Vec::new();
     for (i, bone) in model.bones.iter().enumerate() {
@@ -548,8 +569,15 @@ pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips:
             floats(&bone.scale)
         ));
     }
-    let mesh_node = nodes.len();
-    nodes.push(format!("{{\"name\":\"{GAME_UNITS_NODE}\",\"mesh\":0,\"skin\":0}}"));
+    // One node for each part of the model, so that a program shows and edits each one by itself. An empty node says that the
+    // file is in the units of the game.
+    let marker_node = nodes.len();
+    nodes.push(format!("{{\"name\":\"{GAME_UNITS_NODE}\"}}"));
+    let part_names = part_names(model, &drawn_parts(model));
+    let mesh_nodes: Vec<usize> = (0..part_names.len()).map(|part| nodes.len() + part).collect();
+    for (part, name) in part_names.iter().enumerate() {
+        nodes.push(format!("{{\"name\":{},\"mesh\":{part},\"skin\":0}}", json_text(name)));
+    }
     for (i, bone) in model.bones.iter().enumerate() {
         let (Some(_), Some(parent)) = (above[i], bone.parent) else { continue };
         nodes.push(format!(
@@ -572,7 +600,7 @@ pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips:
     let inverse_accessor = buffer.accessor(inverse_view, 5126, model.bones.len(), "MAT4", "");
 
     // The materials: what the viewer shows on each mesh.
-    let drawn: Vec<usize> = (0..model.meshes.len()).filter(|&i| !model.meshes[i].triangles.is_empty() && !model.meshes[i].vertices.is_empty()).collect();
+    let drawn = drawn_parts(model);
     let (looks, look_of) = looks(model, textures, &drawn)?;
     let mut image_of: HashMap<String, usize> = HashMap::new();
     let (mut images, mut gltf_textures, mut samplers) = (Vec::new(), Vec::new(), Vec::new());
@@ -696,11 +724,12 @@ pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips:
 
     let join = |list: &[String]| list.join(",");
     let skin_joints = (0..model.bones.len()).map(|i| i.to_string()).collect::<Vec<_>>().join(",");
-    let scene_nodes = roots.iter().map(|r| r.to_string()).chain(std::iter::once(mesh_node.to_string())).collect::<Vec<_>>().join(",");
+    let scene_nodes = roots.iter().chain(std::iter::once(&marker_node)).chain(&mesh_nodes).map(|r| r.to_string()).collect::<Vec<_>>().join(",");
+    let meshes: Vec<String> = part_names.iter().zip(&primitives).map(|(name, primitive)| format!("{{\"name\":{},\"primitives\":[{primitive}]}}", json_text(name))).collect();
     let mut json = format!(
-        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"{GENERATOR}\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{scene_nodes}]}}],\"nodes\":[{}],\"skins\":[{{\"inverseBindMatrices\":{inverse_accessor},\"joints\":[{skin_joints}]}}],\"meshes\":[{{\"primitives\":[{}]}}],\"materials\":[{}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[{{\"byteLength\":{}}}]",
+        "{{\"asset\":{{\"version\":\"2.0\",\"generator\":\"{GENERATOR}\"}},\"scene\":0,\"scenes\":[{{\"nodes\":[{scene_nodes}]}}],\"nodes\":[{}],\"skins\":[{{\"inverseBindMatrices\":{inverse_accessor},\"joints\":[{skin_joints}]}}],\"meshes\":[{}],\"materials\":[{}],\"accessors\":[{}],\"bufferViews\":[{}],\"buffers\":[{{\"byteLength\":{}}}]",
         join(&nodes),
-        join(&primitives),
+        join(&meshes),
         join(&materials),
         join(&buffer.accessors),
         join(&buffer.views),
@@ -746,6 +775,23 @@ mod test {
         let material = Material { name: "m".into(), texture: "t".into(), texture_scale: [1.0, 1.0], texture_wrap: [2, 2], units: [Unit { texture: "t".into(), scale: [1.0, 1.0], translation: [0.0, 0.0], rotation: 0.0, wrap: [2, 2] }, Unit::default(), Unit::default()], ..Material::default() };
         let texture = Texture { name: "t".into(), width: 2, height: 2, rgba: vec![255; 16] };
         (Model { bones: vec![bone], materials: vec![material], meshes: vec![mesh] }, HashMap::from([("t".to_string(), texture)]))
+    }
+
+    #[test]
+    fn each_part_of_a_model_is_an_object_and_the_import_puts_a_node_together() {
+        let vertex = |x: f32, y: f32| Vertex { position: [x, y, 0.0], normal: [0.0, 0.0, 1.0], weights: [1.0, 0.0, 0.0, 0.0], ..Vertex::default() };
+        let part = |node: &str| Mesh { material: 0, node: node.to_string(), vertices: vec![vertex(0.0, 0.0), vertex(1.0, 0.0), vertex(0.0, 1.0)], triangles: vec![[0, 1, 2]], ..Mesh::default() };
+        let bone = gen6_core::model::Bone { name: "root".into(), parent: None, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3], compensates: false };
+        let material = Material { name: "Body".into(), ..Material::default() };
+        let model = Model { bones: vec![bone], materials: vec![material], meshes: vec![part("BodyA"), part("BodyA"), part("")] };
+        let file = glb(&model, &HashMap::new(), &[]).unwrap();
+        let source = gen6_modelport::gltf::read_bytes(&file, None).unwrap();
+        let meshes: Vec<(&str, usize)> = source.meshes.iter().map(|(name, parts)| (name.as_str(), parts.len())).collect();
+        assert_eq!(meshes, [("BodyA", 2), ("Body", 1)]);
+        let text = String::from_utf8_lossy(&file);
+        for name in ["\"BodyA/0\"", "\"BodyA/1\"", "\"Body/0\""] {
+            assert!(text.contains(name), "{name}");
+        }
     }
 
     #[test]
@@ -921,10 +967,11 @@ mod test {
                     world(joint.as_u64().unwrap() as usize).then(&Affine(std::array::from_fn(|row| std::array::from_fn(|column| m[column * 4 + row]))))
                 })
                 .collect();
-            self.json["meshes"][0]["primitives"]
+            self.json["meshes"]
                 .as_array()
                 .unwrap()
                 .iter()
+                .flat_map(|mesh| mesh["primitives"].as_array().unwrap())
                 .map(|part| {
                     let attributes = &part["attributes"];
                     let (positions, bones, weights) = (self.numbers(&attributes["POSITION"]), self.numbers(&attributes["JOINTS_0"]), self.numbers(&attributes["WEIGHTS_0"]));

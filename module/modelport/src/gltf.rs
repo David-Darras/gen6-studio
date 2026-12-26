@@ -387,7 +387,13 @@ fn build(binary: &Binary, folder: Option<&Path>) -> Result<Source, String> {
             source.primitives.push(Primitive { positions, normals, uvs, joints, weights, indices, material: number(primitive, "material").unwrap_or(0) });
         }
         let name = mesh.get("name").and_then(|n| n.as_str()).map_or_else(|| format!("mesh{mesh_place}"), |n| n.to_string());
-        source.meshes.push((name, (first..source.primitives.len()).collect()));
+        // The export gives one object for each part, named after its node with a number: the parts of a node go together again.
+        let name = node_name(&name).to_string();
+        let places = first..source.primitives.len();
+        match source.meshes.iter_mut().find(|(other, _)| *other == name) {
+            Some((_, found)) => found.extend(places),
+            None => source.meshes.push((name, places.collect())),
+        }
     }
     if source.primitives.is_empty() {
         return Err("The file has no mesh.".into());
@@ -413,6 +419,18 @@ fn build(binary: &Binary, folder: Option<&Path>) -> Result<Source, String> {
     source.game_units = json["asset"]["generator"] == GENERATOR || source.nodes.iter().any(|n| n.name.starts_with(GAME_UNITS_NODE));
     merge_scale_nodes(&mut source);
     Ok(source)
+}
+
+/// The name of a mesh without the number of its part (`name/0`), and without the number that a program adds to a name that is
+/// already used (`name/0.001`).
+fn node_name(name: &str) -> &str {
+    let Some((node, part)) = name.rsplit_once('/') else { return name };
+    let part = part.split_once('.').map_or(part, |(number, _)| number);
+    if !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()) && !node.is_empty() {
+        node
+    } else {
+        name
+    }
 }
 
 /// The rotation `a` after the rotation `b` (quaternions x, y, z, w).

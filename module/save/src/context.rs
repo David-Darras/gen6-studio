@@ -119,6 +119,13 @@ impl GameData {
         on_card.or_else(|| gen6_species_base::game_data(&self.species, species, form)).or_else(|| extras::data(species, form))
     }
 
+    /// The number of forms of a species, with the forms of the packs.
+    pub fn form_count(&self, species: u16) -> usize {
+        let species = usize::from(species);
+        let game = if species <= gen6_species_base::SPECIES_COUNT { gen6_species_base::form_count(&self.species, species) } else { 1 };
+        extras::form_count(species, game)
+    }
+
     /// The experience table of a species.
     fn curve(&self, data: &SpeciesData) -> Option<Curve> {
         let rate = usize::from(data.leveling_rate);

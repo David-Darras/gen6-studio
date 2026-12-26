@@ -17,6 +17,7 @@
 
 use crate::context::GameData;
 use crate::editor::Lists;
+use crate::bank;
 use crate::format::{self, Save};
 use crate::pokemon::Pokemon;
 use crate::{data, live};
@@ -70,6 +71,10 @@ pub struct SavePage {
     pub(crate) party_slot: usize,
     pub(crate) box_number: usize,
     pub(crate) box_slot: usize,
+    /// The bank of boxes that the tab Boxes shows; 0 for the one of the save.
+    pub(crate) bank: usize,
+    /// The bank that is shown when it is not the one of the save.
+    pub(crate) other_bank: Option<bank::Shown>,
     pub(crate) pocket: usize,
     /// The kind of events that the tab Events shows, and the text that it looks for.
     pub(crate) events_group: usize,

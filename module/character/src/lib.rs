@@ -68,8 +68,6 @@ pub struct Character {
     dirty: bool,
     retired: Retired,
     status: Option<(bool, String)>,
-    /// The scale of an import.
-    scale: f32,
     /// The window of the button Reset.
     reset_open: bool,
     /// Undo and redo of the imports and the resets: the number of the model, and its file on the SD card as it was.
@@ -95,7 +93,7 @@ impl Default for Character {
             dirty: false,
             retired: Retired::default(),
             status: None,
-            scale: 1.0,
+            
             reset_open: false,
             steps: Steps::default(),
             steps_card: None,
@@ -203,7 +201,7 @@ impl Character {
     /// Takes the models of the files of a folder that the user chooses.
     fn import_all(&mut self, dump: &Dump, sd: &SdCard) {
         let Some(folder) = gen6_ui::dialog::FileDialog::new().set_title("Folder with the characters").pick_folder() else { return };
-        let (dump, sd, scale) = (dump.clone(), sd.clone(), f64::from(self.scale));
+        let (dump, sd, scale) = (dump.clone(), sd.clone(), 1.0);
         self.all = Some(gen6_ui::task::Task::start("Import all the characters", move |progress| Store::open(&dump)?.import_all(&sd, &folder, scale, progress)));
     }
 
@@ -247,7 +245,7 @@ impl Character {
         let Some(store) = &self.store else { return };
         let Some(file) = gen6_ui::dialog::FileDialog::new().set_title("3D model (glTF or GLB)").add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
         let before = Store::card_file(sd, self.chosen);
-        self.status = Some(match store.import(sd, self.chosen, &file, f64::from(self.scale)) {
+        self.status = Some(match store.import(sd, self.chosen, &file, 1.0) {
             Ok(()) => {
                 self.steps.done((self.chosen, before));
                 self.loaded = None;
@@ -338,8 +336,6 @@ impl Module for Character {
                 if widget::checkbox(ui, &mut self.camera.outline, "Outline").changed() {
                     self.dirty = true;
                 }
-                ui.label(widget::hint("Scale"));
-                ui.add(egui::DragValue::new(&mut self.scale).speed(0.01).range(0.05..=20.0)).on_hover_text("The size of an imported model");
             });
             if let Some((good, message)) = &self.status {
                 ui.label(egui::RichText::new(message).color(if *good { color::GREEN } else { color::ROSE }));

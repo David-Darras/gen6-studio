@@ -74,8 +74,6 @@ pub struct PlayerPage {
     shown: Option<Shown>,
     status: Option<(bool, String)>,
     reset_open: bool,
-    /// The size of an imported model.
-    scale: f32,
     steps: Steps<Replaced>,
     /// The pixel editor of a PSS icon, with the picture that it edits.
     editor: Option<(gen6_ui::pixel_editor::PixelEditor, Kind, usize, usize)>,
@@ -83,7 +81,7 @@ pub struct PlayerPage {
 
 impl Default for PlayerPage {
     fn default() -> Self {
-        PlayerPage { root: None, card: None, store: None, error: None, player: 0, line: 0, icon: 38, source: 38, other_character: 182, other_trainer: 8, joints: None, pictures: HashMap::new(), shown: None, status: None, reset_open: false, scale: 1.0, steps: Steps::default(), editor: None }
+        PlayerPage { root: None, card: None, store: None, error: None, player: 0, line: 0, icon: 38, source: 38, other_character: 182, other_trainer: 8, joints: None, pictures: HashMap::new(), shown: None, status: None, reset_open: false, steps: Steps::default(), editor: None }
     }
 }
 
@@ -194,8 +192,7 @@ impl PlayerPage {
         let dialog = gen6_ui::dialog::FileDialog::new().set_title("Import");
         if entry.kind.is_model() {
             let Some(file) = dialog.add_filter("3D model", &["glb", "gltf"]).pick_file() else { return };
-            let scale = f64::from(self.scale);
-            self.change(sd, entry.kind, "The model is changed.", |store| store.import_model(sd, entry.kind, &file, scale));
+            self.change(sd, entry.kind, "The model is changed.", |store| store.import_model(sd, entry.kind, &file, 1.0));
         } else {
             let Some(file) = dialog.add_filter("PNG picture", &["png"]).pick_file() else { return };
             self.change(sd, entry.kind, "The picture is changed.", |store| {
@@ -500,10 +497,6 @@ impl PlayerPage {
                     widget::badge(ui, "From the SD card", color::TEAL);
                 } else {
                     widget::badge(ui, "From the romfs", color::GREEN);
-                }
-                if model {
-                    ui.label(widget::hint("Scale"));
-                    ui.add(egui::DragValue::new(&mut self.scale).speed(0.01).range(0.05..=20.0)).on_hover_text("The size of an imported model");
                 }
             });
             if sd.is_none() {

@@ -152,7 +152,7 @@ impl SavePage {
     }
 
     /// What a new Pokémon says about the game of the player.
-    fn origin_of(&self, save: &Save) -> Origin {
+    pub(crate) fn origin_of(&self, save: &Save) -> Origin {
         let who = save.block(format::TRAINER);
         let trainer = Trainer::read(save);
         // The country and the region of the console are in the Pokémon that the player caught.
@@ -168,7 +168,7 @@ impl SavePage {
         let Some(save) = &self.edited else { return false };
         match self.tab {
             PARTY_TAB => data::party_count(save) < PARTY_SLOTS,
-            BOX_TAB => data::boxed(save, self.box_number, self.box_slot).is_empty(),
+            BOX_TAB => data::boxed(self.shown_boxes(save), self.box_number, self.box_slot).is_empty(),
             _ => false,
         }
     }
@@ -178,7 +178,7 @@ impl SavePage {
         match self.tab {
             // The game needs one Pokémon in the party.
             PARTY_TAB => self.party_slot < data::party_count(save) && data::party_count(save) > 1,
-            BOX_TAB => !data::boxed(save, self.box_number, self.box_slot).is_empty(),
+            BOX_TAB => !data::boxed(self.shown_boxes(save), self.box_number, self.box_slot).is_empty(),
             _ => false,
         }
     }
@@ -211,7 +211,8 @@ impl SavePage {
             }
             data::set_party(save, &party);
         } else {
-            data::set_boxed(save, self.box_number, self.box_slot, &pokemon);
+            let (number, slot) = (self.box_number, self.box_slot);
+            self.change_boxes(|boxes| data::set_boxed(boxes, number, slot, &pokemon));
         }
     }
 
@@ -226,7 +227,8 @@ impl SavePage {
             self.party_slot = self.party_slot.min(party.len() - 1);
             data::set_party(save, &party);
         } else {
-            data::set_boxed(save, self.box_number, self.box_slot, &Pokemon::empty());
+            let (number, slot) = (self.box_number, self.box_slot);
+            self.change_boxes(|boxes| data::set_boxed(boxes, number, slot, &Pokemon::empty()));
         }
     }
 
@@ -429,7 +431,7 @@ impl SavePage {
         }
     }
 
-    pub(crate) fn boxes_tab(&mut self, ui: &mut egui::Ui, loaded: &Save, work: &mut Save) {
+    pub(crate) fn boxes_grid(&mut self, ui: &mut egui::Ui, loaded: &Save, work: &mut Save, in_use: bool) {
         ui.horizontal_wrapped(|ui| {
             if widget::button(ui, "<") {
                 self.box_number = (self.box_number + BOX_COUNT - 1) % BOX_COUNT;
@@ -455,7 +457,8 @@ impl SavePage {
             let filled = !pokemon.is_empty();
             // A Pokémon of a species that the studio does not know has no statistics: it stays in its box.
             let known = self.data.as_ref().is_some_and(|d| d.species(pokemon.species(), pokemon.form()).is_some());
-            ui.add_enabled_ui(filled && known && data::party_count(work) < PARTY_SLOTS, |ui| {
+            // The party is the one of the save: a Pokémon leaves the boxes of the save only.
+            ui.add_enabled_ui(in_use && filled && known && data::party_count(work) < PARTY_SLOTS, |ui| {
                 if widget::button(ui, "Send to the party") {
                     let mut party = data::party(work);
                     let mut moved = pokemon;

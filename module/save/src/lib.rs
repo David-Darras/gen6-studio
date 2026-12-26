@@ -19,6 +19,7 @@
 //! of the player. Save writes the changed blocks only, after a copy of the file, and asks a running game to take them (see
 //! [`live`]), so the change shows without a restart.
 
+mod all;
 mod context;
 mod controls;
 mod data;
@@ -26,6 +27,7 @@ mod editor;
 mod event_names;
 mod events;
 mod badges;
+mod bank;
 mod format;
 mod live;
 mod page;
