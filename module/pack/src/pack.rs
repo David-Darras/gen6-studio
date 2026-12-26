@@ -381,6 +381,17 @@ pub enum PackGames {
     Xy,
 }
 
+/// Two Pokémon that the DNA Splicers fuse in the game.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PackFusion {
+    /// The Pokémon that the player uses the item on. It becomes the fusion.
+    pub body: Ref,
+    /// The Pokémon that the player selects next.
+    pub parts: Ref,
+    /// The species that the two make.
+    pub fusion: Ref,
+}
+
 /// The description of a pack and its content.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pack {
@@ -402,6 +413,9 @@ pub struct Pack {
     pub species: Vec<PackSpecies>,
     #[serde(default)]
     pub forms: Vec<PackForm>,
+    /// The fusions that the player makes with the DNA Splicers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fusions: Vec<PackFusion>,
     /// The texts, the egg moves and the notes of the species, by the name of the species.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub extras: std::collections::BTreeMap<String, SpeciesExtras>,
@@ -660,6 +674,11 @@ impl Pack {
                 if !known(&evolution.species) {
                     return Err(format!("{}: the evolution goes to {:?}, which is not a species of the game.", species.name, evolution.species));
                 }
+            }
+        }
+        for fusion in &self.fusions {
+            if let Some(wrong) = [&fusion.body, &fusion.parts, &fusion.fusion].into_iter().find(|r| !known(r)) {
+                return Err(format!("A fusion uses {wrong:?}, which is not a species of the game."));
             }
         }
         for form in &self.forms {

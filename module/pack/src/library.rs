@@ -42,6 +42,8 @@ pub const REGISTRY_PATH: &str = "species/registry.json";
 pub const TABLE_PATH: &str = "species/table.bin";
 /// The Gigantamax forms, that a Pokémon takes when it uses Dynamax (see [`Library::gigantamax`]).
 pub const GIGANTAMAX_PATH: &str = "species/gigantamax.bin";
+/// The Pokémon that the DNA Splicers fuse (see [`Library::fusions`]).
+pub const FUSIONS_PATH: &str = "species/fusions.csv";
 /// The moves of the forms that do not learn the moves of their species (see [`Library::form_moves`]).
 pub const FORM_MOVES_PATH: &str = "species/form_moves.bin";
 
@@ -1188,6 +1190,20 @@ impl Library {
         out
     }
 
+    /// The file of the fusions of the DNA Splicers: a line `body,parts,fusion` (the numbers of the species) for each fusion of the active packs.
+    /// Two packs can have the same pair: the first one counts.
+    pub fn fusions(&self) -> String {
+        let mut out = String::from("# body,parts,fusion\n");
+        let mut pairs = std::collections::HashSet::new();
+        for entry in self.packs.iter().filter(|pack| self.is_active(&pack.id)).flat_map(|pack| &pack.fusions) {
+            let (Some(body), Some(parts), Some(fusion)) = (self.resolve(&entry.body), self.resolve(&entry.parts), self.resolve(&entry.fusion)) else { continue };
+            if pairs.insert((body, parts)) {
+                out.push_str(&format!("{body},{parts},{fusion}\n"));
+            }
+        }
+        out
+    }
+
     /// Writes the registry, the packs and the table on the SD card, and tells the plugin. The file of each pack is copied to the
     /// SD card (with its models); a pack that has no file is written without models.
     pub fn save(&mut self, sd: &SdCard) -> Result<(), String> {
@@ -1212,6 +1228,7 @@ impl Library {
         sd.write(REGISTRY_PATH, serde_json::to_string_pretty(&self.registry).map_err(|e| e.to_string())?.as_bytes())?;
         sd.write(FORM_MOVES_PATH, &self.form_moves())?;
         sd.write(GIGANTAMAX_PATH, &self.gigantamax())?;
+        sd.write(FUSIONS_PATH, self.fusions().as_bytes())?;
         sd.write(TABLE_PATH, &table)?;
         sd.mark_changed(TABLE_PATH)
     }
@@ -1953,6 +1970,37 @@ impl Library {
 /// True for the name of a Gigantamax form.
 fn is_gigantamax(name: &str) -> bool {
     name.starts_with("Gigantamax")
+}
+
+#[cfg(test)]
+mod fusion_test {
+    use super::*;
+    use crate::pack::PackFusion;
+
+    /// The file of the DNA Splicers has the numbers of the species, and the pack keeps its fusions.
+    #[test]
+    fn the_fusions_of_the_packs_are_written_with_their_numbers() {
+        let folder = std::env::temp_dir().join(format!("gen6_fusions_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
+        let mut library = Library::open(&sd).unwrap();
+        for name in ["First", "Second"] {
+            let mut pack = crate::Pack { id: name.into(), name: name.into(), version: "1".into(), ..crate::Pack::default() };
+            pack.species.push(crate::pack::PackSpecies { name: name.into(), model: ModelRef::Native { native: 197 }, data: crate::pack::to_hex(&[0; 0x50]), moves: vec![], evolutions: vec![] });
+            // The two packs fuse the same pair: the first one counts.
+            pack.fusions.push(PackFusion { body: Ref::Game(197), parts: Ref::Game(38), fusion: Ref::key(name) });
+            pack.fusions.push(PackFusion { body: Ref::key(name), parts: Ref::Game(6), fusion: Ref::Game(150) });
+            pack.fusions.push(PackFusion { body: Ref::Game(1), parts: Ref::Game(2), fusion: Ref::key("Nobody") });
+            library.install(pack).unwrap();
+        }
+        library.save(&sd).unwrap();
+        assert_eq!(String::from_utf8(sd.read(FUSIONS_PATH).unwrap()).unwrap(), "# body,parts,fusion\n197,38,724\n724,6,150\n725,6,150\n");
+        assert_eq!(Library::open(&sd).unwrap().packs[0].fusions.len(), 3);
+        let wrong = crate::Pack { id: "x".into(), name: "x".into(), fusions: vec![PackFusion { body: Ref::Game(800), parts: Ref::Game(1), fusion: Ref::Game(2) }], ..crate::Pack::default() };
+        assert!(wrong.check().is_err());
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 }
 
 #[cfg(test)]

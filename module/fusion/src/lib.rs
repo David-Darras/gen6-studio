@@ -21,6 +21,8 @@ use std::sync::Arc;
 const POSES: &[(usize, &str)] = &[(0, "Idle"), (8, "Attack"), (17, "Faint")];
 const PREVIEW: usize = 440;
 const COLUMN: f32 = 330.0;
+/// How the player makes the fusion in the game.
+const ITEM_HELP: &str = "In the game, use the DNA Splicers on the first Pokémon, then select the second one: the first one becomes the new species, and the save keeps the second one. Use the item again to separate them, with a free place in the party.\nThe save keeps one Pokémon only: one fusion at a time, Kyurem included. Only the normal forms fuse. Shaymin, Tornadus, Thundurus and Landorus cannot be the first Pokémon: they have an item of their own.";
 
 /// A work in a thread and its result, with what it was made from.
 struct Job<K, T> {
@@ -304,13 +306,19 @@ impl FusionPage {
             ui.add_space(8.0);
             let ready = self.model.as_ref().is_some_and(|m| m.0 == self.recipe && m.1.is_ok());
             ui.add_enabled_ui(ready, |ui| {
-                if widget::button(ui, "+ Add species") {
+                let add = ui.horizontal(|ui| {
+                    let add = widget::button(ui, "+ Add species");
+                    widget::help(ui, ITEM_HELP);
+                    add
+                });
+                if add.inner {
                     let (Some(sd), Some(dump), Some((recipe, Ok(made)))) = (session.sd.as_ref(), session.dump.as_ref(), self.model.as_ref()) else { return };
                     let (sd, dump, recipe, sheet, made) = (sd.clone(), dump.clone(), recipe.clone(), sheet.clone(), made.clone());
                     self.status = None;
                     self.adding = Some(Task::start("Adding the species", move |progress| {
                         let number = make::add(&sd, &dump, &recipe, &sheet, &made, progress)?;
-                        Ok(format!("{} is the species #{number}. Change it on the page Species.", sheet.name))
+                        let name = |species: u16| names::SPECIES[usize::from(species) - 1];
+                        Ok(format!("{} is the species #{number}. In the game, use the DNA Splicers on {}, then select {}.", sheet.name, name(recipe.body), name(recipe.parts)))
                     }));
                 }
             });

@@ -45,3 +45,4 @@ desktop.ini
 
 # The work files of the 3D maps (Studio writes them in the folder where it starts).
 *.msproj
+.zed/

@@ -14,7 +14,7 @@ use gen6_modelport::gltf::{self, Source};
 use gen6_modelport::pc;
 use gen6_pack::library::Library;
 use gen6_ui::task::Progress;
-use gen6_pack::pack::{to_hex, ModelRef, Move, Pack, PackIcon, PackSpecies, Ref, SpeciesExtras};
+use gen6_pack::pack::{to_hex, ModelRef, Move, Pack, PackFusion, PackIcon, PackSpecies, Ref, SpeciesExtras};
 use gen6_species::model_export::{glb_with_shiny, motion_frames, Clip};
 use std::collections::{BTreeMap, HashMap};
 
@@ -235,6 +235,7 @@ pub fn add(sd: &SdCard, dump: &Dump, recipe: &Recipe, sheet: &Sheet, made: &Made
     let mut pack = Pack { id: format!("fusion-{}-{}", recipe.body, recipe.parts), name: format!("Fusion {name}"), version: "1".into(), ..Pack::default() };
     pack.credit = format!("Name and data: Pokémon Infinite Fusion ({}).", crate::site::address(recipe.body, recipe.parts));
     pack.species.push(PackSpecies { name: name.clone(), model: ModelRef::File { file: name.clone() }, data: to_hex(&data), moves: moves(&learnsets), evolutions: Vec::new() });
+    pack.fusions.push(PackFusion { body: Ref::Game(recipe.body), parts: Ref::Game(recipe.parts), fusion: Ref::key(&name) });
     let mut extras = SpeciesExtras::default();
     for language in ["en", "fr", "it", "de", "es"] {
         for (field, text) in [("name", &name), ("category", &sheet.category), ("entry", &sheet.entry)] {

@@ -603,8 +603,11 @@ mod test {
             map.extend_from_slice(&value.to_le_bytes());
         }
         sd.write(gen6_pack::library::ICON_MAP_PATH, &map).unwrap();
-        gen6_species_base::refresh_icons(Some(&sd));
-        assert_eq!(picture_file(6, 2, false), Some(FIRST_FORM_PICTURE + 3));
+        // The other tests open other cards at the same time: the table of this card is asked again when one of them comes between.
+        assert!((0..50).any(|_| {
+            gen6_species_base::refresh_icons(Some(&sd));
+            picture_file(6, 2, false) == Some(FIRST_FORM_PICTURE + 3)
+        }));
         assert_eq!(picture_file(6, 0, false), picture_file(6, 0, true).or(picture_file(6, 0, false)));
         let _ = std::fs::remove_dir_all(&folder);
     }

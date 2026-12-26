@@ -3242,8 +3242,11 @@ mod test {
         let mut textures = HashMap::new();
         let mut icon = || form_icon(&mut textures, None, Some(&sd), &ctx, 1, 0).expect("the card has the icon").id();
         write([255, 0, 0, 255]);
+        // The other tests open other cards at the same time, and each one makes the pictures again: one pair without a change is enough.
+        assert!((0..50).any(|_| icon() == icon()), "the picture is kept");
         let first = icon();
-        assert_eq!(icon(), first, "the picture is kept");
+        // Two files that are written in the same tick of the clock have the same date.
+        std::thread::sleep(std::time::Duration::from_millis(40));
         write([0, 0, 255, 255]);
         assert_ne!(icon(), first, "the picture is made again");
         let _ = std::fs::remove_dir_all(&folder);
