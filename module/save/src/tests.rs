@@ -542,15 +542,36 @@ fn the_outfit_of_a_save_is_read_and_written() {
 #[test]
 fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     let Some(dump) = dump() else { return };
-    let mut game = GameData::open(&dump, None).unwrap();
+    // GEN6_SD: a copy of an SD card with packs.
+    let sd = std::env::var("GEN6_SD").ok().map(|path| SdCard::open_with(&path, None).unwrap());
+    let mut game = GameData::open(&dump, sd.as_ref()).unwrap();
     let mut save = empty_save();
     let trainer = Trainer::read(&save);
     let list = crate::all::every_pokemon(&mut game, &trainer, crate::editor::Origin::default());
     let count = list.len();
-    assert!((722..=930).contains(&count), "{count}");
+    let entries = crate::all::entries(&game);
+    let names: Vec<String> = entries.iter().map(|&(species, form)| gen6_species_base::species_form_name(species.into(), form.into())).collect();
+    // The order of the Species page: by number, then by form. No form is missing, the ones of a battle too.
+    assert!(entries.is_sorted());
+    assert_eq!(count, entries.len());
+    let missing: Vec<(usize, usize)> = gen6_species_base::extras::species_ids()
+        .into_iter()
+        .flat_map(|species| (0..game.form_count(species as u16)).map(move |form| (species, form)))
+        .filter(|&(species, form)| !entries.contains(&(species as u16, form as u8)))
+        .collect();
+    assert!(missing.is_empty(), "{missing:?}");
+    for wanted in ["Venusaur-Mega", "Charizard-Mega-X", "Charizard-Mega-Y", "Aegislash-Blade"] {
+        assert!(names.iter().any(|name| name == wanted), "{wanted}");
+    }
+    for (new, &(species, form)) in list.iter().zip(&entries) {
+        assert_eq!(new.species(), species);
+        assert!(new.form() == form || form >= 32 || gen6_species_base::extras::gender_number_of_form(species.into(), form.into()) == Some(new.gender()), "{species}-{form}");
+    }
+    println!("{count} Pokémon: {}", names.join(", "));
+    let count = count.min(crate::data::BOX_COUNT * crate::data::BOX_SLOTS);
     crate::data::set_boxed(&mut save, 30, 29, &list[0]);
     assert_eq!(crate::all::fill(&mut save, &mut list.into_iter()), count);
-    assert!(crate::data::boxed(&save, 30, 29).is_empty(), "the boxes are replaced");
+    assert_eq!(crate::data::boxed(&save, 30, 29).is_empty(), count < crate::data::BOX_COUNT * crate::data::BOX_SLOTS, "the boxes are replaced");
     let first = crate::data::boxed(&save, 0, 0);
     assert_eq!((first.species(), first.form(), first.is_shiny(), first.item()), (1, 0, false, 0));
     assert_eq!(game.level(1, 0, first.experience()), Some(50));
@@ -563,6 +584,30 @@ fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     crate::bank::write(&folder, 2, &save).unwrap();
     let back = crate::bank::read(&folder, 2, &empty_save()).unwrap();
     assert_eq!(crate::data::boxed(&back, 0, 0).data, first.data);
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
+fn the_boxes_after_the_save_have_the_numbers_of_the_pc() {
+    let folder = std::env::temp_dir().join(format!("gen6-box-numbers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&folder);
+    let mut save = crate::format::empty_for_test();
+    let name = |text: &str| text.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<u8>>();
+    let (own, last) = (name("Box 1"), name("Box 31"));
+    let names = save.block_mut(crate::format::BOX_NAMES);
+    names[..own.len()].copy_from_slice(&own);
+    names[30 * 34..30 * 34 + last.len()].copy_from_slice(&last);
+    let mine = name("Shiny");
+    names[34..34 + mine.len()].copy_from_slice(&mine);
+    // Twice: a file that has the numbers of the PC keeps them.
+    for _ in 0..2 {
+        let bank = crate::bank::read(&folder, 3, &save).unwrap();
+        let names = bank.block(crate::format::BOX_NAMES);
+        assert!(names.starts_with(&name("Box 63")));
+        assert!(names[34..].starts_with(&mine));
+        assert!(names[30 * 34..].starts_with(&name("Box 93")));
+        crate::bank::write(&folder, 3, &bank).unwrap();
+    }
     std::fs::remove_dir_all(&folder).unwrap();
 }
 

@@ -23,35 +23,6 @@ use crate::pokemon::Pokemon;
 use gen6_species_base::extras;
 
 const LEVEL: u8 = 50;
-/// The beginnings and the parts of the names of the forms of the packs that a Pokémon only has in a battle.
-const BATTLE_NAMES: &[&str] = &["Mega", "Gigantamax", "Eternamax", "Busted", "Gorging", "Gulping", "Hangry", "Noice", "School", "Stellar", "Terastal", "Hero", "Zen", "Ultra", "Complete", "Ash", "Crowned"];
-
-/// True when a box can keep a Pokémon of this form: not a form of a battle, and not a form that the game takes away in a box.
-fn stays_in_a_box(species: u16, form: u8) -> bool {
-    if form == 0 {
-        return true;
-    }
-    // Castform, Cherrim, Darmanitan, Meloetta, Aegislash (battle); Shaymin, Furfrou, Hoopa (the box takes the form away).
-    if matches!(species, 351 | 421 | 555 | 648 | 681 | 492 | 676 | 720) && usize::from(form) < game_forms(species) {
-        return false;
-    }
-    let (species, form) = (usize::from(species), usize::from(form));
-    if gen6_species_base::is_battle_form(species, form) {
-        return false;
-    }
-    let name = extras::pack_form_name(species, form).unwrap_or_default();
-    // "Totem Busted" and "Galarian Zen" end with the name of the form of the battle.
-    !BATTLE_NAMES.iter().any(|&battle| name.split(' ').any(|word| word == battle)) && !name.ends_with(" Core")
-}
-
-/// The number of forms that the game itself has for a species of the list above.
-fn game_forms(species: u16) -> usize {
-    match species {
-        351 => 4,
-        676 => 10,
-        _ => 2,
-    }
-}
 
 /// The item that a form of the game needs to stay: the Griseous Orb, the plates and the drives. 0 for none.
 fn item_of(species: u16, form: u8) -> u16 {
@@ -67,14 +38,14 @@ fn item_of(species: u16, form: u8) -> u16 {
     }
 }
 
-/// Every species and form that a box can keep, in the order of the numbers.
-fn entries(game: &GameData) -> Vec<(u16, u8)> {
+/// Every species and form, the ones of a battle too, in the order of the list of the Species page.
+pub fn entries(game: &GameData) -> Vec<(u16, u8)> {
     let mut all = Vec::new();
     for species in extras::species_ids() {
         let species = species as u16;
         for form in 0..game.form_count(species).min(256) {
             let form = form as u8;
-            if stays_in_a_box(species, form) && game.species(species, form).is_some() {
+            if game.species(species, form).is_some() {
                 all.push((species, form));
             }
         }
@@ -95,7 +66,7 @@ fn pokemon_of(game: &mut GameData, trainer: &Trainer, origin: Origin, species: u
     new
 }
 
-/// One Pokémon of each species and form that a box can keep.
+/// One Pokémon of each species and form, in the order of [`entries`].
 pub fn every_pokemon(game: &mut GameData, trainer: &Trainer, origin: Origin) -> Vec<Pokemon> {
     entries(game)
         .into_iter()

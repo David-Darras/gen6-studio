@@ -307,6 +307,7 @@ pub const SETTINGS: &[Setting] = &[
     setting(4, "Pokémon", "pokemon.summary_editor", "Pokémon editor in the Summary", "Press Y in the Summary screen. It is the legal editor: nature, ability, form, IVs, EVs and contest values.", Kind::Switch(false)),
     setting(4, "Pokémon", "pokemon.no_ev_limit", "No limit of the base points", "Vitamins and wings raise a base point of a stat up to 255.", Kind::Switch(false)),
     setting(4, "Pokémon", "pokemon.starter_preview", "Real starters on the choice screen", "The starter choice screen shows the Pokémon that the game gives: shiny, form, gender and the random choices.", Kind::Switch(false)),
+    setting(4, "Pokémon", "pokemon.extra_boxes", "More PC boxes", "The PC has 248 boxes: L and R go to the box 32 after the box 31. The next boxes are on the SD card and change when you save the game. All the boxes of the save are open. The trade screens show only the boxes 1 to 31.", Kind::Switch(false)),
     setting(4, "Day Care", "pokemon.instant_egg_hatch", "Eggs hatch at once", "An Egg of the team hatches without the walk.", Kind::Switch(false)),
     setting(5, "Speed", "system.game_speed", "Speed of the game", "1: the speed of the game. 2 to 5: faster.", Kind::Whole { default: 1, min: 1, max: 5 }),
     setting(5, "Speed", "system.frame_rate", "Frames each second", "At 60, some animations and scripts run too fast.", Kind::Choice { default: 0, names: &FRAME_RATES }),
