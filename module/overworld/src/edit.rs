@@ -27,6 +27,7 @@ mod cut;
 use crate::bch::{Bch, Mesh};
 use crate::bch_edit::{self, MaterialBlob, NewGeometry};
 use crate::garc;
+use gen6_core::posing::Affine;
 
 /// The parts of a block that hold a model: the ground with its objects, and
 /// the tall grass of the encounters.
@@ -358,6 +359,36 @@ pub const ONE: [f32; 3] = [1.0; 3];
 impl From<f32> for Pose {
     fn from(yaw: f32) -> Pose {
         Pose { yaw, scale: ONE, floor: 0.0 }
+    }
+}
+
+/// Rewrites the position and the normal of a vertex with a matrix. `bytes` is the vertex as the file stores it.
+pub(crate) fn move_to_space(bytes: &mut [u8], position: usize, normal: Option<usize>, matrix: &Affine) {
+    let read = |b: &[u8], at: usize| f32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]]);
+    let write = |b: &mut [u8], at: usize, values: [f32; 3]| {
+        for (axis, value) in values.iter().enumerate() {
+            b[at + 4 * axis..at + 4 * axis + 4].copy_from_slice(&value.to_le_bytes());
+        }
+    };
+    let place = matrix.point(std::array::from_fn(|axis| read(bytes, position + 4 * axis)));
+    write(bytes, position, place);
+    if let Some(at) = normal {
+        let turned = matrix.direction(std::array::from_fn(|axis| read(bytes, at + 4 * axis)));
+        let length = turned.iter().map(|n| n * n).sum::<f32>().sqrt();
+        write(bytes, at, if length > 1e-6 { turned.map(|n| n / length) } else { turned });
+    }
+}
+
+/// [`transform_vertex`] for a vertex that the file gives in the space of a bone. `from` moves the stored numbers to the space of the
+/// model, `to` moves the space of the mesh that receives the vertex to the space of the model; `None` for a space of the model.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn transform_vertex_in(bytes: &mut [u8], position: usize, normal: Option<usize>, from: Option<&Affine>, to: Option<&Affine>, centre: [f32; 2], pose: impl Into<Pose>, delta: [f32; 3]) {
+    if let Some(matrix) = from {
+        move_to_space(bytes, position, normal, matrix);
+    }
+    transform_vertex(bytes, position, normal, centre, pose, delta);
+    if let Some(matrix) = to.and_then(Affine::inverse) {
+        move_to_space(bytes, position, normal, &matrix);
     }
 }
 
@@ -696,6 +727,10 @@ impl EditableBlock {
             // The quarter turns are exact: the numbers that the sine and the cosine left are rounded away.
             let base = self.ranges[self.meshes[mesh].0].0;
             for v in 0..self.meshes[mesh].1.positions.len() {
+                // The numbers of a vertex of a bone are not the ones of the model: they stay.
+                if self.meshes[mesh].1.space(v).is_some() {
+                    continue;
+                }
                 let at = base + self.meshes[mesh].1.position_offsets[v];
                 for axis in [0usize, 2] {
                     let value = self.meshes[mesh].1.positions[v][axis];
@@ -904,9 +939,14 @@ impl EditableBlock {
         let (part, mesh) = self.meshes.get_mut(mesh).ok_or("no such mesh")?;
         let base = self.ranges[*part].0;
         for &v in vertices {
-            let at = base + *mesh.position_offsets.get(v).ok_or("no such vertex")? + 4;
-            self.pack[at..at + 4].copy_from_slice(&height.to_le_bytes());
+            let at = base + *mesh.position_offsets.get(v).ok_or("no such vertex")?;
             mesh.positions[v][1] = height;
+            let stored = mesh.stored(v, mesh.positions[v]);
+            // With a space of its own, the height changes the three numbers.
+            let axes = if mesh.space(v).is_some() { 0..3 } else { 1..2 };
+            for axis in axes {
+                self.pack[at + 4 * axis..at + 4 * axis + 4].copy_from_slice(&stored[axis].to_le_bytes());
+            }
         }
         Ok(())
     }
@@ -989,14 +1029,16 @@ impl EditableBlock {
             let from = position.min(normal.unwrap_or(position));
             let to = position.max(normal.unwrap_or(position)) + 12;
             let mut bytes = self.pack[from..to].to_vec();
-            transform_vertex(&mut bytes, position - from, normal.map(|n| n - from), centre, pose, delta);
+            let space = mesh.space(v).copied();
+            transform_vertex_in(&mut bytes, position - from, normal.map(|n| n - from), space.as_ref(), space.as_ref(), centre, pose, delta);
             self.pack[from..to].copy_from_slice(&bytes);
             let at = position;
-            mesh.positions[v] = [
+            let stored = [
                 f32::from_le_bytes(self.pack[at..at + 4].try_into().map_err(|_| "bad offset")?),
                 f32::from_le_bytes(self.pack[at + 4..at + 8].try_into().map_err(|_| "bad offset")?),
                 f32::from_le_bytes(self.pack[at + 8..at + 12].try_into().map_err(|_| "bad offset")?),
             ];
+            mesh.positions[v] = mesh.placed(v, stored);
         }
         Ok(())
     }
@@ -1165,8 +1207,11 @@ impl EditableBlock {
                 }
                 let moved = [p[0].clamp(-limit, limit), p[1], p[2].clamp(-limit, limit)];
                 let at = base + mesh.position_offsets[v];
-                for axis in [0usize, 2] {
-                    self.pack[at + 4 * axis..at + 4 * axis + 4].copy_from_slice(&moved[axis].to_le_bytes());
+                let stored = mesh.stored(v, moved);
+                for axis in 0..3 {
+                    if axis != 1 || mesh.space(v).is_some() {
+                        self.pack[at + 4 * axis..at + 4 * axis + 4].copy_from_slice(&stored[axis].to_le_bytes());
+                    }
                 }
                 mesh.positions[v] = moved;
             }
@@ -1265,7 +1310,8 @@ impl EditableBlock {
                 let mut bytes = self.pack[base + from..base + from + stride].to_vec();
                 let inside = mesh.position_offsets[v] - from;
                 let normal = mesh.normal_offsets.get(v).map(|n| n - from);
-                transform_vertex(&mut bytes, inside, normal, centre, pose, delta);
+                let to = self.meshes[like].1.space(0).copied();
+                transform_vertex_in(&mut bytes, inside, normal, mesh.space(v), to.as_ref(), centre, pose, delta);
                 for a in 0..3 {
                     let at = inside + 4 * a;
                     let value = f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
@@ -1357,7 +1403,8 @@ impl EditableBlock {
                 for (copy, &(centre, pose, delta)) in chunk.iter().enumerate() {
                     for vertex in piece.vertices.chunks_exact(piece.stride) {
                         let mut bytes = vertex.to_vec();
-                        transform_vertex(&mut bytes, piece.position_inside, piece.normal_inside, centre, pose, delta);
+                        let to = self.meshes[template].1.space(0).copied();
+                        transform_vertex_in(&mut bytes, piece.position_inside, piece.normal_inside, None, to.as_ref(), centre, pose, delta);
                         for a in 0..3 {
                             let at = piece.position_inside + 4 * a;
                             let v = f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
@@ -1428,7 +1475,13 @@ impl EditableBlock {
             let mut bytes = Vec::with_capacity(chosen.len() * places.stride);
             for &v in &chosen {
                 let from = base + start_of(v);
-                bytes.extend_from_slice(&self.pack[from..from + places.stride]);
+                let mut vertex = self.pack[from..from + places.stride].to_vec();
+                // A piece keeps its vertices in the space of the model.
+                if let Some(space) = mesh.space(v) {
+                    let position = mesh.position_offsets[v] - start_of(v);
+                    move_to_space(&mut vertex, position, mesh.normal_offsets.get(v).map(|n| n - start_of(v)), space);
+                }
+                bytes.extend_from_slice(&vertex);
             }
             let mut indices = Vec::new();
             for t in mesh.indices.chunks_exact(3) {
@@ -1551,7 +1604,7 @@ impl EditableBlock {
                             let mut bytes = old[from..from + stride].to_vec();
                             let inside = mesh.position_offsets[v] - from;
                             let normal = mesh.normal_offsets.get(v).map(|n| n - from);
-                            transform_vertex(&mut bytes, inside, normal, centre, pose, delta);
+                            transform_vertex_in(&mut bytes, inside, normal, mesh.space(v), mesh.space(v), centre, pose, delta);
                             data.extend_from_slice(&bytes);
                         }
                         // The triangles of the copy.
@@ -1569,7 +1622,7 @@ impl EditableBlock {
                         let count = piece.vertices.len() / piece.stride;
                         for vertex in piece.vertices.chunks_exact(piece.stride) {
                             let mut bytes = vertex.to_vec();
-                            transform_vertex(&mut bytes, piece.position_inside, piece.normal_inside, centre, pose, delta);
+                            transform_vertex_in(&mut bytes, piece.position_inside, piece.normal_inside, None, mesh.space(0), centre, pose, delta);
                             data.extend_from_slice(&bytes);
                         }
                         indices.extend(piece.indices.iter().map(|&i| next as u32 + i));
@@ -1765,5 +1818,40 @@ mod reshape_tests {
         expected.extend([255; 4]);
         assert_eq!((full.stride, full.normal_inside, &full.vertices), (36, Some(12), &expected));
         assert_eq!(reshape(&full, &piece.layout).unwrap().vertices, piece.vertices);
+    }
+}
+
+#[cfg(test)]
+mod space_tests {
+    use super::*;
+
+    /// With the dump of Alpha Sapphire: the cliffs of a block are given in the space of a bone. They are read on the ground of
+    /// the block, and a move changes the numbers of the file so that they are read at the new place.
+    #[test]
+    fn a_vertex_of_a_bone_is_read_and_written_at_its_place_in_the_model() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let arc = crate::config::archives(Some(&root)).unwrap();
+        // Omega Ruby and Alpha Sapphire only: the block 179 has cliffs.
+        if !root.contains("000400000011C") {
+            return;
+        }
+        let mut block = EditableBlock::load(&arc, 179).unwrap();
+        let mesh = (0..block.meshes.len()).find(|&m| !block.meshes[m].1.spaces.is_empty()).expect("the block 179 has meshes of a bone");
+        for (_, read) in &block.meshes {
+            for p in &read.positions {
+                assert!(p[0].abs() <= 420.0 && p[2].abs() <= 420.0 && p[1] > -1.0, "{p:?} is outside the block");
+            }
+        }
+        let before = block.meshes[mesh].1.positions[0];
+        block.translate(mesh, &[0], [1.0, 2.0, 3.0]).unwrap();
+        let again = EditableBlock::from_pack(block.id, block.compressed, block.pack.clone()).unwrap();
+        let after = again.meshes[mesh].1.positions[0];
+        for axis in 0..3 {
+            assert!((after[axis] - before[axis] - [1.0, 2.0, 3.0][axis]).abs() < 0.01, "{before:?} {after:?}");
+        }
+        let mut again = again;
+        again.set_height(mesh, &[0], 40.0).unwrap();
+        let flat = EditableBlock::from_pack(again.id, again.compressed, again.pack.clone()).unwrap();
+        assert!((flat.meshes[mesh].1.positions[0][1] - 40.0).abs() < 0.01);
     }
 }

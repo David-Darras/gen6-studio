@@ -264,8 +264,9 @@ struct Look {
     picture: Option<(String, Texture)>,
     /// The normal map of the material, along the surface (the way the other programs read it), with its key.
     relief: Option<(String, Texture)>,
-    /// The place in the picture of a texture position of a mesh: `scale * (position - translation)`.
+    /// The place in the picture of a texture position of a mesh (see `gen6_core::model::place_in_picture`).
     scale: [f32; 2],
+    rotation: f32,
     translation: [f32; 2],
     wrap: [u8; 2],
     /// The way glTF treats the opacity: "OPAQUE", "MASK" (a pixel is drawn or not) or "BLEND".
@@ -316,7 +317,7 @@ fn looks(model: &Model, textures: &HashMap<String, Texture>, drawn: &[usize]) ->
             number += 1;
             name = format!("{} {number}", material.name);
         }
-        let mut look = Look { name, picture: None, relief: None, scale: material.texture_scale, translation: material.texture_translation, wrap: material.texture_wrap, mode: "OPAQUE", unlit: material.unlit };
+        let mut look = Look { name, picture: None, relief: None, scale: material.texture_scale, translation: material.texture_translation, rotation: material.units.iter().find(|unit| unit.texture == material.texture).map_or(0.0, |unit| unit.rotation), wrap: material.texture_wrap, mode: "OPAQUE", unlit: material.unlit };
         if !combined && eye.is_none() {
             if let Some(texture) = textures.get(&material.texture) {
                 let mut picture = texture.clone();
@@ -359,7 +360,7 @@ fn relief_of(model: &Model, textures: &HashMap<String, Texture>, material: &Mate
             gen6_modelport::geometry::Prim {
                 p: mesh.vertices.iter().map(|v| v.position.map(f64::from)).collect(),
                 n: mesh.vertices.iter().map(|v| v.normal.map(f64::from)).collect(),
-                uv: mesh.vertices.iter().map(|v| [f64::from(look.scale[0] * (v.uv[0] - look.translation[0])), f64::from(look.scale[1] * (v.uv[1] - look.translation[1]))]).collect(),
+                uv: mesh.vertices.iter().map(|v| gen6_core::model::place_in_picture(look.scale, look.rotation, look.translation, v.uv).map(f64::from)).collect(),
                 jw: Vec::new(),
                 tris: mesh.triangles.iter().map(|t| t.map(|i| i as usize)).collect(),
             }
@@ -368,7 +369,7 @@ fn relief_of(model: &Model, textures: &HashMap<String, Texture>, material: &Mate
     let refs: Vec<&gen6_modelport::geometry::Prim> = prims.iter().collect();
     let other: Vec<Vec<[f64; 2]>> = places
         .iter()
-        .map(|&place| model.meshes[place].vertices.iter().map(|v| [f64::from(placed.scale[0] * (v.uv[0] - placed.translation[0])), f64::from(placed.scale[1] * (v.uv[1] - placed.translation[1]))]).collect())
+        .map(|&place| model.meshes[place].vertices.iter().map(|v| gen6_core::model::place_in_picture(placed.scale, placed.rotation, placed.translation, v.uv).map(f64::from)).collect())
         .collect();
     let other_refs: Vec<&[[f64; 2]]> = other.iter().map(Vec::as_slice).collect();
     let mut picture = texture.clone();
@@ -655,7 +656,7 @@ pub fn glb_with_shiny(model: &Model, textures: &HashMap<String, Texture>, clips:
         let (mesh, look) = (&model.meshes[place], &looks[material]);
         let positions = bytes_of_f32(mesh.vertices.iter().flat_map(|v| v.position));
         let normals = bytes_of_f32(mesh.vertices.iter().flat_map(|v| v.normal));
-        let uvs = bytes_of_f32(mesh.vertices.iter().flat_map(|v| [look.scale[0] * (v.uv[0] - look.translation[0]), look.scale[1] * (v.uv[1] - look.translation[1])]));
+        let uvs = bytes_of_f32(mesh.vertices.iter().flat_map(|v| gen6_core::model::place_in_picture(look.scale, look.rotation, look.translation, v.uv)));
         let mut joints = Vec::new();
         let mut weights = Vec::new();
         for v in &mesh.vertices {
@@ -741,8 +742,8 @@ mod test {
     fn small_model() -> (Model, HashMap<String, Texture>) {
         let vertex = |x: f32, y: f32| Vertex { position: [x, y, 0.0], normal: [0.0, 0.0, 1.0], uv: [x, y], weights: [1.0, 0.0, 0.0, 0.0], ..Vertex::default() };
         let mesh = Mesh { material: 0, vertices: vec![vertex(0.0, 0.0), vertex(1.0, 0.0), vertex(0.0, 1.0)], triangles: vec![[0, 1, 2]], ..Mesh::default() };
-        let bone = gen6_core::model::Bone { name: "root".into(), parent: None, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3] };
-        let material = Material { name: "m".into(), texture: "t".into(), texture_scale: [1.0, 1.0], texture_wrap: [2, 2], units: [Unit { texture: "t".into(), scale: [1.0, 1.0], translation: [0.0, 0.0], wrap: [2, 2] }, Unit::default(), Unit::default()], ..Material::default() };
+        let bone = gen6_core::model::Bone { name: "root".into(), parent: None, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3], compensates: false };
+        let material = Material { name: "m".into(), texture: "t".into(), texture_scale: [1.0, 1.0], texture_wrap: [2, 2], units: [Unit { texture: "t".into(), scale: [1.0, 1.0], translation: [0.0, 0.0], rotation: 0.0, wrap: [2, 2] }, Unit::default(), Unit::default()], ..Material::default() };
         let texture = Texture { name: "t".into(), width: 2, height: 2, rgba: vec![255; 16] };
         (Model { bones: vec![bone], materials: vec![material], meshes: vec![mesh] }, HashMap::from([("t".to_string(), texture)]))
     }

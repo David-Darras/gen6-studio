@@ -855,7 +855,7 @@ fn combine_stages(material: &crate::model::Material, stages: &[crate::model::Sta
     let mut pictures = [[1.0f32; 4]; 3];
     for ((unit, picture), texture) in material.units.iter().zip(pictures.iter_mut()).zip(textures) {
         if let Some(texture) = texture {
-            let (u, v) = (unit.scale[0] * (uv[0] - unit.translation[0]), unit.scale[1] * (uv[1] - unit.translation[1]));
+            let [u, v] = unit.place(uv);
             *picture = sample_wrapped(texture, u, v, unit.wrap).map(|c| c as f32 / 255.0);
         }
     }
@@ -879,7 +879,7 @@ pub fn combine_lit(material: &crate::model::Material, textures: &[Option<&Textur
     let mut pictures = [[1.0f32; 4]; 3];
     for ((unit, picture), texture) in material.units.iter().zip(pictures.iter_mut()).zip(textures) {
         if let Some(texture) = texture {
-            let (u, v) = (unit.scale[0] * (uv[0] - unit.translation[0]), unit.scale[1] * (uv[1] - unit.translation[1]));
+            let [u, v] = unit.place(uv);
             *picture = sample_wrapped(texture, u, v, unit.wrap).map(|c| f32::from(c) / 255.0);
         }
     }
@@ -1246,7 +1246,7 @@ fn draw_chip(model: &Model, textures: &HashMap<String, Texture>, view: &View, pl
                                 crate::gpu::Mapping::Screen => [px / width as f32, py / height as f32],
                             };
                             let unit_of = &material.units[unit];
-                            let (u, v) = (unit_of.scale[0] * (at[0] - unit_of.translation[0]), unit_of.scale[1] * (at[1] - unit_of.translation[1]));
+                            let [u, v] = unit_of.place(at);
                             colors[unit] = if gpu.sprites.is_some() { sample_puff(texture, u, v, unit_of.wrap) } else { sample_smooth(texture, u, v, unit_of.wrap) };
                         }
 
@@ -1352,7 +1352,9 @@ fn wrap(t: f32, kind: u8) -> f32 {
 
 /// The place in the picture of a mesh, from the texture position of a vertex: the transform of the material.
 fn texture_place(material: &crate::model::Material, uv: [f32; 2]) -> (f32, f32) {
-    (material.texture_scale[0] * (uv[0] - material.texture_translation[0]), material.texture_scale[1] * (uv[1] - material.texture_translation[1]))
+    // The turn is the one of the unit of the picture.
+    let rotation = material.units.iter().find(|unit| unit.texture == material.texture).map_or(0.0, |unit| unit.rotation);
+    crate::model::place_in_picture(material.texture_scale, rotation, material.texture_translation, uv).into()
 }
 
 // The pictures of the eyes and of the mouth hold several looks (a sheet), one under the other. The texture positions

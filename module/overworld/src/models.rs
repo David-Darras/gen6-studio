@@ -192,72 +192,13 @@ impl ModelBank {
         let model = parts.first().ok_or("the model has no part")?;
         let bch = Bch::parse(model)?;
         let found = bch.meshes_with_faces()?;
-        // Some models keep the vertices of a mesh near the bone that moves them:
-        // seen from the file, they float in the air. For those, the vertices
-        // go through the bones (the index of the vertex is taken as the number
-        // of the bone). A model that has feet near the ground is left as it is.
-        let lowest = found.iter().flat_map(|m| m.positions.iter().map(|p| p[1])).fold(f32::MAX, f32::min);
-        let worlds = if lowest > 4.0 { bone_worlds(model) } else { Vec::new() };
         let meshes = found
             .into_iter()
-            .map(|m| {
-                let mut positions = m.positions.clone();
-                let stride = m.places.stride;
-                if !worlds.is_empty() && stride >= 40 {
-                    for (v, p) in positions.iter_mut().enumerate() {
-                        let at = m.places.vertices_at + v * stride;
-                        let (Some(idx), Some(wt)) = (model.get(at + stride - 8..at + stride - 4), model.get(at + stride - 4..at + stride)) else { continue };
-                        let mut out = glam::Vec3::ZERO;
-                        let mut total = 0.0;
-                        for k in 0..4 {
-                            let w = wt[k] as f32;
-                            if w <= 0.0 {
-                                continue;
-                            }
-                            let bone = m.bones.get(idx[k] as usize).copied().unwrap_or(0) as usize;
-                            let world = worlds.get(bone).copied().unwrap_or(glam::Mat4::IDENTITY);
-                            out += (world * glam::Vec4::new(p[0], p[1], p[2], 1.0)).truncate() * w;
-                            total += w;
-                        }
-                        if total > 0.0 {
-                            *p = (out / total).to_array();
-                        }
-                    }
-                }
-                ModelMesh { picture: crate::data::picture_of(&m).to_string(), positions, uvs: m.uvs, indices: m.indices }
-            })
+            .map(|m| ModelMesh { picture: crate::data::picture_of(&m).to_string(), positions: m.positions, uvs: m.uvs, indices: m.indices })
             .collect();
         let textures = bch.textures().unwrap_or_default().into_iter().map(|t| (t.name.clone(), t)).collect();
         Ok(LoadedModel { meshes, textures })
     }
-}
-
-/// The world matrices of the bones of a model file, from the inverse matrices
-/// that the file keeps for each bone (the bones are 25 words each).
-pub fn bone_worlds(model: &[u8]) -> Vec<glam::Mat4> {
-    let u = |o: usize| model.get(o..o + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-    let f = |o: usize| f32::from_bits(u(o));
-    let content = u(8) as usize;
-    let table = content + u(content) as usize;
-    let md = content + u(table) as usize;
-    let bones = content + u(md + 0x70) as usize;
-    let count = u(md + 0x74) as usize;
-    if count == 0 || count > 200 || bones + count * 100 > model.len() {
-        return Vec::new();
-    }
-    (0..count)
-        .map(|i| {
-            let b = bones + i * 100 + 44;
-            // Three rows of four: the inverse of the world matrix of the bone.
-            let m = glam::Mat4::from_cols_array(&[
-                f(b), f(b + 16), f(b + 32), 0.0,
-                f(b + 4), f(b + 20), f(b + 36), 0.0,
-                f(b + 8), f(b + 24), f(b + 40), 0.0,
-                f(b + 12), f(b + 28), f(b + 44), 1.0,
-            ]);
-            m.inverse()
-        })
-        .collect()
 }
 
 #[cfg(test)]

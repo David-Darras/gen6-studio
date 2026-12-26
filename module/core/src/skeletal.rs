@@ -223,7 +223,7 @@ mod test {
 
     #[test]
     fn a_constant_quaternion_and_a_curve_of_angles_are_sampled() {
-        let bone = Bone { name: "A".into(), parent: None, scale: [1.0; 3], rotation: [0.0, 0.0, 0.0], translation: [1.0, 2.0, 3.0] };
+        let bone = Bone { name: "A".into(), parent: None, scale: [1.0; 3], rotation: [0.0, 0.0, 0.0], translation: [1.0, 2.0, 3.0], compensates: false };
         let half = std::f32::consts::FRAC_1_SQRT_2;
         let animation = Animation {
             name: "x".into(),

@@ -17,7 +17,8 @@
 //!
 //! The model file holds the model in its rest pose. A pose (see `motion`) gives the translation, the rotation and
 //! the scale of some bones. A bone that the pose does not name keeps the values of the file. The world matrix of a bone
-//! is the world matrix of its parent times its own matrix (translation, then rotation z y x, then scale). A vertex goes
+//! is the world matrix of its parent times its own matrix (translation, then rotation z y x, then scale). A bone that
+//! compensates (see `Bone::compensates`) does not take the size of its parent, only the move of its translation. A vertex goes
 //! to the sum, over its bones, of the weight times the world matrix of the bone times the inverse of the world matrix of
 //! the same bone in the rest pose.
 
@@ -148,8 +149,12 @@ pub fn rest_worlds(bones: &[Bone]) -> Vec<Affine> {
 
 /// The matrix of each bone in the rest pose of the file.
 fn rest_locals(bones: &[Bone]) -> Vec<Affine> {
-    // A bone does not take the scale of its parent (see `posed`): the rest pose follows the same rule.
-    bones.iter().map(|b| Affine::with_parent_scale(b.translation, rotation_zyx(b.rotation), b.scale, b.parent.and_then(|p| bones.get(p)).map_or([1.0; 3], |parent| parent.scale))).collect()
+    bones.iter().map(|b| Affine::with_parent_scale(b.translation, rotation_zyx(b.rotation), b.scale, removed_scale(b, b.parent.and_then(|p| bones.get(p)).map(|parent| parent.scale)))).collect()
+}
+
+/// The scale of the parent that a bone takes out of its own matrix.
+fn removed_scale(bone: &Bone, parent: Option<[f32; 3]>) -> [f32; 3] {
+    parent.filter(|_| bone.compensates).unwrap_or([1.0; 3])
 }
 
 /// What a pose gives to one bone: its translation, rotation and scale in the space of its parent bone.
@@ -228,8 +233,7 @@ fn posed_locals(bones: &[Bone], pack: &MotionPack, pose: &Pose, rest: &[Affine])
                     }
                 }
             };
-            // The scale of the parent is not inherited by the bone.
-            let parent_scale = bone.parent.map_or([1.0; 3], |p| bone.parent.and_then(|_| joint_of[p]).and_then(|j| pose.joints.get(j)).and_then(|s| s.scale).unwrap_or(bones[p].scale));
+            let parent_scale = removed_scale(bone, bone.parent.filter(|&p| p < bones.len()).map(|p| joint_of[p].and_then(|j| pose.joints.get(j)).and_then(|s| s.scale).unwrap_or(bones[p].scale)));
             Affine::with_parent_scale(translation, rotation, state.scale.unwrap_or(bone.scale), parent_scale)
         })
         .collect()
@@ -251,7 +255,7 @@ pub fn posed_by_values(model: &Model, values: &[Option<BoneValues>]) -> Model {
     let locals: Vec<Affine> = (0..bones.len())
         .map(|i| match values.get(i).copied().flatten() {
             Some(v) => {
-                let parent_scale = bones[i].parent.filter(|&p| p < bones.len()).map_or([1.0; 3], |p| values.get(p).copied().flatten().map_or(bones[p].scale, |v| v.scale));
+                let parent_scale = removed_scale(&bones[i], bones[i].parent.filter(|&p| p < bones.len()).map(|p| values.get(p).copied().flatten().map_or(bones[p].scale, |v| v.scale)));
                 Affine::with_parent_scale(v.translation, v.rotation, v.scale, parent_scale)
             }
             None => rest[i],
@@ -353,11 +357,45 @@ mod test {
         }
     }
 
+    /// With the dump of X: the eyes of a Pokémon that are given in the space of its head are read at the place of the head.
+    #[test]
+    fn the_parts_of_one_bone_are_at_their_bone() {
+        let Ok(root) = std::env::var("GEN6_DUMP") else { return };
+        let dump = crate::Dump::open(&root).unwrap();
+        if dump.game() != crate::game::Game::X {
+            return;
+        }
+        let archive = crate::Garc::open(&dump.archive(8)).unwrap();
+        for file in [128, 264] {
+            let bytes = archive.first_file(file).unwrap();
+            let bytes = if crate::lz::is_compressed(bytes) { crate::lz::decompress(bytes).unwrap() } else { bytes.to_vec() };
+            let bundle = crate::Bundle::parse(bytes).unwrap();
+            let model = (0..bundle.resource_count()).find_map(|p| crate::model::parse_model(bundle.resource(p).unwrap()).ok()).unwrap();
+            let worlds = rest_worlds(&model.bones);
+            let head = model.bones.iter().position(|b| b.name == "Head").unwrap();
+            let at = [worlds[head].0[0][3], worlds[head].0[1][3], worlds[head].0[2][3]];
+            let eyes: Vec<_> = model.meshes.iter().filter(|m| model.materials[m.material].name.contains("Eye")).flat_map(|m| &m.vertices).collect();
+            assert!(!eyes.is_empty());
+            for vertex in eyes {
+                let distance = (0..3).map(|k| (vertex.position[k] - at[k]).powi(2)).sum::<f32>().sqrt();
+                assert!(distance < 30.0 && vertex.position[1] > at[1], "file {file}: an eye is {distance} from the head");
+            }
+        }
+    }
+
+    #[test]
+    fn a_bone_takes_the_size_of_its_parent_unless_it_compensates() {
+        let bone = |parent, scale, translation, compensates| Bone { name: String::new(), parent, scale, rotation: [0.0; 3], translation, compensates };
+        let bones = [bone(None, [2.0; 3], [0.0; 3], false), bone(Some(0), [1.0; 3], [1.0, 0.0, 0.0], false), bone(Some(0), [1.0; 3], [1.0, 0.0, 0.0], true)];
+        let worlds = rest_worlds(&bones);
+        assert_eq!((worlds[1].point([1.0, 0.0, 0.0]), worlds[2].point([1.0, 0.0, 0.0])), ([4.0, 0.0, 0.0], [3.0, 0.0, 0.0]));
+    }
+
     #[test]
     fn a_vertex_follows_its_bone() {
         use crate::model::{Mesh, Vertex};
         use crate::motion::{Joint, JointPose};
-        let bone = |name: &str, parent: Option<usize>| Bone { name: name.into(), parent, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3] };
+        let bone = |name: &str, parent: Option<usize>| Bone { name: name.into(), parent, scale: [1.0; 3], rotation: [0.0; 3], translation: [0.0; 3], compensates: false };
         let model = Model {
             bones: vec![bone("root", None), bone("arm", Some(0))],
             materials: Vec::new(),

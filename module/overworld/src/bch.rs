@@ -21,6 +21,7 @@
 use std::collections::HashMap;
 
 use gen6_core::bytes::u32_at;
+use gen6_core::posing::Affine;
 
 /// How a mesh mixes its color with the one behind it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -42,6 +43,8 @@ pub struct Look {
     pub alpha_test: Option<(u8, u8)>,
     /// Where each of the three pictures goes: the scale and the translation of the texture position.
     pub place: [[f32; 4]; 3],
+    /// The turn of each picture around its middle, in radians.
+    pub turns: [f32; 3],
     /// Which of the three texture positions of the vertices each picture reads.
     pub positions: [u8; 3],
     /// The steps that mix the pictures and the color of the vertices, for a material with several pictures.
@@ -50,7 +53,7 @@ pub struct Look {
 
 impl Default for Look {
     fn default() -> Look {
-        Look { wrap: [2, 2], mix: Mix::Opaque, alpha_test: Some((6, 127)), place: [[1.0, 1.0, 0.0, 0.0]; 3], positions: [0; 3], layers: None }
+        Look { wrap: [2, 2], mix: Mix::Opaque, alpha_test: Some((6, 127)), place: [[1.0, 1.0, 0.0, 0.0]; 3], turns: [0.0; 3], positions: [0; 3], layers: None }
     }
 }
 
@@ -62,6 +65,7 @@ impl Look {
                 *place = [unit.scale[0], unit.scale[1], unit.translation[0], unit.translation[1]];
             }
         }
+        look.turns = std::array::from_fn(|unit| material.units[unit].rotation);
         if let Some(gpu) = &material.gpu {
             // A picture that follows the eye (a reflection) reads the first position here.
             look.positions = gpu.mappings.map(|mapping| match mapping {
@@ -117,6 +121,10 @@ pub struct Mesh {
     /// of the bone of the skeleton for each number that a vertex gives.
     pub bones: Vec<u16>,
     pub positions: Vec<[f32; 3]>,
+    /// For a part whose vertices the file gives in the space of a bone: the matrix that moves each vertex to the space of
+    /// the model. Empty when the file gives them in the space of the model. `positions` and `normals` are always in the
+    /// space of the model.
+    pub spaces: Vec<Affine>,
     pub normals: Vec<[f32; 3]>,
     pub uvs: Vec<[f32; 2]>,
     pub colors: Vec<[u8; 4]>,
@@ -132,6 +140,23 @@ pub struct Mesh {
     pub places: Places,
     /// Three indices for each triangle.
     pub indices: Vec<u32>,
+}
+
+impl Mesh {
+    /// The matrix that moves the stored numbers of a vertex to the space of the model, when the file gives them in the space of a bone.
+    pub fn space(&self, vertex: usize) -> Option<&Affine> {
+        self.spaces.get(vertex)
+    }
+
+    /// The numbers that the file stores for a vertex that is at a place of the model.
+    pub fn stored(&self, vertex: usize, position: [f32; 3]) -> [f32; 3] {
+        self.space(vertex).and_then(Affine::inverse).map_or(position, |matrix| matrix.point(position))
+    }
+
+    /// The place in the model of a vertex from the numbers that the file stores.
+    pub fn placed(&self, vertex: usize, stored: [f32; 3]) -> [f32; 3] {
+        self.space(vertex).map_or(stored, |matrix| matrix.point(stored))
+    }
 }
 
 /// Where the data of a mesh is in the file (offsets from the start of the
@@ -203,6 +228,8 @@ enum Field {
     Normal,
     Uv,
     Color,
+    /// The place of the bone of the vertex in the list of bones of its part.
+    BoneIndex,
     Other,
 }
 
@@ -223,6 +250,10 @@ struct RawMesh {
     index_count_at: usize,
     index_start_at: usize,
     vertex_start_at: usize,
+    /// For a part that does not mix bones: its flags and the bones of its list.
+    bound: Option<(u8, Vec<u16>)>,
+    /// The place in the list when all the vertices have the same one.
+    fixed_bone: usize,
     /// The width that the table of relocation gave, when it gave one.
     width_from_table: std::cell::Cell<Option<usize>>,
 }
@@ -342,7 +373,11 @@ impl<'a> Bch<'a> {
                 raws.push(self.read_object(pos, &material_names, &texture_names, face)?);
             }
         }
-        self.read_indices(&mut raws)?;
+        // The shared reader gives the skeleton. A model that it cannot read keeps the stored numbers.
+        let shared = gen6_core::model::parse_model(self.data).ok();
+        let skeletal = self.data.get(model).is_some_and(|&flags| flags & 2 != 0);
+        let worlds = shared.as_ref().filter(|_| skeletal).map(|shared| gen6_core::posing::rest_worlds(&shared.bones)).unwrap_or_default();
+        self.read_indices(&mut raws, &worlds)?;
         let mut meshes: Vec<Mesh> = raws.into_iter().map(|r| r.mesh).collect();
         // The groups of drawing: the model keeps the start and the end of each.
         let table_start = self.u32(model + 0x40)? as usize;
@@ -352,7 +387,7 @@ impl<'a> Bch<'a> {
             mesh.group = (0..4).find(|&g| bounds[2 * g] <= place && place < bounds[2 * g + 1]).unwrap_or(0);
         }
         // The materials say how each mesh is drawn; a file that cannot be read that way keeps the plain drawing.
-        if let Ok(model) = gen6_core::model::parse_model(self.data) {
+        if let Some(model) = shared {
             for mesh in &mut meshes {
                 if let Some(material) = model.materials.iter().find(|m| m.name == mesh.material) {
                     mesh.look = Look::of(material);
@@ -434,10 +469,15 @@ impl<'a> Bch<'a> {
         // The kind of each attribute, from its format.
         let mut kinds = Vec::new();
         let (mut has_normal, mut has_uv) = (false, false);
+        // The name of each attribute: 7 is the bone of the vertex, 8 the weights of its bones.
+        let permutation = u64::from(regs.get(&0x2bb).copied().unwrap_or(0)) | u64::from(regs.get(&0x2bc).copied().unwrap_or(0)) << 32;
         for (n, &slot) in slots.iter().enumerate() {
             let f = formats[slot];
             let (ty, count) = (f & 3, (f >> 2) + 1);
+            let name = (permutation >> (4 * slot)) & 0xf;
             kinds.push(match (ty, count) {
+                _ if name == 7 => Field::BoneIndex,
+                _ if name == 8 => Field::Other,
                 (3, 3) if n == 0 => Field::Position,
                 (3, 3) if !has_normal => { has_normal = true; Field::Normal }
                 (3, 2) if !has_uv => { has_uv = true; Field::Uv }
@@ -445,6 +485,18 @@ impl<'a> Bch<'a> {
                 _ => Field::Other,
             });
         }
+
+        let kind = self.data.get(face_header).copied().unwrap_or(0);
+        let bound = (kind & 1 == 0).then(|| {
+            let count = usize::from(self.u16(face_header + 2).unwrap_or(0)).min(20);
+            (kind, (0..count).map(|k| self.u16(face_header + 4 + 2 * k).unwrap_or(0)).collect::<Vec<_>>())
+        });
+        // A bone that all the vertices share is a fixed attribute.
+        let fixed = gen6_core::pica::fixed_attributes(&self.command_words(vertex_commands, vertex_words)?);
+        let fixed_bone = (0..12)
+            .filter(|&attribute| format_high >> (16 + attribute) & 1 != 0 && (permutation >> (4 * attribute)) & 0xf == 7)
+            .find_map(|attribute| fixed[attribute])
+            .map_or(0, |values| values[0] as usize);
 
         // The commands of the face give the indices.
         let face_commands = self.u32(face_header + 0x2c)? as usize;
@@ -474,6 +526,8 @@ impl<'a> Bch<'a> {
         Ok(RawMesh {
             mesh,
             layout: Layout { stride, buffer_offset, slots, formats, kinds },
+            bound,
+            fixed_bone,
             index_offset,
             index_count,
             index_count_at,
@@ -537,7 +591,7 @@ impl<'a> Bch<'a> {
     /// The index lists are in one tileset for 16 bit numbers and in one tileset for
     /// 8 bit numbers. The file does not tell which one a list uses, so the
     /// width comes from the distance to the next list.
-    fn read_indices(&self, raws: &mut [RawMesh]) -> Result<(), String> {
+    fn read_indices(&self, raws: &mut [RawMesh], worlds: &[Affine]) -> Result<(), String> {
         let mut order: Vec<usize> = (0..raws.len()).collect();
         order.sort_by_key(|&i| raws[i].index_offset);
         let mut width = vec![0usize; raws.len()];
@@ -618,6 +672,7 @@ impl<'a> Bch<'a> {
             };
             for v in 0..vertex_count {
                 let mut at = self.raw_data + buffer_offset + v * stride;
+                let mut bone = raw.fixed_bone;
                 for (n, &slot) in slots.iter().enumerate() {
                     let f = formats[slot];
                     let (ty, count) = (f & 3, ((f >> 2) + 1) as usize);
@@ -650,8 +705,28 @@ impl<'a> Bch<'a> {
                             mesh.colors.push([values[0] as u8, values[1] as u8, values[2] as u8, values[3] as u8]);
                             mesh.color_offsets.push(attribute_at);
                         }
+                        Field::BoneIndex => bone = values[0] as usize,
                         Field::Other => {}
                     }
+                }
+                // A part with one bone for each vertex takes it from the vertex, the other ones take the first of the list.
+                if let Some((kind, bones)) = raw.bound.as_ref().filter(|_| !worlds.is_empty()) {
+                    let place = if kind & 2 != 0 { bone } else { 0 };
+                    let world = bones.get(place).and_then(|&bone| worlds.get(usize::from(bone))).copied().unwrap_or(Affine::IDENTITY);
+                    mesh.spaces.push(world);
+                }
+            }
+            if mesh.spaces.iter().all(|&space| space == Affine::IDENTITY) {
+                mesh.spaces.clear();
+            }
+            for (v, space) in mesh.spaces.iter().enumerate() {
+                if let Some(position) = mesh.positions.get_mut(v) {
+                    *position = space.point(*position);
+                }
+                if let Some(normal) = mesh.normals.get_mut(v) {
+                    let turned = space.direction(*normal);
+                    let length = turned.iter().map(|n| n * n).sum::<f32>().sqrt();
+                    *normal = if length > 1e-6 { turned.map(|n| n / length) } else { turned };
                 }
             }
             mesh.indices = indices;

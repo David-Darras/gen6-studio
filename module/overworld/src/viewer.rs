@@ -45,8 +45,8 @@ struct Uniforms { matrix: mat4x4<f32>, params: vec4<f32> };
 struct Step { color: vec4<u32>, color_operand: vec4<u32>, alpha: vec4<u32>, alpha_operand: vec4<u32>, save: vec4<u32>, constant: vec4<f32> };
 // test: how the opacity is compared (0 no test), with what, 1 for a model that takes a light, 1 for an opaque one.
 // counts: the number of steps, 0 for a material with one picture. place: scale and translation of each picture.
-// positions: the texture position that each picture reads.
-struct Look { test: vec4<f32>, counts: vec4<u32>, buffer: vec4<f32>, place: array<vec4<f32>, 3>, positions: vec4<u32>, steps: array<Step, 6> };
+// positions: the texture position that each picture reads. turns: the turn of each picture, in radians.
+struct Look { test: vec4<f32>, counts: vec4<u32>, buffer: vec4<f32>, place: array<vec4<f32>, 3>, positions: vec4<u32>, turns: vec4<f32>, steps: array<Step, 6> };
 @group(1) @binding(2) var<uniform> look: Look;
 @group(1) @binding(3) var picture1: texture_2d<f32>;
 @group(1) @binding(4) var smp1: sampler;
@@ -74,11 +74,14 @@ fn vs(@location(0) position: vec3<f32>, @location(1) uv: vec2<f32>, @location(2)
     return out;
 }
 
-// Where a picture is read: its texture position, scaled and moved.
+// Where a picture is read: its texture position, turned around the middle of the picture, then moved and scaled.
 fn at(in: Out, unit: u32) -> vec2<f32> {
     let number = look.positions[unit];
     let uv = select(select(in.uv, in.uv1, number == 1u), in.uv2, number == 2u);
-    let placed = look.place[unit].xy * (uv - look.place[unit].zw);
+    let turn = vec2<f32>(cos(look.turns[unit]), sin(look.turns[unit]));
+    let middle = uv - vec2<f32>(0.5);
+    let turned = vec2<f32>(turn.x * middle.x - turn.y * middle.y, turn.y * middle.x + turn.x * middle.y) + vec2<f32>(0.5);
+    let placed = look.place[unit].xy * (turned - look.place[unit].zw);
     return vec2<f32>(placed.x, select(1.0 - placed.y, placed.y, u.params.x > 0.5));
 }
 
@@ -796,6 +799,7 @@ fn look_words(look: &Look, light: bool) -> Vec<[u32; 4]> {
     ];
     words.extend(look.place.map(floats));
     words.push(bytes(look.positions, 0));
+    words.push(floats([look.turns[0], look.turns[1], look.turns[2], 0.0]));
     for number in 0..6 {
         match look.layers {
             Some((steps, _, _)) => {

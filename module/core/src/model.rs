@@ -57,6 +57,8 @@ pub struct Bone {
     /// The rotation: three angles in radians, around x, y and z.
     pub rotation: [f32; 3],
     pub translation: [f32; 3],
+    /// True when the scale of the parent only moves the bone: the bone does not take its size. Else the bone takes it.
+    pub compensates: bool,
 }
 
 /// A vertex.
@@ -155,8 +157,25 @@ pub struct Unit {
     pub texture: String,
     pub scale: [f32; 2],
     pub translation: [f32; 2],
+    /// The turn of the picture around its middle, in radians.
+    pub rotation: f32,
     /// See `Material::texture_wrap`.
     pub wrap: [u8; 2],
+}
+
+/// The place in a picture of a texture position: the position turns around the middle of the picture, then it is moved and
+/// scaled. With no turn, this is `scale * (position - translation)`.
+pub fn place_in_picture(scale: [f32; 2], rotation: f32, translation: [f32; 2], uv: [f32; 2]) -> [f32; 2] {
+    let (sin, cos) = rotation.sin_cos();
+    let turned = [cos * (uv[0] - 0.5) - sin * (uv[1] - 0.5) + 0.5, sin * (uv[0] - 0.5) + cos * (uv[1] - 0.5) + 0.5];
+    [scale[0] * (turned[0] - translation[0]), scale[1] * (turned[1] - translation[1])]
+}
+
+impl Unit {
+    /// The place in the picture of this unit of a texture position of a mesh.
+    pub fn place(&self, uv: [f32; 2]) -> [f32; 2] {
+        place_in_picture(self.scale, self.rotation, self.translation, uv)
+    }
 }
 
 /// One step of the mix that gives the color of a pixel. The graphics chip has up to six steps, one after the other:
@@ -829,7 +848,8 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
                 (Some(&s), Some(&t)) => [s, t],
                 _ => [2, 2],
             };
-            Unit { texture: name, scale, translation, wrap }
+            let rotation = file.f32(transform + 12).map_or(0.0, finite);
+            Unit { texture: name, scale, translation, rotation, wrap }
         });
         // The steps of the mix: a list of commands of the graphics chip, at 0xc8 of the values of the material (the
         // place, from the start of the commands, then the number of words).
@@ -853,6 +873,8 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
     // The skeleton.
     let bone_table = content + file.u32(model + 0x70)? as usize;
     let bone_count = file.u32(model + 0x74)? as usize;
+    // The second byte of the model is the rule of the scale of its skeleton. Only the rule of Maya lets a bone leave the size of its parent.
+    let maya = file.data.get(model + 1) == Some(&MAYA_SCALING);
     let mut bones = Vec::with_capacity(bone_count);
     for i in 0..bone_count {
         let at = bone_table + 0x64 * i;
@@ -863,6 +885,7 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
             scale: file.vec3(at + 8)?,
             rotation: file.vec3(at + 20)?,
             translation: file.vec3(at + 32)?,
+            compensates: maya && file.u32(at)? & BONE_SEGMENT_SCALE_COMPENSATE != 0,
         });
     }
 
@@ -880,7 +903,9 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
         })
         .collect();
 
-    // The meshes.
+    // The meshes. In a model with a skeleton, the vertices of a part that does not mix bones are given in the space of their bone.
+    let skeletal = file.data.get(model).is_some_and(|&flags| flags & MODEL_HAS_SKELETON != 0);
+    let worlds = crate::posing::rest_worlds(&bones);
     let mesh_table = content + file.u32(model + 0x40)? as usize;
     let mesh_count = file.u32(model + 0x44)? as usize;
     let mut meshes = Vec::new();
@@ -953,10 +978,43 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
                 let triangle = [local(corners[0], &mut mesh)?, local(corners[1], &mut mesh)?, local(corners[2], &mut mesh)?];
                 mesh.triangles.push(triangle);
             }
+            let kind = file.data.get(header).copied().unwrap_or(0);
+            if skeletal && kind & PART_MIXES_BONES == 0 {
+                // A part with one bone for each vertex, or with one bone for all of them.
+                let one_for_all = (kind & PART_ONE_BONE_EACH == 0).then(|| palette.first().copied().unwrap_or(0));
+                for vertex in &mut mesh.vertices {
+                    if let Some(bone) = one_for_all {
+                        (vertex.bones, vertex.weights) = ([bone, 0, 0, 0], [1.0, 0.0, 0.0, 0.0]);
+                    }
+                    if let Some(world) = worlds.get(usize::from(vertex.bones[0])) {
+                        to_model_space(vertex, world);
+                    }
+                }
+            }
             meshes.push(mesh);
         }
     }
     Ok(Model { bones, materials, meshes })
+}
+
+/// The rule of the scale of a skeleton that is the one of Maya.
+const MAYA_SCALING: u8 = 1;
+/// The bit of the flags of a model that has a skeleton.
+const MODEL_HAS_SKELETON: u8 = 2;
+/// The bits of the flags of a mesh part: its vertices mix bones, or each one follows one bone.
+const PART_MIXES_BONES: u8 = 1;
+const PART_ONE_BONE_EACH: u8 = 2;
+
+/// Moves a vertex that is given in the space of its bone to the space of the model, with the rest matrix of the bone.
+fn to_model_space(vertex: &mut Vertex, bone: &crate::posing::Affine) {
+    let unit = |d: [f32; 3]| {
+        let length = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+        if length > 1e-6 { d.map(|v| v / length) } else { d }
+    };
+    vertex.position = bone.point(vertex.position);
+    vertex.normal = unit(bone.direction(vertex.normal));
+    vertex.tangent = unit(bone.direction(vertex.tangent));
+    vertex.rest = [vertex.normal, vertex.tangent];
 }
 
 /// The way the game draws a material. The values of the material hold the place of a list of named optional data (at

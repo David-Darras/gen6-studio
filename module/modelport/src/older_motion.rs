@@ -80,13 +80,43 @@ impl File {
         self.content.extend_from_slice(&value.to_le_bytes());
     }
 
+    /// The file again in the form that it was read from: the header of `data` with the new sections.
+    fn write_as_read(&self, data: &[u8]) -> Vec<u8> {
+        let start = |at: usize| word(data, at).unwrap_or(0) as usize;
+        let content_at = start(0x08);
+        let strings_at = content_at + self.content.len();
+        let commands_at = (strings_at + self.strings.len()).next_multiple_of(4);
+        let raw_at = commands_at.next_multiple_of(0x80);
+        let relocations = self.places.len() * 4;
+        let mut out = data[..content_at].to_vec();
+        out.extend_from_slice(&self.content);
+        out.extend_from_slice(&self.strings);
+        out.resize(raw_at, 0);
+        for (&place, &kind) in &self.places {
+            let place = if kind == POINTER { place / 4 } else { place };
+            out.extend_from_slice(&(kind << 25 | place as u32).to_le_bytes());
+        }
+        for (at, value) in [(0x0C, strings_at), (0x10, commands_at), (0x14, raw_at), (0x18, raw_at), (0x1C, raw_at), (0x20, self.content.len()), (0x24, self.strings.len()), (0x34, relocations)] {
+            out[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes());
+        }
+        out.resize(out.len().next_multiple_of(0x80), 0);
+        out
+    }
+
+    /// The text that the word at `at` points to.
+    fn text(&self, at: usize) -> Result<String, String> {
+        let start = self.word(at)? as usize;
+        let text = self.strings.get(start..).and_then(|rest| rest.split(|&b| b == 0).next()).ok_or_else(|| "A name of an animation file is out of the file.".to_string())?;
+        Ok(String::from_utf8_lossy(text).into_owned())
+    }
+
     fn write(&self) -> Vec<u8> {
         let strings_at = HEADER + self.content.len();
         let commands_at = strings_at + self.strings.len();
         let raw_at = commands_at.next_multiple_of(0x80);
         let relocations = self.places.len() * 4;
         let mut out = b"BCH\0".to_vec();
-        out.extend_from_slice(&[0x07, 0x07, 0x97, 0x0D]);
+        out.extend_from_slice(&[0x07, 0x07, 0x0D, 0x97]);
         for value in [HEADER, strings_at, commands_at, raw_at, raw_at, self.content.len(), self.strings.len(), 0, 0, relocations, 0, 0] {
             out.extend_from_slice(&(value as u32).to_le_bytes());
         }
@@ -127,11 +157,18 @@ fn keys(data: &[u8], at: usize, packing: u32, count: usize, scale: f32, offset: 
                     let right = u32::from(b[4] >> 4) | u32::from(b[5]) << 4;
                     (u32::from(b[0]), value(u32::from(u16::from_le_bytes([b[1], b[2]]))), slope(left), slope(right))
                 }
-                // One slope for both sides.
+                // One slope for both sides. The frame is not scaled.
                 3 => {
                     let from = at + 12 * k;
                     let slope = number(data, from + 8)?;
-                    return Ok([number(data, from)? * frame_scale, number(data, from + 4)? * scale + offset, slope, slope]);
+                    return Ok([number(data, from)?, number(data, from + 4)?, slope, slope]);
+                }
+                // A frame with 5 bits after the point, a value on 16 bits, one slope on 16 bits.
+                4 => {
+                    let b = bytes(at + 6 * k, 6)?;
+                    let short = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
+                    let slope = f32::from(short(4) as i16) / 256.0;
+                    return Ok([f32::from(short(0) as i16) / 32.0 * frame_scale, value(u32::from(short(2))), slope, slope]);
                 }
                 5 => {
                     let raw = word(data, at + 4 * k)?;
@@ -181,6 +218,64 @@ fn unpacked_curve(file: &mut File, at: usize) -> Result<usize, String> {
 fn animations(file: &File, list: usize) -> Result<Vec<usize>, String> {
     let (table, count) = (file.word(12 * list)? as usize, file.word(12 * list + 4)? as usize);
     (0..count).map(|k| file.word(table + 4 * k).map(|a| a as usize)).collect()
+}
+
+/// The kinds of the elements that move the picture of a material, one for each texture unit.
+const TRANSLATIONS: [u32; 3] = [0x20015, 0x20018, 0x2001B];
+/// The word of an element whose two values are constant.
+const BOTH_CONSTANT: u32 = 0xC03;
+
+/// The elements of the material animations of a file that move a picture, as (material, texture unit).
+pub fn moved_pictures(data: &[u8]) -> Result<Vec<(String, usize)>, String> {
+    let file = File::read(data)?;
+    let mut moved = Vec::new();
+    for anim in animations(&file, MATERIAL_LIST)? {
+        let (table, count) = (file.word(anim + 12)? as usize, file.word(anim + 16)? as usize);
+        for place in 0..count {
+            let element = file.word(table + 4 * place)? as usize;
+            let kind = file.word(element + 4)?;
+            if let Some(unit) = TRANSLATIONS.iter().position(|&k| k == kind) {
+                moved.push((file.text(element)?, unit));
+            }
+        }
+    }
+    Ok(moved)
+}
+
+/// The resting animation of a motion pack, where each picture of `resting` (material, texture unit, place) that it does not
+/// move is held at its place. X and Y get the materials that they animate ready from this animation only: without it the
+/// pictures of the other animations never move.
+pub fn hold_pictures(data: &[u8], resting: &[(String, usize, [f32; 2])]) -> Result<Vec<u8>, String> {
+    let moved = moved_pictures(data)?;
+    let mut file = File::read(data)?;
+    let missing: Vec<_> = resting.iter().filter(|(name, unit, _)| !moved.iter().any(|(n, u)| n == name && u == unit)).collect();
+    let Some(&anim) = animations(&file, MATERIAL_LIST)?.first() else { return Ok(data.to_vec()) };
+    if missing.is_empty() {
+        return Ok(data.to_vec());
+    }
+    let (table, count) = (file.word(anim + 12)? as usize, file.word(anim + 16)? as usize);
+    let mut elements = (0..count).map(|place| file.word(table + 4 * place)).collect::<Result<Vec<_>, _>>()?;
+    for (name, unit, place) in missing {
+        let text = file.strings.len() as u32;
+        file.strings.extend_from_slice(name.as_bytes());
+        file.strings.push(0);
+        file.content.resize(file.content.len().next_multiple_of(4), 0);
+        let element = file.content.len();
+        file.places.insert(element, STRING);
+        for value in [text, TRANSLATIONS[*unit], BOTH_CONSTANT, place[0].to_bits(), place[1].to_bits()] {
+            file.push(value);
+        }
+        elements.push(element as u32);
+    }
+    let list = file.content.len();
+    for (place, &element) in elements.iter().enumerate() {
+        file.places.insert(list + 4 * place, POINTER);
+        file.push(element);
+    }
+    file.places.insert(anim + 12, POINTER);
+    file.put(anim + 12, list as u32);
+    file.put(anim + 16, elements.len() as u32);
+    Ok(file.write_as_read(data))
 }
 
 /// The animation file in the form of X and Y. A file without material or visibility animation keeps its content.

@@ -118,6 +118,8 @@ pub enum Property {
     Scale(usize),
     /// The translation of the place of the picture of a unit.
     Translation(usize),
+    /// The turn of the picture of a unit.
+    Rotation(usize),
     /// One of the six colors of the material.
     Colour(usize),
 }
@@ -221,6 +223,8 @@ impl Look {
                 };
                 (name, property, 0)
             }
+            // The turn of a picture is one number.
+            ONE_NUMBER if (FIRST_PLACE..=LAST_PLACE).contains(&change) && (change - FIRST_PLACE) % 3 == 1 => (name, Property::Rotation(usize::from((change - FIRST_PLACE) / 3)), 0),
             // A color: one element for each of its numbers, named "<material>.Constant<color>.<x, y, z or w>".
             ONE_NUMBER => {
                 let mut words = name.rsplitn(3, '.');
@@ -295,6 +299,11 @@ impl Look {
                             numbers[track.axis] = value;
                         }
                     }
+                    Property::Rotation(unit) => {
+                        if let Some(changed) = material.units.get_mut(unit) {
+                            changed.rotation = value;
+                        }
+                    }
                     Property::Colour(colour) => {
                         let slots = material.colour_slots;
                         for (stage, _) in material.stages.iter_mut().zip(slots).filter(|(_, slot)| usize::from(*slot) == colour) {
@@ -362,6 +371,22 @@ pub(crate) fn read_curve(file: &File, at: usize) -> Result<Option<Curve>, String
                 let slope = file.f32(p + 8)?;
                 (file.f32(p)?, file.f32(p + 4)?, slope, slope)
             }
+            // The frame (a number of 16 bits with 5 bits after the point), the value (16 bits) and one slope (16 bits).
+            4 => {
+                let p = keys_at + 6 * k;
+                let slope = signed(short(p + 4)?, 16) / 256.0;
+                (signed(short(p)?, 16) / 32.0, value_of(short(p + 2)?), slope, slope)
+            }
+            // The frame and the value, with no slope (curves of steps and of lines).
+            6 => {
+                let p = keys_at + 8 * k;
+                (file.f32(p)?, file.f32(p + 4)?, 0.0, 0.0)
+            }
+            // The frame (12 bits) and the value (20 bits), with no slope.
+            7 => {
+                let word = file.u32(keys_at + 4 * k)?;
+                ((word & 0xfff) as f32, value_of(word >> 12), 0.0, 0.0)
+            }
             // The frame (8 bits), the value and one slope (12 bits each).
             5 => {
                 let p = keys_at + 4 * k;
@@ -371,7 +396,7 @@ pub(crate) fn read_curve(file: &File, at: usize) -> Result<Option<Curve>, String
             }
             _ => return Ok(None),
         };
-        keys.push(Key { frame: frame * if matches!(form, 0 | 3) { 1.0 } else { frame_scale }, value, slope_in, slope_out });
+        keys.push(Key { frame: frame * if matches!(form, 0 | 3 | 6) { 1.0 } else { frame_scale }, value, slope_in, slope_out });
     }
     Ok((!keys.is_empty()).then_some(Curve::Keys(way, keys)))
 }
@@ -445,7 +470,12 @@ fn hold_curve(data: &mut [u8], content: usize, at: usize, value: f32) -> Result<
                 put(data, p + 8, &vec![0u8; size - 8])?;
             }
         }
-        1 | 2 | 5 => {
+        6 => {
+            for k in 0..count.min(0x4000) {
+                put(data, keys_at + 8 * k + 4, &value.to_le_bytes())?;
+            }
+        }
+        1 | 2 | 4 | 5 | 7 => {
             // The value is `raw * scale + start`: no scale gives the start for every key.
             put(data, at + 0x10, &0.0f32.to_le_bytes())?;
             put(data, at + 0x14, &value.to_le_bytes())?;
@@ -453,6 +483,9 @@ fn hold_curve(data: &mut [u8], content: usize, at: usize, value: f32) -> Result<
                 match form {
                     1 => put(data, keys_at + 8 * k + 4, &[0; 4])?,
                     2 => put(data, keys_at + 6 * k + 3, &[0; 3])?,
+                    4 => put(data, keys_at + 6 * k + 4, &[0; 2])?,
+                    // The value of a key with no slope comes from the scale only.
+                    7 => {}
                     _ => {
                         let p = keys_at + 4 * k;
                         let low = data.get(p + 2).copied().ok_or_else(|| "A curve is outside the file.".to_string())? & 0x0f;
@@ -484,7 +517,7 @@ mod test {
 
     #[test]
     fn a_look_hides_meshes_and_changes_materials() {
-        let unit = |texture: &str| Unit { texture: texture.to_string(), scale: [1.0; 2], translation: [0.0; 2], wrap: [2, 2] };
+        let unit = |texture: &str| Unit { texture: texture.to_string(), scale: [1.0; 2], translation: [0.0; 2], rotation: 0.0, wrap: [2, 2] };
         let material = Material { name: "Eye".into(), texture: "eye".into(), units: [unit("eye"), unit("mask"), unit("")], stages: vec![Stage::default(); 6], colour_slots: [0, 3, 0, 3, 0, 5], ..Material::default() };
         let mesh = Mesh { node: "tongue".into(), ..Mesh::default() };
         let mut model = Model { materials: vec![material], meshes: vec![mesh], ..Model::default() };

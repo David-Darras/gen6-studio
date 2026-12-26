@@ -42,6 +42,10 @@ const WORK_SIZES: [u32; 2] = [11368, 33872];
 /// The places of the names of the three lookup tables that a material reads.
 const TABLE_NAMES: std::ops::RangeInclusive<usize> = 0xF8..=0x100;
 const UNIT_VALUES: usize = 0x0C;
+/// Where the values of a material stop and the places of its commands start.
+const CONTENT_VALUES_END: usize = 0xC8;
+/// The places of the names in the values of a material.
+const NAMES_OF_A_MATERIAL: std::ops::RangeInclusive<usize> = 0xE0..=0x108;
 /// The registers that decide the color of a pixel: culling, the mix steps, blending, the alpha test, the depth and the access to
 /// the picture of the screen.
 const PIXEL_REGISTERS: [std::ops::RangeInclusive<u16>; 9] = [0x40..=0x40, 0xC0..=0xC4, 0xC8..=0xCC, 0xD0..=0xD4, 0xD8..=0xE0, 0xF0..=0xF4, 0xF8..=0xFD, 0x100..=0x107, 0x110..=0x115];
@@ -277,6 +281,49 @@ fn put_values(made: Vec<u8>, values: &[Values], visibility: &[u32], switches: &[
             }
         }
     }
+    set_identifiers(out)
+}
+
+/// The first word of a material: the game takes two materials with the same word for the same material, and then does not set the
+/// second one. The word of the template is the same for every model made from it, so each material gets one from what it holds.
+fn set_identifiers(made: Vec<u8>) -> Result<Vec<u8>, String> {
+    let file = Template::open(&made)?;
+    let model = file.c32(file.c32(0));
+    let (stride, pictures, _) = file.material_places();
+    let materials = file.c32(model + 0x34);
+    let names = file.c32(model + 0x3C);
+    let mut out = made.clone();
+    for index in 0..file.c32(model + 0x38) {
+        let at = materials + stride * index;
+        let content = file.c32(at);
+        let mut held = file.string(file.c32(names + 12 * (index + 1) + 8)).into_bytes();
+        for unit in 0..3 {
+            if file.relocs.get(&(at + pictures + 4 * unit)) == Some(&1) {
+                held.push(0);
+                held.extend(file.string(file.c32(at + pictures + 4 * unit)).into_bytes());
+            }
+        }
+        // The values of the material, without the pointers.
+        for word in (4..CONTENT_VALUES_END).step_by(4) {
+            if !file.relocs.contains_key(&(content + word)) {
+                held.extend((file.c32(content + word) as u32).to_le_bytes());
+            }
+        }
+        for word in file.cmd(file.c32(content + 0xC8), file.c32(content + 0xCC)) {
+            held.extend(word.to_le_bytes());
+        }
+        // The names that the material reads: its lookup tables and its program.
+        for word in NAMES_OF_A_MATERIAL.step_by(4) {
+            if file.relocs.get(&(content + word)) == Some(&1) {
+                held.push(0);
+                held.extend(file.string(file.c32(content + word)).into_bytes());
+            }
+        }
+        // FNV-1a.
+        let identifier = held.iter().fold(0x811C_9DC5u32, |hash, &byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193));
+        let place = file.c + content;
+        out[place..place + 4].copy_from_slice(&identifier.to_le_bytes());
+    }
     Ok(out)
 }
 
@@ -442,6 +489,48 @@ fn animations(pack: &[u8]) -> Result<Vec<u8>, String> {
     Ok(crate::pc::pack(&entries))
 }
 
+/// Where each picture of the materials of a model is at rest, by the name of the material: one place for each texture unit.
+fn resting_places(model: &[u8]) -> Result<Vec<(String, [[f32; 2]; 3])>, String> {
+    let file = Template::open(model)?;
+    let model = file.c32(file.c32(0));
+    let (stride, _, _) = file.material_places();
+    let count = file.c32(model + 0x38);
+    let names = dictionary(&file, file.c32(model + 0x3C), count);
+    Ok(names
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| {
+            let content = file.c32(file.c32(model + 0x34) + stride * index);
+            let place = |unit: usize| std::array::from_fn(|axis| f32::from_bits(file.c32(content + UNIT_VALUES + 0x18 * unit + 16 + 4 * axis) as u32));
+            (name, std::array::from_fn(place))
+        })
+        .collect())
+}
+
+/// A pack of motions, with the pictures that its motions move held at rest by the first material animation (see
+/// `older_motion::hold_pictures`). The pack holds the skeleton, the points, then 4 blocks of the same size: the visibility, the
+/// material animations, the second material animations and the sounds.
+fn motions(pack: &[u8], places: &[(String, [[f32; 2]; 3])]) -> Result<Vec<u8>, String> {
+    let mut entries = owned(pack)?;
+    let slots = entries.len().saturating_sub(2) / 4;
+    let first = 2 + slots;
+    let newer = |entry: &[u8]| entry.starts_with(b"BCH") && !is_older(entry);
+    if slots > 0 && newer(&entries[first]) {
+        let mut moved = Vec::new();
+        for entry in entries[first..first + slots].iter().filter(|e| newer(e)) {
+            moved.extend(older_motion::moved_pictures(entry)?);
+        }
+        moved.sort();
+        moved.dedup();
+        let resting: Vec<_> = moved
+            .into_iter()
+            .filter_map(|(name, unit)| places.iter().find(|(n, _)| *n == name).map(|(_, at)| (name, unit, at[unit])))
+            .collect();
+        entries[first] = older_motion::hold_pictures(&entries[first], &resting)?;
+    }
+    animations(&crate::pc::pack(&entries))
+}
+
 /// The pack of the touch zones: it holds the model that finds the touched place, beside pictures. `templates` is the touch model of X or Y.
 fn touch_pack(pack: &[u8], templates: &[Template]) -> Result<Vec<u8>, String> {
     let entries = owned(pack)?
@@ -476,6 +565,7 @@ pub fn model_files(files: &[Vec<u8>], templates: &Templates) -> Result<Vec<Vec<u
     let [common, face, normal, shiny, ids, battle, amie, settings] = files else { return Err("A model has 8 files.".into()) };
     let parts = owned(common)?;
     let [body, shadow, ..] = parts.as_slice() else { return Err("The pack of the model has no shadow model.".into()) };
+    let places = resting_places(body)?;
     let body = model(body, &templates.models)?;
     let shadow = model(shadow, std::slice::from_ref(&templates.shadow))?;
 
@@ -492,8 +582,8 @@ pub fn model_files(files: &[Vec<u8>], templates: &Templates) -> Result<Vec<Vec<u
         picture_pack(normal)?,
         picture_pack(shiny)?,
         touch_pack(ids, &templates.touch)?,
-        animations(battle)?,
-        animations(amie)?,
+        motions(battle, &places)?,
+        motions(amie, &places)?,
         settings.clone(),
     ])
 }

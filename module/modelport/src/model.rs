@@ -258,7 +258,7 @@ fn pictures_read(tp: &Template, content: usize) -> [bool; 3] {
 /// light, for a red picture and a blue one. A material that darkens or tints its picture is far from it.
 fn tint(tp: &Template, content: usize) -> f32 {
     let (stages, buffer_color) = gen6_core::model::combiner_of(&words_of(tp, tp.c32(content + 0xC8), tp.c32(content + 0xCC)));
-    let unit = gen6_core::model::Unit { texture: String::new(), scale: [1.0; 2], translation: [0.0; 2], wrap: [2, 2] };
+    let unit = gen6_core::model::Unit { texture: String::new(), scale: [1.0; 2], translation: [0.0; 2], rotation: 0.0, wrap: [2, 2] };
     let material = gen6_core::model::Material { stages, buffer_color, units: std::array::from_fn(|_| unit.clone()), ..Default::default() };
     let picture = |color: [u8; 3]| gen6_core::model::Texture { name: String::new(), width: 1, height: 1, rgba: vec![color[0], color[1], color[2], 255] };
     let white = picture([255; 3]);

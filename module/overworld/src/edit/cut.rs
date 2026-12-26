@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use super::{CopyRequest, EditableBlock, Piece, Portable, PortablePart, Pose, NO_ORIGIN, ONE};
+use super::{move_to_space, CopyRequest, EditableBlock, Piece, Portable, PortablePart, Pose, NO_ORIGIN, ONE};
 
 /// A point of a triangle: the weight of each of its three corners.
 type Weights = [f32; 3];
@@ -96,6 +96,14 @@ fn formats(layout: &str, stride: usize) -> Option<Vec<u32>> {
     (size == stride).then_some(formats)
 }
 
+/// Moves a vertex made from the vertices of a mesh to the space of the model: the pieces are kept in it.
+fn to_model(mesh: &crate::bch::Mesh, corner: usize, vertex: &mut [u8]) {
+    let Some(space) = mesh.space(corner) else { return };
+    let start = |at: usize| at - mesh.places.vertices_at - corner * mesh.places.stride;
+    let Some(position) = mesh.position_offsets.get(corner).map(|&at| start(at)) else { return };
+    move_to_space(vertex, position, mesh.normal_offsets.get(corner).map(|&at| start(at)), space);
+}
+
 impl EditableBlock {
     /// Takes away what the meshes `meshes` show on the tiles `cells` (column, row). The triangles that go out of a tile
     /// are cut at its sides. A mesh whose layout the tool does not know, or that cannot hold the new vertices, stays as
@@ -145,7 +153,8 @@ impl EditableBlock {
                     let ids: Vec<u32> = shape
                         .iter()
                         .map(|point| {
-                            let made = mix([vertex(t[0]), vertex(t[1]), vertex(t[2])], &formats, point);
+                            let mut made = mix([vertex(t[0]), vertex(t[1]), vertex(t[2])], &formats, point);
+                            to_model(mesh, t[0] as usize, &mut made);
                             *known.entry(made.clone()).or_insert_with(|| {
                                 vertices.extend_from_slice(&made);
                                 (vertices.len() / stride - 1) as u32
@@ -219,7 +228,9 @@ impl EditableBlock {
                 for point in &shape {
                     let height = place(&corners, point)[1];
                     (bottom, top) = (bottom.min(height), top.max(height));
-                    vertices.extend(mix([vertex(t[0]), vertex(t[1]), vertex(t[2])], &formats, point));
+                    let mut made = mix([vertex(t[0]), vertex(t[1]), vertex(t[2])], &formats, point);
+                    to_model(mesh, t[0] as usize, &mut made);
+                    vertices.extend(made);
                 }
                 for k in 1..shape.len() as u32 - 1 {
                     indices.extend([first, first + k, first + k + 1]);
