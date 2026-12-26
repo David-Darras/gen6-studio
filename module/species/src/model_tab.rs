@@ -324,7 +324,7 @@ pub struct ModelTab {
     glow: Option<(usize, u8, Option<usize>, bool)>,
     /// The glow of the model that is shown, to draw it on the waiting motions when it stays on.
     glow_plan: Option<gen6_core::glow::Plan>,
-    /// The card of the hidden parts: the species and the model, and the parts that show while the Pokémon waits.
+    /// The card of the hidden parts: the species and the model, and the parts that the picture shows.
     shown_parts: Option<(usize, u8, Vec<String>)>,
     /// The card of the settings of the model that is shown.
     settings: Option<crate::model_settings_card::SettingsCard>,
@@ -1073,10 +1073,9 @@ impl ModelTab {
                         }
                     }
                 }
-                // The hidden parts that stay are shown when the Pokémon waits, like the glow.
+                // The hidden parts that the user checked: the picture shows them over every motion.
                 if let Some((species, slot, nodes)) = &self.shown_parts {
-                    let waits = self.playing.as_ref().map_or(true, |playing| playing.battle && playing.index < 3);
-                    if waits && loaded.species == *species && loaded.form == *slot && !nodes.is_empty() {
+                    if loaded.species == *species && loaded.form == *slot && !nodes.is_empty() {
                         gen6_core::idle_parts::show(moved.get_or_insert_with(|| loaded.model.clone()), nodes);
                     }
                 }
@@ -1281,60 +1280,41 @@ impl ModelTab {
     }
 
     /// The card of the hidden parts: some parts show only in some motions (the bow of Decidueye, the vines of Bulbasaur).
-    /// The user can keep each of them while the Pokémon waits.
+    /// The user can show each of them in the picture. No file changes.
     fn parts_card(&mut self, ui: &mut egui::Ui, species: usize) {
-        let Ok(number) = u16::try_from(species) else { return };
-        if self.job.is_some() || self.sd_root.is_none() || self.dump_root.is_none() {
-            return;
-        }
         let slot = self.form;
         if self.shown_parts.as_ref().map(|p| (p.0, p.1)) != Some((species, slot)) {
-            let library = self.sd_root.as_deref().and_then(|root| SdCard::open(root).ok()).and_then(|sd| gen6_pack::Library::open_choices(&sd).ok());
-            self.shown_parts = Some((species, slot, library.map_or_else(Vec::new, |library| library.idle_parts(number, slot))));
-            self.dirty = true;
+            self.shown_parts = Some((species, slot, Vec::new()));
         }
-        let Some((_, _, chosen)) = self.shown_parts.clone() else { return };
         let Some(loaded) = self.loaded.as_ref().filter(|l| l.species == species && l.form == slot) else { return };
-        let mut nodes = loaded.battle.as_ref().map_or_else(Vec::new, |file| gen6_core::idle_parts::hidden_parts(&loaded.model, &file.looks));
-        // A part that already stays is not hidden in the files of the SD card: it stays in the list.
-        nodes.extend(chosen.iter().filter(|c| !nodes.contains(c)).cloned().collect::<Vec<_>>());
+        let nodes = loaded.battle.as_ref().map_or_else(Vec::new, |file| gen6_core::idle_parts::hidden_parts(&loaded.model, &file.looks));
         if nodes.is_empty() {
             return;
         }
-        nodes.sort();
-        let mut now = chosen.clone();
+        let Some((_, _, shown)) = self.shown_parts.as_mut() else { return };
+        let mut changed = false;
         widget::card(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.label(widget::title("Hidden parts"));
-                widget::help(ui, "Some parts of this Pokémon show only in some motions. A part that is checked also shows while the Pokémon waits. Studio changes the waiting motions of the model on the SD card. Restart the game to see it.");
+                widget::help(ui, "Some parts of this Pokémon show only in some motions. A part that is checked also shows in this picture. The game does not change.");
             });
             for node in &nodes {
                 // `pm0001_00_LTutaSkin` shows as `LTuta`.
                 let short = node.splitn(3, '_').nth(2).unwrap_or(node).trim_end_matches("Skin");
-                let mut on = now.contains(node);
+                let mut on = shown.contains(node);
                 if widget::checkbox(ui, &mut on, short).changed() {
+                    changed = true;
                     if on {
-                        now.push(node.clone());
+                        shown.push(node.clone());
                     } else {
-                        now.retain(|n| n != node);
+                        shown.retain(|n| n != node);
                     }
                 }
             }
         });
+        self.dirty |= changed;
         ui.add_space(8.0);
-        if now != chosen {
-            self.shown_parts = Some((species, slot, now.clone()));
-            self.dirty = true;
-            let (Some(sd_root), Some(dump_root)) = (self.sd_root.clone(), self.dump_root.clone()) else { return };
-            let request = crate::model_import::Request::IdleParts { species: number, slot, nodes: now };
-            let (sender, receiver) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let _ = sender.send(crate::model_import::run(&sd_root, &dump_root, &request));
-            });
-            self.job = Some(receiver);
-            self.status = None;
-        }
     }
 
     /// The card of the settings of a model of the game: the colors of the shiny Pokémon and the numbers of the model.

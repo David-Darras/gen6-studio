@@ -110,6 +110,9 @@ fn for_game(files: Vec<Vec<u8>>, older: Option<&OlderTemplates>, name: &str) -> 
     gen6_modelport::older::model_files(&files, &older.templates).map_err(|e| format!("The model '{name}' cannot go to X and Y: {e}"))
 }
 
+/// The file of the folder of the models that says that each file that a choice changed has its copy.
+const COPIES_MARK: &str = "copies";
+
 /// The most models that are converted at the same time.
 const MOST_THREADS: usize = 8;
 
@@ -297,16 +300,6 @@ pub struct RegisteredModel {
     pub pack: String,
 }
 
-/// A model whose waiting motions show parts that only some motions show (see `gen6_core::idle_parts`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct PartsChoice {
-    pub species: u16,
-    /// The model of the species (0 is the normal one).
-    pub slot: u8,
-    /// The names of the nodes of the parts.
-    pub nodes: Vec<String>,
-}
-
 /// A model of a species of the game whose waiting motions keep the glow of the attacks on (see `gen6_core::glow`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlowChoice {
@@ -349,8 +342,6 @@ pub struct Registry {
     pub models: Vec<RegisteredModel>,
     #[serde(default)]
     pub idle_glow: Vec<GlowChoice>,
-    #[serde(default)]
-    pub idle_parts: Vec<PartsChoice>,
     #[serde(default)]
     pub model_edits: Vec<ModelEdit>,
     /// The pictures of the models of the game that the user painted again.
@@ -1051,7 +1042,7 @@ impl Library {
     pub fn write_models(&self, folder: &Path, dump: &Dump) -> Result<usize, String> {
         let folder = folder.to_path_buf();
         let replacements: Vec<(&Pack, &ModelReplacement)> = self.packs.iter().filter(|p| self.is_active(&p.id)).flat_map(|p| p.replacements.iter().map(move |r| (p, r))).collect();
-        if self.registry.models.is_empty() && self.registry.forms.iter().all(|f| f.slots == 0) && replacements.is_empty() && self.registry.idle_glow.is_empty() && self.registry.idle_parts.is_empty() && self.registry.model_edits.is_empty() && self.registry.model_pictures.is_empty() {
+        if self.registry.models.is_empty() && self.registry.forms.iter().all(|f| f.slots == 0) && replacements.is_empty() && self.registry.idle_glow.is_empty() && self.registry.model_edits.is_empty() && self.registry.model_pictures.is_empty() {
             // Nothing is left to write: the files of an earlier write must not stay (the plugin would still load the old models).
             if folder.exists() {
                 std::fs::remove_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -1247,7 +1238,7 @@ impl Library {
         list.extend_from_slice(&slot_entries);
         let mut raw = (list.len() as u32).to_le_bytes().to_vec();
         raw.extend_from_slice(&list);
-        for (name, bytes) in [("index.bin", index_bytes), ("0.raw", raw)] {
+        for (name, bytes) in [("index.bin", index_bytes), ("0.raw", raw), (COPIES_MARK, Vec::new())] {
             let path = folder.join(name);
             gen6_core::write_whole(&path, bytes).map_err(|e| format!("{}: {e}", path.display()))?;
         }
@@ -1467,19 +1458,6 @@ impl Library {
         Ok(files.len())
     }
 
-    /// The parts that the waiting motions of a model show (see [`PartsChoice`]).
-    pub fn idle_parts(&self, species: u16, slot: u8) -> Vec<String> {
-        self.registry.idle_parts.iter().find(|c| c.species == species && c.slot == slot).map_or_else(Vec::new, |c| c.nodes.clone())
-    }
-
-    /// Chooses the parts that the waiting motions of a model show. Call [`Library::apply_models`] to write the change.
-    pub fn set_idle_parts(&mut self, species: u16, slot: u8, nodes: Vec<String>) {
-        self.registry.idle_parts.retain(|c| !(c.species == species && c.slot == slot));
-        if !nodes.is_empty() {
-            self.registry.idle_parts.push(PartsChoice { species, slot, nodes });
-        }
-    }
-
     /// True when the waiting motions of a model keep the glow of the attacks on (see [`GlowChoice`]).
     pub fn glow_on(&self, species: u16, slot: u8) -> bool {
         self.registry.idle_glow.iter().any(|c| c.species == species && (c.slot < 0 || c.slot == i16::from(slot)))
@@ -1541,15 +1519,9 @@ impl Library {
                 Err(_) => out.extend((0..count(choice.species).min(256)).map(|slot| (choice.species, slot as u8))),
             }
         }
-        out.extend(self.registry.idle_parts.iter().map(|c| (c.species, c.slot)));
         out.extend(self.registry.model_edits.iter().map(|c| (c.species, c.slot)));
         out.extend(self.pictures.iter().map(|(p, _)| (p.species, p.slot)));
         out
-    }
-
-    /// True when the user chose something for a model: what [`Library::apply_model`] has to know from before a change.
-    pub fn has_choice(&self, species: u16, slot: u8) -> bool {
-        self.glow_on(species, slot) || !self.idle_parts(species, slot).is_empty() || self.model_edit(species, slot).is_some() || self.pictures.iter().any(|(p, _)| (p.species, p.slot) == (species, slot))
     }
 
     /// The files of a model that the choices of the user change, with their new bytes. `model_first` is the first file of the
@@ -1562,15 +1534,6 @@ impl Library {
         if self.glow_on(species, slot) {
             if let Some(bytes) = current(&out, motions) {
                 if let Some(changed) = gen6_core::glow::keep_on(bytes).map_err(|e| format!("The motions of the species {species}: {e}"))? {
-                    out.insert(motions, changed);
-                }
-            }
-        }
-        // The waiting motions that show parts that only some motions show.
-        let parts = self.idle_parts(species, slot);
-        if !parts.is_empty() {
-            if let Some(bytes) = current(&out, motions) {
-                if let Some(changed) = gen6_core::idle_parts::keep_shown(bytes, &parts).map_err(|e| format!("The motions of the species {species}: {e}"))? {
                     out.insert(motions, changed);
                 }
             }
@@ -1616,11 +1579,11 @@ impl Library {
         Ok(out)
     }
 
-    /// Writes the choices of the user for one model, without the other files of the card. `had_choice` is [`Library::has_choice`]
-    /// before the change. When the card does not have what this needs, all the models are written (see [`Library::apply_models`]).
-    pub fn apply_model(&mut self, sd: &SdCard, dump: &Dump, species: u16, slot: u8, had_choice: bool) -> Result<(), String> {
+    /// Writes the choices of the user for one model, without the other files of the card. When the card does not have what this needs, all the models are written (see [`Library::apply_models`]).
+    pub fn apply_model(&mut self, sd: &SdCard, dump: &Dump, species: u16, slot: u8) -> Result<(), String> {
         let folder = sd.models_folder();
-        let (Ok(raw), Ok(index_bytes)) = (std::fs::read(folder.join("0.raw")), std::fs::read(folder.join("index.bin"))) else {
+        // A card that an older version wrote has no copies of the files that it changed: only the whole write gives them back.
+        let (true, Ok(raw), Ok(index_bytes)) = (folder.join(COPIES_MARK).is_file(), std::fs::read(folder.join("0.raw")), std::fs::read(folder.join("index.bin"))) else {
             return self.apply_models(sd, dump).map(|_| ());
         };
         let word = |at: usize| index_bytes.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
@@ -1638,10 +1601,6 @@ impl Library {
                 originals.insert(id, base);
                 kept.insert(id);
             } else if let Ok(written) = std::fs::read(folder.join(format!("{id}.pc"))) {
-                // A file that was written with a choice and has no copy: only the whole write gives it back.
-                if had_choice {
-                    return self.apply_models(sd, dump).map(|_| ());
-                }
                 originals.insert(id, written.get(4..).unwrap_or_default().to_vec());
             }
         }

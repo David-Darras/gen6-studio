@@ -450,38 +450,6 @@ pub fn hold_colours(data: &mut [u8], targets: &std::collections::BTreeMap<String
     Ok(changed)
 }
 
-/// Shows the meshes of the `nodes` on every frame of a file of shown meshes. Gives the number of elements that it changed.
-/// The bits are changed in their place: the file keeps its size.
-pub fn show_meshes(data: &mut [u8], nodes: &[String]) -> Result<usize, String> {
-    // The place and the number of the bits of each element of a chosen node.
-    let mut found: Vec<(usize, usize)> = Vec::new();
-    {
-        let file = File::new(data)?;
-        let content = file.content;
-        let (list, count) = (file.u32(content + 12 * SHOWN_TABLE)? as usize, file.u32(content + 12 * SHOWN_TABLE + 4)? as usize);
-        for number in 0..count.min(64) {
-            let animation = content + file.u32(content + list + 4 * number)? as usize;
-            let (elements, length) = (file.u32(animation + 0x0c)? as usize, file.u32(animation + 0x10)? as usize);
-            for element in 0..length.min(512) {
-                let at = content + file.u32(content + elements + 4 * element)? as usize;
-                if file.u16(at + 6)? != BITS || file.u16(at + 4)? != SHOWN_MESH || !nodes.contains(&file.name(file.u32(at)?)) {
-                    continue;
-                }
-                found.push((content + file.u32(at + 0x14)? as usize, (file.u32(at + 0x18)? as usize).min(0x4000)));
-            }
-        }
-    }
-    for &(bits, count) in &found {
-        for word in 0..count.div_ceil(32) {
-            let used = (count - 32 * word).min(32) as u32;
-            let at = bits + 4 * word;
-            let old = data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).ok_or("The bits of a mesh are outside the file.")?;
-            put(data, at, &(old | u32::MAX >> (32 - used)).to_le_bytes())?;
-        }
-    }
-    Ok(found.len())
-}
-
 fn put(data: &mut [u8], at: usize, bytes: &[u8]) -> Result<(), String> {
     data.get_mut(at..at + bytes.len()).ok_or_else(|| "A curve is outside the file.".to_string())?.copy_from_slice(bytes);
     Ok(())
