@@ -490,6 +490,18 @@ pub struct ModelReader<'a> {
 }
 
 impl ModelReader<'_> {
+    /// What the list of the pack says of the files of a model (their checksums and their sizes): it changes when the model changes. The
+    /// files are not read. Nothing when a file is missing.
+    pub fn mark(&mut self, name: &str) -> Option<String> {
+        use std::fmt::Write;
+        let mut mark = String::new();
+        for place in 0..MODEL_FILES {
+            let file = self.zip.by_name(&format!("models/{name}/{place}.pc")).ok()?;
+            write!(mark, "{:08x}{:x}.", file.crc32(), file.size()).ok()?;
+        }
+        Some(mark)
+    }
+
     /// The files of a model.
     pub fn read(&mut self, name: &str) -> Result<Vec<Vec<u8>>, String> {
         (0..MODEL_FILES)

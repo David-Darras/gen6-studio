@@ -75,8 +75,7 @@ pub fn refresh(sd: Option<&SdCard>) -> bool {
         return false;
     }
     state.table = if bytes.is_empty() { Table::default() } else { Table::from_bytes(&bytes).unwrap_or_default() };
-    state.names = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| library.form_names()).unwrap_or_default();
-    state.genders = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| library.form_genders()).unwrap_or_default();
+    (state.names, state.genders) = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| (library.form_names(), library.form_genders())).unwrap_or_default();
     state.bytes = bytes;
     true
 }

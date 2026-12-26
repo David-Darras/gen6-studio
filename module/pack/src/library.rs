@@ -113,6 +113,43 @@ fn for_game(files: Vec<Vec<u8>>, older: Option<&OlderTemplates>, name: &str) -> 
 /// The file of the folder of the models that says that each file that a choice changed has its copy.
 const COPIES_MARK: &str = "copies";
 
+/// The file of the folder of the models that says how each model was made (see [`Marks`]).
+const MARKS_FILE: &str = "marks.json";
+
+/// How the models of the folder were made. A model whose source and files did not change is not converted again: with large packs, the
+/// conversion of all the models takes a long time.
+#[derive(Default, Serialize, Deserialize)]
+struct Marks {
+    /// The program and the archive of the game that made the files. When one of them changes, all the models are made again.
+    maker: String,
+    /// The models, by the number of their first file.
+    models: std::collections::BTreeMap<usize, ModelMark>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct ModelMark {
+    /// See `ModelReader::mark`.
+    source: String,
+    /// The size and the date of each file.
+    files: Vec<(u64, u64)>,
+}
+
+/// The size and the date (in nanoseconds) of a file.
+fn size_and_date(path: &Path) -> Option<(u64, u64)> {
+    let data = std::fs::metadata(path).ok()?;
+    let date = data.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    Some((data.len(), u64::try_from(date.as_nanos()).ok()?))
+}
+
+/// The program that runs and the archive of the models of the game. Empty when one of them is not known: then no model is kept.
+fn maker(archive: &Path) -> String {
+    let program = std::env::current_exe().ok().and_then(|path| size_and_date(&path));
+    match (program, size_and_date(archive)) {
+        (Some(program), Some(game)) => format!("{program:?} {} {game:?}", archive.display()),
+        _ => String::new(),
+    }
+}
+
 /// The most models that are converted at the same time.
 const MOST_THREADS: usize = 8;
 
@@ -155,19 +192,53 @@ struct ModelFolder {
     sizes: std::sync::Mutex<std::collections::BTreeMap<u32, u32>>,
     /// The files of this write that have a copy without the choices of the user.
     copies: std::collections::BTreeSet<u32>,
+    /// How the files of the last write were made.
+    old: Marks,
+    /// The source of each model of this write, by the number of its first file.
+    sources: std::sync::Mutex<std::collections::BTreeMap<usize, String>>,
 }
 
 impl ModelFolder {
     /// Opens the folder. The list goes away first: a write that stops in the middle must not leave a list of other files.
-    fn open(folder: &Path) -> Result<ModelFolder, String> {
+    /// `maker` is what makes the models now (see [`maker`]).
+    fn open(folder: &Path, maker: String) -> Result<ModelFolder, String> {
         std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-        for name in ["index.bin", COPIES_MARK] {
+        let old = std::fs::read(folder.join(MARKS_FILE)).ok().and_then(|bytes| serde_json::from_slice::<Marks>(&bytes).ok()).filter(|old| old.maker == maker && !maker.is_empty());
+        for name in ["index.bin", COPIES_MARK, MARKS_FILE] {
             let path = folder.join(name);
             if path.exists() {
                 std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             }
         }
-        Ok(ModelFolder { folder: folder.to_path_buf(), sizes: Default::default(), copies: Default::default() })
+        Ok(ModelFolder { folder: folder.to_path_buf(), sizes: Default::default(), copies: Default::default(), old: old.unwrap_or(Marks { maker, ..Marks::default() }), sources: Default::default() })
+    }
+
+    /// Writes the files of a model of a pack from the file number `first`. A model that is there already, from the same source, stays.
+    fn write_model<'a>(&self, first: usize, pack: &'a Pack, name: &str, readers: &mut Readers<'a>, older: Option<&OlderTemplates>) -> Result<(), String> {
+        let source = readers.open(pack)?.mark(name);
+        if let Some(source) = &source {
+            self.sources.lock().map_err(|_| "The list of the model files is lost.".to_string())?.insert(first, source.clone());
+            let known = self.old.models.get(&first).filter(|known| known.source == *source && known.files.len() == MODEL_FILES);
+            if let Some(known) = known {
+                let is_same = known.files.iter().enumerate().all(|(file, seen)| size_and_date(&self.folder.join(format!("{}.pc", first + file))) == Some(*seen));
+                if is_same {
+                    let mut sizes = self.sizes.lock().map_err(|_| "The list of the model files is lost.".to_string())?;
+                    sizes.extend(known.files.iter().enumerate().map(|(file, seen)| ((first + file) as u32, (seen.0 as u32).saturating_sub(4))));
+                    return Ok(());
+                }
+            }
+        }
+        for_game(readers.open(pack)?.read(name)?, older, name)?.iter().enumerate().try_for_each(|(file, bytes)| self.write(first + file, &engine_ready(file, bytes)))
+    }
+
+    /// How the models of this write were made. A model that has choices of the user is not in it: it is made again each time.
+    fn marks(&self) -> Marks {
+        let sources = self.sources.lock().map(|sources| sources.clone()).unwrap_or_default();
+        let models = sources.into_iter().filter(|(first, _)| self.copies.range(*first as u32..(first + MODEL_FILES) as u32).next().is_none()).filter_map(|(first, source)| {
+            let files = (0..MODEL_FILES).map(|file| size_and_date(&self.folder.join(format!("{}.pc", first + file)))).collect::<Option<Vec<_>>>()?;
+            Some((first, ModelMark { source, files }))
+        });
+        Marks { maker: self.old.maker.clone(), models: models.collect() }
     }
 
     /// Writes bytes in a file, after the bytes of `start`, when the file does not have them.
@@ -202,6 +273,7 @@ impl ModelFolder {
 
     /// Removes the files of the earlier writes, then writes the list of the models (`0.raw`) and the list of the files.
     fn close(self, raw: &[u8]) -> Result<(), String> {
+        let marks = serde_json::to_vec(&self.marks()).map_err(|e| format!("{MARKS_FILE}: {e}"))?;
         let sizes = self.sizes.lock().map_err(|_| "The list of the model files is lost.".to_string())?;
         for entry in std::fs::read_dir(&self.folder).map_err(|e| format!("{}: {e}", self.folder.display()))?.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
@@ -221,6 +293,7 @@ impl ModelFolder {
         }
         self.put("0.raw", &[], raw)?;
         self.put("index.bin", &[], &list)?;
+        self.put(MARKS_FILE, &[], &marks)?;
         gen6_core::write_whole(self.folder.join(COPIES_MARK), []).map_err(|e| format!("{COPIES_MARK}: {e}"))
     }
 }
@@ -230,12 +303,11 @@ impl ModelFolder {
 struct Readers<'a>(std::collections::HashMap<&'a str, crate::pack::ModelReader<'a>>);
 
 impl<'a> Readers<'a> {
-    fn read(&mut self, pack: &'a Pack, name: &str) -> Result<Vec<Vec<u8>>, String> {
-        let reader = match self.0.entry(pack.id.as_str()) {
+    fn open(&mut self, pack: &'a Pack) -> Result<&mut crate::pack::ModelReader<'a>, String> {
+        Ok(match self.0.entry(pack.id.as_str()) {
             std::collections::hash_map::Entry::Occupied(found) => found.into_mut(),
             std::collections::hash_map::Entry::Vacant(place) => place.insert(pack.model_reader()?),
-        };
-        reader.read(name)
+        })
     }
 }
 
@@ -1189,7 +1261,7 @@ impl Library {
         list.truncate(per_slot);
         let older = if dump.game().is_x_y() { Some(OlderTemplates::read(&archive, &list)?) } else { None };
 
-        let mut files = ModelFolder::open(folder)?;
+        let mut files = ModelFolder::open(folder, maker(&dump.archive(MODEL_ARCHIVE)))?;
         let write = |id: usize, bytes: &[u8]| files.write(id, bytes);
 
         // The blocks of the carriers, one after the other after the slots of the game.
@@ -1262,9 +1334,7 @@ impl Library {
                 if let Some((pack, form)) = form {
                     for (place, model) in [form.model.as_ref(), form.female_model.as_ref()].into_iter().flatten().enumerate() {
                         let ModelRef::File { file: name } = model else { continue };
-                        for (file, bytes) in for_game(readers.read(pack, name)?, older.as_ref(), name)?.iter().enumerate() {
-                            write(gen6_core::game::Game::model_file(start + offset + place) + file, &engine_ready(file, bytes))?;
-                        }
+                        files.write_model(gen6_core::game::Game::model_file(start + offset + place), pack, name, &mut readers, older.as_ref())?;
                         written += 1;
                     }
                 }
@@ -1272,9 +1342,7 @@ impl Library {
             }
             // The models that replace the models of the game: they come last, so they win over the models of the forms.
             for (pack, replacement) in replacements.iter().filter(|(_, r)| r.species == species && (r.slot as usize) < total) {
-                for (file, bytes) in for_game(readers.read(pack, &replacement.model)?, older.as_ref(), &replacement.model)?.iter().enumerate() {
-                    write(gen6_core::game::Game::model_file(start + replacement.slot as usize) + file, &engine_ready(file, bytes))?;
-                }
+                files.write_model(gen6_core::game::Game::model_file(start + replacement.slot as usize), pack, &replacement.model, &mut readers, older.as_ref())?;
                 written += 1;
             }
             next += total;
@@ -1293,7 +1361,7 @@ impl Library {
         written += in_parallel(&models, |readers: &mut Readers, &(index_in_registry, pack, name)| {
             let (carrier, form) = (index_in_registry / MODELS_PER_CARRIER, index_in_registry % MODELS_PER_CARRIER + 1);
             let first = gen6_core::game::Game::model_file(block_start[carrier] + form);
-            for_game(readers.read(pack, name)?, older.as_ref(), name)?.iter().enumerate().try_for_each(|(file, bytes)| files.write(first + file, &engine_ready(file, bytes)))
+            files.write_model(first, pack, name, readers, older.as_ref())
         })?
         .len();
 
@@ -1891,6 +1959,47 @@ fn is_gigantamax(name: &str) -> bool {
 mod files_test {
     use super::*;
     use crate::pack::{FileKind, PackFile};
+
+    /// A model that did not change is not made again. A model with another source, a file that another program changed or lost, and a
+    /// new version of the studio make it again.
+    #[test]
+    fn a_model_that_did_not_change_is_kept() {
+        let folder = std::env::temp_dir().join(format!("gen6_model_marks_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).unwrap();
+        let pack_with = |byte: u8| {
+            let mut pack = crate::Pack { id: "a".into(), name: "a".into(), version: "1".into(), ..crate::Pack::default() };
+            pack.species.push(crate::pack::PackSpecies { name: "Alpha".into(), model: ModelRef::File { file: "Alpha".into() }, data: crate::pack::to_hex(&[0; 0x50]), moves: vec![], evolutions: vec![] });
+            let path = folder.join(format!("{byte}.gen6pack"));
+            pack.save_with_models(&path, &mut |_| Ok(vec![vec![byte; 20]; MODEL_FILES])).unwrap();
+            crate::Pack::open(&path).unwrap()
+        };
+        let models = folder.join("model");
+        // Writes the model at the file 9, and says if the files were written.
+        let write = |pack: &Pack, maker: &str| {
+            let before = size_and_date(&models.join("9.pc"));
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            let files = ModelFolder::open(&models, maker.into()).unwrap();
+            let is_known = files.old.models.contains_key(&9);
+            files.write_model(9, pack, "Alpha", &mut Readers::default(), None).unwrap();
+            assert_eq!(files.sizes.lock().unwrap().len(), MODEL_FILES);
+            files.close(b"list").unwrap();
+            (is_known, size_and_date(&models.join("9.pc")) != before)
+        };
+        let content = || std::fs::read(models.join("9.pc")).unwrap()[4..].to_vec();
+        let (one, two) = (pack_with(1), pack_with(2));
+        assert_eq!(write(&one, "v1"), (false, true));
+        assert_eq!(write(&one, "v1"), (true, false), "nothing changed");
+        assert_eq!(write(&two, "v1"), (true, true));
+        assert_eq!(content(), [2; 20]);
+        std::fs::write(models.join("9.pc"), b"other").unwrap();
+        std::fs::remove_file(models.join("12.pc")).unwrap();
+        assert_eq!(write(&two, "v1"), (true, true));
+        assert_eq!(content(), [2; 20]);
+        assert!(models.join("12.pc").is_file());
+        assert_eq!(write(&two, "v2").0, false, "another version of the studio");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
 
     /// The musics and the characters of the packs go where the plugin reads them, a later pack wins, and a file that is turned
     /// off or that leaves goes away.

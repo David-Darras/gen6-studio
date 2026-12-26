@@ -13,7 +13,9 @@ use gen6_ui::theme::color;
 use gen6_ui::{egui, textures, widget, Module, Session};
 use graft::{Branch, Place};
 use make::{Made, Recipe};
+use gen6_ui::task::Task;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
 
 /// The battle motions of the preview, with their names.
 const POSES: &[(usize, &str)] = &[(0, "Idle"), (8, "Attack"), (17, "Faint")];
@@ -60,11 +62,13 @@ pub struct FusionPage {
     /// The bones of the second Pokémon that can start a part, by species.
     branches: Option<(u16, Vec<Branch>)>,
     branches_job: Option<Job<u16, Vec<Branch>>>,
-    model: Option<(Recipe, Result<Made, String>)>,
+    model: Option<(Recipe, Result<Arc<Made>, String>)>,
     model_job: Option<Job<Recipe, Made>>,
     sheet: Option<((u16, u16), Result<site::Sheet, String>)>,
     sheet_job: Option<Job<(u16, u16), site::Sheet>>,
     picture: Option<(View, egui::TextureHandle)>,
+    /// The work of the button "+ Add species".
+    adding: Option<Task>,
     status: Option<(bool, String)>,
 }
 
@@ -81,6 +85,7 @@ impl Default for FusionPage {
             sheet: None,
             sheet_job: None,
             picture: None,
+            adding: None,
             status: None,
         }
     }
@@ -122,7 +127,7 @@ impl FusionPage {
         }
         if let Some(result) = self.model_job.as_ref().and_then(Job::take) {
             if let Some(job) = self.model_job.take() {
-                self.model = Some((job.key, result));
+                self.model = Some((job.key, result.map(Arc::new)));
                 self.picture = None;
             }
         }
@@ -301,10 +306,12 @@ impl FusionPage {
             ui.add_enabled_ui(ready, |ui| {
                 if widget::button(ui, "+ Add species") {
                     let (Some(sd), Some(dump), Some((recipe, Ok(made)))) = (session.sd.as_ref(), session.dump.as_ref(), self.model.as_ref()) else { return };
-                    self.status = Some(match make::add(sd, dump, recipe, &sheet, made) {
-                        Ok(number) => (true, format!("{} is the species #{number}. Change it on the page Species.", sheet.name)),
-                        Err(message) => (false, message),
-                    });
+                    let (sd, dump, recipe, sheet, made) = (sd.clone(), dump.clone(), recipe.clone(), sheet.clone(), made.clone());
+                    self.status = None;
+                    self.adding = Some(Task::start("Adding the species", move |progress| {
+                        let number = make::add(&sd, &dump, &recipe, &sheet, &made, progress)?;
+                        Ok(format!("{} is the species #{number}. Change it on the page Species.", sheet.name))
+                    }));
                 }
             });
             if let Some((good, message)) = &self.status {
@@ -330,6 +337,10 @@ impl Module for FusionPage {
             return;
         };
         self.take_results();
+        if let Some(status) = self.adding.as_mut().and_then(|task| task.show(ui.ctx())) {
+            self.adding = None;
+            self.status = Some(status);
+        }
         self.start_work(ui.ctx(), dump);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| self.choices(ui));
@@ -416,9 +427,10 @@ mod tests {
         let found = make::branches(&dump, 38).unwrap();
         let recipe = Recipe { body: 197, parts: 38, settings: graft::Settings { parts: found.iter().filter(|b| b.tail).map(|b| b.name.clone()).collect(), ..graft::Settings::default() } };
         let made = make::build(&dump, &recipe).unwrap();
-        let number = make::add(&sd, &dump, &recipe, &sheet, &made).unwrap();
+        let progress = gen6_ui::task::Progress::default();
+        let number = make::add(&sd, &dump, &recipe, &sheet, &made, &progress).unwrap();
         // A second time changes the same species.
-        assert_eq!(make::add(&sd, &dump, &recipe, &sheet, &made).unwrap(), number);
+        assert_eq!(make::add(&sd, &dump, &recipe, &sheet, &made, &progress).unwrap(), number);
         println!("added as {number}");
     }
 }

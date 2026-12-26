@@ -56,6 +56,9 @@ pub struct Packs {
     /// What happened at the last click: true for a success.
     status: Option<(bool, String)>,
     job: Option<Job>,
+    /// The bytes of the registry that the list was read from, and the changes of the card that were seen.
+    registry: Option<Vec<u8>>,
+    changes: u64,
     /// The view of what a pack holds.
     content: PackContent,
 }
@@ -118,6 +121,7 @@ fn run_action(mut library: Library, sd: &SdCard, dump: &Dump, action: &Action) -
 impl Packs {
     fn load(&mut self, sd: &SdCard) {
         self.root = Some(sd.root().to_path_buf());
+        self.registry = sd.read(gen6_pack::library::REGISTRY_PATH);
         match Library::open(sd) {
             Ok(library) => self.library = library,
             Err(message) => {
@@ -292,6 +296,14 @@ impl Module for Packs {
             self.load(sd);
         }
         self.poll(ui.ctx(), sd);
+        // Another page (Fusion, Species) can add a species: an action on an old list would lose it.
+        let changes = gen6_core::change_count();
+        if self.job.is_none() && self.changes != changes {
+            self.changes = changes;
+            if self.registry != sd.read(gen6_pack::library::REGISTRY_PATH) {
+                self.load(sd);
+            }
+        }
         egui::ScrollArea::vertical().id_salt("packs_page").auto_shrink([false, false]).show(ui, |ui| {
             self.install_card(ui, session);
             ui.add_space(8.0);

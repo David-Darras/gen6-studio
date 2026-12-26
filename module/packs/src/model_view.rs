@@ -179,11 +179,11 @@ impl ModelPair {
 mod test {
     use super::*;
 
-    /// With the pack `packs/gen7.gen6pack` (when the file is there): the model of a species is read and drawn. With the dump of the
+    /// With the pack `packs/gen7-9.gen6pack` (when the file is there): the model of a species is read and drawn. With the dump of the
     /// game (`GEN6_DUMP`), the model of a species of the game is read for the view "before" too.
     #[test]
     fn a_model_of_a_pack_is_drawn_and_a_model_of_the_game_comes_with_it() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/gen7.gen6pack");
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/gen7-9.gen6pack");
         if !file.exists() {
             return;
         }

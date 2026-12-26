@@ -13,6 +13,7 @@ use gen6_modelport::files::{model_files, TemplatePacks};
 use gen6_modelport::gltf::{self, Source};
 use gen6_modelport::pc;
 use gen6_pack::library::Library;
+use gen6_ui::task::Progress;
 use gen6_pack::pack::{to_hex, ModelRef, Move, Pack, PackIcon, PackSpecies, Ref, SpeciesExtras};
 use gen6_species::model_export::{glb_with_shiny, motion_frames, Clip};
 use std::collections::{BTreeMap, HashMap};
@@ -191,9 +192,17 @@ fn moves(learnsets: &[Vec<u8>]) -> Vec<Move> {
     moves
 }
 
-/// The data of the new species: the data of the first Pokémon with what the page says.
+/// The length of the data of a species in the files of X and Y. The other games have more bytes at the end (their move tutors).
+const SHORT_DATA_SIZE: usize = 0x40;
+
+/// The data of the new species: the data of the first Pokémon with what the page says. A pack has the length of Omega Ruby and Alpha
+/// Sapphire in all the games: the bytes that X and Y do not have stay at 0.
 fn data(first: &[u8], sheet: &Sheet, ability_names: &[String]) -> Result<Vec<u8>, String> {
-    let mut data = first.get(..gen6_pack::pack::DATA_SIZE).ok_or("The data of the species is cut.")?.to_vec();
+    if first.len() < SHORT_DATA_SIZE {
+        return Err("The data of the species is cut.".into());
+    }
+    let mut data = first.to_vec();
+    data.resize(gen6_pack::pack::DATA_SIZE, 0);
     data[..6].copy_from_slice(&sheet.stats);
     data[6..8].copy_from_slice(&sheet.types);
     let number = |name: Option<&String>| name.and_then(|n| ability(n, ability_names));
@@ -211,7 +220,11 @@ fn data(first: &[u8], sheet: &Sheet, ability_names: &[String]) -> Result<Vec<u8>
 }
 
 /// Adds the fusion as a new species: a pack of its own, installed and written on the SD card. Gives the number of the species.
-pub fn add(sd: &SdCard, dump: &Dump, recipe: &Recipe, sheet: &Sheet, made: &Made) -> Result<u16, String> {
+/// With large packs on the card, the files take some seconds: run it in a thread. A stop that comes before the files are written changes
+/// nothing on the card.
+pub fn add(sd: &SdCard, dump: &Dump, recipe: &Recipe, sheet: &Sheet, made: &Made, progress: &Progress) -> Result<u16, String> {
+    progress.set_total(4);
+    let next = || if progress.step() { Ok(()) } else { Err("Stopped: the species is not added.".to_string()) };
     let personal = Garc::open(&dump.archive(SPECIES_DATA))?;
     let first = personal.first_file(usize::from(recipe.body)).ok_or("The data of the species is missing.")?.to_vec();
     let learnsets = Garc::open(&dump.archive(LEARNSETS))?;
@@ -236,8 +249,11 @@ pub fn add(sd: &SdCard, dump: &Dump, recipe: &Recipe, sheet: &Sheet, made: &Made
     let file = std::env::temp_dir().join(format!("gen6-{}.gen6pack", pack.id));
     pack.save_with_models(&file, &mut |_| Ok(made.files.clone()))?;
     let installed = (|| {
+        next()?;
         let mut library = Library::open(sd)?;
+        next()?;
         library.install(Pack::open(&file)?)?;
+        next()?;
         library.apply(sd, dump)?;
         library.number_of(&name).ok_or_else(|| format!("The species '{name}' has no number."))
     })();
@@ -258,6 +274,11 @@ mod tests {
         assert_eq!(&made[..8], &[1, 2, 3, 4, 5, 6, 16, 9]);
         assert_eq!(&made[0x18..0x1B], &[2, 2, 3]);
         assert_eq!((made[0x20], made[0x24], made[0x26]), (1, 100, 234));
+        // The data of X and Y is shorter: the end is empty.
+        let short = data(&[0xAA; SHORT_DATA_SIZE], &sheet, &names).unwrap();
+        assert_eq!((short.len(), &short[..SHORT_DATA_SIZE]), (gen6_pack::pack::DATA_SIZE, &made[..SHORT_DATA_SIZE]));
+        assert!(short[SHORT_DATA_SIZE..].iter().all(|&byte| byte == 0));
+        assert!(data(&[0xAA; 10], &sheet, &names).is_err());
     }
 
     #[test]
