@@ -542,6 +542,10 @@ fn game_templates(dump: &Dump) -> Result<(convert::Templates, Vec<Vec<u8>>), Str
 fn finish(name: &str, files: &mut [Vec<u8>]) -> Result<(), String> {
     // The file 5 holds the battle motions. A model with no first entrance stays in its idle motion in the air.
     files[5] = gen6_modelport::motion::short_entrance(&files[5]).map_err(|e| format!("{name}: {e}"))?;
+    // A model that is kept from a pack can have the outline of the parts with their own colors on its whole body: it has none then.
+    if let Some(made) = gen6_modelport::outline::repair_bare(&files[0]).map_err(|e| format!("{name}: {e}"))? {
+        files[0] = made;
+    }
     // The files 2 to 4 hold textures. A model that is kept from a pack can have compressed ones, and a model can have
     // color textures that are too big for a battle (the files 2 and 3).
     let colour = gen6_modelport::texture::colour_textures(&files[0]).map_err(|e| format!("{name}: {e}"))?;

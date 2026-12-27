@@ -59,6 +59,21 @@ pub fn repair(model_pack: &[u8]) -> Result<Option<Vec<u8>>, String> {
     Ok(changed.then_some(out))
 }
 
+/// The repair of a model that has no outline at all: every material is of kind 1 and none is made for it (a name with `Vco`). Gives `None`
+/// for any other model.
+pub fn repair_bare(model_pack: &[u8]) -> Result<Option<Vec<u8>>, String> {
+    let entry = *crate::pc::entries(model_pack)?.first().ok_or("The pack of the model is empty.")?;
+    let template = Template::open(entry)?;
+    let model = template.c32(template.c32(0));
+    let (stride, _, name_at) = template.material_places();
+    let is_bare = (0..template.c32(model + 0x38)).map(|place| template.c32(model + 0x34) + stride * place).all(|md| {
+        let kinds = template.metadata(template.c32(template.c32(md) + 0x10C));
+        let is_first = kinds.iter().any(|(name, _, words)| name == "$EdgeType" && words.first() == Some(&1));
+        is_first && !template.string(template.c32(md + name_at)).contains("Vco")
+    });
+    if is_bare { repair(model_pack) } else { Ok(None) }
+}
+
 /// The kind of outline of each material of a model file, by its name: `kinds` gives the materials to change. Gives the number of
 /// materials that changed. The change is one word for each: the file keeps its size.
 pub fn set_kinds(model_file: &mut [u8], kinds: &std::collections::HashMap<String, u32>) -> Result<usize, String> {
