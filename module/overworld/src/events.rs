@@ -507,6 +507,15 @@ pub fn map_tileset(arc_dir: &str, map: usize) -> Option<usize> {
     Some(u16_at(settings, 2) as usize)
 }
 
+/// The tileset and the matrix of a map: the file that the tool wrote, else the one of an archive of the game.
+pub(crate) fn map_world(game: Option<&gen6_core::Garc>, map: usize) -> Option<(usize, usize)> {
+    let own = sd_dir().and_then(|sd| std::fs::read(crate::plugin_dir::maps(sd, "zone").join(format!("{map}.bin"))).ok());
+    let raw = own.or_else(|| game?.first_file(map).map(<[u8]>::to_vec))?;
+    let parts = map_parts(&raw).ok()?;
+    let settings = parts.first().filter(|part| part.len() >= 6)?;
+    Some((u16_at(settings, 2) as usize, u16_at(settings, 4) as usize))
+}
+
 /// The blocks of a matrix: the width and the height in blocks, and the number
 /// of the block of each place (row after row).
 #[derive(Clone, Debug, PartialEq)]

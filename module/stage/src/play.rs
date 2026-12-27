@@ -49,6 +49,7 @@ pub mod kinds {
     pub const BALL: u16 = 3;
     pub const GIVEN_BALL: u16 = 4;
     pub const MODEL_COLORS: u16 = 6;
+    pub const MODEL_JOINTS: u16 = 8;
     pub const MODEL_SHADER: u16 = 9;
     pub const MODEL_PLACE: u16 = 10;
     pub const MODEL_MOVE: u16 = 11;
@@ -292,7 +293,7 @@ pub struct Thing {
     /// The frame where the particles stopped to be born.
     pub stopped: Option<i32>,
     /// The step that shows the object.
-    step: usize,
+    pub(crate) step: usize,
 }
 
 impl Thing {
@@ -303,6 +304,45 @@ impl Thing {
             None => math::matrix(self.place, self.turn, self.size),
         }
     }
+}
+
+/// The object that a step brings: its family, where it comes from and its group of the drawing.
+pub(crate) fn object_of(step: &Step, given: &Given) -> Option<(Family, Source, i32)> {
+    use kinds::*;
+    let x_y = Game::current().is_x_y();
+    Some(match step.kind {
+        MODEL => (Family::Model, Source::Model(step.file(0)), step.int(2)),
+        // A person of the maps: the cutscene moves their bones as the ones of a model.
+        MODEL_MATERIALS => (Family::Model, Source::Person(step.file(0)), step.int(2)),
+        BALL => (Family::Model, Source::Ball(step.file(0)), step.int(2)),
+        // The Pokémon of the preview is in a plain Poké Ball.
+        GIVEN_BALL => (Family::Model, Source::Ball(POKE_BALL), step.int(2)),
+        POKEMON_GIVEN => (Family::Pokemon, Source::Pokemon(given.pokemon[step.file(0).min(1)]), step.int(3)),
+        POKEMON | POKEMON_FILE | POKEMON_WITH_FILE => {
+            let choice = Choice { species: step.file(0).max(1), form: step.file(1), shiny: false, female: step.int(2) == 1 };
+            (Family::Pokemon, Source::Pokemon(choice), step.int(5))
+        }
+        PERSON => {
+            let source = if x_y { Source::Player { boy: given.boy, battle: false, clothes: given.clothes } } else { Source::Person(if given.boy { 172 } else { 171 }) };
+            (Family::Person, source, step.int(1))
+        }
+        TRAINER => (Family::Trainer, Source::Trainer(step.file(1)), step.int(2)),
+        TRAINER_PLAYER | TRAINER_RIVAL => {
+            // The rival is the character that the player did not choose.
+            let rival = step.kind == TRAINER_RIVAL;
+            let boy = given.boy != rival;
+            // The second value of the rival says if they wear the Mega Ring.
+            let clothes = match (rival, step.int(1) != 0) {
+                (false, _) => given.clothes,
+                (true, false) => Clothes::Rival,
+                (true, true) => Clothes::RivalWithRing,
+            };
+            let source = if x_y { Source::Player { boy, battle: true, clothes } } else { Source::Trainer(usize::from(boy)) };
+            (Family::Trainer, source, step.int(usize::from(!rival)))
+        }
+        PARTICLES => (Family::Particles, Source::Particles { file: step.file(0), screen: step.int(1) != 0 }, step.int(3)),
+        _ => return None,
+    })
 }
 
 /// A hero comes in a cutscene with only the shoes.
@@ -711,13 +751,14 @@ impl Play {
             }
             return;
         }
+        if let Some((family, source, layer)) = object_of(step, given) {
+            self.add(number, step, family, source, layer, now);
+            if let (Some(thing), POKEMON_FILE | POKEMON_WITH_FILE) = (self.slot(family, step.group), step.kind) {
+                thing.motion = Some(Motion { number: 0, file: Some(step.file(4)), since: now, repeat: true });
+            }
+            return;
+        }
         match step.kind {
-            MODEL => self.add(number, step, Family::Model, Source::Model(step.file(0)), step.int(2), now),
-            // A person of the maps: the cutscene moves their bones as the ones of a model.
-            MODEL_MATERIALS => self.add(number, step, Family::Model, Source::Person(step.file(0)), step.int(2), now),
-            BALL => self.add(number, step, Family::Model, Source::Ball(step.file(0)), step.int(2), now),
-            // The Pokémon of the preview is in a plain Poké Ball.
-            GIVEN_BALL => self.add(number, step, Family::Model, Source::Ball(POKE_BALL), step.int(2), now),
             MODEL_COLORS..=MODEL_SHADER => {
                 let slot = usize::from(step.kind - MODEL_COLORS);
                 if let Some(thing) = self.slot(Family::Model, step.group) {
@@ -727,21 +768,6 @@ impl Play {
             HERO_PARTS => {
                 if let Some(thing) = self.slot(Family::Model, step.group) {
                     thing.parts = std::array::from_fn(|k| step.int(k) != 0);
-                }
-            }
-            POKEMON_GIVEN => {
-                let choice = given.pokemon[step.file(0).min(1)];
-                self.add(number, step, Family::Pokemon, Source::Pokemon(choice), step.int(3), now);
-            }
-            POKEMON | POKEMON_FILE | POKEMON_WITH_FILE => {
-                let choice = Choice { species: step.file(0).max(1), form: step.file(1), shiny: false, female: step.int(2) == 1 };
-                let (layer, file) = match step.kind {
-                    POKEMON => (5, None),
-                    _ => (5, Some(step.file(4))),
-                };
-                self.add(number, step, Family::Pokemon, Source::Pokemon(choice), step.int(layer), now);
-                if let (Some(thing), Some(file)) = (self.slot(Family::Pokemon, step.group), file) {
-                    thing.motion = Some(Motion { number: 0, file: Some(file), since: now, repeat: true });
                 }
             }
             POKEMON_HEIGHT => {
@@ -793,10 +819,6 @@ impl Play {
                 let centre = self.found(Family::Pokemon, i32::from(step.group)).and_then(|thing| thing.frame).map_or([0.0; 2], |frame| frame.centre);
                 self.paths.insert(number, Path { from: [[centre[0], centre[1], 0.0], [0.0; 3]], to: [[0.0; 3]; 2] });
             }
-            PERSON => {
-                let source = if gen6_core::game::Game::current().is_x_y() { Source::Player { boy: given.boy, battle: false, clothes: given.clothes } } else { Source::Person(if given.boy { 172 } else { 171 }) };
-                self.add(number, step, Family::Person, source, step.int(1), now);
-            }
             PERSON_MOTION => {
                 if let Some(thing) = self.slot(Family::Person, step.group) {
                     thing.motion = Some(Motion { number: step.file(1), file: Some(step.file(0)), since: now, repeat: true });
@@ -806,20 +828,6 @@ impl Play {
                 if let Some(thing) = self.slot(Family::Person, step.group) {
                     thing.eyes = Some(Playing { file: step.file(0), since: now, repeat: true });
                 }
-            }
-            TRAINER => self.add(number, step, Family::Trainer, Source::Trainer(step.file(1)), step.int(2), now),
-            TRAINER_PLAYER | TRAINER_RIVAL => {
-                // The rival is the character that the player did not choose.
-                let rival = step.kind == TRAINER_RIVAL;
-                let boy = given.boy != rival;
-                // The second value of the rival says if they wear the Mega Ring.
-                let clothes = match (rival, step.int(1) != 0) {
-                    (false, _) => given.clothes,
-                    (true, false) => Clothes::Rival,
-                    (true, true) => Clothes::RivalWithRing,
-                };
-                let source = if Game::current().is_x_y() { Source::Player { boy, battle: true, clothes } } else { Source::Trainer(usize::from(boy)) };
-                self.add(number, step, Family::Trainer, source, step.int(usize::from(!rival)), now);
             }
             TRAINER_MOTION => {
                 if let Some(thing) = self.slot(Family::Trainer, step.group) {
@@ -831,7 +839,6 @@ impl Play {
                     thing.face[usize::from(step.int(0) == 1)] = (step.int(1), now);
                 }
             }
-            PARTICLES => self.add(number, step, Family::Particles, Source::Particles { file: step.file(0), screen: step.int(1) != 0 }, step.int(3), now),
             PARTICLES_STOP => {
                 if let Some(thing) = self.slot(Family::Particles, step.group) {
                     thing.stopped = Some(now);

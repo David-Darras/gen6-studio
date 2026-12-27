@@ -51,5 +51,5 @@ mod zone;
 pub use amx::Amx;
 pub use page::ScriptPage;
 pub use decompile::scripts as script_numbers;
-pub use natives::{display_names, find as find_native};
+pub use natives::{display_names, is_native_of_a_game, find as find_native};
 pub use zone::{script as map_script, starters, Part as MapPart, ARCHIVE as MAP_ARCHIVE};

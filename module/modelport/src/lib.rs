@@ -31,6 +31,7 @@
 pub mod animate;
 pub mod bch;
 pub mod convert;
+pub mod cutscene;
 pub mod edit;
 pub mod files;
 pub mod gen7;
@@ -50,6 +51,7 @@ pub mod pc;
 pub mod pica;
 pub mod points;
 pub mod relief;
+pub mod replace;
 pub mod skeleton;
 pub mod template;
 pub mod texture;

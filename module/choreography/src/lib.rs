@@ -20,6 +20,7 @@
 //! menu of names. A file that the user changes goes on the SD card (`choreography/<number>.bin`, not compressed, as in the archive: the game freezes on a compressed one) and the plugin
 //! reads it instead of the file of the game. See `move_choreography.rs` for the format and `schema.rs` for the meaning of the bytes.
 
+pub mod added;
 mod demo;
 mod link;
 mod move_choreography;
@@ -75,6 +76,8 @@ pub struct Shown<'a> {
     pub choreography: &'a MoveChoreography,
     /// The step that the user chose on the timeline.
     pub selected: Option<usize>,
+    /// The name of a file that a type of step takes.
+    pub name: &'a dyn Fn(u16, usize) -> Option<String>,
 }
 
 /// What shows a choreography as the game plays it. The application gives one to the page.
@@ -89,6 +92,27 @@ pub trait Viewer {
     fn people(&self, _dump: &Dump) -> People {
         People::default()
     }
+    /// Draws the buttons for the file of a step: export, import, and the characters of the maps. Gives what the page must do.
+    fn file_tools(&mut self, _ui: &mut egui::Ui, _session: &Session, _shown: FileTools<'_>) -> Option<FileOrder> {
+        None
+    }
+}
+
+/// The step whose file the buttons are for.
+pub struct FileTools<'a> {
+    pub steps: &'a [Step],
+    pub place: usize,
+    /// The characters of the maps.
+    pub characters: &'a [(i32, String)],
+    pub added: &'a [added::Added],
+}
+
+/// What the buttons of the file of a step ask.
+pub enum FileOrder {
+    /// A message for the user: true when the work is done.
+    Say(bool, String),
+    /// The step takes this file. A model that no step moves also gets this motion.
+    Take { file: usize, motion: Option<usize> },
 }
 
 /// The names of the characters that the steps of a cutscene show, by the number of their model.
@@ -170,6 +194,9 @@ pub struct Choreography {
     resources: resources::Reading,
     musics: Vec<(u32, String)>,
     people: People,
+    /// The files that the user added, and the number of changes of the files of the studio when they were read.
+    added: Vec<added::Added>,
+    added_for: Option<u64>,
 }
 
 /// The choices of the window that makes a choreography for a new move.
@@ -190,7 +217,7 @@ struct NewChoreography {
 
 impl Default for Choreography {
     fn default() -> Self {
-        Choreography { reset_open: false, garc: None, root: None, error: None, names: Vec::new(), sounds: Vec::new(), effect_sounds: Vec::new(), names_generation: 0, file: file_of_no_move() + 1, choreography: None, baseline: Vec::new(), selected: None, zoom: 6.0, status: None, new_kind: 1, pending_file: None, history: Default::default(), viewer: None, shown_step: None, cut_frames: (0, 0), extra: Vec::new(), species_variants: Vec::new(), extra_for: None, effect_count: 0, new_effects: Vec::new(), new_window: None, template_window: None, demo: false, resources: Default::default(), musics: Vec::new(), people: People::default() }
+        Choreography { reset_open: false, garc: None, root: None, error: None, names: Vec::new(), sounds: Vec::new(), effect_sounds: Vec::new(), names_generation: 0, file: file_of_no_move() + 1, choreography: None, baseline: Vec::new(), selected: None, zoom: 6.0, status: None, new_kind: 1, pending_file: None, history: Default::default(), viewer: None, shown_step: None, cut_frames: (0, 0), extra: Vec::new(), species_variants: Vec::new(), extra_for: None, effect_count: 0, new_effects: Vec::new(), new_window: None, template_window: None, demo: false, resources: Default::default(), musics: Vec::new(), people: People::default(), added: Vec::new(), added_for: None }
     }
 }
 
@@ -991,7 +1018,7 @@ impl Choreography {
     }
 
     /// The parameters of the selected step, and the buttons to add, copy and remove steps.
-    fn details(&mut self, ui: &mut egui::Ui) {
+    fn details(&mut self, ui: &mut egui::Ui, session: &Session) {
         let Some(choreography) = self.choreography.as_mut() else { return };
         let mut remove = None;
         let mut duplicate = None;
@@ -1002,6 +1029,7 @@ impl Choreography {
         let mut retype = None;
         // The step whose first frame the user changes.
         let mut moved = None;
+        let mut order = None;
         let viewer = self.viewer.is_some();
         widget::card(ui, |ui| {
             let Some(place) = self.selected.filter(|&p| p < choreography.steps.len()) else {
@@ -1048,15 +1076,13 @@ impl Choreography {
                 }
                 ui.end_row();
                 ui.label("First frame");
-                if widget::spin(ui, &mut step.start, 0.0, 100_000.0) {
-                    moved = Some(place);
-                }
-                ui.end_row();
-                ui.label("Last frame");
-                widget::spin(ui, &mut step.end, 0.0, 100_000.0);
-                ui.end_row();
-                ui.label("Object");
                 ui.horizontal(|ui| {
+                    if widget::spin(ui, &mut step.start, 0.0, 100_000.0) {
+                        moved = Some(place);
+                    }
+                    ui.label("Last frame");
+                    widget::spin(ui, &mut step.end, 0.0, 100_000.0);
+                    ui.label("Object");
                     widget::spin(ui, &mut step.group, 0.0, 65_535.0);
                     widget::help(ui, "The steps with the same number act on the same effect, model or sound.");
                 });
@@ -1095,7 +1121,7 @@ impl Choreography {
                         let mut value = step.value(param);
                         let id = format!("choreography_param_{}_{}", place, param.name);
                         let changed = match (param.name, &mut value) {
-                            (name, Value::Int(number)) if self.demo && resources::is_file(name) => file_widget(ui, &id, number, &self.resources, (step.kind, param.offset), self.file),
+                            (name, Value::Int(number)) if self.demo && resources::is_file(name) => file_widget(ui, &id, number, &self.resources, &self.added, (step.kind, param.offset), self.file),
                             ("Character", Value::Int(number)) if self.demo && !self.people.characters.is_empty() => people_widget(ui, &id, number, &self.people.characters),
                             ("Trainer model", Value::Int(number)) if self.demo && !self.people.trainers.is_empty() => people_widget(ui, &id, number, &self.people.trainers),
                             ("Music", Value::Int(music)) if self.demo => music_widget(ui, &id, music, &self.musics),
@@ -1112,7 +1138,15 @@ impl Choreography {
                     }
                 }
             });
+            if let Some(viewer) = self.viewer.as_mut().filter(|_| self.demo) {
+                order = viewer.file_tools(ui, session, FileTools { steps: &choreography.steps, place, characters: &self.people.characters, added: &self.added });
+            }
         });
+        match (order, self.selected) {
+            (Some(FileOrder::Say(done, message)), _) => self.status = Some((done, message)),
+            (Some(FileOrder::Take { file, motion }), Some(place)) => self.selected = Some(take_file(choreography, place, file, motion)),
+            _ => {}
+        }
         if let Some(place) = moved {
             self.selected = Some(choreography.put_in_order(place));
         }
@@ -1146,16 +1180,22 @@ impl Choreography {
     /// The preview of the open choreography, when the page has one.
     fn preview(&mut self, ui: &mut egui::Ui, session: &Session) {
         if let (Some(viewer), Some(choreography)) = (self.viewer.as_mut(), self.choreography.as_ref()) {
-            viewer.ui(ui, session, Shown { file: self.file, choreography, selected: self.selected });
+            let resources = &self.resources;
+            let added = &self.added;
+            let name = |step: u16, file: usize| match added.iter().find(|own| own.number == file && step == MODEL_STEP) {
+                Some(own) => Some(own.name.clone()),
+                None => resources.get().map(|catalog| catalog.name(step, file)),
+            };
+            viewer.ui(ui, session, Shown { file: self.file, choreography, selected: self.selected, name: &name });
             ui.add_space(8.0);
         }
     }
 
     /// The timeline, the chosen step, and what adds and cuts.
-    fn steps_view(&mut self, ui: &mut egui::Ui) {
+    fn steps_view(&mut self, ui: &mut egui::Ui, session: &Session) {
         self.timeline(ui);
         ui.add_space(8.0);
-        self.details(ui);
+        self.details(ui, session);
         self.add_bar(ui);
         self.cut_bar(ui);
     }
@@ -1200,7 +1240,7 @@ impl Choreography {
             self.new_kind = value;
             if widget::button_styled(ui, egui::RichText::new("+ Add a step").color(color::WHITE), Some(color::ACCENT)) {
                 let start = self.selected.and_then(|p| choreography.steps.get(p)).map_or(0, |s| s.start);
-                if let Some(step) = MoveChoreography::new_step(self.new_kind, start, start) {
+                if let Some(step) = new_step(self.new_kind, start, &choreography.steps) {
                     choreography.steps.push(step);
                     self.selected = Some(choreography.put_in_order(choreography.steps.len() - 1));
                 }
@@ -1358,22 +1398,66 @@ fn order_button(ui: &mut egui::Ui, text: &str, on: bool) -> bool {
 }
 
 /// The menu of the files that a value of a step takes, with their names. The files of the open cutscene come first.
-fn file_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, names: &resources::Reading, (step, offset): (u16, usize), cutscene: usize) -> bool {
+fn file_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, names: &resources::Reading, added: &[added::Added], (step, offset): (u16, usize), cutscene: usize) -> bool {
     let Some(catalog) = names.get() else {
         ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
         ui.label(widget::hint(&format!("#{value} (the names are being read)")));
         return false;
     };
     let ([here, other], none) = catalog.choices(step, offset, cutscene);
-    let shown = usize::try_from(*value).map_or_else(|_| "No file".to_string(), |number| catalog.line(step, number));
+    // The characters of the maps are models, and their motions are animations of the bones.
+    let own: Vec<usize> = added.iter().filter(|own| if own.motion.is_some() { step == JOINT_STEP } else { step == MODEL_STEP }).map(|own| own.number).collect();
+    let line = |number: usize| added.iter().find(|own| own.number == number).map_or_else(|| catalog.line(step, number), |own| gen6_ui::picker::numbered(number, number, &own.name));
+    let shown = usize::try_from(*value).map_or_else(|_| "No file".to_string(), line);
     // The first place of the menu is "No file".
     let mut place = usize::try_from(*value).map_or(0, |number| (number + 1).min(usize::from(u16::MAX)) as u16);
-    let group = |title: &str, list: &[usize]| Group { title: title.to_string(), entries: list.iter().map(|&number| ((number + 1) as u16, catalog.line(step, number))).collect() };
-    let changed = picker(ui, id, &shown, 340.0, &mut place, none.then_some("No file"), || vec![group("This cutscene", &here), group("Other files", &other)]);
+    let group = |title: &str, list: &[usize]| Group { title: title.to_string(), entries: list.iter().map(|&number| ((number + 1) as u16, line(number))).collect() };
+    let changed = picker(ui, id, &shown, 340.0, &mut place, none.then_some("No file"), || {
+        let mut groups = vec![group("This cutscene", &here), group("Other files", &other)];
+        if !own.is_empty() {
+            groups.insert(1, group("Characters of the maps", &own));
+        }
+        groups
+    });
     if changed {
         *value = i32::from(place) - 1;
     }
     changed
+}
+
+/// The types of the steps that show a model and that move its bones.
+const MODEL_STEP: u16 = 1;
+const JOINT_STEP: u16 = 8;
+
+/// Gives a file to a step. A model that no step moves gets a step with its motion too. Gives the new place of the step.
+fn take_file(choreography: &mut MoveChoreography, place: usize, file: usize, motion: Option<usize>) -> usize {
+    let Some(step) = choreography.steps.get_mut(place).filter(|step| step.data.len() >= 4) else { return place };
+    step.data[..4].copy_from_slice(&(file as i32).to_le_bytes());
+    let (start, group, condition) = (step.start, step.group, step.condition);
+    let moves = choreography.steps.iter().any(|step| step.group == group && step.kind == JOINT_STEP);
+    if let Some((motion, mut new)) = motion.filter(|_| !moves).and_then(|motion| Some((motion, new_step(JOINT_STEP, start, &choreography.steps)?))) {
+        (new.group, new.condition) = (group, condition);
+        new.data[..4].copy_from_slice(&(motion as i32).to_le_bytes());
+        // It plays again and again.
+        new.data[8..12].copy_from_slice(&1i32.to_le_bytes());
+        choreography.steps.insert(place + 1, new);
+    }
+    choreography.put_in_order(place)
+}
+
+/// A new step at a frame. In a cutscene, a model and its animations start with the values that the game gives to them.
+fn new_step(kind: u16, start: i32, steps: &[Step]) -> Option<Step> {
+    let mut step = MoveChoreography::new_step(kind, start, start)?;
+    if demo::active() && matches!(kind, MODEL_STEP | JOINT_STEP) {
+        // The file is loaded before the cutscene starts.
+        step.data[4..8].copy_from_slice(&1i32.to_le_bytes());
+        if kind == MODEL_STEP {
+            // No draw group, and a number of object that no other step has.
+            step.data[8..12].copy_from_slice(&(-1i32).to_le_bytes());
+            step.group = steps.iter().map(|step| step.group).filter(|&group| group < 1000).max().map_or(0, |last| last + 1);
+        }
+    }
+    Some(step)
 }
 
 /// Gives another type to a step. The frames, the object and the condition stay, and the values that the two types have too.
@@ -1549,6 +1633,10 @@ impl Module for Choreography {
         if self.choreography.is_none() && self.status.is_none() {
             self.load(session.sd.as_ref());
         }
+        if self.demo && self.added_for != Some(gen6_core::change_count()) {
+            self.added_for = Some(gen6_core::change_count());
+            self.added = added::read(session.sd.as_ref());
+        }
         self.tool_bar(ui, session);
         ui.add_space(8.0);
         // On a wide window the preview stays in sight at the left, while the steps scroll at the right.
@@ -1562,13 +1650,13 @@ impl Module for Choreography {
                 });
                 ui.add_space(10.0);
                 ui.vertical(|ui| {
-                    egui::ScrollArea::vertical().id_salt("choreography_page").auto_shrink([false, false]).show(ui, |ui| self.steps_view(ui));
+                    egui::ScrollArea::vertical().id_salt("choreography_page").auto_shrink([false, false]).show(ui, |ui| self.steps_view(ui, session));
                 });
             });
         } else {
             egui::ScrollArea::vertical().id_salt("choreography_page").auto_shrink([false, false]).show(ui, |ui| {
                 self.preview(ui, session);
-                self.steps_view(ui);
+                self.steps_view(ui, session);
             });
         }
         // Ctrl+Z, Ctrl+Y and the buttons on the open choreography. A drag is one step: nothing while the mouse button is down.
@@ -1599,6 +1687,26 @@ mod test {
         assert_eq!(frames, [(0, 0), (10, 20), (20, 50), (100, 120)]);
         assert_eq!(choreography.last_frame(), 200);
         assert_eq!(choreography.cut(50, 10), 0);
+        assert_eq!(MoveChoreography::parse(&choreography.to_bytes()).unwrap(), choreography);
+    }
+
+    #[test]
+    fn a_file_of_the_user_goes_in_a_step_with_its_motion() {
+        let mut bytes = vec![0u8; move_choreography::FILE_HEADER];
+        bytes[12..16].copy_from_slice(&300i32.to_le_bytes());
+        bytes.extend_from_slice(&(-1i32).to_le_bytes());
+        let mut choreography = MoveChoreography::parse(&bytes).unwrap();
+        let mut model = MoveChoreography::new_step(MODEL_STEP, 5, 5).unwrap();
+        model.group = 3;
+        choreography.steps.push(model);
+        let place = take_file(&mut choreography, 0, 800, Some(801));
+        let file = |step: &Step| i32::from_le_bytes(step.data[..4].try_into().unwrap());
+        assert_eq!((choreography.steps[place].kind, file(&choreography.steps[place])), (MODEL_STEP, 800));
+        let joints: Vec<_> = choreography.steps.iter().filter(|step| step.kind == JOINT_STEP).map(|step| (step.start, step.group, file(step))).collect();
+        assert_eq!(joints, [(5, 3, 801)]);
+        // An object that a step already moves keeps its step.
+        let place = take_file(&mut choreography, place, 810, Some(811));
+        assert_eq!((file(&choreography.steps[place]), choreography.steps.len()), (810, 2));
         assert_eq!(MoveChoreography::parse(&choreography.to_bytes()).unwrap(), choreography);
     }
 

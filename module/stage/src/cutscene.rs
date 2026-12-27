@@ -170,11 +170,21 @@ pub struct Cutscene {
     play: Play,
     pub stage: Stage,
     pub given: Given,
+    /// The objects that the user took out of the picture: the type, the object number and the first frame of the step that shows each one.
+    pub hidden: BTreeSet<(u16, u16, i32)>,
+}
+
+/// An object of a cutscene, by the step that shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Object {
+    pub key: (u16, u16, i32),
+    pub family: Family,
+    pub source: Source,
 }
 
 impl Default for Cutscene {
     fn default() -> Self {
-        Cutscene { steps: Vec::new(), files: Files::default(), play: Play::default(), stage: Stage::title(false), given: Given::default() }
+        Cutscene { steps: Vec::new(), files: Files::default(), play: Play::default(), stage: Stage::title(false), given: Given::default(), hidden: BTreeSet::new() }
     }
 }
 
@@ -243,6 +253,11 @@ fn change_depth(canvas: &mut Canvas, from: (f32, f32), to: (f32, f32)) {
     }
 }
 
+/// What names an object of a cutscene.
+fn key_of(step: &Step) -> (u16, u16, i32) {
+    (step.kind, step.group, step.start)
+}
+
 fn drawing_group(thing: &Thing, order: &[i32]) -> i32 {
     match thing.source {
         Source::Particles { screen: true, .. } => ON_SCREEN,
@@ -268,6 +283,11 @@ impl Cutscene {
         self.play.forget();
     }
 
+    /// The files that the cutscene read.
+    pub fn files(&mut self) -> &mut Files {
+        &mut self.files
+    }
+
     /// Forgets the files that were read: the user changed some.
     pub fn forget(&mut self) {
         self.files = Files::default();
@@ -277,6 +297,12 @@ impl Cutscene {
     /// The last frame of the cutscene.
     pub fn length(&self) -> i32 {
         self.steps.iter().filter(|s| self.given.plays(s.condition)).map(|s| s.end.max(s.start)).max().unwrap_or(0)
+    }
+
+    /// The objects that the cutscene shows from its start to its end, in the order of the steps.
+    pub fn objects(&self) -> Vec<Object> {
+        let shown = self.steps.iter().filter(|step| self.given.plays(step.condition));
+        shown.filter_map(|step| play::object_of(step, &self.given).map(|(family, source, _)| Object { key: key_of(step), family, source })).collect()
     }
 
     pub fn steps(&self) -> &[Step] {
@@ -302,7 +328,7 @@ impl Cutscene {
     pub fn picture(&mut self, library: &mut Library, session: &Session, frame: i32, screen: i32) -> Canvas {
         self.given.camera = self.stage.camera;
         self.given.clothes = self.stage.clothes;
-        let Cutscene { steps, files, play, stage, given } = self;
+        let Cutscene { steps, files, play, stage, given, hidden } = self;
         let mut sources = Sources { files, library, session };
         play.go_to(steps, given, &mut sources, frame);
         let now = play.clock_at(frame) as f32;
@@ -322,7 +348,8 @@ impl Cutscene {
                 draw_layouts(&mut canvas, &layouts, stage, given, now, &mut sources);
             }
             let shot = play.shot(given, &mut sources, now);
-            draw_scene(&mut canvas, scene, shot, stage.order, given, now, &mut sources);
+            let shown = |thing: &Thing| thing.visible && steps.get(thing.step).is_none_or(|step| !hidden.contains(&key_of(step)));
+            draw_scene(&mut canvas, scene, &shown, shot, stage.order, given, now, &mut sources);
             if let Some(glow) = scene.glow {
                 shine(&mut canvas, glow);
             }
@@ -342,7 +369,7 @@ impl Cutscene {
 /// The colors of the sky, from the top of the picture to its middle, by the hour (the day, the evening, the night).
 const SKY: &[[[f32; 3]; 2]] = &[[[70.0, 140.0, 220.0], [178.0, 216.0, 244.0]], [[92.0, 88.0, 150.0], [250.0, 160.0, 96.0]], [[8.0, 12.0, 40.0], [28.0, 40.0, 92.0]]];
 
-fn draw_scene(canvas: &mut Canvas, scene: &Scene, shot: play::Shot, order: &[i32], given: &Given, now: f32, sources: &mut Sources) {
+fn draw_scene(canvas: &mut Canvas, scene: &Scene, shown: &dyn Fn(&Thing) -> bool, shot: play::Shot, order: &[i32], given: &Given, now: f32, sources: &mut Sources) {
     if scene.sky.is_some() {
         let [top, middle] = SKY[usize::from(given.time.clamp(1, 3)) - 1];
         canvas.gradient(top, middle);
@@ -351,7 +378,7 @@ fn draw_scene(canvas: &mut Canvas, scene: &Scene, shot: play::Shot, order: &[i32
     let mut range = (shot.4.max(0.01), shot.5);
     let lamps = lamps(scene, &view, now, sources);
     for &group in order {
-        let things: Vec<&Thing> = scene.things.iter().filter(|thing| thing.visible && drawing_group(thing, order) == group).collect();
+        let things: Vec<&Thing> = scene.things.iter().filter(|thing| shown(thing) && drawing_group(thing, order) == group).collect();
         if things.is_empty() {
             continue;
         }

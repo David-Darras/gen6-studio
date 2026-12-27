@@ -73,7 +73,7 @@ fn height(value: f64) -> f64 {
 }
 
 /// A sound to make.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 enum What {
     Stream(u32),
     /// A sound effect: its id, its height, its speed, and the changes of its height: the start and the end in seconds, the two values.
@@ -82,6 +82,15 @@ enum What {
 }
 
 impl What {
+    /// What makes two sounds the same one.
+    fn key(&self) -> (u8, [i32; 3], Vec<[u64; 4]>) {
+        match self {
+            What::Stream(id) => (0, [*id as i32, 0, 0], Vec::new()),
+            What::Effect(id, pitch, tempo, changes) => (1, [*id as i32, *pitch, *tempo], changes.iter().map(|change| change.map(f64::to_bits)).collect()),
+            What::Cry(species, form) => (2, [*species as i32, *form as i32, 0], Vec::new()),
+        }
+    }
+
     fn make(&self, sounds: &Sounds) -> Result<Music, String> {
         match self {
             What::Stream(id) => sounds.stream(*id),
@@ -101,6 +110,18 @@ impl What {
             What::Stream(id) | What::Effect(id, ..) => Some(*id),
             What::Cry(..) => None,
         }
+    }
+}
+
+impl PartialEq for What {
+    fn eq(&self, other: &Self) -> bool {
+        self.key() == other.key()
+    }
+}
+impl Eq for What {}
+impl std::hash::Hash for What {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.key().hash(state);
     }
 }
 
@@ -133,6 +154,142 @@ struct Heard {
     step: usize,
     gain: f32,
     side: f32,
+}
+
+/// A sound that starts or changes at a frame, for a sound track that does not come from the steps of a cutscene.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Cue {
+    Effect(u32),
+    StopEffect(u32),
+    Cry(usize, usize),
+    Jingle(u32),
+    /// A music, with the time that the old one takes to go and the time that it takes to come, in pictures of the screen. The music 0 is silence.
+    Music(u32, u32, u32),
+    /// The loudness of the music (1 is the one of the game), and the time of the change in pictures of the screen.
+    Loudness(f32, u32),
+}
+
+/// A cutscene that plays inside a longer sound track: its frames, its steps and what the game gives to it.
+pub struct Part<'a> {
+    pub start: i32,
+    pub end: i32,
+    pub steps: &'a [Step],
+    pub given: Given,
+}
+
+fn numbers(values: &[i32]) -> Vec<u8> {
+    values.iter().flat_map(|value| value.to_le_bytes()).collect()
+}
+
+/// The steps that play a list of sounds, and the sounds of the cutscenes among them.
+pub fn steps_of(cues: &[(i32, Cue)], parts: &[Part]) -> Vec<Step> {
+    let mut cues = cues.to_vec();
+    cues.sort_by_key(|cue| cue.0);
+    // The music that a cutscene stops comes back after it.
+    for part in parts {
+        let lost = part.steps.iter().any(|step| part.given.plays(step.condition) && matches!(step.kind, MUSIC | MUSIC_CHANGE | MUSIC_LOADED | MUSIC_AFTER) && !(step.kind == MUSIC_CHANGE && step.int(1) != 0));
+        let playing = cues.iter().rev().find_map(|cue| if let (true, Cue::Music(id, ..)) = (cue.0 <= part.start, cue.1) { Some(id) } else { None });
+        if let Some(id) = playing.filter(|_| lost) {
+            let at = cues.partition_point(|cue| cue.0 < part.end);
+            cues.insert(at, (part.end, Cue::Music(id, 0, 0)));
+        }
+    }
+    let mut steps = Vec::new();
+    let mut group = 0u16;
+    let mut effects: HashMap<u32, u16> = HashMap::new();
+    let mut level = 1.0f32;
+    for (frame, cue) in cues {
+        group = group.wrapping_add(1);
+        let mut add = |group: u16, kind: u16, lasts: u32, data: Vec<u8>| steps.push(Step { start: frame, end: frame + lasts as i32, group, condition: 0, kind, data });
+        match cue {
+            Cue::Effect(id) => {
+                effects.insert(id, group);
+                add(group, EFFECT, 0, numbers(&[id as i32]));
+            }
+            Cue::StopEffect(id) => {
+                if let Some(&group) = effects.get(&id) {
+                    add(group, PLACED_STOP, 0, numbers(&[0]));
+                }
+            }
+            Cue::Cry(species, form) => add(group, CRY, 0, numbers(&[species as i32, form as i32])),
+            Cue::Jingle(id) => add(group, JINGLE, 0, numbers(&[id as i32, 0])),
+            Cue::Music(id, goes, comes) => add(group, MUSIC_CHANGE, 0, numbers(&[id as i32, 0, goes as i32, comes as i32])),
+            Cue::Loudness(to, time) => {
+                add(group, MUSIC_VOLUME, (time as f32 * FRAMES_PER_SECOND as f32 / SCREEN_RATE) as u32, numbers(&[level.to_bits() as i32, to.to_bits() as i32]));
+                level = to;
+            }
+        }
+    }
+    for part in parts {
+        let mut groups: HashMap<u16, u16> = HashMap::new();
+        for step in part.steps.iter().filter(|step| (MUSIC..=PLACED_CRY).contains(&step.kind) && part.given.plays(step.condition)) {
+            let own = *groups.entry(step.group).or_insert_with(|| {
+                group = group.wrapping_add(1);
+                group
+            });
+            let mut step = Step { start: part.start + step.start, end: if step.end > step.start { part.start + step.end } else { part.end.max(part.start + step.start + 1) }, group: own, condition: 0, ..step.clone() };
+            // The Pokémon that the game gives are known here.
+            if let Some(kind) = match step.kind {
+                GIVEN_CRY => Some(CRY),
+                PLACED_GIVEN_CRY => Some(PLACED_CRY),
+                _ => None,
+            } {
+                let Some(pokemon) = part.given.pokemon.get(step.int(0).max(0) as usize) else { continue };
+                step.data = numbers(&[pokemon.species as i32, pokemon.form as i32, step.int(1)]);
+                step.kind = kind;
+            }
+            steps.push(step);
+        }
+    }
+    steps
+}
+
+/// The sounds of the game with their lengths, each one measured once.
+#[derive(Default)]
+pub struct Lengths {
+    root: Option<std::path::PathBuf>,
+    sounds: Option<Sounds>,
+    known: HashMap<What, Option<f32>>,
+}
+
+impl Lengths {
+    fn sounds(&mut self, session: &Session) -> Option<&Sounds> {
+        let dump = session.dump.as_ref()?;
+        if self.root.as_deref() != Some(dump.root()) {
+            *self = Lengths { root: Some(dump.root().to_path_buf()), sounds: Sounds::open(dump, session.sd.as_ref()).ok(), known: HashMap::new() };
+        }
+        self.sounds.as_ref()
+    }
+
+    /// The frames of a sound, or `None` for a sound that does not end or that the game does not have.
+    fn of(&mut self, session: &Session, what: What) -> Option<f32> {
+        self.sounds(session)?;
+        if let Some(&known) = self.known.get(&what) {
+            return known;
+        }
+        let sounds = self.sounds.as_ref()?;
+        let frames = what.make(sounds).ok().filter(|sound| sound.loop_start.is_none()).map(|sound| sound.frames() as f32 / sound.rate as f32 * FRAMES_PER_SECOND as f32);
+        let frames = frames.filter(|frames| f64::from(*frames) < (LONGEST - 0.1) * f64::from(FRAMES_PER_SECOND));
+        self.known.insert(what, frames);
+        frames
+    }
+
+    pub fn effect(&mut self, session: &Session, id: u32) -> Option<f32> {
+        self.of(session, What::Effect(id, 0, 127, Vec::new()))
+    }
+
+    pub fn jingle(&mut self, session: &Session, id: u32) -> Option<f32> {
+        self.of(session, What::Stream(id))
+    }
+
+    pub fn cry(&mut self, session: &Session, species: usize, form: usize) -> Option<f32> {
+        self.of(session, What::Cry(species, form))
+    }
+
+    /// The number of the sound effect that has a label in the sound archive.
+    pub fn named(&mut self, session: &Session, label: &str) -> Option<u32> {
+        self.sounds(session)?.named(label)
+    }
 }
 
 #[derive(Default)]
@@ -242,8 +399,7 @@ impl Soundtrack {
     }
 
     /// Waits for all the sounds.
-    #[cfg(test)]
-    fn finish(&mut self) {
+    pub fn finish(&mut self) {
         while let Some(result) = self.work.as_ref().and_then(|work| work.results.recv().ok()) {
             self.ready.insert(result.0, (result.1, result.2));
         }
@@ -486,6 +642,16 @@ impl Soundtrack {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn a_list_of_sounds_becomes_steps() {
+        let film = [Step { start: 2, end: 2, group: 7, condition: 0, kind: MUSIC, data: numbers(&[9]) }];
+        let cues = [(0, Cue::Music(5, 0, 0)), (3, Cue::Effect(8)), (6, Cue::StopEffect(8)), (7, Cue::StopEffect(1))];
+        let steps = steps_of(&cues, &[Part { start: 10, end: 20, steps: &film, given: Given::default() }]);
+        let found: Vec<(i32, u16, i32)> = steps.iter().map(|step| (step.start, step.kind, step.int(0))).collect();
+        assert_eq!(found, [(0, MUSIC_CHANGE, 5), (3, EFFECT, 8), (6, PLACED_STOP, 0), (20, MUSIC_CHANGE, 5), (12, MUSIC, 9)]);
+        assert_eq!(steps[1].group, steps[2].group);
+    }
     use gen6_core::{Dump, Garc};
 
     /// With the dump: every sound that the cutscenes ask for is found and made, and the steps of all the cutscenes play in order.

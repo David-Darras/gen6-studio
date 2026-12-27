@@ -294,7 +294,7 @@ impl Crew {
         let (mut model, worlds) = match playing.as_ref().and_then(|(pack, number)| Some((pack, pack.motion(*number).ok()?))) {
             Some((pack, motion)) => {
                 let last = (f32::from(motion.frames) - 1.0).max(0.0);
-                let frame = if one.repeat && last > 0.0 { one.frame % last } else { one.frame.min(last) };
+                let frame = if one.repeat && last > 0.0 { one.frame.rem_euclid(last) } else { one.frame.min(last) };
                 let pose = motion.pose(pack.joints.len(), frame);
                 (posed(&body.model, pack, &pose), posed_worlds(&body.model, pack, &pose))
             }

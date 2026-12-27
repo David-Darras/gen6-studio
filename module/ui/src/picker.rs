@@ -50,6 +50,9 @@ pub struct Group {
     pub entries: Vec<(u16, String)>,
 }
 
+/// The height of the open list of a menu.
+const LIST_HEIGHT: f32 = 340.0;
+
 /// The closed menu: a button that shows the choice, with an arrow. `open` is true while its list is open.
 pub fn menu_button(ui: &mut egui::Ui, id: egui::Id, shown: impl Into<egui::WidgetText>, width: f32, open: bool) -> egui::Response {
     let height = ui.spacing().interact_size.y;
@@ -94,7 +97,11 @@ pub fn picker(ui: &mut egui::Ui, id: &str, shown: &str, width: f32, value: &mut 
     let focus_id = picker_id.with("focus");
     let mut query: String = ui.data_mut(|d| d.get_temp(search_id).unwrap_or_default());
     let was_open = open;
-    egui::popup::popup_below_widget(ui, popup_id, &button, egui::popup::PopupCloseBehavior::CloseOnClickOutside, |ui| {
+    // Near the bottom of the window the list opens above the menu.
+    let screen = ui.ctx().screen_rect();
+    let below = screen.bottom() - rect.bottom();
+    let side = if below < LIST_HEIGHT + 60.0 && rect.top() - screen.top() > below { egui::AboveOrBelow::Above } else { egui::AboveOrBelow::Below };
+    egui::popup::popup_above_or_below_widget(ui, popup_id, &button, side, egui::popup::PopupCloseBehavior::CloseOnClickOutside, |ui| {
         let list_width = width.max(300.0);
         ui.set_width(list_width);
         ui.horizontal(|ui| {
@@ -118,7 +125,7 @@ pub fn picker(ui: &mut egui::Ui, id: &str, shown: &str, width: f32, value: &mut 
         if ui.input(|i| i.key_pressed(egui::Key::Enter)) {
             ui.memory_mut(|m| m.close_popup());
         }
-        egui::ScrollArea::vertical().max_height(340.0).min_scrolled_height(340.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().max_height(LIST_HEIGHT).min_scrolled_height(LIST_HEIGHT).show(ui, |ui| {
             if let Some(none) = none {
                 if needle.is_empty() {
                     let row = ui.selectable_label(*value == 0, none);

@@ -17,10 +17,12 @@
 //! waits and the other actions. The variables and the flags that the script reads come from the user.
 
 use crate::actors::{self, Act, Lengths, Order, Pose, Track, Tracks, PLAYER};
+use crate::objects::{tile, ObjectTrack, Start};
 use crate::shared::Shared;
 use crate::shots::{Camera, Shake};
 use gen6_script::orders;
 use gen6_script::vm::{Origin, Stop, Vm};
+use gen6_overworld::MapObject;
 use gen6_script::Amx;
 use std::collections::{BTreeMap, HashMap};
 
@@ -37,6 +39,11 @@ const MOST_ASKS: u32 = 40;
 const LINE_FRAMES: u32 = 75;
 /// The order of a character that waits sitting.
 const SIT_WAIT: i32 = 134;
+
+/// The frames of a fade with a shape: the game does not look at the time that the script gives.
+const SHAPE_FRAMES: u32 = 20;
+/// How long the preview stays on the map where a script ends.
+const LAST_MAP_FRAMES: u32 = 45;
 
 /// The variable that receives the answer to a question.
 const ANSWER: i32 = 0x8010;
@@ -92,6 +99,8 @@ pub struct Inputs {
     pub answers: BTreeMap<usize, i32>,
     /// The characters of the map, at their places before the script.
     pub people: BTreeMap<i32, Pose>,
+    /// The map of the script.
+    pub map: usize,
 }
 
 /// What the game knows and the script waits for: the shared scripts, and how long things last.
@@ -99,8 +108,11 @@ pub trait World: Lengths {
     fn shared(&mut self, _script: i32) -> Option<Shared> {
         None
     }
-    /// The frames of a sound of the sound archive.
+    /// The frames of a sound effect.
     fn sound(&mut self, _id: u32) -> Option<f32> {
+        None
+    }
+    fn jingle(&mut self, _id: u32) -> Option<f32> {
         None
     }
     fn cry(&mut self, _species: i32, _form: i32) -> Option<f32> {
@@ -113,6 +125,18 @@ pub trait World: Lengths {
     /// The frames of a cutscene.
     fn cutscene(&mut self, _number: usize) -> Option<u32> {
         None
+    }
+    /// The object of a tile of a map.
+    fn object(&mut self, _map: usize, _tile: (u16, u16)) -> Option<MapObject> {
+        None
+    }
+    /// The tile of the object of a map with a number of its own.
+    fn object_numbered(&mut self, _map: usize, _number: i32) -> Option<(u16, u16)> {
+        None
+    }
+    /// The scene goes to another map: its characters, at their places.
+    fn enter(&mut self, _map: usize, _flags: &BTreeMap<i32, bool>) -> BTreeMap<i32, Pose> {
+        BTreeMap::new()
     }
     /// The number of a sound effect from its name in the game.
     fn sound_named(&mut self, _name: &str) -> Option<u32> {
@@ -182,6 +206,10 @@ pub struct Scene {
     /// Why the run stopped before the end.
     pub stopped: Option<String>,
     pub actors: Tracks,
+    /// The objects that the script moves, by their map and the number that the script gives them.
+    pub objects: BTreeMap<(usize, i32), ObjectTrack>,
+    /// The maps where the scene goes, each one with its first frame.
+    pub maps: Vec<(u32, usize)>,
     pub camera: Camera,
     pub fades: Vec<Fade>,
     pub sounds: Vec<(u32, Sound)>,
@@ -191,9 +219,36 @@ pub struct Scene {
     pub unknown_orders: std::collections::BTreeSet<i32>,
     /// The time of the end of the scene.
     pub end: u32,
+    /// The camera of the game at the frames that were shown.
+    pub walked: std::cell::RefCell<crate::zones::Walked>,
 }
 
 impl Scene {
+    /// The map of a frame.
+    pub fn map_at(&self, frame: f32) -> Option<usize> {
+        self.maps.iter().rev().find(|map| map.0 as f32 <= frame).or_else(|| self.maps.first()).map(|map| map.1)
+    }
+
+    /// The player goes to a tile: its column, its height in units and its row, then the facing.
+    fn put_player(&mut self, frame: u32, [x, height, z, facing]: [i32; 4]) {
+        let place = Pose { x: x as f32 + 0.5, z: z as f32 + 0.5, height: height as f32, facing: u8::try_from(facing).unwrap_or(actors::DOWN), visible: true };
+        self.actors.entry(PLAYER).or_insert_with(|| Track::new(Pose { visible: false, ..place })).set(frame, |pose| *pose = place);
+    }
+
+    /// Goes to another map: the characters of the old one leave, and the ones of the new one are there with the player.
+    fn enter(&mut self, frame: u32, map: usize, player: [i32; 4], world: &mut dyn World) {
+        self.maps.push((frame, map));
+        for track in self.actors.values_mut() {
+            track.set(frame, |pose| pose.visible = false);
+        }
+        for (number, place) in world.enter(map, &self.flags) {
+            let track = self.actors.entry(number).or_insert_with(|| Track::new(Pose { visible: false, ..place }));
+            track.stand(frame);
+            track.set(frame, |pose| *pose = place);
+        }
+        self.put_player(frame, player);
+    }
+
     /// Closes the window of the last line.
     fn close_line(&mut self, clock: u32) {
         if let Some(line) = self.lines.last_mut() {
@@ -282,7 +337,8 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
     let mut left = MOST_INSTRUCTIONS;
     let mut waited = 0u32;
     // The ends of what the script can wait for.
-    let (mut sound_end, mut voice_end, mut jingle_end, mut fade_end) = (0u32, 0u32, 0u32, 0u32);
+    let (mut voice_end, mut jingle_end, mut fade_end) = (0u32, 0u32, 0u32);
+    let mut sound_ends: HashMap<u32, u32> = HashMap::new();
     let mut motion_sounds: BTreeMap<i32, u32> = BTreeMap::new();
     // The file of special motions that is open, the characters that play it, and when their motions end.
     let mut special: Option<usize> = None;
@@ -296,6 +352,8 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
     // The questions already asked, to see the ones that come back.
     let mut asked: Vec<(Option<usize>, Vec<Choice>)> = Vec::new();
     let mut clock = 0u32;
+    let mut map = inputs.map;
+    scene.maps.push((0, map));
     scene.actors = inputs.people.iter().map(|(&number, &pose)| (number, Track::new(pose))).collect();
     // The characters that the script brings in: they are not there before.
     let mut touched = std::collections::BTreeSet::new();
@@ -342,6 +400,7 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
         }
         let mut kind = None;
         let mut called = None;
+        let mut ends = false;
         // The time when the step starts: a step that the script waits for moves the clock.
         let began = clock;
         let frames_of = |k: usize| value(k).clamp(0, 100_000) as u32;
@@ -464,6 +523,53 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                 clock = clock.max(if value(0) < 0 { all } else { one }.unwrap_or(0));
                 1
             }
+            "get_build_model_handle_by_g_position" => value(0) << 16 | value(1) & 0xFFFF,
+            "get_build_model_handle_by_unique_id" => world.object_numbered(map, value(0)).map_or(0, |(column, row)| i32::from(column) << 16 | i32::from(row)),
+            "start_build_model_event_animation" | "start_build_model_event_animation_inv" | "restart_build_model_event_animation" | "set_build_model_event_animation_end" | "reset_build_model_event_animation" => {
+                let index = value(1).max(0) as usize;
+                let object = world.object(map, tile(value(0)));
+                if let Some(motion) = object.as_ref().and_then(|object| object.motions.get(index).copied().flatten()) {
+                    let track = scene.objects.entry((map, value(0))).or_default();
+                    match base {
+                        "start_build_model_event_animation" => track.play(clock, index, motion, Start::First, float(2)),
+                        "start_build_model_event_animation_inv" => track.play(clock, index, motion, if value(2) != 0 { Start::Last } else { Start::Stopped }, -float(3)),
+                        "restart_build_model_event_animation" => track.play(clock, index, motion, Start::Stopped, float(2)),
+                        "set_build_model_event_animation_end" => track.play(clock, index, motion, Start::Last, 0.0),
+                        _ => track.play(clock, index, motion, Start::First, 0.0),
+                    }
+                }
+                // The start of an animation has the sound of the object: a door that opens, or that closes.
+                let sound = object.and_then(|object| object.sounds).and_then(|(opens, closes)| match base {
+                    "start_build_model_event_animation" => Some(opens),
+                    "start_build_model_event_animation_inv" if value(2) != 0 => Some(closes),
+                    _ => None,
+                });
+                if let Some(id) = sound.and_then(|name| world.sound_named(name)) {
+                    scene.sounds.push((clock, Sound::Effect(id)));
+                }
+                kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
+                0
+            }
+            "stop_build_model_event_animation" | "build_model_event_animation_pause" => {
+                if let Some(track) = scene.objects.get_mut(&(map, value(0))) {
+                    track.stop(clock, value(1).max(0) as usize, base == "stop_build_model_event_animation");
+                }
+                kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
+                0
+            }
+            "stop_build_model_all_time_animation" | "restart_build_model_all_time_animation" | "set_build_model_visible" => {
+                let track = scene.objects.entry((map, value(0))).or_default();
+                match base {
+                    "set_build_model_visible" => track.set_hidden(clock, value(1) == 0),
+                    _ => track.set_still(clock, base == "stop_build_model_all_time_animation"),
+                }
+                kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
+                0
+            }
+            "is_build_model_event_animation_end" => {
+                clock = clock.max(scene.objects.get(&(map, value(0))).map_or(0, |track| track.end(value(1).max(0) as usize)));
+                1
+            }
             "get_model_position_x" => scene.actors.get(&value(0)).map_or(0, |t| (t.last().x * 18.0).to_bits() as i32),
             "get_model_position_z" => scene.actors.get(&value(0)).map_or(0, |t| (t.last().z * 18.0).to_bits() as i32),
             "get_model_g_position_x" => scene.actors.get(&value(0)).map_or(0, |t| t.last().x.floor() as i32),
@@ -474,7 +580,8 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                     _ => value(0),
                 };
                 // A character that the map does not have (the player) comes with its place.
-                if matches!(base, "set_model_g_position" | "set_model_position") && !scene.actors.contains_key(&number) {
+                let new = matches!(base, "set_model_g_position" | "set_model_position") && !scene.actors.contains_key(&number);
+                if new {
                     scene.actors.insert(number, Track::new(Pose { x: 0.0, z: 0.0, height: 0.0, facing: 1, visible: false }));
                     brought.insert(number);
                 }
@@ -484,8 +591,8 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                 if let Some(track) = scene.actors.get_mut(&number) {
                     touched.insert(number);
                     track.set(clock, |pose| match base {
-                        "set_model_g_position" => *pose = Pose { x: value(0) as f32 + 0.5, z: value(2) as f32 + 0.5, height: value(1) as f32 * 18.0, visible: true, ..*pose },
-                        "set_model_position" => *pose = Pose { x: float(0) / 18.0, z: float(2) / 18.0, height: float(1), visible: true, ..*pose },
+                        "set_model_g_position" => *pose = Pose { x: value(0) as f32 + 0.5, z: value(2) as f32 + 0.5, height: value(1) as f32, visible: pose.visible || new, ..*pose },
+                        "set_model_position" => *pose = Pose { x: float(0) / 18.0, z: float(2) / 18.0, height: float(1), visible: pose.visible || new, ..*pose },
                         "set_model_facing_display" => pose.facing = u8::try_from(value(1)).unwrap_or(pose.facing),
                         "set_model_visible" => pose.visible = value(1) != 0,
                         _ => pose.visible = base == "add_model",
@@ -498,13 +605,13 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
             "is_sound_effect_playing" | "is_music_playing" => {
                 playing = !playing;
                 if !playing && base == "is_sound_effect_playing" {
-                    clock = clock.max(sound_end);
+                    clock = clock.max(sound_ends.get(&(value(0) as u32)).copied().unwrap_or(0));
                 }
                 i32::from(playing)
             }
             "se_play" => {
                 scene.sounds.push((clock, Sound::Effect(value(0) as u32)));
-                sound_end = clock + world.sound(value(0) as u32).unwrap_or(0.0) as u32;
+                sound_ends.insert(value(0) as u32, clock + world.sound(value(0) as u32).unwrap_or(0.0) as u32);
                 kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
                 0
             }
@@ -536,7 +643,7 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
             }
             "play_jingle" => {
                 scene.sounds.push((clock, Sound::Jingle(value(0) as u32)));
-                jingle_end = clock + world.sound(value(0) as u32).unwrap_or(60.0) as u32;
+                jingle_end = clock + world.jingle(value(0) as u32).unwrap_or(60.0) as u32;
                 kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
                 0
             }
@@ -549,6 +656,8 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                     "start_music_event" | "start_music_battle_event" => Sound::Music(value(0) as u32, frames_of(1), 0),
                     "change_music_event" => Sound::Music(value(0) as u32, frames_of(1), frames_of(2)),
                     "change_music_volume" => Sound::Loudness(value(0), frames_of(1)),
+                    // Some scripts give the music that ends in place of the first time.
+                    _ if value(0) >= 0x10000 => Sound::MapMusic(frames_of(1), 0),
                     _ => Sound::MapMusic(frames_of(0), frames_of(1)),
                 }));
                 kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
@@ -558,9 +667,10 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
             "fade_request_out" | "fade_request_in" => {
                 let out = base == "fade_request_out";
                 let (display, frames) = if out { (value(1), frames_of(2)) } else { (value(0), frames_of(1)) };
+                let shape = if out { value(0) } else { scene.fades.last().map_or(0, |fade| fade.kind) };
+                let frames = if shape >= 5 { SHAPE_FRAMES } else { frames };
                 if display != 1 {
-                    let kind = if out { value(0) } else { scene.fades.last().map_or(0, |fade| fade.kind) };
-                    scene.fades.push(Fade { start: clock, frames, out, kind });
+                    scene.fades.push(Fade { start: clock, frames, out, kind: shape });
                 }
                 fade_end = clock + frames;
                 kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
@@ -570,10 +680,31 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                 clock = clock.max(fade_end);
                 1
             }
+            "warp_to_tile" => {
+                if let Some(track) = scene.actors.get_mut(&PLAYER) {
+                    track.set(clock, |pose| *pose = Pose { x: value(0) as f32 + 0.5, z: value(2) as f32 + 0.5, height: value(1) as f32, ..*pose });
+                }
+                kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
+                0
+            }
             // The new map comes without the fade.
             "change_map_core" | "change_map_rail_core" | "change_map_fake" => {
                 if scene.fades.last().is_some_and(|fade| fade.out) {
                     scene.fades.push(Fade { start: clock, frames: 0, out: false, kind: 0 });
+                }
+                match base {
+                    "change_map_core" => {
+                        map = value(0).max(0) as usize;
+                        scene.enter(clock, map, [value(1), value(2), value(3), value(4)], world);
+                    }
+                    // The place on the path is not known: the scene stays where it is.
+                    "change_map_rail_core" => {}
+                    _ => scene.put_player(clock, [value(2), value(3), value(4), value(5)]),
+                }
+                // Most of the scripts end when the map changes.
+                if base != "change_map_fake" && value(7) != 0 {
+                    clock += if base == "change_map_core" { LAST_MAP_FRAMES } else { 0 };
+                    ends = true;
                 }
                 kind = Some(Kind::Action { name: base.to_string(), values: values.clone() });
                 0
@@ -648,6 +779,10 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                     _ => None,
                 };
                 let frames = world.cutscene(number).unwrap_or(0);
+                if base == "change_map_and_demo_call" {
+                    map = value(0).max(0) as usize;
+                    scene.enter(clock, map, [value(1), value(2), value(3), value(4)], world);
+                }
                 scene.films.push(Film { start: clock, end: clock + frames, number, pokemon: first.map(|k| (value(k), value(k + 1))).filter(|p| p.0 > 0) });
                 clock += frames;
                 kind = Some(Kind::Cutscene { number });
@@ -655,7 +790,7 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
             }
             // Nothing is drawn: everything that the script waits for is already done.
             "wait_initialize_motion_blur" | "is_wide_aura_effect_finished" | "wait_report" => 1,
-            "is_layout_fade_end" | "is_message_loaded" | "is_build_model_event_animation_end" | "check_win_all_suspend" => 1,
+            "is_layout_fade_end" | "is_message_loaded" | "check_win_all_suspend" => 1,
             "set_event_camera_initialize_parameter" => {
                 scene.camera.reset(clock);
                 0
@@ -735,6 +870,9 @@ pub fn play(amx: &Amx, start: usize, names: &HashMap<u32, String>, inputs: &Inpu
                 scene.stopped = Some("The scene has too many steps: the script may wait for something that the preview does not do.".into());
                 break;
             }
+        }
+        if ends {
+            break;
         }
     }
     for number in brought {

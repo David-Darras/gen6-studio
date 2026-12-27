@@ -1056,6 +1056,11 @@ pub fn find(word: &str) -> Option<&'static Native> {
     natives().find(|n| n.name == word || n.alias == word)
 }
 
+/// True when one of the games has a native with this alias.
+pub fn is_native_of_a_game(alias: &str) -> bool {
+    NATIVES.iter().chain(NATIVES_X_Y).any(|native| native.alias == alias)
+}
+
 /// The number that the game writes for a native called by its name or by its alias.
 pub fn word_hash(word: &str) -> u32 {
     find(word).map_or_else(|| hash(word), |n| hash(n.name))

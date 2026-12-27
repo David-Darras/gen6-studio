@@ -207,7 +207,7 @@ impl ScenePage {
         }
         replace_script(&mut amx, self.script, &draft::ops(&cards))?;
         let start = gen6_script::script_numbers(&amx).into_iter().find(|s| s.0 == self.script).ok_or("The script is not found.")?.1;
-        let mut inputs = self.inputs.clone();
+        let mut inputs = run::Inputs { map: usize::from(self.map), ..self.inputs.clone() };
         if !all {
             inputs.answers = answers.into_iter().collect();
         }

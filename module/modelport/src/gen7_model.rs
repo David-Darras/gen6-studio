@@ -525,6 +525,7 @@ fn model(data: &[u8], programs_pack: &[u8], textures: &[Texture], hidden: &HashM
                 layout: Layout { units, sources: m.sources, priority: m.priority, layer: m.layer },
                 finish: None,
                 as_it_is: true,
+                own: false,
                 names: set.iter().flat_map(|set| {
                     m.tables.iter().enumerate().filter_map(|(k, hash)| table_names.get(hash).map(|name| (k, name))).flat_map(move |(k, name)| [(0xE0 + 4 * k, set.clone()), (0xF8 + 4 * k, name.clone())])
                 })

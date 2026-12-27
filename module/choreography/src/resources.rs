@@ -161,6 +161,11 @@ impl Catalog {
         if step == SHOW_BALL { &self.balls } else { &self.files }
     }
 
+    /// The name of a file, or its kind when it has no name.
+    pub fn name(&self, step: u16, number: usize) -> String {
+        self.list(step).get(number).map_or_else(String::new, |resource| if resource.name.is_empty() { format!("{} {number}", capital(&resource.kind)) } else { resource.name.clone() })
+    }
+
     /// The line of a file in a menu: its number, its name and the cutscene that uses it.
     pub fn line(&self, step: u16, number: usize) -> String {
         let list = self.list(step);

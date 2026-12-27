@@ -110,6 +110,23 @@ pub fn rotation_quaternion(q: [f32; 4]) -> [[f32; 3]; 3] {
     [[1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w), 2.0 * (x * z + y * w)], [2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z), 2.0 * (y * z - x * w)], [2.0 * (x * z - y * w), 2.0 * (y * z + x * w), 1.0 - 2.0 * (x * x + y * y)]]
 }
 
+/// The quaternion (x, y, z, w) of a rotation without a scale: the opposite of [`rotation_quaternion`].
+pub fn quaternion_of(m: &[[f32; 3]; 3]) -> [f32; 4] {
+    // The biggest of the four numbers is found first: the other ones are divided by it.
+    let big = [1.0 + m[0][0] - m[1][1] - m[2][2], 1.0 - m[0][0] + m[1][1] - m[2][2], 1.0 - m[0][0] - m[1][1] + m[2][2], 1.0 + m[0][0] + m[1][1] + m[2][2]];
+    let best = (0..4).fold(3, |best, k| if big[k] > big[best] { k } else { best });
+    let (xy, xz, yz) = (m[1][0] + m[0][1], m[0][2] + m[2][0], m[2][1] + m[1][2]);
+    let (x, y, z) = (m[2][1] - m[1][2], m[0][2] - m[2][0], m[1][0] - m[0][1]);
+    let q = match best {
+        0 => [big[0], xy, xz, x],
+        1 => [xy, big[1], yz, y],
+        2 => [xz, yz, big[2], z],
+        _ => [x, y, z, big[3]],
+    };
+    let length = q.iter().map(|v| v * v).sum::<f32>().sqrt().max(1e-12);
+    q.map(|v| v / length)
+}
+
 fn transpose(m: [[f32; 3]; 3]) -> [[f32; 3]; 3] {
     std::array::from_fn(|r| std::array::from_fn(|c| m[c][r]))
 }

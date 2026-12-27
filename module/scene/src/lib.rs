@@ -22,10 +22,12 @@
 mod actors;
 mod draft;
 mod editor;
+mod objects;
 mod step;
 mod run;
 mod shared;
 mod shots;
+mod zones;
 mod world;
 
 use gen6_core::text::{self, TextFile, LANGUAGES};
@@ -69,6 +71,8 @@ pub struct ScenePage {
     /// The characters of the map, once it is open.
     cast: Option<Cast>,
     step: usize,
+    /// The step that the list of the steps shows.
+    listed: Option<usize>,
     /// The step to show again after the scene is played with another answer.
     keep: Option<usize>,
     /// The map and the script of the answers.
@@ -81,18 +85,55 @@ pub struct ScenePage {
     preview: MapPreview,
     /// The files of the characters, and the pictures of them.
     troupe: Rc<RefCell<world::Troupe>>,
-    /// The camera of the map that is open.
-    camera: Option<(u16, Option<gen6_zone::data::MapCamera>)>,
+    /// The cameras of the map that is shown.
+    cameras: Option<(u16, Option<zones::Cameras>)>,
     /// The player is the girl.
     girl: bool,
     /// The picture of a cutscene that plays in the scene: its number, its frame and its picture.
     film: Option<(usize, i32, egui::TextureHandle)>,
+    /// The sounds of the scene, the frame that they are at (`None` when they are to be put at their place), and if they are heard.
+    soundtrack: gen6_stage::Soundtrack,
+    heard: Option<i32>,
+    muted: bool,
     /// The open tab: play the scenes of the game, or create one.
     tab: usize,
     editor: editor::Editor,
     typed: step::Typed,
     /// What went wrong with the last change of a step.
     error_of_step: Option<String>,
+}
+
+/// A line as the game says it: the words for a boy or for a girl, and no marks of color or of time. `(name)` stands for a name or a
+/// number that the game writes.
+fn spoken(words: &str, girl: bool) -> String {
+    let (mut out, mut rest) = (String::new(), words);
+    while let Some(at) = rest.find('[') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at + 1..];
+        if let Some(after) = rest.strip_prefix('[') {
+            out.push('[');
+            rest = after;
+            continue;
+        }
+        let Some((mark, after)) = rest.split_once(']') else { break };
+        rest = after;
+        let parts: Vec<&str> = mark.split(' ').collect();
+        match parts[..] {
+            ["page" | "scroll"] => out.push('\n'),
+            // The two forms come after the mark: the last value has the letters of the one for a boy, then of the one for a girl.
+            ["tag", "1100", _, sizes, ..] => {
+                let sizes = u16::from_str_radix(sizes, 16).unwrap_or(0);
+                let mut letters = rest.char_indices().map(|c| c.0).chain([rest.len()]);
+                let boy = letters.clone().nth(usize::from(sizes & 0xFF)).unwrap_or(rest.len());
+                let end = letters.nth(usize::from(sizes & 0xFF) + usize::from(sizes >> 8)).unwrap_or(rest.len());
+                out.push_str(if girl { &rest[boy..end] } else { &rest[..boy] });
+                rest = &rest[end..];
+            }
+            ["tag", code, ..] if code.starts_with("01") || code.starts_with("02") => out.push_str("(name)"),
+            _ => {}
+        }
+    }
+    out + rest
 }
 
 /// The words of a step in the list.
@@ -122,17 +163,21 @@ fn speaker(character: i32) -> String {
     }
 }
 
+/// The characters of a map at their places, without the ones that a flag hides.
+fn placed(cast: &Cast, flags: &std::collections::BTreeMap<i32, bool>) -> std::collections::BTreeMap<i32, Pose> {
+    cast.people
+        .iter()
+        .map(|p| {
+            let hidden = p.hide_flag != 0 && flags.get(&i32::from(p.hide_flag)) == Some(&true);
+            (i32::from(p.number), Pose { x: f32::from(p.x) + 0.5, z: f32::from(p.z) + 0.5, height: p.height, facing: if p.facing < 8 { p.facing } else { DOWN }, visible: !hidden })
+        })
+        .collect()
+}
+
 /// The characters before the script. The player is where the script can start: in front of the character that has the
 /// script, or on the place that starts it.
 fn people(cast: &Cast, script: u16, inputs: &Inputs) -> std::collections::BTreeMap<i32, Pose> {
-    let mut people: std::collections::BTreeMap<i32, Pose> = cast
-        .people
-        .iter()
-        .map(|p| {
-            let hidden = p.hide_flag != 0 && inputs.flags.get(&i32::from(p.hide_flag)) == Some(&true);
-            (i32::from(p.number), Pose { x: f32::from(p.x) + 0.5, z: f32::from(p.z) + 0.5, height: p.height, facing: p.facing.min(3), visible: !hidden })
-        })
-        .collect();
+    let mut people = placed(cast, &inputs.flags);
     let talked = cast.people.iter().find(|p| p.script == script).map(|p| {
         let (x, z, back) = match p.facing {
             actors::UP => (0.0, -1.0, DOWN),
@@ -156,8 +201,39 @@ fn fade_at(fades: &[run::Fade], now: f32) -> Option<egui::Color32> {
     let part = if fade.frames == 0 { 1.0 } else { ((now - fade.start as f32) / fade.frames as f32).min(1.0) };
     let strength = if fade.out { part } else { 1.0 - part };
     let white = matches!(fade.kind, 1 | 3);
-    // The kind 4 only stops the picture.
-    (strength > 0.0 && fade.kind != 4).then(|| if white { egui::Color32::from_white_alpha((strength * 255.0) as u8) } else { egui::Color32::from_black_alpha((strength * 255.0) as u8) })
+    // The kind 4 only stops the picture, and the circle has its own drawing.
+    (strength > 0.0 && !matches!(fade.kind, 4 | CIRCLE)).then(|| if white { egui::Color32::from_white_alpha((strength * 255.0) as u8) } else { egui::Color32::from_black_alpha((strength * 255.0) as u8) })
+}
+
+/// The fade that is a circle around the middle of the screen, which gets smaller. The circle of the game starts a little wider than
+/// the screen.
+const CIRCLE: i32 = 5;
+const CIRCLE_WIDTH: f32 = 1.3;
+
+/// How much of the circle is open at a frame, from 0 to 1. `None` when no circle is on the screen.
+fn circle_at(fades: &[run::Fade], now: f32) -> Option<f32> {
+    let fade = fades.iter().rev().find(|fade| now >= fade.start as f32).filter(|fade| fade.kind == CIRCLE)?;
+    let part = if fade.frames == 0 { 1.0 } else { ((now - fade.start as f32) / fade.frames as f32).min(1.0) };
+    let open = if fade.out { 1.0 - part } else { part };
+    (open < 1.0).then_some(open)
+}
+
+/// Paints everything black but a circle.
+fn paint_circle(ui: &egui::Ui, rect: egui::Rect, open: f32) {
+    const SIDES: u32 = 96;
+    let (near, far) = (rect.width() * CIRCLE_WIDTH / 2.0 * open, rect.width() * 2.0);
+    let mut mesh = egui::Mesh::default();
+    for side in 0..=SIDES {
+        let way = egui::Vec2::angled(side as f32 / SIDES as f32 * std::f32::consts::TAU);
+        mesh.colored_vertex(rect.center() + way * near, egui::Color32::BLACK);
+        mesh.colored_vertex(rect.center() + way * far, egui::Color32::BLACK);
+        if side < SIDES {
+            let first = 2 * side;
+            mesh.add_triangle(first, first + 1, first + 2);
+            mesh.add_triangle(first + 1, first + 3, first + 2);
+        }
+    }
+    ui.painter().with_clip_rect(rect.intersect(ui.clip_rect())).add(egui::Shape::mesh(mesh));
 }
 
 impl ScenePage {
@@ -192,6 +268,7 @@ impl ScenePage {
             self.inputs.answers.clear();
             self.keep = None;
         }
+        self.inputs.map = usize::from(self.map);
         self.inputs.people = self.cast.as_ref().filter(|cast| cast.map == usize::from(self.map)).map(|cast| people(cast, self.script, &self.inputs)).unwrap_or_default();
         // The numbers of the games as the scripts know them: X, Y, Alpha Sapphire, Omega Ruby.
         self.inputs.version = match dump.game() {
@@ -201,50 +278,93 @@ impl ScenePage {
             gen6_core::game::Game::OmegaRuby => 27,
         };
         let scene = run::play(amx, start, &gen6_script::display_names(), &self.inputs, &mut self.world(dump, sd));
+        self.read_sounds(dump, sd, &scene);
         self.scene = Some((self.map, self.script, scene));
         let step = self.keep.take().unwrap_or(0);
         self.go_to(step);
     }
 
+    /// Gives the sounds of a scene to the player of the sounds.
+    fn read_sounds(&mut self, dump: &Dump, sd: &SdCard, scene: &Scene) {
+        let session = Session { dump: Some(dump.clone()), sd: Some(sd.clone()), ..Session::default() };
+        let music = Store::open(dump).ok().and_then(|store| store.settings(Some(sd), usize::from(self.map)).ok()).map_or(0, |(settings, _)| settings.get(gen6_zone::data::MUSIC));
+        let steps = self.troupe.borrow_mut().sounds(&session, scene, music as u32, !self.girl);
+        self.soundtrack.read(&steps, &gen6_stage::Given::default(), scene.end as i32, &session);
+        self.heard = None;
+    }
+
+    /// Plays the sounds up to the frame that is shown, `passed` seconds after the last time.
+    fn hear(&mut self, passed: f32) {
+        let playing = self.playing && self.tab == 0;
+        if !playing {
+            self.heard = None;
+            self.soundtrack.keep(false, self.muted, 0.0);
+            return;
+        }
+        let now = self.now() as i32;
+        match self.heard.filter(|&heard| heard <= now) {
+            Some(heard) => {
+                self.soundtrack.keep(true, self.muted, f64::from(passed));
+                self.soundtrack.play(heard, now);
+            }
+            None => {
+                self.soundtrack.go_to(now);
+                self.soundtrack.keep(true, self.muted, 0.0);
+            }
+        }
+        self.heard = Some(now);
+    }
+
     /// The game as the script sees it.
     fn world(&self, dump: &Dump, sd: &SdCard) -> world::Game {
         let session = Session { dump: Some(dump.clone()), sd: Some(sd.clone()), ..Session::default() };
-        self.troupe.borrow_mut().crew.use_session(&session);
-        world::Game { troupe: self.troupe.clone(), session, scripts: Garc::open(&dump.archive(shared::ARCHIVE)).ok(), people: world::people_of(self.cast.as_ref(), !self.girl) }
+        let mut troupe = self.troupe.borrow_mut();
+        troupe.crew.use_session(&session);
+        // The maps can have changed since the last time.
+        troupe.objects = gen6_overworld::MapObjects::open(dump, Some(sd));
+        troupe.people.clear();
+        troupe.people.insert(usize::from(self.map), world::people_of(self.cast.as_ref(), !self.girl));
+        world::Game { troupe: self.troupe.clone(), session, scripts: Garc::open(&dump.archive(shared::ARCHIVE)).ok(), map: usize::from(self.map), boy: !self.girl }
     }
 
-    /// The camera of the map while the player walks.
-    fn map_camera(&mut self, dump: &Dump, sd: &SdCard) -> Option<gen6_zone::data::MapCamera> {
-        if self.camera.map(|camera| camera.0) != Some(self.map) {
+    /// Reads the cameras of the map while the player walks.
+    fn load_cameras(&mut self, dump: &Dump, sd: &SdCard, map: u16) {
+        if self.cameras.as_ref().map(|cameras| cameras.0) != Some(map) {
             let read = || {
                 let store = Store::open(dump).ok()?;
-                let (settings, _) = store.settings(Some(sd), usize::from(self.map)).ok()?;
-                store.map_camera(Some(sd), settings.get(gen6_zone::data::AREA) as usize)
+                let (settings, _) = store.settings(Some(sd), usize::from(map)).ok()?;
+                let area = settings.get(gen6_zone::data::AREA) as usize;
+                Some(zones::Cameras::new(store.map_camera(Some(sd), area)?, &store.camera_zones(Some(sd), area).unwrap_or_default()))
             };
-            self.camera = Some((self.map, read()));
+            self.cameras = Some((map, read()));
         }
-        self.camera.and_then(|camera| camera.1)
     }
 
     /// Draws the map with the characters as they are now, then the fades and the cutscenes. `forced` takes the place of the camera.
     fn show_map(&mut self, ui: &mut egui::Ui, session: &Session, rect: egui::Rect, forced: Option<Shot>) -> Result<bool, String> {
-        let camera = session.dump.as_ref().zip(session.sd.as_ref()).and_then(|(dump, sd)| self.map_camera(dump, sd));
         let now = self.now();
-        let people = world::people_of(self.cast.as_ref(), !self.girl);
+        let map = self.scene.as_ref().and_then(|(_, _, scene)| scene.map_at(now)).unwrap_or(usize::from(self.map));
+        if let (Some(dump), Some(sd)) = (session.dump.as_ref(), session.sd.as_ref()) {
+            self.load_cameras(dump, sd, map as u16);
+        }
+        let cameras = self.cameras.as_ref().and_then(|cameras| cameras.1.as_ref());
+        let people = if map == usize::from(self.map) { world::people_of(self.cast.as_ref(), !self.girl) } else { self.troupe.borrow().people.get(&map).cloned().unwrap_or_default() };
         // While the scene plays, the characters have the size of the picture of the game: the drawing follows.
         let size = if self.playing { [400, 240] } else { [800, 480] };
         let (scene, troupe) = (self.scene.as_ref().map(|scene| &scene.2), &self.troupe);
-        let shown = self.preview.show(ui, session, rect, usize::from(self.map), &mut |ground| match scene {
-            Some(scene) => world::seen(&mut troupe.borrow_mut(), session, scene, &people, camera.as_ref(), forced, now, size, ground),
+        self.preview.time = now;
+        self.preview.objects = scene.map_or_else(Vec::new, |scene| scene.objects.iter().filter(|((of, _), _)| *of == map).map(|((_, handle), track)| track.at(objects::tile(*handle), now)).collect());
+        let shown = self.preview.show(ui, session, rect, map, &mut |ground| match scene {
+            Some(scene) => world::seen(&mut troupe.borrow_mut(), session, scene, &people, cameras, forced, now, size, ground),
             None => (forced, None),
         })?;
         let Some((_, _, scene)) = self.scene.as_ref().filter(|_| shown) else { return Ok(shown) };
         if let Some(film) = scene.films.iter().find(|film| now >= film.start as f32 && now < film.end as f32) {
             let frame = (now - film.start as f32) as i32;
             if self.film.as_ref().map(|shown| (shown.0, shown.1)) != Some((film.number, frame)) {
-                self.film = self.troupe.borrow_mut().picture(session, film.number, frame).map(|canvas| {
+                self.film = self.troupe.borrow_mut().picture(session, film, !self.girl, frame).map(|canvas| {
                     let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &canvas.rgba());
-                    (film.number, frame, ui.ctx().load_texture("scene_cutscene", image, egui::TextureOptions::LINEAR))
+                    (film.number, frame, gen6_ui::textures::load(ui.ctx(), "scene_cutscene", image, egui::TextureOptions::LINEAR))
                 });
             }
             if let Some((_, _, picture)) = &self.film {
@@ -253,6 +373,9 @@ impl ScenePage {
         }
         if let Some(cover) = fade_at(&scene.fades, now) {
             ui.painter().rect_filled(rect, 0.0, cover);
+        }
+        if let Some(open) = circle_at(&scene.fades, now) {
+            paint_circle(ui, rect, open);
         }
         Ok(true)
     }
@@ -390,6 +513,10 @@ impl ScenePage {
                 self.playing = false;
                 self.go_to(self.step + 1);
             }
+            let mut sound = !self.muted;
+            if widget::checkbox(ui, &mut sound, "Sound").changed() {
+                self.muted = !sound;
+            }
             if widget::checkbox(ui, &mut self.girl, "Girl").changed() {
                 self.scene = None;
             }
@@ -404,6 +531,7 @@ impl ScenePage {
         let Some((_, _, scene)) = &self.scene else { return };
         ui.label(widget::title("Steps"));
         let room = (ui.available_height() - 190.0).max(120.0);
+        let mut listed = self.listed;
         egui::ScrollArea::vertical().id_salt("scene_steps").max_height(room).auto_shrink([false, false]).show(ui, |ui| {
             if scene.steps.is_empty() {
                 ui.label(widget::hint("This script shows nothing with these values."));
@@ -412,14 +540,17 @@ impl ScenePage {
                 let why = if let Kind::Action { name, .. } = &step.kind { world::missing(name) } else { None };
                 let row = widget::menu_row(ui, k == self.step, format!("{}. {}{}", k + 1, label(&step.kind), if why.is_some() { " (not shown)" } else { "" }));
                 let row = if let Some(why) = why { row.on_hover_text(format!("Not shown: {why}.")) } else { row };
-                if k == self.step && self.playing {
+                // The list follows the step when it changes, and stays where the user puts it after that.
+                if k == self.step && self.listed != Some(k) {
                     row.scroll_to_me(None);
+                    listed = Some(k);
                 }
                 if row.clicked() {
                     chosen = Some(k);
                 }
             }
         });
+        self.listed = listed;
         ui.separator();
         ui.label(widget::title("What the game holds"));
         egui::ScrollArea::vertical().id_salt("scene_values").auto_shrink([false, false]).show(ui, |ui| {
@@ -488,6 +619,7 @@ impl ScenePage {
                 if self.cast.as_ref().map(|c| c.map) != Some(usize::from(self.map)) {
                     self.cast = self.preview.cast();
                     self.scene = None;
+                    self.playing = false;
                     ui.ctx().request_repaint();
                 }
             }
@@ -502,7 +634,7 @@ impl ScenePage {
             widget::card(ui, |ui| {
                 ui.set_width(width - 30.0);
                 ui.label(widget::hint(&speaker(character)));
-                egui::ScrollArea::vertical().id_salt("scene_line").max_height(60.0).show(ui, |ui| ui.label(words.replace("[page]", "\n")));
+                egui::ScrollArea::vertical().id_salt("scene_line").max_height(60.0).show(ui, |ui| ui.label(spoken(&words, self.girl)));
             });
         }
         if let Some((number, _, _, chosen)) = question {
@@ -566,6 +698,7 @@ impl Module for ScenePage {
         }
         let passed = ui.input(|i| i.stable_dt).min(0.1);
         self.advance(passed);
+        self.hear(passed);
         if self.playing {
             ui.ctx().request_repaint();
         }
@@ -677,6 +810,14 @@ mod test {
         }
         let _ = std::fs::remove_dir_all(&folder);
         assert!(added, "the keys add a card");
+    }
+
+    #[test]
+    fn a_line_is_said_to_a_boy_or_to_a_girl() {
+        let line = "Our [tag 1100 00FF 0403]boygirl![page][color red][tag 1100 00FF 0201]HShe is [tag 0100 0000].";
+        assert_eq!(spoken(line, false), "Our boy!\nHe is (name).");
+        assert_eq!(spoken(line, true), "Our girl!\nShe is (name).");
+        assert_eq!(spoken("[[a] b", false), "[a] b");
     }
 
     #[test]

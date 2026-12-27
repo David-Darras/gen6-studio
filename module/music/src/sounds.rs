@@ -55,6 +55,12 @@ impl Sounds {
         streams.iter().chain(crate::effects::places()).find(|(_, other)| *other == id).map(|(index, _)| usize::from(*index))
     }
 
+    /// The id of the sound that has a label in the archive.
+    pub fn named(&self, label: &str) -> Option<u32> {
+        let place = self.archive.sounds.iter().position(|sound| sound.name == label)?;
+        crate::effects::places().iter().find(|(index, _)| usize::from(*index) == place).map(|(_, id)| *id)
+    }
+
     pub fn facts(&self, id: u32) -> Option<Facts> {
         let sound = self.archive.sounds.get(Self::index(id)?)?;
         Some(Facts { gain: f32::from(sound.volume) / 127.0, player: sound.player })
@@ -103,6 +109,8 @@ mod test {
         let facts = sounds.facts(1048712).unwrap();
         assert!(facts.gain > 0.0 && facts.player >= 2, "{facts:?}");
         assert!(sounds.effect(1048712, &Change { pitch: &|_| 1.0, tempo: 1.0, longest: 5.0 }).unwrap().frames() > 1000);
+        let named = sounds.named("SEQ_SE_FLD_036").unwrap();
+        assert!(sounds.effect(named, &Change { pitch: &|_| 1.0, tempo: 1.0, longest: 5.0 }).unwrap().frames() > 1000, "{named:#x}");
         assert!(sounds.effect(3, &Change { pitch: &|_| 1.0, tempo: 1.0, longest: 5.0 }).is_err());
     }
 }

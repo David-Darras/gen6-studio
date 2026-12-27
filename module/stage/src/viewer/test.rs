@@ -52,7 +52,7 @@ impl Page {
             egui::CentralPanel::default().show(ctx, |ui| {
                 widget::set_page_focus(ui.ctx(), true);
                 widget::update_navigation(ui);
-                viewer.ui(ui, session, Shown { file: *file, choreography, selected: None });
+                viewer.ui(ui, session, Shown { file: *file, choreography, selected: None, name: &|_, _| None });
             });
         });
     }

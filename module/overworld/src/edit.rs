@@ -455,6 +455,32 @@ pub struct Prop {
     pub tail: u32,
 }
 
+/// The objects of a block, from the part of its pack that has them.
+pub(crate) fn props_of(bytes: &[u8]) -> Vec<Prop> {
+    if bytes.len() < 4 {
+        return Vec::new();
+    }
+    let count = get(bytes, 0);
+    if count > 64 || 4 + count * PROP_SIZE > bytes.len() {
+        return Vec::new();
+    }
+    let float = |at: usize| f32::from_bits(get(bytes, at) as u32);
+    (0..count)
+        .map(|i| {
+            let b = 4 + i * PROP_SIZE;
+            Prop {
+                kind: get(bytes, b) as u32,
+                scale: [float(b + 4), float(b + 8), float(b + 12)],
+                turn: [float(b + 16), float(b + 20), float(b + 24)],
+                x: float(b + 28),
+                y: float(b + 32),
+                z: float(b + 36),
+                tail: get(bytes, b + 40) as u32,
+            }
+        })
+        .collect()
+}
+
 /// The tiles of a block: a grid of attributes. An attribute has the number of
 /// the ground in its high byte, and flags in the other bytes.
 #[derive(Clone, PartialEq, Debug)]
@@ -569,30 +595,7 @@ impl EditableBlock {
     /// The door models of the block (the part 3 of the pack): the game puts
     /// them at the props of the buildings, at the places in this list.
     pub fn props(&self) -> Vec<Prop> {
-        let Some(&(start, end)) = self.ranges.get(3) else { return Vec::new() };
-        let bytes = &self.pack[start..end];
-        if bytes.len() < 4 {
-            return Vec::new();
-        }
-        let count = get(bytes, 0);
-        if count > 64 || 4 + count * PROP_SIZE > bytes.len() {
-            return Vec::new();
-        }
-        let float = |at: usize| f32::from_bits(get(bytes, at) as u32);
-        (0..count)
-            .map(|i| {
-                let b = 4 + i * PROP_SIZE;
-                Prop {
-                    kind: get(bytes, b) as u32,
-                    scale: [float(b + 4), float(b + 8), float(b + 12)],
-                    turn: [float(b + 16), float(b + 20), float(b + 24)],
-                    x: float(b + 28),
-                    y: float(b + 32),
-                    z: float(b + 36),
-                    tail: get(bytes, b + 40) as u32,
-                }
-            })
-            .collect()
+        self.ranges.get(3).map_or_else(Vec::new, |&(start, end)| props_of(&self.pack[start..end]))
     }
 
     /// Writes the props in place (as many as the block has).

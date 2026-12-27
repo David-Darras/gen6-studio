@@ -237,7 +237,7 @@ pub fn build(source: &Source, used: &BTreeSet<usize>, scale: f32, model_name: &s
 ///
 /// The motions of the game move the joints by name, so a model that keeps the skeleton keeps its motions.
 pub fn reuse(source: &Source, original: &[Joint]) -> Result<Skeleton, String> {
-    if source.joints.is_empty() {
+    if source.joints.is_empty() && !original.is_empty() {
         return Err("The file has no skin.".into());
     }
     let by_name: HashMap<String, usize> = original.iter().enumerate().map(|(i, j)| (j.name.to_lowercase(), i)).collect();

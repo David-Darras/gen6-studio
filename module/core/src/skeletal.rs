@@ -33,7 +33,7 @@ use crate::model::{Bone, File};
 use crate::posing::{rotation_quaternion, rotation_zyx, BoneValues};
 
 /// The table of the animations of the bones.
-const TABLE: usize = 8;
+pub(crate) const TABLE: usize = 8;
 /// The kinds of animation of an element.
 const ANGLES: u16 = 4;
 const QUATERNION: u16 = 7;

@@ -32,9 +32,11 @@ mod gltf_export;
 mod gltf_import;
 mod icon;
 mod models;
+mod objects;
 mod photo;
 pub mod names;
 pub use events::{check_maps, MapProblem};
+pub use objects::{MapObject, MapObjects, ObjectState};
 pub use photo::{place_widget, place_widget_with, set_dump, PlaceFields, PlaceShows, place_photo, Photo, PHOTO_SIZE};
 mod plugin_dir;
 mod scripts;
@@ -100,12 +102,26 @@ pub struct Cast {
     pub starts: Vec<(u16, u16, u16)>,
 }
 
+/// The folder of the SD card with the text files of the maps of the older versions.
+fn old_folder(sd: &gen6_core::SdCard) -> PathBuf {
+    sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"))
+}
+
+/// The characters and the starts of the events of a map.
+fn cast_of(map: usize, now: &events::MapEvents, models: &mut models::ModelBank) -> Cast {
+    let people = now.characters.iter().map(|c| Person { number: c.local_id, model: c.model, pack: models.pack_of(c.model), x: c.x, z: c.z, height: c.height, facing: c.facing, script: c.script, hide_flag: c.hide_flag }).collect();
+    Cast { map, people, starts: now.triggers.iter().map(|t| (t.id, t.x, t.z)).collect() }
+}
+
 /// A view of a map that is only looked at, for the pages that play something on it.
 #[derive(Default)]
 pub struct MapPreview {
     viewer: Option<viewer::Viewer>,
     error: Option<String>,
     root: Option<PathBuf>,
+    /// What the scripts did to the objects of the map, and the frame of the animations that always play.
+    pub objects: Vec<ObjectState>,
+    pub time: f32,
 }
 
 impl MapPreview {
@@ -117,7 +133,7 @@ impl MapPreview {
             *self = MapPreview { root: Some(root.clone()), ..MapPreview::default() };
         }
         if self.viewer.is_none() && self.error.is_none() {
-            let gen6 = sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"));
+            let gen6 = old_folder(sd);
             let state = ui.ctx().data(|d| d.get_temp::<eframe::egui_wgpu::RenderState>(egui::Id::new(RENDER_STATE_KEY)));
             match state {
                 Some(state) => match open(&state, &root, &gen6, &sd.overworld_folder(), &sd.local().join("overworld")) {
@@ -130,7 +146,8 @@ impl MapPreview {
         if let Some(message) = &self.error {
             return Err(message.clone());
         }
-        Ok(self.viewer.as_mut().is_some_and(|viewer| viewer.playback(ui, rect, map, scene)))
+        let MapPreview { viewer, objects, time, .. } = self;
+        Ok(viewer.as_mut().is_some_and(|viewer| viewer.playback(ui, rect, map, (objects, *time), scene)))
     }
 
     /// The place of the ground under a point of the view: the column, the height in units and the row.
@@ -232,7 +249,7 @@ impl Module for Overworld {
         let root = dump.root().to_path_buf();
         scripts::refresh_created(sd);
         // The text files of the maps (the scripts, the events) stay in the folder `gen6` of the SD card, next to the folder of the studio.
-        let gen6 = sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"));
+        let gen6 = old_folder(sd);
         let (maps, own) = (sd.overworld_folder(), sd.local().join("overworld"));
         if self.root.as_deref() != Some(root.as_path()) {
             *self = Overworld { root: Some(root.clone()), ..Overworld::default() };

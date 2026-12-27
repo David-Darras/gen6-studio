@@ -398,7 +398,13 @@ impl Gpu {
     /// Puts the models of the characters in the buffers. A picture is sent to
     /// the graphics card once.
     fn set_placed_models(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, placed: &[PlacedMesh]) {
-        let mut out = Vec::new();
+        self.set_placed_models_after(device, queue, placed, 0);
+    }
+
+    /// Changes the models after the `kept` first ones, which stay as they are.
+    fn set_placed_models_after(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, placed: &[PlacedMesh], kept: usize) {
+        let mut out = std::mem::take(&mut self.placed);
+        out.truncate(kept);
         for item in placed {
             if item.vertices.is_empty() || item.indices.is_empty() {
                 continue;
@@ -1289,6 +1295,13 @@ pub struct Viewer {
     help_open: bool,
     confirm: Option<Confirm>,
     models: crate::models::ModelBank,
+    /// The files of the objects that move in the preview of a scene, what was drawn the last time (the map and its blocks, the
+    /// objects and the time), the number of its meshes that stay, and if some of the others move.
+    object_files: crate::objects::ObjectFiles,
+    object_tileset: Option<(usize, usize)>,
+    objects_drawn: Option<((usize, usize, usize), Vec<crate::objects::ObjectState>, f32)>,
+    objects_still: usize,
+    objects_move: bool,
     npcs: events_view::NpcPanel,
     /// True when the panel shows the tiles.
     /// The tool that draws the map from above.
@@ -1597,6 +1610,11 @@ impl Viewer {
             shown_kind: None,
             help_open: false,
             confirm: None,
+            object_files: crate::objects::ObjectFiles::new(&arc_for_models),
+            object_tileset: None,
+            objects_drawn: None,
+            objects_still: 0,
+            objects_move: false,
             models: {
                 let mut bank = crate::models::ModelBank::new(&arc_for_models);
                 // The models of X and Y for ORAS are in `gen6` (or in `gen6_off`, when the folder is switched off).
@@ -3091,6 +3109,7 @@ impl Viewer {
         let Some(state) = frame.wgpu_render_state() else { return };
         let vertices = self.event_vertices();
         let placed = self.placed_meshes();
+        self.objects_drawn = None;
         let mut renderer = state.renderer.write();
         let Some(gpu) = renderer.callback_resources.get_mut::<Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
         gpu.set_events(&state.device, &vertices);
@@ -3120,6 +3139,7 @@ impl Viewer {
         self.sync_meshes(frame);
         let Some(state) = frame.wgpu_render_state() else { return };
         let placed = self.placed_meshes();
+        self.objects_drawn = None;
         let mut renderer = state.renderer.write();
         let Some(gpu) = renderer.callback_resources.get_mut::<Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
         gpu.set_geometry(&state.device, self.editor.meshes());

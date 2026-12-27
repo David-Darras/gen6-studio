@@ -119,7 +119,7 @@ pub enum Curve {
 }
 
 impl Curve {
-    fn at(&self, frame: usize) -> f64 {
+    pub fn at(&self, frame: usize) -> f64 {
         match self {
             Curve::Const(v) => *v,
             Curve::Keys(values) => values[frame],

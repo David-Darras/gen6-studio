@@ -18,15 +18,16 @@
 use super::cover::CoverCallback;
 use crate::events::{self, BLOCK_TILES};
 use super::events_view::ALL_BLOCKS;
-use super::{Frame, Gpus, SceneCallback, Viewer, BLOCK_HALF, TILE};
-use crate::{Cast, Cover, Ground, Person, Shot};
+use super::{Frame, Gpus, PlacedMesh, SceneCallback, Vertex, Viewer, BLOCK_HALF, TILE};
+use crate::objects::{nearest, ObjectState};
+use crate::{Cast, Cover, Ground, Shot};
 use eframe::{egui, egui_wgpu};
 use glam::{Mat4, Vec3};
 
 impl Viewer {
     /// Draws the map in `rect` as the camera of `shot` sees it, in the units of the world of the game. Without a shot the view
     /// is the one of the editor. False while the map is being opened.
-    pub(crate) fn playback(&mut self, ui: &mut egui::Ui, rect: egui::Rect, map: usize, scene: &mut dyn FnMut(Ground) -> (Option<Shot>, Option<std::sync::Arc<Cover>>)) -> bool {
+    pub(crate) fn playback(&mut self, ui: &mut egui::Ui, rect: egui::Rect, map: usize, (objects, time): (&[ObjectState], f32), scene: &mut dyn FnMut(Ground) -> (Option<Shot>, Option<std::sync::Arc<Cover>>)) -> bool {
         let mut frame = Frame { state: Some(self.state.clone()) };
         if !self.ev.loaded {
             self.events_enter();
@@ -75,7 +76,7 @@ impl Viewer {
             }
             None => self.view_matrix(rect),
         };
-        self.draw_actors();
+        self.draw_objects(objects, time);
         self.seen = Some((matrix, rect));
         ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(30, 35, 52));
         ui.painter().add(egui_wgpu::Callback::new_paint_callback(
@@ -89,15 +90,94 @@ impl Viewer {
         true
     }
 
-    /// Takes the characters of the events away from the graphics card: the picture over the map has them. The doors stay.
-    fn draw_actors(&mut self) {
-        let characters = std::mem::replace(&mut self.ev.show[3], false);
-        let placed = self.placed_meshes();
-        self.ev.show[3] = characters;
+    /// The objects of all the blocks that are drawn, as a scene puts them. The ones that do not move come first, with the number of
+    /// them: they stay on the graphics card while the scene plays.
+    fn object_meshes(&mut self, objects: &[ObjectState], time: f32, moving: bool) -> Vec<PlacedMesh> {
+        let Some(at) = self.ev.at().cloned() else { return Vec::new() };
+        let tileset = self.object_tileset(at.map);
+        let mut props = self.editor.props.clone();
+        let mut seen = vec![self.editor.block_id()];
+        for (block, _, _) in self.world_cells() {
+            if !seen.contains(&block) {
+                seen.push(block);
+                props.extend(self.world.get(&block).into_iter().flat_map(|editor| editor.props.iter().cloned()));
+            }
+        }
+        let mut states: Vec<Option<&ObjectState>> = vec![None; props.len()];
+        for object in objects {
+            if let Some(k) = nearest(props.iter().map(|prop| (prop.x, prop.z)), object.column, object.row) {
+                states[k] = Some(object);
+            }
+        }
+        let mut out = Vec::new();
+        for (prop, state) in props.iter().zip(states) {
+            if (state.is_some() || self.object_files.always_moves(prop.kind, tileset)) != moving || state.is_some_and(|state| state.hidden) {
+                continue;
+            }
+            let Some(model) = self.models.load_prop(prop.kind, tileset) else { continue };
+            let centre = [events::tile_to_local(prop.x / TILE, at.column), events::tile_to_local(prop.z / TILE, at.row)];
+            let (sin, cos) = prop.turn[1].sin_cos();
+            let put = |p: [f32; 3], uv: [f32; 2]| {
+                let (x, y, z) = (p[0] * prop.scale[0], p[1] * prop.scale[1], p[2] * prop.scale[2]);
+                Vertex { position: [centre[0] + x * cos + z * sin, prop.y + y, centre[1] - x * sin + z * cos], uv, colour: [255; 4], ..Default::default() }
+            };
+            let mut add = |picture: &str, vertices: Vec<Vertex>, indices: Vec<u32>| {
+                let count = vertices.len() as u32;
+                let indices = indices.into_iter().filter(|&i| i < count).collect();
+                out.push(PlacedMesh { key: format!("door{}:{picture}", prop.kind), vertices, indices, model: model.clone(), picture: picture.to_string() });
+            };
+            let posed = if moving { self.object_files.posed(prop.kind, tileset, state, time) } else { None };
+            match posed {
+                Some(posed) => {
+                    for mesh in posed.meshes.iter().filter(|mesh| !mesh.hidden) {
+                        let Some(material) = posed.materials.get(mesh.material) else { continue };
+                        let vertices = mesh.vertices.iter().map(|v| put(v.position, crate::objects::picture_place(material, v.uv))).collect();
+                        add(crate::objects::picture_name(material), vertices, mesh.triangles.iter().flatten().copied().collect());
+                    }
+                }
+                None => {
+                    for mesh in &model.meshes {
+                        let vertices = mesh.positions.iter().enumerate().map(|(v, p)| put(*p, mesh.uvs.get(v).copied().unwrap_or_default())).collect();
+                        add(&mesh.picture, vertices, mesh.indices.clone());
+                    }
+                }
+            }
+        }
+        out
+    }
+
+    /// The tileset of a map, read once.
+    fn object_tileset(&mut self, map: usize) -> usize {
+        match self.object_tileset {
+            Some((of, tileset)) if of == map => tileset,
+            _ => {
+                let tileset = events::map_tileset(&self.arc_dir, map).unwrap_or(0);
+                self.object_tileset = Some((map, tileset));
+                tileset
+            }
+        }
+    }
+
+    /// Gives the objects to the graphics card. The characters are in the picture over the map.
+    fn draw_objects(&mut self, objects: &[ObjectState], time: f32) {
+        // The objects that do not move are sent again only when something changed.
+        let open = (self.current_map().unwrap_or(0), self.world.len(), self.editor.block_id());
+        let same = self.objects_drawn.as_ref().is_some_and(|drawn| drawn.0 == open && drawn.1 == objects);
+        if same && (self.objects_drawn.as_ref().is_some_and(|drawn| drawn.2 == time) || !self.objects_move) {
+            return;
+        }
+        let places = |list: &[ObjectState]| list.iter().map(|object| (object.column, object.row, object.hidden)).collect::<Vec<_>>();
+        let still = self.objects_drawn.as_ref().is_some_and(|drawn| drawn.0 == open && places(&drawn.1) == places(objects));
+        let mut placed = if still { Vec::new() } else { self.object_meshes(objects, time, false) };
+        let kept = if still { self.objects_still } else { placed.len() };
+        placed.extend(self.object_meshes(objects, time, true));
+        self.objects_move = still && !placed.is_empty() || placed.len() > kept;
+        self.objects_still = kept;
+        self.objects_drawn = Some((open, objects.to_vec(), time));
         let state = self.state.clone();
         let mut renderer = state.renderer.write();
         let Some(gpu) = renderer.callback_resources.get_mut::<Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
-        gpu.set_placed_models(&state.device, &state.queue, &placed);
+        gpu.set_placed_models_after(&state.device, &state.queue, &placed, if still { kept } else { 0 });
     }
 
     /// The place of the ground under a point of the last view.
@@ -115,10 +195,6 @@ impl Viewer {
     /// Who is on the map that is shown.
     pub(crate) fn cast(&mut self) -> Option<Cast> {
         let map = self.current_map()?;
-        let now = &self.ev.now;
-        let models = &mut self.models;
-        let people = now.characters.iter().map(|c| Person { number: c.local_id, model: c.model, pack: models.pack_of(c.model), x: c.x, z: c.z, height: c.height, facing: c.facing, script: c.script, hide_flag: c.hide_flag }).collect();
-        let starts = now.triggers.iter().map(|t| (t.id, t.x, t.z)).collect();
-        Some(Cast { map, people, starts })
+        Some(crate::cast_of(map, &self.ev.now, &mut self.models))
     }
 }

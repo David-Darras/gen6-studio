@@ -45,7 +45,7 @@
 //! depending on the mesh: a color (4 bytes), and the bones that move the vertex with their weights in percent.
 //! A bone number of a vertex is a place in the list of bones of its part.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A bone of the skeleton.
 #[derive(Clone, Debug, PartialEq)]
@@ -264,6 +264,8 @@ pub(crate) struct File<'a> {
     /// The kind of each word of the commands that the table of places marks (0x27 and 0x28 give the width of the
     /// indices), by the place of the word from the start of the commands.
     marked: HashMap<usize, u8>,
+    /// The words of the contents that hold the place 0 of the texts for a real text: the same word with no mark holds nothing.
+    first_text: HashSet<usize>,
 }
 
 /// Where the header and the table of the materials of a model file have their fields. The files of X and Y have the older
@@ -310,7 +312,7 @@ impl<'a> File<'a> {
         if data.get(..4) != Some(b"BCH\0") {
             return Err("This is not a model file.".into());
         }
-        let mut file = File { data, layout: Layout::of(data), content: 0, strings: 0, commands: 0, raw: 0, raw_second: 0, marked: HashMap::new() };
+        let mut file = File { data, layout: Layout::of(data), content: 0, strings: 0, commands: 0, raw: 0, raw_second: 0, marked: HashMap::new(), first_text: HashSet::new() };
         file.content = file.u32(8)? as usize;
         file.strings = file.u32(12)? as usize;
         file.commands = file.u32(16)? as usize;
@@ -324,6 +326,8 @@ impl<'a> File<'a> {
             let kind = (value >> 25) as u8;
             if kind >= 0x20 {
                 file.marked.insert((value & 0x01ff_ffff) as usize * 4, kind);
+            } else if kind == 1 && file.u32(file.content + (value & 0x01ff_ffff) as usize).is_ok_and(|text| text == 0) {
+                file.first_text.insert((value & 0x01ff_ffff) as usize);
             }
         }
         Ok(file)
@@ -836,8 +840,10 @@ pub fn parse_model(data: &[u8]) -> Result<Model, String> {
         let flags = file.u32(content + file.u32(material_table + stride * i)? as usize + 4).unwrap_or(0);
         let params = content + file.u32(material_table + stride * i)? as usize;
         let units = std::array::from_fn(|unit| {
-            let offset = file.u32(material_table + stride * i + pictures + 4 * unit).unwrap_or(0);
-            let name = if file.layout.names_picture(unit, offset) { file.name(offset) } else { String::new() };
+            let word = material_table + stride * i + pictures + 4 * unit;
+            let offset = file.u32(word).unwrap_or(0);
+            let is_set = offset != 0 || file.first_text.contains(&(word - content));
+            let name = if is_set && file.layout.names_picture(unit, offset) { file.name(offset) } else { String::new() };
             let transform = params + 0x0c + 24 * unit;
             let (scale, translation) = match (file.vec3(transform + 4), file.f32(transform + 16), file.f32(transform + 20)) {
                 (Ok(s), Ok(tx), Ok(ty)) => ([finite(s[0]), finite(s[1])], [finite(tx), finite(ty)]),

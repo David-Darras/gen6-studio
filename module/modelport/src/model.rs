@@ -90,6 +90,8 @@ pub struct MaterialSpec {
     /// The pictures of the three units stay at their units, even when a picture is there two times or the first unit has none:
     /// for a material that comes from a model of the game.
     pub as_it_is: bool,
+    /// The material is the one of the same name of the first template: only what the writer gives changes.
+    pub own: bool,
     /// The names that a material of the game keeps in another version of the model file, by their places in the values of the
     /// material: its lookup table sets, its lookup tables and its program. Empty for the names of the template.
     pub names: Vec<(usize, String)>,
@@ -896,7 +898,8 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         let mappers: [Option<(u8, u8, u8, u8, u8, Option<u32>)>; 3] = std::array::from_fn(|k| origin[k].and_then(|o| spec.layout.units.get(&o)).map(|u| (u.wrap.0, u.wrap.1, u.mag, u.min, u.lod, u.border)));
         let sources: [f64; 4] = std::array::from_fn(|k| if k < 3 { origin[k].map_or(0.0, |o| spec.layout.sources[o]) } else { spec.layout.sources[3] });
         let program = spec.names.iter().find(|(off, _)| *off == PROGRAM_NAME).map(|(_, name)| name.as_str());
-        let cand = &candidates[pick(&spec.name, &spec.slots, &spec.blend, spec.finish, program)];
+        let own = candidates.iter().position(|cand| spec.own && cand.place == 0 && cand.name == spec.name);
+        let cand = &candidates[own.unwrap_or_else(|| pick(&spec.name, &spec.slots, &spec.blend, spec.finish, program))];
         let tp = &templates[cand.place];
         let tmat = cand.material;
         let key = (cand.place, tmat);
@@ -982,6 +985,10 @@ pub fn write_model_bch(model: &ModelSpec, templates: &[Template], model_name: &s
         sec.patch_ptr(md + 16, 2, texfunc.0 as u32);
         sec.patch(md + 20, texfunc.1 as u32);
         for k in 0..3 {
+            if spec.own && slots[k].is_none() {
+                // The game has no picture there.
+                continue;
+            }
             let texture = slots[k].clone().unwrap_or_else(|| "DummyTex.tga".to_string());
             // A texture that the model does not carry is a shared one: the game resolves DummyTex, and only that.
             let at = strs.get(texture_names.get(&texture).map_or("DummyTex", |n| n.as_str()));

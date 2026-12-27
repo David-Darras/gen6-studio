@@ -65,7 +65,7 @@ fn bytes_at<'a>(data: &'a [u8], at: usize, length: usize) -> Result<&'a [u8], St
 }
 
 /// The names of the entries of a dictionary of the contents.
-fn dictionary(file: &Template, at: usize, count: usize) -> Vec<String> {
+pub(crate) fn dictionary(file: &Template, at: usize, count: usize) -> Vec<String> {
     (0..count).map(|i| file.string(file.c32(at + 12 * (i + 1) + 8))).collect()
 }
 
@@ -96,7 +96,7 @@ pub fn textures(data: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// The draws of one mesh of the source.
-fn faces(file: &Template, mesh: usize, material: &str) -> Result<Vec<Face>, String> {
+pub(crate) fn faces(file: &Template, mesh: usize, material: &str) -> Result<Vec<Face>, String> {
     let raw = raw_start(file);
     let enable = file.cmd(file.c32(mesh + 8), file.c32(mesh + 12));
     let disable = file.cmd(file.c32(mesh + 24), file.c32(mesh + 28));
@@ -134,7 +134,7 @@ fn faces(file: &Template, mesh: usize, material: &str) -> Result<Vec<Face>, Stri
 }
 
 /// What a material of the source gives to the material of the template.
-struct Values {
+pub(crate) struct Values {
     /// The values of the material (0x110 bytes).
     block: Vec<u8>,
     /// Which of the three texture units have a picture.
@@ -146,7 +146,7 @@ struct Values {
 }
 
 /// The material of the source: what the writer needs to choose the template, and what goes over the template afterwards.
-fn material(file: &Template, model: usize, index: usize, name: &str) -> Result<(MaterialSpec, Values), String> {
+pub(crate) fn material(file: &Template, model: usize, index: usize, name: &str) -> Result<(MaterialSpec, Values), String> {
     let (stride, pictures, _) = file.material_places();
     let at = file.c32(model + 0x34) + stride * index;
     let content = file.c32(at);
@@ -183,7 +183,7 @@ fn material(file: &Template, model: usize, index: usize, name: &str) -> Result<(
     let blend = value(0x101).is_some_and(|v| v >> 24 != 0x01);
     let additive = value(0x101).is_some_and(|v| (v >> 20) & 0xF == 1 && v >> 24 != 1);
     let layout = Layout { units, sources, priority: 0, layer: 0 };
-    let spec = MaterialSpec { name: name.to_string(), slots, uv, blend: vec![test, blend, additive], layout, finish: None, as_it_is: true, names: Vec::new() };
+    let spec = MaterialSpec { name: name.to_string(), slots, uv, blend: vec![test, blend, additive], layout, finish: None, as_it_is: true, own: false, names: Vec::new() };
     let names = SET_NAMES.chain(TABLE_NAMES).chain([PROGRAM_NAME]).filter(|at| at % 4 == 0 && file.relocs.get(&(content + at)) == Some(&1)).map(|at| (at, file.string(file.c32(content + at)))).filter(|(_, name)| !name.is_empty()).collect();
     let spec = MaterialSpec { names, ..spec };
     let metadata = file.metadata(file.c32(content + 0x10C));
@@ -286,7 +286,7 @@ fn put_values(made: Vec<u8>, values: &[Values], visibility: &[u32], switches: &[
 
 /// The first word of a material: the game takes two materials with the same word for the same material, and then does not set the
 /// second one. The word of the template is the same for every model made from it, so each material gets one from what it holds.
-fn set_identifiers(made: Vec<u8>) -> Result<Vec<u8>, String> {
+pub(crate) fn set_identifiers(made: Vec<u8>) -> Result<Vec<u8>, String> {
     let file = Template::open(&made)?;
     let model = file.c32(file.c32(0));
     let (stride, pictures, _) = file.material_places();
@@ -329,7 +329,7 @@ fn set_identifiers(made: Vec<u8>) -> Result<Vec<u8>, String> {
 
 /// The numbers that a model of the game keeps of its size and of the place of its parts, put over the ones that the writer
 /// computed: the game scales and sorts the model by them.
-fn put_sizes(made: Vec<u8>, source: &Template) -> Result<Vec<u8>, String> {
+pub(crate) fn put_sizes(made: Vec<u8>, source: &Template) -> Result<Vec<u8>, String> {
     let file = Template::open(&made)?;
     let model = file.c32(file.c32(0));
     let other = source.c32(source.c32(0));

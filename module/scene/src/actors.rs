@@ -28,6 +28,10 @@ pub const UP: u8 = 0;
 pub const DOWN: u8 = 1;
 pub const LEFT: u8 = 2;
 pub const RIGHT: u8 = 3;
+const UP_LEFT: u8 = 4;
+const UP_RIGHT: u8 = 5;
+const DOWN_LEFT: u8 = 6;
+const DOWN_RIGHT: u8 = 7;
 
 /// The motions that every character of the maps has.
 const WAIT: usize = 0;
@@ -40,6 +44,21 @@ const FLIGHT: f32 = 16.0;
 const FLIGHT_FRAMES: u32 = 20;
 /// The frames that a mark above the head stays when its animation is not known.
 const MARK_FRAMES: f32 = 30.0;
+/// The orders of the ridden Rhyhorn, of the skates, and the turns that start with the eyes.
+const RIDE_STOP: i32 = 112;
+const RIDE_WALK: i32 = 113;
+const RIDE_BACK: i32 = 114;
+const SKATE: i32 = 70;
+const RIDE_BACK_MOTION: usize = 33;
+const RIDE_WAIT_MOTION: usize = 35;
+const RIDE_WALK_MOTION: usize = 36;
+const SKATE_MOTION: usize = 5;
+const EYES_THEN_TURN: i32 = 232;
+const EYES_THEN_SLOW_TURN: i32 = 233;
+/// The order that puts a character in the middle of its tile.
+const TO_MIDDLE: i32 = 239;
+/// The frames when only the eyes look, before the body turns.
+const EYES_FRAMES: u32 = 4;
 
 /// The heights of a jump, 16 for the whole jump, in units: the usual one and the low one.
 const HIGH: &[f32] = &[2.0, 4.0, 6.0, 8.0, 9.0, 10.0, 10.0, 10.0, 9.0, 8.0, 6.0, 5.0, 3.0, 2.0, 0.0, 0.0];
@@ -149,8 +168,34 @@ fn walk_frames(code: i32) -> Option<u32> {
         21 => 3,
         22 => 5,
         25 => 16,
+        // The walk of the Rhyhorn that the player rides, forward and backward, and the skates.
+        RIDE_WALK => 14,
+        RIDE_BACK => 16,
+        SKATE => 3,
         _ => return None,
     })
+}
+
+/// The frames of a tile in a direction: the game counts more frames for a diagonal.
+fn tile_frames(frames: u32, way: u8) -> u32 {
+    if way < UP_LEFT {
+        return frames;
+    }
+    match frames {
+        32 => 45,
+        24 => 34,
+        16 => 23,
+        14 => 20,
+        12 => 17,
+        8 => 11,
+        7 => 10,
+        6 => 8,
+        5 => 7,
+        4 => 6,
+        3 => 4,
+        2 => 3,
+        other => other,
+    }
 }
 
 /// The motion of a walk. The game runs for the tiles of 4 and 5 frames, and for the dash.
@@ -159,6 +204,9 @@ fn walk_act(code: i32, frames: u32) -> Act {
     match code {
         14 | 22 | 23 | 166 => Act::new(run_motion(), speed(4.0), true),
         24 | 25 if !Game::current().is_x_y() => Act::new(237, 1.0, true),
+        RIDE_WALK => Act::new(RIDE_WALK_MOTION, speed(14.0), true),
+        RIDE_BACK => Act::new(RIDE_BACK_MOTION, speed(16.0), true),
+        SKATE => Act::new(SKATE_MOTION, 1.0, true),
         _ => Act::new(WALK, speed(WALK_FRAMES), true),
     }
 }
@@ -175,6 +223,12 @@ fn still_frames(code: i32) -> u32 {
         31 | 42 => 2,
         41 => 1,
         45 => 15,
+        244 => 6,
+        245 => 5,
+        246 => 3,
+        247 => 2,
+        EYES_THEN_TURN => 4,
+        EYES_THEN_SLOW_TURN => 8,
         _ => 0,
     }
 }
@@ -200,6 +254,10 @@ fn ahead(pose: Pose, way: u8, tiles: f32) -> Pose {
         UP => (0.0, -1.0),
         DOWN => (0.0, 1.0),
         LEFT => (-1.0, 0.0),
+        UP_LEFT => (-1.0, -1.0),
+        UP_RIGHT => (1.0, -1.0),
+        DOWN_LEFT => (-1.0, 1.0),
+        DOWN_RIGHT => (1.0, 1.0),
         _ => (1.0, 0.0),
     };
     Pose { x: pose.x + x * tiles, z: pose.z + z * tiles, ..pose }
@@ -211,6 +269,10 @@ pub fn angle(facing: u8) -> f32 {
         UP => 180.0,
         LEFT => -90.0,
         RIGHT => 90.0,
+        UP_LEFT => -135.0,
+        UP_RIGHT => 135.0,
+        DOWN_LEFT => -45.0,
+        DOWN_RIGHT => 45.0,
         _ => 0.0,
     }
 }
@@ -428,13 +490,16 @@ impl Track {
                     walks = across + along > 0.0 || was_walking;
                 }
                 Order::Command { code, facing, count } => {
-                    let way = u8::try_from(facing).ok().filter(|f| *f <= RIGHT).unwrap_or(pose.facing);
+                    let way = u8::try_from(facing).ok().filter(|f| *f <= DOWN_RIGHT).unwrap_or(pose.facing);
                     let facing = if self.locked { pose.facing } else { way };
                     let count = count.clamp(0, 500) as u32;
                     let turned = Pose { facing, ..pose };
                     if let Some(frames) = walk_frames(code) {
                         if count > 0 {
-                            self.walk(frame, code, frames, count as f32, ahead(turned, way, count as f32));
+                            // The skates go as fast along a diagonal; the backward walk keeps the look.
+                            let slides = code == SKATE && way >= UP_LEFT;
+                            let to = ahead(if code == RIDE_BACK { pose } else { turned }, way, if slides { count as f32 * std::f32::consts::FRAC_1_SQRT_2 } else { count as f32 });
+                            self.walk(frame, code, if slides { frames } else { tile_frames(frames, way) }, count as f32, to);
                             walks = true;
                         }
                     } else if let Some((tiles, frames, heights)) = jump(code) {
@@ -445,8 +510,15 @@ impl Track {
                             self.add_with(frame, frames, to, false, Rise::Jump(heights));
                         }
                         walks = true;
-                    } else if (1..=7).contains(&code) {
+                    } else if matches!(code, EYES_THEN_TURN | EYES_THEN_SLOW_TURN) {
                         stands(self);
+                        self.add(frame, EYES_FRAMES, pose);
+                        self.add_with(frame, still_frames(code), turned, true, Rise::None);
+                    } else if matches!(code, 1..=7 | 243..=247 | RIDE_STOP) {
+                        stands(self);
+                        if code == RIDE_STOP {
+                            self.play(start, Act::new(RIDE_WAIT_MOTION, 1.0, true));
+                        }
                         self.add_with(frame, still_frames(code), turned, true, Rise::None);
                     } else if (27..=31).contains(&code) {
                         // A walk in place.
@@ -465,6 +537,7 @@ impl Track {
                         match code {
                             48 | 49 => self.add(frame, 0, Pose { visible: code == 49, ..pose }),
                             50 | 51 => self.locked = code == 50,
+                            TO_MIDDLE => self.add(frame, 4, Pose { x: pose.x.floor() + 0.5, z: pose.z.floor() + 0.5, ..pose }),
                             52 | 53 => self.pause(start, code == 52),
                             54 | 55 => {
                                 let far = FLIGHT * FLIGHT_FRAMES as f32;
@@ -503,7 +576,7 @@ pub fn sound_of(code: i32) -> Option<&'static str> {
 
 /// True for an order that the preview does not do.
 pub fn is_unknown(code: i32) -> bool {
-    walk_frames(code).is_none() && jump(code).is_none() && still_frames(code) == 0 && orders::motion(code).is_none() && !matches!(code, 0 | 1 | 48..=57 | 229 | 230 | 1201 | 65535)
+    walk_frames(code).is_none() && jump(code).is_none() && still_frames(code) == 0 && orders::motion(code).is_none() && !matches!(code, 0 | 1 | 48..=57 | 229 | 230 | 243 | RIDE_STOP | TO_MIDDLE | 1201 | 65535)
 }
 
 /// The characters of a scene, by their numbers.

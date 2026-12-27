@@ -41,6 +41,7 @@ pub const WATER_SIZE: usize = 12;
 const SETTINGS_PART: usize = 0;
 const WATER_PART: usize = 4;
 const CAMERA_PART: usize = 6;
+const ZONES_PART: usize = 3;
 /// The number of cameras of an area, and the bytes of one.
 pub const CAMERA_COUNT: usize = 16;
 pub const CAMERA_SIZE: usize = 68;
@@ -276,6 +277,19 @@ pub struct MapCamera {
     pub roll: f32,
     pub field: f32,
     pub distance: f32,
+    /// The frames that the camera takes to come back to this one.
+    pub blend: u32,
+}
+
+impl MapCamera {
+    /// The old cameras are raised along the top of the picture: this gives the same view with a height in the world.
+    pub fn stand_up(&mut self) {
+        let (tilt, turn) = (self.tilt.to_radians(), self.turn.to_radians());
+        let raise = self.raise;
+        self.side = -tilt.sin() * turn.sin() * raise;
+        self.raise = tilt.cos() * raise;
+        self.distance -= tilt.sin() * turn.cos() * raise;
+    }
 }
 
 /// Everything that the page edits for a map.
@@ -414,16 +428,28 @@ impl Store {
         Ok((Settings::parse(part(SETTINGS_PART)?)?, water))
     }
 
+    /// The camera zones of an area, as the file has them.
+    pub fn camera_zones(&self, sd: Option<&SdCard>, area: usize) -> Option<Vec<u8>> {
+        let pack = plain(Store::raw(&self.areas, sd, "area", area).ok()?).ok()?;
+        Some(bundle::split(&pack).ok()?.1.get(ZONES_PART)?.to_vec())
+    }
+
     /// The camera of a map while the player walks, in every game.
     pub fn map_camera(&self, sd: Option<&SdCard>, area: usize) -> Option<MapCamera> {
-        let (size, entry) = if gen6_core::game::Game::current().is_x_y() { (64, 36) } else { (CAMERA_SIZE, AREA_ENTRY) };
+        // The two pairs have the same first fields. The time of the change is one word later in the second one.
+        let (entry, blend_at) = if gen6_core::game::Game::current().is_x_y() { (36, 56) } else { (AREA_ENTRY, 60) };
         let table = plain(Store::raw(&self.areas, sd, "area", self.areas.file_count().checked_sub(1)?).ok()?).ok()?;
         let at = area * entry + AREA_CAMERA_AT;
         let used = usize::from(u16::from_le_bytes(table.get(at..at + 2)?.try_into().ok()?));
         let pack = plain(Store::raw(&self.areas, sd, "area", area).ok()?).ok()?;
-        let camera = bundle::split(&pack).ok()?.1.get(CAMERA_PART)?.get(used * size..(used + 1) * size)?.to_vec();
-        let value = |at: usize| f32::from_le_bytes([camera[at], camera[at + 1], camera[at + 2], camera[at + 3]]);
-        Some(MapCamera { side: value(4), raise: value(8), tilt: value(12), turn: value(16), roll: value(20), field: value(32), distance: value(36) })
+        let camera = bundle::split(&pack).ok()?.1.get(CAMERA_PART)?.get(used * CAMERA_SIZE..(used + 1) * CAMERA_SIZE)?.to_vec();
+        let word = |at: usize| [camera[at], camera[at + 1], camera[at + 2], camera[at + 3]];
+        let value = |at: usize| f32::from_le_bytes(word(at));
+        let mut out = MapCamera { side: value(4), raise: value(8), tilt: value(12), turn: value(16), roll: value(20), field: value(32), distance: value(36), blend: u32::from_le_bytes(word(blend_at)) };
+        if u16::from_le_bytes([camera[0], camera[1]]) == 0 {
+            out.stand_up();
+        }
+        Some(out)
     }
 
     /// The camera that an area uses, and its cameras.

@@ -114,6 +114,10 @@ impl Template {
 
     /// The metadata of a map at an offset of the contents: for each entry, the name, the type and the words.
     pub fn metadata(&self, map_off: usize) -> Vec<(String, u32, Vec<u32>)> {
+        // Some models have no metadata: the place 0 is the start of the file.
+        if map_off == 0 {
+            return Vec::new();
+        }
         let c = |offset: usize| self.c32(offset);
         let (p, count) = (c(map_off), c(map_off + 4));
         (0..count)

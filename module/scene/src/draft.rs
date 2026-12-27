@@ -493,7 +493,8 @@ mod test {
         assert_eq!(after.len(), before.len() + 1);
         assert!(before.iter().all(|s| after.contains(s)), "the other scripts stay");
         let start = after.iter().find(|s| s.0 == number).unwrap().1;
-        for (answers, lines) in [(vec![0, 1], vec![1, 3, 5, 7]), (vec![0, 0], vec![1, 3, 6, 7]), (vec![1], vec![1, 7])] {
+        // The script ends when the player goes to another map: the line after it is not said.
+        for (answers, lines) in [(vec![0, 1], vec![1, 3, 5, 7]), (vec![0, 0], vec![1, 3, 6, 7]), (vec![1], vec![1])] {
             let answers = answers.iter().enumerate().map(|(k, &a)| (k, if k == 1 { i32::from(a == 1) } else { a })).collect();
             let inputs = Inputs { answers, ..Inputs::default() };
             let scene = run::play(&amx, start, &gen6_script::display_names(), &inputs, &mut run::NoWorld);

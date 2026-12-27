@@ -142,6 +142,23 @@ pub struct Shown {
     pub frames: Vec<bool>,
 }
 
+/// True when a file of animations says that they play again and again.
+pub fn repeats(data: &[u8]) -> bool {
+    let read = || -> Result<bool, String> {
+        let file = File::new(data)?;
+        for table in [crate::skeletal::TABLE, MATERIAL_TABLE, SHOWN_TABLE] {
+            let (list, count) = (file.u32(file.content + 12 * table)? as usize, file.u32(file.content + 12 * table + 4)? as usize);
+            for number in 0..count.min(64) {
+                if file.u32(file.content + file.u32(file.content + list + 4 * number)? as usize + 4)? & 1 != 0 {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    };
+    read().unwrap_or(false)
+}
+
 /// What a motion changes besides the bones.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Look {
