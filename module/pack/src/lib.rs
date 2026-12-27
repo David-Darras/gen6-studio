@@ -390,6 +390,27 @@ mod test {
         assert_eq!(got, compare, "the data of the packs is the data of the plugin files");
     }
 
+    /// The models of a pack are compressed. Written again, a model that did not change is copied and a changed one is compressed again.
+    #[test]
+    fn the_models_of_a_pack_are_compressed_and_stay_the_same() {
+        let folder = std::env::temp_dir().join(format!("gen6_pack_compressed_{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let mut made = pack("small", &["Alpha", "Beta"]);
+        made.species[0].model = ModelRef::File { file: "Alpha".into() };
+        made.species[1].model = ModelRef::File { file: "Beta".into() };
+        let files_of = |name: &str| -> Vec<Vec<u8>> { (0..8u8).map(|n| [name.as_bytes(), &[n; 20_000]].concat()).collect() };
+        let (first, second) = (folder.join("first.gen6pack"), folder.join("second.gen6pack"));
+        made.save_with_models(&first, &mut |name| Ok(files_of(name))).unwrap();
+        assert!(std::fs::metadata(&first).unwrap().len() < 20_000, "16 files of 20 000 bytes");
+
+        let old = Pack::open(&first).unwrap();
+        old.save_with_models(&second, &mut |name| Ok(files_of(if name == "Beta" { "Gamma" } else { name }))).unwrap();
+        let new = Pack::open(&second).unwrap();
+        assert_eq!(new.read_model("Alpha").unwrap(), files_of("Alpha"));
+        assert_eq!(new.read_model("Beta").unwrap(), files_of("Gamma"));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     /// A model that the user imports replaces the one of the pack, and the original comes back with the reset.
     #[test]
     fn an_imported_model_replaces_the_model_of_a_species_and_the_original_comes_back() {

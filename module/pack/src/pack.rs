@@ -510,6 +510,47 @@ impl PackForm {
     }
 }
 
+/// Writes the files of a model, compressed. That is slow, so the files are compressed at the same time, and a file that `old` has already
+/// compressed with the same bytes is copied.
+fn write_model<W: Write + Seek, R: Read + Seek>(zip: &mut zip::ZipWriter<W>, mut old: Option<&mut zip::ZipArchive<R>>, name: &str, files: &[Vec<u8>]) -> Result<(), String> {
+    let path = |place: usize| format!("models/{name}/{place}.pc");
+    let is_kept: Vec<bool> = files
+        .iter()
+        .enumerate()
+        .map(|(place, bytes)| {
+            let Some(Ok(file)) = old.as_mut().map(|old| old.by_name(&path(place))) else { return false };
+            file.compression() == zip::CompressionMethod::Xz && file.size() == bytes.len() as u64 && file.crc32() == crc32fast::hash(bytes)
+        })
+        .collect();
+    let made: Vec<Option<Result<Vec<u8>, String>>> = std::thread::scope(|scope| {
+        let work: Vec<_> = files.iter().zip(&is_kept).enumerate().map(|(place, (bytes, &kept))| (!kept).then(|| scope.spawn(move || compressed(&path(place), bytes)))).collect();
+        work.into_iter().map(|one| one.map(|w| w.join().unwrap_or_else(|_| Err("The compression of a model stopped.".into())))).collect()
+    });
+    for (place, one) in made.into_iter().enumerate() {
+        match (one, old.as_mut()) {
+            (Some(bytes), _) => {
+                let mut single = zip::ZipArchive::new(std::io::Cursor::new(bytes?)).map_err(|e| e.to_string())?;
+                zip.raw_copy_file(single.by_index_raw(0).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            }
+            (None, Some(old)) => {
+                let index = old.index_for_name(&path(place)).ok_or("A model left its pack.")?;
+                zip.raw_copy_file(old.by_index_raw(index).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            }
+            (None, None) => return Err(format!("The model '{name}' has no file {place}.")),
+        }
+    }
+    Ok(())
+}
+
+/// A ZIP file with one file in it, compressed as much as possible.
+fn compressed(name: &str, bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Xz);
+    zip.start_file(name, options).map_err(|e| e.to_string())?;
+    zip.write_all(bytes).map_err(|e| e.to_string())?;
+    Ok(zip.finish().map_err(|e| e.to_string())?.into_inner())
+}
+
 /// A pack that is open to read its models.
 pub struct ModelReader<'a> {
     id: &'a str,
@@ -754,19 +795,16 @@ impl Pack {
         let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).large_file(true);
         zip.start_file(MANIFEST, options).map_err(|e| e.to_string())?;
         zip.write_all(self.to_json()?.as_bytes()).map_err(|e| e.to_string())?;
+        // The file that the pack was read from: a model that did not change is copied from it as it is.
+        let mut old = self.file.as_ref().and_then(|path| std::fs::File::open(path).ok()).and_then(|file| zip::ZipArchive::new(std::io::BufReader::new(file)).ok());
         for name in self.model_names() {
             let files = model(&name)?;
             if files.len() != MODEL_FILES {
                 return Err(format!("The model '{name}' has {} files, not {MODEL_FILES}.", files.len()));
             }
-            for (place, bytes) in files.iter().enumerate() {
-                // The files of a model are packs that do not shrink: they are stored.
-                let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(true);
-                zip.start_file(format!("models/{name}/{place}.pc"), stored).map_err(|e| e.to_string())?;
-                zip.write_all(bytes).map_err(|e| e.to_string())?;
-            }
+            write_model(&mut zip, old.as_mut(), &name, &files)?;
         }
-        // The files of a model and the PNG pictures do not shrink: they are stored.
+        // The PNG pictures do not shrink: they are stored.
         let stored = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(true);
         for (name, bytes) in &self.icon_files {
             zip.start_file(format!("icons/{name}.png"), stored).map_err(|e| e.to_string())?;
