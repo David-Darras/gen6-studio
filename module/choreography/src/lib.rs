@@ -1038,7 +1038,18 @@ impl Choreography {
                 ui.end_row();
                 if let Some(kind) = kind {
                     // A value for the makers of the game: it does nothing for the user, and the file keeps it as it is.
-                    for param in kind.params.iter().filter(|param| param.name != "debug") {
+                    for (at, param) in kind.params.iter().enumerate().filter(|(_, param)| param.name != "debug") {
+                        // The species and its form are one choice, in the menu of the Pokémon.
+                        let form = kind.params.get(at + 1).filter(|next| param.name.eq_ignore_ascii_case("species") && next.name.eq_ignore_ascii_case("form"));
+                        if form.is_none() && param.name.eq_ignore_ascii_case("form") && at > 0 && kind.params[at - 1].name.eq_ignore_ascii_case("species") {
+                            continue;
+                        }
+                        if let (Some(form), Value::Int(species)) = (form, step.value(param)) {
+                            ui.label("Pokémon");
+                            pokemon_widget(ui, &format!("choreography_param_{place}_pokemon"), step, (param, form), species);
+                            ui.end_row();
+                            continue;
+                        }
                         ui.horizontal(|ui| {
                             ui.label(param.name.replace('_', " "));
                             if let Some(note) = note_of(param.name) {
@@ -1298,6 +1309,16 @@ fn order_button(ui: &mut egui::Ui, text: &str, on: bool) -> bool {
     response.on_disabled_hover_text("The game reads the steps in the order of their first frames: only the steps of one frame change places.");
     // The keys press a button that is off too.
     clicked && on
+}
+
+/// The menu of the Pokémon for the two values of a step: the species and its form.
+fn pokemon_widget(ui: &mut egui::Ui, id: &str, step: &mut Step, (species, form): (&Param, &Param), number: i32) {
+    let Value::Int(form_number) = step.value(form) else { return };
+    let mut chosen = (usize::try_from(number).unwrap_or(0), usize::try_from(form_number).unwrap_or(0));
+    if gen6_species_base::pokemon_menu(ui, id, &mut chosen, 240.0, false) {
+        step.set_value(species, &Value::Int(chosen.0 as i32));
+        step.set_value(form, &Value::Int(chosen.1 as i32));
+    }
 }
 
 /// The widget of a parameter. Gives true when the value changed.
@@ -1933,6 +1954,30 @@ mod sequence_test {
             unknown.extend(sequence.steps.iter().filter(|s| move_choreography::kind_of(s.kind).is_some_and(|k| k.name.starts_with("Step "))).map(|s| s.kind));
         }
         eprintln!("SEQUENCE unnamed types used: {unknown:?}");
+    }
+
+    /// With the dump of X or Y: the step that shows Xerneas has one menu of the Pokémon, not a number for the species and one for the form.
+    #[test]
+    fn a_pokemon_is_chosen_in_a_menu() {
+        let Some(dump) = std::env::var("GEN6_DUMP").ok().and_then(|root| Dump::open(&root).ok()).filter(|_| gen6_core::game::Game::current().is_x_y()) else { return };
+        let mut session = Session { dump: Some(dump), ..Session::default() };
+        let mut page = Choreography::cutscenes();
+        page.show_entry(37);
+        let ctx = egui::Context::default();
+        let mut words = Vec::new();
+        for round in 0..4 {
+            if round == 2 {
+                page.selected = page.choreography.as_ref().and_then(|file| file.steps.iter().position(|step| step.kind == 22));
+                assert!(page.selected.is_some());
+            }
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1326.0, 2400.0))), ..Default::default() };
+            let out = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
+            });
+            words = out.shapes.iter().filter_map(|shape| if let egui::Shape::Text(text) = &shape.shape { Some(text.galley.text().to_string()) } else { None }).collect();
+        }
+        assert!(words.iter().any(|word| word == "Pokémon") && words.iter().any(|word| word == "Motion file"), "{words:?}");
+        assert!(!words.iter().any(|word| word == "Species" || word == "Form"), "{words:?}");
     }
 
     /// With the dump: the page of the cutscenes opens a file, and a change is saved in the folder of the title sequences.

@@ -434,7 +434,7 @@ impl Wardrobe {
             // looks for in the whole model. The pictures of the characters are whole: without this, a character gets holes
             // (socks, shoes, arms, face).
             piece.materials.iter_mut().for_each(|material| material.transparent = false);
-            add(&mut whole, piece);
+            add(&mut whole, piece, if field.name == "Hat accessory" { "Head" } else { "" });
         }
         Ok((whole, textures))
     }
@@ -636,16 +636,18 @@ fn give_texture(piece: &mut Model, texture: &str) {
     }
 }
 
-/// Puts the meshes of a piece on the skeleton of the whole model. The joints are found by their names.
-fn add(whole: &mut Model, piece: Model) {
+/// Puts the meshes of a piece on the skeleton of the whole model. The joints are found by their names. `holder` is the bone that holds a
+/// piece without joints of the character (the glasses on a hat); without it, the first bone of the model holds the piece.
+fn add(whole: &mut Model, piece: Model, holder: &str) {
+    let holder = whole.bones.iter().position(|bone| bone.name == holder).unwrap_or(0);
     // A piece has bones of its own (a ponytail, a skirt, the strap of a bag): they go on the bone that holds them.
     let mut joints: Vec<u16> = Vec::with_capacity(piece.bones.len());
     for bone in &piece.bones {
         let known = whole.bones.iter().position(|other| other.name == bone.name);
         joints.push(known.unwrap_or_else(|| {
             // The first bone of a file holds the whole file, and it has the name of the file.
-            let Some(parent) = bone.parent else { return 0 };
-            let parent = joints.get(parent).map_or(0, |&at| usize::from(at));
+            let Some(parent) = bone.parent else { return holder };
+            let parent = joints.get(parent).map_or(holder, |&at| usize::from(at));
             whole.bones.push(Bone { parent: Some(parent), ..bone.clone() });
             whole.bones.len() - 1
         }) as u16);
@@ -666,6 +668,20 @@ fn add(whole: &mut Model, piece: Model) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// With the dump: every piece that a new player wears follows a bone of the character, not the ground.
+    #[test]
+    fn every_piece_follows_the_character() {
+        let Some(dump) = std::env::var("GEN6_DUMP").ok().and_then(|path| Dump::open(&path).ok()).filter(|dump| dump.game().is_x_y()) else { return };
+        for boy in [true, false] {
+            let wardrobe = Wardrobe::open(&dump, None, boy, true).unwrap();
+            let (model, _) = wardrobe.dress(&fashion::game_outfit(boy, fashion::Clothes::Start), 0).unwrap();
+            for mesh in &model.meshes {
+                let name = &model.materials[mesh.material].name;
+                assert!(mesh.vertices.iter().all(|v| (0..4).all(|k| v.weights[k] <= 0.0 || v.bones[k] != 0)), "{name} stays on the ground");
+            }
+        }
+    }
 
     /// A picture that is exported, changed and imported is in the file of the SD card, and Reset removes it.
     #[test]
