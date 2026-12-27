@@ -20,9 +20,9 @@ use crate::assets::Library;
 use crate::cutscene::{missing_steps, Cutscene, Stage, BOTTOM, TOP};
 use crate::play::{Step, FRAMES_PER_SECOND};
 use crate::sound::Soundtrack;
-use gen6_choreography::{Shown, Viewer};
+use gen6_choreography::{People, Shown, Viewer};
 use gen6_core::sequence_commands::command;
-use gen6_core::Session;
+use gen6_core::{Dump, Session};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, focus, widget};
 
@@ -323,6 +323,14 @@ pub fn missing_text(steps: &[Step], stage: &Stage) -> Vec<String> {
 }
 
 impl Viewer for CutsceneViewer {
+    fn people(&self, dump: &Dump) -> People {
+        let characters = gen6_character::store::Store::open(dump).map(|store| store.labels()).unwrap_or_default();
+        People {
+            characters: characters.into_iter().enumerate().map(|(number, name)| (number as i32, name)).collect(),
+            trainers: gen6_trainer::lists::models_3d().iter().map(|(number, name)| (i32::from(*number), name.to_string())).collect(),
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, session: &Session, shown: Shown<'_>) {
         if self.library.use_session(session) {
             self.cutscene.forget();
@@ -374,5 +382,31 @@ impl Viewer for CutsceneViewer {
     fn go_to(&mut self, frame: i32) {
         self.start(frame);
         self.playing = false;
+    }
+}
+
+#[cfg(test)]
+mod people_test {
+    use super::*;
+
+    /// With the dump: each character and each Trainer that a cutscene shows has a name in its menu.
+    #[test]
+    fn the_people_of_the_cutscenes_have_names() {
+        let Some(dump) = std::env::var("GEN6_DUMP").ok().and_then(|root| Dump::open(&root).ok()) else { return };
+        let people = CutsceneViewer::default().people(&dump);
+        let garc = gen6_core::Garc::open(&dump.archive(162)).unwrap();
+        for file in 0..garc.file_count() {
+            for step in &gen6_choreography::parse_cutscene(&garc.first_file_decompressed(file).unwrap()).unwrap().steps {
+                let (list, at) = match step.kind {
+                    2 => (&people.characters, 0),
+                    58 => (&people.trainers, 4),
+                    _ => continue,
+                };
+                let number = i32::from_le_bytes(step.data[at..at + 4].try_into().unwrap());
+                let name = list.iter().find(|(known, _)| *known == number).map(|(_, name)| name);
+                eprintln!("PEOPLE cutscene {file}, step {}: {number} {name:?}", step.kind);
+                assert!(name.is_some(), "cutscene {file}, step {}: {number}", step.kind);
+            }
+        }
     }
 }

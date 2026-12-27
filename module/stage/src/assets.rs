@@ -48,6 +48,15 @@ const ATTACK_RECORD: usize = ATTACK_KINDS + 4;
 /// The number of species of the game.
 const SPECIES: usize = 721;
 
+/// Where the model of a species of a pack is.
+#[derive(Clone, Copy)]
+enum PackPlace {
+    /// The model of this species of the game.
+    Game(usize),
+    /// The model of the SD card that starts at this file.
+    Card(usize),
+}
+
 /// The points of the camera that a few big Pokémon change: the species, the form and the factor.
 const CAMERA_SIZES: [(usize, usize, f32); 31] = [
     (51, 0, 1.728), (95, 0, 0.775), (110, 0, 1.277), (130, 0, 0.679), (130, 1, 0.677), (142, 0, 0.857), (142, 1, 0.891), (208, 0, 0.874), (250, 0, 0.826), (321, 0, 0.478), (357, 0, 0.842), (382, 0, 0.702),
@@ -305,12 +314,19 @@ impl Library {
     }
 
     fn read_pokemon(&mut self, session: &Session, choice: Choice) -> Result<Pokemon, String> {
+        // A species or a form of a pack has its model on the SD card, or takes the one of a species of the game.
+        let place = session.sd.as_ref().filter(|_| choice.species > SPECIES || choice.form > 0).and_then(|sd| Self::pack_place(sd, choice));
+        let choice = match place {
+            Some(PackPlace::Game(species)) => Choice { species, form: 0, ..choice },
+            _ => choice,
+        };
         let archive = self.archive(POKEMON_MODELS).ok_or("The archive of the Pokémon models cannot be read.")?;
         // The list of the models: for each species, the place of its first model, the number of models and flags.
         let list = archive.first_file(0).ok_or("The list of the models is missing.")?;
         let entry = choice.species.checked_sub(1).and_then(|n| list.get(n * 4..n * 4 + 4));
-        let (files, first): (Vec<Vec<u8>>, usize) = match entry.filter(|_| choice.species <= SPECIES) {
-            Some(entry) => {
+        let (files, first): (Vec<Vec<u8>>, usize) = match (place, session.sd.as_ref(), entry.filter(|_| choice.species <= SPECIES)) {
+            (Some(PackPlace::Card(first)), Some(sd), _) => (Self::card_model(sd, first)?, 0),
+            (_, _, Some(entry)) => {
                 let (start, count, flags) = (usize::from(u16::from_le_bytes([entry[0], entry[1]])), usize::from(entry[2]), entry[3]);
                 if count == 0 {
                     return Err(format!("The species {} has no model.", choice.species));
@@ -327,7 +343,7 @@ impl Library {
                 }
                 (Vec::new(), first)
             }
-            None => (Self::card_model(session, choice)?, 0),
+            _ => return Err("This species has no model on the SD card.".to_string()),
         };
         let read = |offset: usize| -> Result<Vec<Vec<u8>>, String> {
             if files.is_empty() {
@@ -375,17 +391,28 @@ impl Library {
         Ok(Pokemon { choice, model, textures, motions, looks, endless, keys, height, shown_height, size, no_jump, top, numbers })
     }
 
-    /// The files of the model of a species of a pack, from the folder `species/model` of the SD card.
-    fn card_model(session: &Session, choice: Choice) -> Result<Vec<Vec<u8>>, String> {
-        let sd = session.sd.as_ref().ok_or("This species is on the SD card, which is not chosen.")?;
-        let list = sd.read("species/model/0.raw").ok_or("The SD card has no list of models.")?;
-        let entry = choice.species.checked_sub(1).and_then(|n| list.get(4 + n * 4..8 + n * 4)).ok_or("This species has no model on the SD card.")?;
-        let (start, count) = (usize::from(u16::from_le_bytes([entry[0], entry[1]])), usize::from(entry[2]));
-        if count == 0 {
-            return Err("This species has no model on the SD card.".to_string());
+    /// Where the model of a species or of a form of a pack is: a species of the game that lends its own model, or the first file of a model
+    /// on the SD card. The packs put their models after the ones of two species of the game (Victini, then Volcanion).
+    fn pack_place(sd: &SdCard, choice: Choice) -> Option<PackPlace> {
+        use gen6_species_base::extras;
+        let form = |number: usize| extras::pack_forms(choice.species).iter().find(|f| f.form as usize == number && f.model_form != 0).map(|f| f.model_form);
+        let model = match choice.form {
+            0 => extras::model_form(choice.species, 0),
+            number => form(number).or_else(|| extras::model_form(choice.species, 0).filter(|_| choice.species > SPECIES)),
+        }?;
+        if model & 0x8000 != 0 {
+            return Some(PackPlace::Game(usize::from(model & 0x7FFF)));
         }
-        let first = gen6_core::game::Game::model_file(start + choice.form.min(count - 1));
-        Ok((0..8).map(|offset| sd.read(&format!("species/model/{}.pc", first + offset)).and_then(|b| b.get(4..).map(<[u8]>::to_vec)).unwrap_or_default()).collect())
+        let carrier = *[494usize, 721].get(usize::from(model / 256))?;
+        let list = std::fs::read(sd.models_folder().join("0.raw")).ok()?;
+        let entry = list.get(carrier * 4..carrier * 4 + 4)?;
+        Some(PackPlace::Card(gen6_core::game::Game::model_file(usize::from(u16::from_le_bytes([entry[0], entry[1]])) + usize::from(model % 256))))
+    }
+
+    /// The files of a model on the SD card, each one after its size.
+    fn card_model(sd: &SdCard, first: usize) -> Result<Vec<Vec<u8>>, String> {
+        let files: Vec<Vec<u8>> = (0..8).map(|offset| std::fs::read(sd.models_folder().join(format!("{}.pc", first + offset))).ok().and_then(|b| b.get(4..).map(<[u8]>::to_vec)).unwrap_or_default()).collect();
+        if files[0].is_empty() { Err("The model files of the packs are not on the SD card: install the pack again in the page Packs.".into()) } else { Ok(files) }
     }
 
     /// The table that says which motion a Pokémon plays for a kind of attack.

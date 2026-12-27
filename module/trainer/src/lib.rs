@@ -37,7 +37,7 @@ use store::Store;
 
 mod builder;
 pub use builder::{hidden_power_type, learns, set_hidden_power, sets_of, HIDDEN_POWER_TYPES};
-mod lists;
+pub mod lists;
 mod model_view;
 // Generated data: some lists (the strategic items) are kept for the tests and the next uses.
 #[allow(dead_code)]

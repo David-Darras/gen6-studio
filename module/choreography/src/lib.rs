@@ -24,6 +24,7 @@ mod demo;
 mod link;
 mod move_choreography;
 mod placement;
+mod resources;
 mod schema;
 mod variants;
 mod xy;
@@ -84,6 +85,19 @@ pub trait Viewer {
     fn frame(&self) -> i32;
     /// Shows a frame, and stops the movement.
     fn go_to(&mut self, frame: i32);
+    /// The names of the characters that the steps show.
+    fn people(&self, _dump: &Dump) -> People {
+        People::default()
+    }
+}
+
+/// The names of the characters that the steps of a cutscene show, by the number of their model.
+#[derive(Default)]
+pub struct People {
+    /// The characters of the overworld.
+    pub characters: Vec<(i32, String)>,
+    /// The Trainers with a 3D model in the battles.
+    pub trainers: Vec<(i32, String)>,
 }
 
 /// The key of the memory of the window where the Effect page leaves the new effects, for the menus of the steps.
@@ -152,6 +166,10 @@ pub struct Choreography {
     template_window: Option<link::Start>,
     /// True for the page of the cutscenes of the game, false for the choreographies of the moves.
     demo: bool,
+    /// The names of the files that the steps of the cutscenes use, and the musics of the game.
+    resources: resources::Reading,
+    musics: Vec<(u32, String)>,
+    people: People,
 }
 
 /// The choices of the window that makes a choreography for a new move.
@@ -172,7 +190,7 @@ struct NewChoreography {
 
 impl Default for Choreography {
     fn default() -> Self {
-        Choreography { reset_open: false, garc: None, root: None, error: None, names: Vec::new(), sounds: Vec::new(), effect_sounds: Vec::new(), names_generation: 0, file: file_of_no_move() + 1, choreography: None, baseline: Vec::new(), selected: None, zoom: 6.0, status: None, new_kind: 1, pending_file: None, history: Default::default(), viewer: None, shown_step: None, cut_frames: (0, 0), extra: Vec::new(), species_variants: Vec::new(), extra_for: None, effect_count: 0, new_effects: Vec::new(), new_window: None, template_window: None, demo: false }
+        Choreography { reset_open: false, garc: None, root: None, error: None, names: Vec::new(), sounds: Vec::new(), effect_sounds: Vec::new(), names_generation: 0, file: file_of_no_move() + 1, choreography: None, baseline: Vec::new(), selected: None, zoom: 6.0, status: None, new_kind: 1, pending_file: None, history: Default::default(), viewer: None, shown_step: None, cut_frames: (0, 0), extra: Vec::new(), species_variants: Vec::new(), extra_for: None, effect_count: 0, new_effects: Vec::new(), new_window: None, template_window: None, demo: false, resources: Default::default(), musics: Vec::new(), people: People::default() }
     }
 }
 
@@ -394,6 +412,11 @@ impl Choreography {
             Ok(garc) => {
                 self.garc = Some(garc);
                 self.effect_sounds = gen6_music::sound_names::effects(&dump.root().join("sound"));
+                if self.demo {
+                    self.resources = resources::Reading::start(dump);
+                    self.people = self.viewer.as_ref().map(|viewer| viewer.people(dump)).unwrap_or_default();
+                    self.musics = gen6_music::musics(&dump.root().join("sound"));
+                }
                 self.make_names();
             }
             Err(message) => self.error = Some(message),
@@ -410,6 +433,7 @@ impl Choreography {
         let Some(garc) = self.garc.as_ref() else { return };
         // The menu counts from 1: the name at the place n is the one of the file n + 1.
         if self.demo {
+            self.sounds = self.effect_sounds.iter().map(|sound| (sound.id as i32, sound.kind, sound.name.clone())).collect();
             // The first file of the sequences is the number 0.
             self.names = (0..garc.file_count()).map(|file| demo::file_name(file).map_or_else(|| format!("Cutscene {file}"), str::to_string)).collect();
             return;
@@ -974,6 +998,8 @@ impl Choreography {
         let mut up = None;
         let mut down = None;
         let mut show = None;
+        // The new type of the step.
+        let mut retype = None;
         // The step whose first frame the user changes.
         let mut moved = None;
         let viewer = self.viewer.is_some();
@@ -1011,6 +1037,16 @@ impl Choreography {
             });
             ui.add_space(4.0);
             egui::Grid::new("choreography_step_grid").num_columns(2).spacing([14.0, 8.0]).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label("Type");
+                    widget::help(ui, "Another type keeps the frames, the object and the values that the two types have.");
+                });
+                let mut number = step.kind;
+                let types = || vec![Group { title: String::new(), entries: move_choreography::kinds().iter().map(|k| (k.number, k.name.to_string())).collect() }];
+                if picker(ui, "choreography_step_type", kind.map_or("Unknown step", |k| k.name), 340.0, &mut number, None, types) && number != step.kind {
+                    retype = Some((place, number));
+                }
+                ui.end_row();
                 ui.label("First frame");
                 if widget::spin(ui, &mut step.start, 0.0, 100_000.0) {
                     moved = Some(place);
@@ -1059,6 +1095,11 @@ impl Choreography {
                         let mut value = step.value(param);
                         let id = format!("choreography_param_{}_{}", place, param.name);
                         let changed = match (param.name, &mut value) {
+                            (name, Value::Int(number)) if self.demo && resources::is_file(name) => file_widget(ui, &id, number, &self.resources, (step.kind, param.offset), self.file),
+                            ("Character", Value::Int(number)) if self.demo && !self.people.characters.is_empty() => people_widget(ui, &id, number, &self.people.characters),
+                            ("Trainer model", Value::Int(number)) if self.demo && !self.people.trainers.is_empty() => people_widget(ui, &id, number, &self.people.trainers),
+                            ("Music", Value::Int(music)) if self.demo => music_widget(ui, &id, music, &self.musics),
+                            ("Sound", Value::Int(sound)) if self.demo => sound_widget(ui, &id, sound, &self.sounds),
                             ("sound_id", Value::Int(sound)) => sound_widget(ui, &id, sound, &self.sounds),
                             (name, Value::Vec3(parts)) if name.ends_with("color") => colour_widget(ui, parts),
                             (name, Value::Float(part)) if (name == "alpha" || name.ends_with("strength")) && (0.0..=1.0).contains(part) => ui.add(egui::Slider::new(part, 0.0..=1.0)).changed(),
@@ -1074,6 +1115,11 @@ impl Choreography {
         });
         if let Some(place) = moved {
             self.selected = Some(choreography.put_in_order(place));
+        }
+        if let Some((place, number)) = retype {
+            if let Some(step) = choreography.steps.get_mut(place) {
+                change_type(step, number);
+            }
         }
         if let Some(place) = remove {
             choreography.steps.remove(place);
@@ -1309,6 +1355,64 @@ fn order_button(ui: &mut egui::Ui, text: &str, on: bool) -> bool {
     response.on_disabled_hover_text("The game reads the steps in the order of their first frames: only the steps of one frame change places.");
     // The keys press a button that is off too.
     clicked && on
+}
+
+/// The menu of the files that a value of a step takes, with their names. The files of the open cutscene come first.
+fn file_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, names: &resources::Reading, (step, offset): (u16, usize), cutscene: usize) -> bool {
+    let Some(catalog) = names.get() else {
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        ui.label(widget::hint(&format!("#{value} (the names are being read)")));
+        return false;
+    };
+    let ([here, other], none) = catalog.choices(step, offset, cutscene);
+    let shown = usize::try_from(*value).map_or_else(|_| "No file".to_string(), |number| catalog.line(step, number));
+    // The first place of the menu is "No file".
+    let mut place = usize::try_from(*value).map_or(0, |number| (number + 1).min(usize::from(u16::MAX)) as u16);
+    let group = |title: &str, list: &[usize]| Group { title: title.to_string(), entries: list.iter().map(|&number| ((number + 1) as u16, catalog.line(step, number))).collect() };
+    let changed = picker(ui, id, &shown, 340.0, &mut place, none.then_some("No file"), || vec![group("This cutscene", &here), group("Other files", &other)]);
+    if changed {
+        *value = i32::from(place) - 1;
+    }
+    changed
+}
+
+/// Gives another type to a step. The frames, the object and the condition stay, and the values that the two types have too.
+fn change_type(step: &mut Step, number: u16) {
+    let Some(mut new) = MoveChoreography::new_step(number, step.start, step.end) else { return };
+    (new.group, new.condition) = (step.group, step.condition);
+    let params = |number: u16| move_choreography::kind_of(number).map_or(&[][..], |kind| kind.params);
+    for param in params(number) {
+        if let Some(old) = params(step.kind).iter().find(|old| old.name == param.name && old.kind == param.kind) {
+            new.set_value(param, &step.value(old));
+        }
+    }
+    *step = new;
+}
+
+/// The menu of the characters, by their names.
+fn people_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, people: &[(i32, String)]) -> bool {
+    let before = *value;
+    named_menu(ui, id, value, people, 340.0);
+    *value != before
+}
+
+/// The menu of the musics, then a link to the page that plays the music.
+fn music_widget(ui: &mut egui::Ui, id: &str, value: &mut i32, musics: &[(u32, String)]) -> bool {
+    let before = *value;
+    ui.horizontal(|ui| {
+        let at = musics.iter().position(|(music, _)| i64::from(*music) == i64::from(*value));
+        let shown = at.map_or_else(|| format!("Unknown ({value})"), |at| musics[at].1.clone());
+        let mut place = at.map_or(u16::MAX, |at| at as u16);
+        if picker(ui, id, &shown, 340.0, &mut place, None, || vec![Group { title: String::new(), entries: musics.iter().enumerate().map(|(at, (_, name))| (at as u16, name.clone())).collect() }]) {
+            if let Some((music, _)) = musics.get(usize::from(place)) {
+                *value = *music as i32;
+            }
+        }
+        if let Ok(music) = usize::try_from(*value) {
+            widget::link(ui, "Music", music);
+        }
+    });
+    *value != before
 }
 
 /// The menu of the Pokémon for the two values of a step: the species and its form.
@@ -1978,6 +2082,44 @@ mod sequence_test {
         }
         assert!(words.iter().any(|word| word == "Pokémon") && words.iter().any(|word| word == "Motion file"), "{words:?}");
         assert!(!words.iter().any(|word| word == "Species" || word == "Form"), "{words:?}");
+        // The file of the motions is in a menu with the names.
+        while page.resources.get().is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let mut shown = |page: &mut Choreography, kind: u16| {
+            page.selected = page.choreography.as_ref().and_then(|file| file.steps.iter().position(|step| step.kind == kind));
+            let mut words = Vec::new();
+            for _ in 0..2 {
+                let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1326.0, 2400.0))), ..Default::default() };
+                let out = ctx.run(input, |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| page.ui(ui, &mut session));
+                });
+                words = out.shapes.iter().filter_map(|shape| if let egui::Shape::Text(text) = &shape.shape { Some(text.galley.text().to_string()) } else { None }).collect();
+            }
+            words
+        };
+        let words = shown(&mut page, 22);
+        assert!(words.iter().any(|word| word.starts_with("#502 Motions")), "{words:?}");
+        let words = shown(&mut page, 112);
+        assert!(!words.iter().any(|word| word.starts_with("Unknown")), "{words:?}");
+    }
+
+    /// A step that takes another type keeps its frames, its object and the values that the two types have.
+    #[test]
+    fn a_step_takes_another_type() {
+        let _mode = demo::Mode::enter(true);
+        // X and Y do not have the type 21.
+        if move_choreography::kind_of(21).is_none() {
+            return;
+        }
+        let mut step = MoveChoreography::new_step(22, 928, 1950).unwrap();
+        step.group = 11;
+        let param = |number: u16, name: &str| move_choreography::kind_of(number).unwrap().params.iter().find(|param| param.name == name).unwrap();
+        step.set_value(param(22, "Species"), &Value::Int(716));
+        change_type(&mut step, 21);
+        assert_eq!((step.kind, step.start, step.end, step.group), (21, 928, 1950, 11));
+        assert_eq!(step.value(param(21, "Species")), Value::Int(716));
+        assert_eq!(step.data.len(), move_choreography::kind_of(21).unwrap().size);
     }
 
     /// With the dump: the page of the cutscenes opens a file, and a change is saved in the folder of the title sequences.

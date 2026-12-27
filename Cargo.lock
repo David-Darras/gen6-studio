@@ -1731,6 +1731,7 @@ dependencies = [
 name = "gen6-stage"
 version = "0.1.0"
 dependencies = [
+ "gen6-character",
  "gen6-choreography",
  "gen6-core",
  "gen6-effect",
@@ -1738,6 +1739,7 @@ dependencies = [
  "gen6-music",
  "gen6-player",
  "gen6-species-base",
+ "gen6-trainer",
  "gen6-ui",
  "image",
 ]
