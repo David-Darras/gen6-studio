@@ -192,7 +192,7 @@ impl SavePage {
     }
 
     /// Replaces the boxes of the save with one Pokémon of each species and form. The ones that do not fit go in the boxes
-    /// after the box 31, which are replaced too.
+    /// after the box 31, which are replaced too. Every replaced box gets the name "BOX" and its number.
     fn give_every_pokemon(&mut self, work: &mut Save) {
         let folder = self.banks_folder();
         let origin = self.origin_of(work);
@@ -201,7 +201,7 @@ impl SavePage {
         let list = all::every_pokemon(game, &trainer, origin);
         let count = list.len();
         let mut list = list.into_iter().peekable();
-        let mut added = all::fill(work, &mut list);
+        let mut added = all::fill(work, &mut list, 1);
         let mut last = BOX_COUNT;
         if let Some(folder) = &folder {
             for (place, number) in order(folder).into_iter().enumerate().skip(1) {
@@ -209,8 +209,7 @@ impl SavePage {
                     break;
                 }
                 let mut bank = work.clone();
-                number_names(&mut bank, place);
-                let put = all::fill(&mut bank, &mut list);
+                let put = all::fill(&mut bank, &mut list, box_numbers(place).0);
                 if let Err(error) = write(folder, number, &bank) {
                     self.status = Some((false, error));
                     return;

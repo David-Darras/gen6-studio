@@ -22,7 +22,7 @@
 
 use crate::gltf::Primitive;
 use crate::pica::find_word;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// The most joints that a draw can skin.
 pub const BONE_LIMIT: usize = 20;
@@ -240,6 +240,111 @@ pub fn build_faces(prim: &Prim, material: &str, flip: bool) -> Vec<Face> {
     faces
 }
 
+/// Where a value of the vertices is in the buffer of a draw: its place in a vertex and its number of bytes. Only the values made of
+/// bytes are found (the joints and the weights).
+struct ByteValue {
+    at: usize,
+    count: usize,
+}
+
+/// The size of a vertex and the places of the joints and of the weights, from the commands that set the attributes up.
+fn skin_layout(enable: &[u32]) -> Result<(usize, Option<ByteValue>, Option<ByteValue>), String> {
+    /// The inputs of the vertex program that take the joints and the weights.
+    const JOINTS: u32 = 7;
+    const WEIGHTS: u32 = 8;
+    let registers = gen6_core::pica::registers(enable);
+    let value = |register: u16| registers.get(&register).map(|v| v.0).ok_or_else(|| "A mesh has no vertex setup.".to_string());
+    let (low, high, order_low, order_high, inputs) = (value(0x201)?, value(0x202)?, value(0x204)?, value(0x205)?, value(0x2BB)?);
+    let (mut at, mut joints, mut weights) = (0, None, None);
+    for k in 0..(order_high >> 28) {
+        let attribute = if k < 8 { order_low >> (4 * k) } else { order_high >> (4 * (k - 8)) } & 0xF;
+        if attribute >= 12 {
+            // A gap of 4, 8, 12 or 16 bytes.
+            at += 4 * (attribute as usize - 11);
+            continue;
+        }
+        let format = if attribute < 8 { low >> (4 * attribute) } else { high >> (4 * (attribute - 8)) } & 0xF;
+        let (kind, count) = (format & 3, (format >> 2) as usize + 1);
+        let size = [1, 1, 2, 4][kind as usize];
+        at = usize::next_multiple_of(at, size);
+        if attribute < 8 && kind == 1 {
+            match inputs >> (4 * attribute) & 0xF {
+                JOINTS => joints = Some(ByteValue { at, count }),
+                WEIGHTS => weights = Some(ByteValue { at, count }),
+                _ => {}
+            }
+        }
+        at += size * count;
+    }
+    Ok(((order_high >> 16 & 0xFF) as usize, joints, weights))
+}
+
+/// The draw as several draws that skin at most `BONE_LIMIT` joints each: the game has no room for more, and does not draw the mesh or
+/// stops. A draw that fits stays as it is.
+pub fn split_draw(face: Face) -> Result<Vec<Face>, String> {
+    if face.joints.len() <= BONE_LIMIT {
+        return Ok(vec![face]);
+    }
+    let cut = || "A draw is cut.".to_string();
+    let (stride, joints, weights) = skin_layout(&face.cmds[0])?;
+    let joints = joints.filter(|j| j.at + j.count <= stride).ok_or("A draw with many joints does not say which joint moves a vertex.")?;
+    let index_word = find_word(&face.cmds[2], 0x227).ok_or_else(cut)?;
+    let count_word = find_word(&face.cmds[2], 0x228).ok_or_else(cut)?;
+    let is_wide = face.cmds[2][index_word] >> 31 != 0;
+    let indices: Vec<usize> = if is_wide { face.ib.chunks_exact(2).map(|b| usize::from(u16::from_le_bytes([b[0], b[1]]))).collect() } else { face.ib.iter().map(|&b| usize::from(b)).collect() };
+    let indices = indices.get(..face.indices).ok_or_else(cut)?;
+    // The joints that move each vertex. A joint with no weight does not count.
+    let moved: Vec<BTreeSet<usize>> = face
+        .vb
+        .chunks_exact(stride)
+        .map(|vertex| {
+            let weight = |k: usize| weights.as_ref().filter(|w| k < w.count).and_then(|w| vertex.get(w.at + k)).copied();
+            (0..joints.count).filter(|&k| weight(k) != Some(0)).map(|k| usize::from(vertex[joints.at + k])).filter(|&j| j < face.joints.len()).collect()
+        })
+        .collect();
+    let mut groups: Vec<(BTreeSet<usize>, Vec<usize>)> = Vec::new();
+    for triangle in indices.chunks_exact(3) {
+        let mut need = BTreeSet::new();
+        for &v in triangle {
+            need.extend(moved.get(v).ok_or_else(cut)?.iter().copied());
+        }
+        // The group that needs the least new joints takes the triangle.
+        let place = (0..groups.len()).map(|k| (groups[k].0.union(&need).count(), k)).filter(|g| g.0 <= BONE_LIMIT).min_by_key(|&(all, k)| (all - groups[k].0.len(), k)).map(|g| g.1);
+        let place = place.unwrap_or_else(|| {
+            groups.push(Default::default());
+            groups.len() - 1
+        });
+        groups[place].0.extend(need);
+        groups[place].1.extend_from_slice(triangle);
+    }
+    Ok(groups
+        .into_iter()
+        .map(|(own, indices)| {
+            let own: Vec<usize> = own.into_iter().collect();
+            let (mut numbers, mut vb, mut ib): (HashMap<usize, usize>, Vec<u8>, Vec<u8>) = Default::default();
+            for &v in &indices {
+                let next = numbers.len();
+                let number = *numbers.entry(v).or_insert_with(|| {
+                    let mut vertex = face.vb[v * stride..(v + 1) * stride].to_vec();
+                    for joint in &mut vertex[joints.at..joints.at + joints.count] {
+                        // The number 255 is for no joint.
+                        if usize::from(*joint) < face.joints.len() {
+                            *joint = own.iter().position(|&j| j == usize::from(*joint)).unwrap_or(0) as u8;
+                        }
+                    }
+                    vb.extend_from_slice(&vertex);
+                    next
+                });
+                ib.extend_from_slice(&(number as u16).to_le_bytes());
+            }
+            let mut cmds = face.cmds.clone();
+            cmds[2][index_word] |= 1 << 31;
+            cmds[2][count_word] = indices.len() as u32;
+            Face { material: face.material.clone(), joints: own.iter().map(|&j| face.joints[j]).collect(), vertices: numbers.len(), indices: indices.len(), vb, ib, cmds, own_values: face.own_values }
+        })
+        .collect())
+}
+
 /// The smallest and the biggest position of some primitives.
 pub fn bounds(prims: &[&Prim]) -> ([f64; 3], [f64; 3]) {
     let (mut low, mut high) = ([f64::MAX; 3], [f64::MIN; 3]);
@@ -298,4 +403,45 @@ pub fn cluster(prim: &Prim, cell: f64) -> Prim {
     }
     let tris = prim.tris.iter().map(|t| [inverse[t[0]], inverse[t[1]], inverse[t[2]]]).filter(|t| t[0] != t[1] && t[1] != t[2] && t[0] != t[2]).collect();
     Prim { p, n: normal, uv, jw: jw.into_iter().map(|j| j.unwrap_or_default()).collect(), tris }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// A draw with 24 joints becomes draws of 20 joints at most, with the same triangles on the same joints.
+    #[test]
+    fn a_draw_with_too_many_joints_is_split() {
+        let count = 24usize;
+        let joints: Vec<usize> = (100..100 + count).collect();
+        let mut vb = Vec::new();
+        for joint in 0..count {
+            for corner in 0..3 {
+                let mut vertex = vec![0u8; VERTEX_SIZE];
+                vertex[..4].copy_from_slice(&((joint * 3 + corner) as f32).to_le_bytes());
+                vertex[48..52].copy_from_slice(&[joint as u8, 255, 255, 255]);
+                vertex[52] = 255;
+                vb.extend_from_slice(&vertex);
+            }
+        }
+        let indices = 3 * count;
+        let ib: Vec<u8> = (0..indices as u16).flat_map(u16::to_le_bytes).collect();
+        let face = Face { material: "Body".into(), joints: joints.clone(), vertices: indices, indices, vb, ib, cmds: [ENABLE.to_vec(), DISABLE.to_vec(), DRAW.to_vec()], own_values: false };
+        let draws = split_draw(face).unwrap();
+        assert_eq!(draws.len(), 2);
+        let mut seen = Vec::new();
+        for draw in &draws {
+            assert!(draw.joints.len() <= BONE_LIMIT);
+            assert_eq!(draw.cmds[2][find_word(&draw.cmds[2], 0x228).unwrap()] as usize, draw.indices);
+            for index in draw.ib.chunks_exact(2) {
+                let vertex = &draw.vb[VERTEX_SIZE * usize::from(u16::from_le_bytes([index[0], index[1]]))..][..VERTEX_SIZE];
+                let number = f32::from_le_bytes([vertex[0], vertex[1], vertex[2], vertex[3]]) as usize;
+                assert_eq!(draw.joints[usize::from(vertex[48])], joints[number / 3], "the vertex {number} keeps its joint");
+                assert_eq!(vertex[49], 255, "the places with no joint stay empty");
+                seen.push(number);
+            }
+        }
+        seen.sort_unstable();
+        assert_eq!(seen, (0..indices).collect::<Vec<_>>());
+    }
 }

@@ -38,14 +38,15 @@ fn item_of(species: u16, form: u8) -> u16 {
     }
 }
 
-/// Every species and form, the ones of a battle too, in the order of the list of the Species page.
+/// Every species and form, the ones of a battle too, in the order of the list of the Species page. A form that looks like another one and
+/// is not offered any more is left out.
 pub fn entries(game: &GameData) -> Vec<(u16, u8)> {
     let mut all = Vec::new();
     for species in extras::species_ids() {
         let species = species as u16;
         for form in 0..game.form_count(species).min(256) {
             let form = form as u8;
-            if game.species(species, form).is_some() {
+            if game.species(species, form).is_some() && !extras::is_retired(usize::from(species), usize::from(form)) {
                 all.push((species, form));
             }
         }
@@ -83,9 +84,11 @@ pub fn every_pokemon(game: &mut GameData, trainer: &Trainer, origin: Origin) -> 
 }
 
 /// Replaces all the boxes of a save with the next Pokémon of a list. The places after the last one are empty.
-pub fn fill(save: &mut Save, list: &mut impl Iterator<Item = Pokemon>) -> usize {
+/// The boxes get the names "BOX 1", "BOX 2" and so on: `first` is the number that the PC shows for the first box of the save.
+pub fn fill(save: &mut Save, list: &mut impl Iterator<Item = Pokemon>, first: usize) -> usize {
     let mut added = 0;
     for number in 0..BOX_COUNT {
+        data::set_box_name(save, number, &format!("BOX {}", first + number));
         for slot in 0..BOX_SLOTS {
             let next = list.next();
             added += usize::from(next.is_some());

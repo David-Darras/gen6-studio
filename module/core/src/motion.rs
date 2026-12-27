@@ -127,6 +127,85 @@ impl Motion {
     }
 }
 
+/// What a curve of a motion moves.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Part {
+    /// The two numbers for the whole model.
+    Model,
+    Translation,
+    Rotation,
+    Scale,
+}
+
+/// The keys of a curve: the frames of the keys between the first frame and the last one, then the value and the slope at the first frame,
+/// at each key and at the last frame.
+pub type Keys = (Vec<usize>, Vec<(f64, f64)>);
+
+impl Motion {
+    /// The same motion with other keys. `fit` gets the values of a curve with slopes at each frame, and gives its keys. A curve that does
+    /// not get less keys stays as it is.
+    pub fn refitted(&self, fit: &dyn Fn(Part, &[f64]) -> Keys) -> Motion {
+        // A part of a joint that keeps the pose of rest has one curve, else it has three.
+        let mut parts = vec![Part::Model; 2];
+        'joints: loop {
+            for part in [Part::Translation, Part::Rotation, Part::Scale] {
+                let Some(curve) = self.curves.get(parts.len()) else { break 'joints };
+                parts.extend(std::iter::repeat(part).take(if curve.kind == 1 { 1 } else { 3 }));
+            }
+        }
+        let count = f32::from(self.frames);
+        let curves = self.curves.iter().zip(parts).map(|(curve, part)| {
+            if curve.kind != 7 {
+                return curve.clone();
+            }
+            let column: Vec<f64> = (0..=self.frames).map(|frame| f64::from(curve.value(f32::from(frame), count))).collect();
+            let (frames, values) = fit(part, &column);
+            if frames.len() >= curve.frames.len() {
+                return curve.clone();
+            }
+            Curve { kind: 7, frames: frames.into_iter().map(|frame| frame as u16).collect(), values: values.into_iter().flat_map(|(value, slope)| [value as f32, slope as f32]).collect() }
+        });
+        Motion { frames: self.frames, curves: curves.collect(), channels: self.channels.clone() }
+    }
+
+    /// The bytes of the motion, as a motion pack holds them.
+    pub fn bytes(&self) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&(self.curves.len() as u16).to_le_bytes());
+        out.extend_from_slice(&self.frames.to_le_bytes());
+        for group in self.curves.chunks(8) {
+            let word = group.iter().enumerate().fold(0u32, |word, (i, curve)| word | u32::from(curve.kind) << (3 * i));
+            out.extend_from_slice(&word.to_le_bytes()[..3]);
+        }
+        let wide = self.frames > 255;
+        // The numbers of a long motion have 2 bytes, at an even place.
+        let align = |out: &mut Vec<u8>| {
+            if wide && out.len() % 2 != 0 {
+                out.push(0);
+            }
+        };
+        let number = |out: &mut Vec<u8>, value: u16| {
+            align(out);
+            out.extend_from_slice(&value.to_le_bytes()[..if wide { 2 } else { 1 }]);
+        };
+        align(&mut out);
+        for channel in &self.channels {
+            number(&mut out, channel.values.len() as u16);
+            channel.frames.iter().for_each(|&frame| number(&mut out, frame));
+            out.extend_from_slice(&channel.values);
+        }
+        for curve in self.curves.iter().filter(|curve| curve.kind >= 6) {
+            number(&mut out, curve.frames.len() as u16);
+            curve.frames.iter().for_each(|&frame| number(&mut out, frame));
+        }
+        while out.len() % 4 != 0 {
+            out.push(0);
+        }
+        self.curves.iter().flat_map(|curve| &curve.values).for_each(|value| out.extend_from_slice(&value.to_le_bytes()));
+        out
+    }
+}
+
 /// All the motions of a part, with the rest pose.
 #[derive(Clone, Debug, PartialEq)]
 pub struct MotionPack {

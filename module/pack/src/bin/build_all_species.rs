@@ -19,6 +19,8 @@
 //!
 //! `build_all_species <dump of Alpha Sapphire> <romfs "a" folder of Ultra Moon> <out pack> <pack>...`
 //!
+//! `build_all_species <dump> <romfs> <out pack> only=<models> <pack>` makes some models of one pack again (see `change_models`).
+//!
 //! The pictures of the Pokédex of the new models are made after, with `make_pictures`.
 
 use gen6_core::{game::Game, Clim, Dump, Garc};
@@ -194,7 +196,8 @@ fn icon_png(data: &[u8]) -> Result<Vec<u8>, String> {
 /// The number in Ultra Moon of a form that its name tells, when its data in the pack is not reliable or its stats changed.
 fn named_form(species: usize, name: &str) -> Option<usize> {
     match name {
-        "Galarian" if species == 52 || species == 555 => Some(2),
+        // The form 1 is the Alolan Meowth, the Zen Darmanitan and the Mega Slowbro.
+        "Galarian" if matches!(species, 52 | 80 | 555) => Some(2),
         "Galarian Zen" => Some(3),
         "Galarian" | "Crowned" => Some(1),
         _ => None,
@@ -323,6 +326,7 @@ fn add_missing(pack: &mut Pack, source: &Source, names: &[Vec<String>]) -> Resul
                 gender: female.then_some(Gender::Female),
                 moves: Vec::new(),
                 games: None,
+                retired: false,
             });
         }
     }
@@ -394,6 +398,7 @@ fn add_forms(pack: &mut Pack, source: &Source, game: &Garc, names: &[Vec<String>
                 gender: None,
                 moves: Vec::new(),
                 games: None,
+                retired: false,
             });
             added.push(title);
         }
@@ -520,9 +525,98 @@ fn plain(name: &str) -> String {
     cry_key(name)
 }
 
+/// The templates of Alpha Sapphire, and the 8 files of the model that lends its motions.
+fn game_templates(dump: &Dump) -> Result<(convert::Templates, Vec<Vec<u8>>), String> {
+    let archive = Garc::open(&dump.archive(8))?;
+    let list = read(&archive, 0)?;
+    let of = |species: usize| -> Result<Vec<Vec<u8>>, String> {
+        let model = usize::from(u16::from_le_bytes([list[4 * species - 4], list[4 * species - 3]]));
+        (0..8).map(|k| read(&archive, Game::model_file(model) + k)).collect()
+    };
+    let pool = convert::POOL.iter().map(|&s| Ok(of(s as usize)?.remove(0))).collect::<Result<Vec<Vec<u8>>, String>>()?;
+    let pikachu = of(25)?;
+    Ok((convert::Templates::open(&pikachu[0], &pool, &pikachu[5], &pikachu[6])?, pikachu))
+}
+
+/// What every model of the pack gets before it is written: a short entrance, textures that fit a battle, points for the camera.
+fn finish(name: &str, files: &mut [Vec<u8>]) -> Result<(), String> {
+    // The file 5 holds the battle motions. A model with no first entrance stays in its idle motion in the air.
+    files[5] = gen6_modelport::motion::short_entrance(&files[5]).map_err(|e| format!("{name}: {e}"))?;
+    // The files 2 to 4 hold textures. A model that is kept from a pack can have compressed ones, and a model can have
+    // color textures that are too big for a battle (the files 2 and 3).
+    let colour = gen6_modelport::texture::colour_textures(&files[0]).map_err(|e| format!("{name}: {e}"))?;
+    for (place, file) in files.iter_mut().enumerate().take(5).skip(2) {
+        let colour: &[String] = if place < 4 { &colour } else { &[] };
+        if let Some(made) = gen6_modelport::texture::refit(file, colour).map_err(|e| format!("{name}: {e}"))? {
+            *file = made;
+        }
+    }
+    // A model that is kept from a pack can have no point for the camera, which then looks into the ground.
+    add_points(files).map_err(|e| format!("{name}: {e}"))
+}
+
+/// Makes some models of a pack again and leaves everything else as it is. `names` has the names of the models, with commas: a name alone
+/// is converted from Ultra Moon again, `<name>=<folder>` takes the 8 files `0.pc` to `7.pc` of the folder, and `-<name>` retires the form
+/// that has the model (see `PackForm::retired`). A species that borrows a model of the game gets its own. `packs` is one pack.
+fn change_models(dump: &str, romfs: &str, out: &str, names: &str, packs: &[String]) -> Result<(), String> {
+    let [file] = packs else { return Err("Give one pack.".into()) };
+    let mut pack = Pack::open(Path::new(file))?;
+    let old = pack.clone();
+    let dump = Dump::open(dump)?;
+    Game::set_current(dump.game());
+    let root = std::path::PathBuf::from(romfs);
+    let models = open(&root, MODELS)?;
+    let table = gen7::Table::parse(&read(&models, 0)?, models.file_count())?;
+    let source = Source { personal: open(&root, PERSONAL)?, table, models, root: root.clone() };
+    let english = lines(&read(&open(&root, "0/3/2")?, NAME_FILE)?);
+    let numbers: HashMap<String, usize> = english.iter().enumerate().map(|(i, n)| (plain(n), i)).collect();
+    let number_of = |species: &Ref| match species {
+        Ref::Game(number) => Some(usize::from(*number)),
+        Ref::Key(name) => numbers.get(&plain(name)).copied(),
+    };
+    println!("repaired data: {}", repair_forms(&mut pack, &source, &number_of)?.join(", "));
+    let (templates, pikachu) = game_templates(&dump)?;
+    let borrowed = gen7_model::Borrowed { battle: &pikachu[5], amie: &pikachu[6] };
+    let mut made: HashMap<String, Vec<Vec<u8>>> = HashMap::new();
+    for entry in names.split(',') {
+        let has_model = |form: &PackForm, name: &str| matches!(&form.model, Some(ModelRef::File { file }) if file == name);
+        if let Some(name) = entry.strip_prefix('-') {
+            pack.forms.iter_mut().find(|f| has_model(f, name)).ok_or_else(|| format!("No form has the model {name}."))?.retired = true;
+            continue;
+        }
+        let (name, folder) = entry.split_once('=').map_or((entry, None), |(name, folder)| (name, Some(folder)));
+        let files = if let Some(folder) = folder {
+            (0..8).map(|k| std::fs::read(Path::new(folder).join(format!("{k}.pc"))).map_err(|e| format!("{folder}: {e}"))).collect::<Result<Vec<_>, String>>()?
+        } else if let Some(species) = pack.species.iter_mut().find(|s| s.name == name) {
+            species.model = ModelRef::File { file: name.to_string() };
+            source.convert(*numbers.get(&plain(name)).ok_or_else(|| format!("Ultra Moon has no species {name}."))?, 0, &templates, &borrowed)?
+        } else {
+            let form = pack.forms.iter().find(|f| has_model(f, name)).ok_or_else(|| format!("The pack has no model {name}."))?;
+            let number = number_of(&form.species).ok_or_else(|| format!("Ultra Moon has no species for {name}."))?;
+            source.convert(number, named_form(number, &form.name).unwrap_or(usize::from(form.form)), &templates, &borrowed)?
+        };
+        let mut files = files;
+        finish(name, &mut files)?;
+        println!("{name}: {:?}", files.iter().map(Vec::len).collect::<Vec<_>>());
+        made.insert(name.to_string(), files);
+    }
+    for file in &old.files {
+        pack.file_data.insert(file.file.clone(), old.read_file(&file.file)?);
+    }
+    let mut kept = old.models();
+    pack.save_with_models(Path::new(out), &mut |name| made.get(name).cloned().map_or_else(|| kept(name), Ok))?;
+    println!("changed {} models", made.len());
+    Ok(())
+}
+
 fn main() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let [dump, romfs, out, packs @ ..] = args.as_slice() else { return Err("Give the dump, the folder of Ultra Moon, the out pack and the packs.".into()) };
+    if let [change, packs @ ..] = packs {
+        if let Some(names) = change.strip_prefix("only=") {
+            return change_models(dump, romfs, out, names, packs);
+        }
+    }
     let game_root = dump.clone();
     let dump = Dump::open(dump)?;
     Game::set_current(dump.game());
@@ -582,16 +676,7 @@ fn main() -> Result<(), String> {
     println!("repaired the data of {} forms: {}", repaired.len(), repaired.join(", "));
     println!("gave their type to {} forms of Silvally", repair_silvally(&mut pack, &source, &number_of)?);
     println!("completed: {}", complete_species(&mut pack, &source, &names, &numbers)?.join(", "));
-    // The templates of Alpha Sapphire.
-    let archive = Garc::open(&dump.archive(8))?;
-    let list = read(&archive, 0)?;
-    let of = |species: usize| -> Result<Vec<Vec<u8>>, String> {
-        let model = usize::from(u16::from_le_bytes([list[4 * species - 4], list[4 * species - 3]]));
-        (0..8).map(|k| read(&archive, Game::model_file(model) + k)).collect()
-    };
-    let pool = convert::POOL.iter().map(|&s| Ok(of(s as usize)?.remove(0))).collect::<Result<Vec<Vec<u8>>, String>>()?;
-    let pikachu = of(25)?;
-    let templates = convert::Templates::open(&pikachu[0], &pool, &pikachu[5], &pikachu[6])?;
+    let (templates, pikachu) = game_templates(&dump)?;
     let borrowed = gen7_model::Borrowed { battle: &pikachu[5], amie: &pikachu[6] };
 
     let game_data = open(Path::new(&game_root), GAME_PERSONAL)?;
@@ -623,6 +708,10 @@ fn main() -> Result<(), String> {
             // The forms of Ultra Moon with the same stats and types as the form of the pack.
             let same: Vec<usize> = (1..count).filter(|&k| source.personal_of(number, k).is_ok_and(|p| p[..8] == data[..8])).collect();
             let own = usize::from(form.form);
+            // Ultra Moon has no Gigantamax form: the form with the same stats is another one.
+            if form.name.starts_with("Gigantamax") {
+                return None;
+            }
             // The forms of Silvally differ by their type only, so their number tells which is which.
             let named = if number == SILVALLY { Some(own) } else { named_form(number, &form.name) }.filter(|&k| k < count);
             let chosen = named.or(if same.contains(&own) { Some(own) } else if same.len() == 1 { Some(same[0]) } else { None })?;
@@ -655,19 +744,7 @@ fn main() -> Result<(), String> {
             }),
             None => previous(name),
         }?;
-        // The file 5 holds the battle motions. A model with no first entrance stays in its idle motion in the air.
-        files[5] = gen6_modelport::motion::short_entrance(&files[5]).map_err(|e| format!("{name}: {e}"))?;
-        // The files 2 to 4 hold textures. A model that is kept from a pack can have compressed ones, and a model can have
-        // color textures that are too big for a battle (the files 2 and 3).
-        let colour = gen6_modelport::texture::colour_textures(&files[0]).map_err(|e| format!("{name}: {e}"))?;
-        for (place, file) in files.iter_mut().enumerate().take(5).skip(2) {
-            let colour: &[String] = if place < 4 { &colour } else { &[] };
-            if let Some(made) = gen6_modelport::texture::refit(file, colour).map_err(|e| format!("{name}: {e}"))? {
-                *file = made;
-            }
-        }
-        // A model that is kept from a pack can have no point for the camera, which then looks into the ground.
-        add_points(&mut files).map_err(|e| format!("{name}: {e}"))?;
+        finish(name, &mut files)?;
         // Meltan and Melmetal are made of liquid metal: their gray paint becomes reflections.
         if let Some(metals) = liquid_metal(name) {
             gen6_modelport::chrome::apply(&mut files, metals).map_err(|e| format!("{name}: {e}"))?;

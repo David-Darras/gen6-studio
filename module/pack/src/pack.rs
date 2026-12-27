@@ -198,6 +198,10 @@ pub struct PackForm {
     /// The games that get the form, when the other games have it already (see [`Pack::for_this_game`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub games: Option<PackGames>,
+    /// True for a form that is not offered any more, because it looks like another form of the species. It keeps its number, its data and
+    /// its model: a Pokémon of a save can have it, and the game finds the forms after it by their place.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub retired: bool,
 }
 
 /// A model that replaces one of the models of a species of the game: the slot `slot` of its list of models (0 is the normal model).

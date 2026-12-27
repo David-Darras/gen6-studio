@@ -61,25 +61,39 @@ pub const MODELS_PER_CARRIER: usize = 254;
 pub const MAX_MODELS: usize = MODELS_PER_CARRIER * CARRIERS.len();
 /// The archive of the models of the Pokémon.
 pub const MODEL_ARCHIVE: usize = 8;
+/// The most bytes that a screen loads for a model of X and Y: the models of the game stay under it. A model of a pack that goes over it
+/// gets lighter motions, because the PC of the game keeps only 0x310000 bytes for a model and freezes when it needs more.
+const LARGEST_MODEL: usize = 2_800_000;
+/// The places of the textures (the normal colors, then the shiny ones) among the 8 files of a model.
+const TEXTURE_FILES: std::ops::RangeInclusive<usize> = 2..=3;
 /// The place of the battle motions among the 8 files of a model.
 const BATTLE_MOTION_FILE: usize = 5;
+/// The place of the Pokémon-Amie motions among the 8 files of a model.
+const AMIE_MOTION_FILE: usize = 6;
 /// The list of the models (the file 0 of the archive) has 722 entries of 4 bytes for the species (first slot u16, number of
 /// slots u8, flags u8), then 2 bytes for each slot (flags u8, `sub_from` u8). A slot that has no entry reads what follows
 /// the list in memory, so every new slot needs its entry.
 const SPECIES_ENTRIES: usize = 722;
 
 /// A model file of a pack as the engine of the game reads it: the first file of a model (the model and its shadow) gets the fields that
-/// the models of the game have (see `gen6_core::model::normalize_for_engine`). The other files stay as they are.
+/// the models of the game have (see `gen6_core::model::normalize_for_engine`) and the repairs of its looks. The files of the motions have each motion one time, so that
+/// a model fits in the memory of the PC of the game. The other files stay as they are.
 fn engine_ready(file: usize, bytes: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    if file == BATTLE_MOTION_FILE || file == AMIE_MOTION_FILE {
+        return gen6_modelport::motion::share_motions(bytes).map_or(std::borrow::Cow::Borrowed(bytes), std::borrow::Cow::Owned);
+    }
     if file != 0 {
         return std::borrow::Cow::Borrowed(bytes);
     }
-    match gen6_core::model::normalize_pack_for_engine(bytes) {
+    let ready = match gen6_core::model::normalize_pack_for_engine(bytes) {
         Ok(Some(changed)) => std::borrow::Cow::Owned(changed),
         _ => std::borrow::Cow::Borrowed(bytes),
+    };
+    match gen6_modelport::repair::looks(&ready) {
+        Ok(Some(changed)) => std::borrow::Cow::Owned(changed),
+        _ => ready,
     }
 }
-
 
 /// What the conversion of a model to the form of X and Y takes from the game: the models that lend their materials, the shadow
 /// model and the motion packs. The species is Pikachu.
@@ -186,6 +200,11 @@ fn in_parallel<T: Sync, R: Send, State: Default>(items: &[T], work: impl Fn(&mut
     Ok(all.into_iter().map(|(_, result)| result).collect())
 }
 
+/// The first files of the models that have a second model for the screens that are not a battle: the count, then the numbers.
+const MENU_LIST: &str = "menu.bin";
+/// The species and the slot of Mega Gengar.
+const MEGA_GENGAR: (usize, usize) = (94, 1);
+
 /// The files of the models in the folder of the SD card, while [`Library::write_models`] writes them. A file that has the right bytes
 /// already is not written again: most of the models stay the same when the user adds one pack.
 struct ModelFolder {
@@ -230,7 +249,27 @@ impl ModelFolder {
                 }
             }
         }
-        for_game(readers.open(pack)?.read(name)?, older, name)?.iter().enumerate().try_for_each(|(file, bytes)| self.write(first + file, &engine_ready(file, bytes)))
+        let files = for_game(readers.open(pack)?.read(name)?, older, name)?;
+        let mut files: Vec<_> = files.iter().enumerate().map(|(file, bytes)| engine_ready(file, bytes)).collect();
+        // A screen loads the model, the face, the textures (normal or shiny), the settings and one file of motions.
+        let size = |file: usize| files.get(file).map_or(0, |bytes| bytes.len());
+        let room = LARGEST_MODEL.saturating_sub(size(0) + size(1) + size(2).max(size(3)) + size(7));
+        for file in [BATTLE_MOTION_FILE, AMIE_MOTION_FILE] {
+            if let Some(lighter) = files.get(file).and_then(|bytes| gen6_modelport::motion::lighten_motions(bytes, room)) {
+                files[file] = std::borrow::Cow::Owned(lighter);
+            }
+        }
+        // The motions are not enough for a model with very big textures: these get smaller. Only X and Y have this limit.
+        if older.is_some() {
+            let size = |file: usize| files.get(file).map_or(0, |bytes| bytes.len());
+            let room = LARGEST_MODEL.saturating_sub(size(0) + size(1) + size(BATTLE_MOTION_FILE).max(size(AMIE_MOTION_FILE)) + size(7));
+            for file in TEXTURE_FILES {
+                if let Some(lighter) = files.get(file).and_then(|bytes| gen6_modelport::texture::lighten_textures(bytes, room).ok()?) {
+                    files[file] = std::borrow::Cow::Owned(lighter);
+                }
+            }
+        }
+        files.iter().enumerate().try_for_each(|(file, bytes)| self.write(first + file, bytes))
     }
 
     /// How the models of this write were made. A model that has choices of the user is not in it: it is made again each time.
@@ -261,6 +300,24 @@ impl ModelFolder {
         Ok(())
     }
 
+    /// Writes the second model of Mega Gengar, for the screens that are not a battle, and gives the number of its first file: beside
+    /// `<file>.pc`, the file `<file>.menu.pc` has the same size. `list` is the list of the models. Only X and Y need it.
+    fn write_menu_models(&self, list: &[u8]) -> Result<Vec<u32>, String> {
+        let (species, slot) = MEGA_GENGAR;
+        // Each species has the number of its first slot (2 bytes), the number of its slots and the flags.
+        let Some(&[low, high, count, _]) = list.get((species - 1) * 4..species * 4) else { return Ok(Vec::new()) };
+        if !gen6_core::game::Game::current().is_x_y() || usize::from(count) <= slot {
+            return Ok(Vec::new());
+        }
+        let first = gen6_core::game::Game::model_file(usize::from(u16::from_le_bytes([low, high])) + slot);
+        let (Some(model), Some(normal), Some(shiny), Some(motions)) = (self.read(first), self.read(first + 2), self.read(first + 3), self.read(first + BATTLE_MOTION_FILE)) else { return Ok(Vec::new()) };
+        let Some(made) = gen6_modelport::glow::for_menus(&model, &[&normal, &shiny], &motions)? else { return Ok(Vec::new()) };
+        for (file, bytes) in [0, 2, 3].into_iter().zip(&made) {
+            self.put(&format!("{}.menu.pc", first + file), &(bytes.len() as u32).to_le_bytes(), bytes)?;
+        }
+        Ok(vec![first as u32])
+    }
+
     /// Keeps the bytes that a file has without the choices of the user.
     fn write_copy(&mut self, id: usize, bytes: &[u8]) -> Result<(), String> {
         self.copies.insert(id as u32);
@@ -274,7 +331,7 @@ impl ModelFolder {
     }
 
     /// Removes the files of the earlier writes, then writes the list of the models (`0.raw`) and the list of the files.
-    fn close(self, raw: &[u8]) -> Result<(), String> {
+    fn close(self, raw: &[u8], menus: &[u32]) -> Result<(), String> {
         let marks = serde_json::to_vec(&self.marks()).map_err(|e| format!("{MARKS_FILE}: {e}"))?;
         let sizes = self.sizes.lock().map_err(|_| "The list of the model files is lost.".to_string())?;
         for entry in std::fs::read_dir(&self.folder).map_err(|e| format!("{}: {e}", self.folder.display()))?.flatten() {
@@ -282,7 +339,8 @@ impl ModelFolder {
             let is_kept = match name.split_once('.') {
                 Some((id, "pc")) => id.parse().is_ok_and(|id| sizes.contains_key(&id)),
                 Some((id, "base")) => id.parse().is_ok_and(|id| self.copies.contains(&id)),
-                _ => name == "0.raw",
+                Some((id, "menu.pc")) => menus.iter().any(|first| [0, 2, 3].iter().any(|file| id.parse() == Ok(first + file))),
+                _ => name == "0.raw" || name == MENU_LIST,
             };
             if !is_kept && entry.file_type().is_ok_and(|kind| kind.is_file()) {
                 std::fs::remove_file(entry.path()).map_err(|e| format!("{}: {e}", entry.path().display()))?;
@@ -294,6 +352,8 @@ impl ModelFolder {
             list.extend_from_slice(&size.to_le_bytes());
         }
         self.put("0.raw", &[], raw)?;
+        let menus: Vec<u8> = std::iter::once(menus.len() as u32).chain(menus.iter().copied()).flat_map(u32::to_le_bytes).collect();
+        self.put(MENU_LIST, &[], &menus)?;
         self.put("index.bin", &[], &list)?;
         self.put(MARKS_FILE, &[], &marks)?;
         gen6_core::write_whole(self.folder.join(COPIES_MARK), []).map_err(|e| format!("{COPIES_MARK}: {e}"))
@@ -951,7 +1011,7 @@ impl Library {
         if pack.forms.iter().any(|f| f.species == species && f.form == form) {
             return Err(format!("The form {form} is already one of your forms."));
         }
-        pack.forms.push(PackForm { species, form, name: name.trim().to_string(), model: None, female_model: None, data: crate::pack::to_hex(data), mega: Some(mega), gender: None, moves: Vec::new(), games: None });
+        pack.forms.push(PackForm { species, form, name: name.trim().to_string(), model: None, female_model: None, data: crate::pack::to_hex(data), mega: Some(mega), gender: None, moves: Vec::new(), games: None, retired: false });
         self.store_user_pack(sd, old.as_ref(), pack, None)
     }
 
@@ -968,6 +1028,12 @@ impl Library {
             made.gender = Some(gender);
         }
         self.store_user_pack(sd, Some(&old), pack, None)
+    }
+
+    /// The forms of the active packs that are not offered any more (see [`PackForm::retired`]): `(species, form)`.
+    pub fn retired_forms(&self) -> Vec<(u16, u16)> {
+        let packs = self.packs.iter().filter(|pack| self.is_active(&pack.id));
+        packs.flat_map(|pack| &pack.forms).filter(|form| form.retired).filter_map(|form| Some((self.resolve(&form.species)?, form.form))).collect()
     }
 
     /// The gender of the forms of the active packs that are bound to one: `(species, form, gender)`.
@@ -1439,7 +1505,8 @@ impl Library {
         list.extend_from_slice(&slot_entries);
         let mut raw = (list.len() as u32).to_le_bytes().to_vec();
         raw.extend_from_slice(&list);
-        files.close(&raw)?;
+        let menus = files.write_menu_models(&list)?;
+        files.close(&raw, &menus)?;
         Ok(written)
     }
 
@@ -2068,7 +2135,7 @@ mod files_test {
             let is_known = files.old.models.contains_key(&9);
             files.write_model(9, pack, "Alpha", &mut Readers::default(), None).unwrap();
             assert_eq!(files.sizes.lock().unwrap().len(), MODEL_FILES);
-            files.close(b"list").unwrap();
+            files.close(b"list", &[]).unwrap();
             (is_known, size_and_date(&models.join("9.pc")) != before)
         };
         let content = || std::fs::read(models.join("9.pc")).unwrap()[4..].to_vec();

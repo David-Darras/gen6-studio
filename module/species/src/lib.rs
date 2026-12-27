@@ -527,7 +527,8 @@ fn read_list_entries(garc: Option<&Garc>, session: &Session) -> Vec<ListEntry> {
     let changed = modified_species(garc, session);
     let mut entries = Vec::new();
     for species in extras::species_ids() {
-        for form in 0..form_count_of(garc, species) {
+        // A form that looks like another one and is not offered any more has no row.
+        for form in (0..form_count_of(garc, species)).filter(|&form| !extras::is_retired(species, form)) {
             let on_card = session.sd.as_ref().and_then(|sd| sd.read(&sd_path(species, form))).and_then(|b| SpeciesData::from_bytes(&b).ok());
             let data = on_card.or_else(|| garc.and_then(|g| game_data(g, species, form))).or_else(|| extras::data(species, form));
             let row = match data {

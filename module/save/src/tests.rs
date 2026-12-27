@@ -557,7 +557,7 @@ fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     let missing: Vec<(usize, usize)> = gen6_species_base::extras::species_ids()
         .into_iter()
         .flat_map(|species| (0..game.form_count(species as u16)).map(move |form| (species, form)))
-        .filter(|&(species, form)| !entries.contains(&(species as u16, form as u8)))
+        .filter(|&(species, form)| !entries.contains(&(species as u16, form as u8)) && !gen6_species_base::extras::is_retired(species, form))
         .collect();
     assert!(missing.is_empty(), "{missing:?}");
     for wanted in ["Venusaur-Mega", "Charizard-Mega-X", "Charizard-Mega-Y", "Aegislash-Blade"] {
@@ -570,7 +570,8 @@ fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     println!("{count} Pokémon: {}", names.join(", "));
     let count = count.min(crate::data::BOX_COUNT * crate::data::BOX_SLOTS);
     crate::data::set_boxed(&mut save, 30, 29, &list[0]);
-    assert_eq!(crate::all::fill(&mut save, &mut list.into_iter()), count);
+    assert_eq!(crate::all::fill(&mut save, &mut list.into_iter(), 1), count);
+    assert_eq!((crate::data::box_name(&save, 0), crate::data::box_name(&save, 30)), ("BOX 1".to_string(), "BOX 31".to_string()));
     assert_eq!(crate::data::boxed(&save, 30, 29).is_empty(), count < crate::data::BOX_COUNT * crate::data::BOX_SLOTS, "the boxes are replaced");
     let first = crate::data::boxed(&save, 0, 0);
     assert_eq!((first.species(), first.form(), first.is_shiny(), first.item()), (1, 0, false, 0));
@@ -581,9 +582,12 @@ fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     let _ = std::fs::remove_dir_all(&folder);
     assert_eq!(crate::bank::current(&folder), 1);
     assert!(crate::data::boxed(&crate::bank::read(&folder, 2, &save).unwrap(), 0, 0).is_empty());
-    crate::bank::write(&folder, 2, &save).unwrap();
+    let mut next = save.clone();
+    crate::all::fill(&mut next, &mut std::iter::once(first.clone()), 32);
+    crate::bank::write(&folder, 2, &next).unwrap();
     let back = crate::bank::read(&folder, 2, &empty_save()).unwrap();
     assert_eq!(crate::data::boxed(&back, 0, 0).data, first.data);
+    assert_eq!((crate::data::box_name(&back, 0), crate::data::box_name(&back, 30)), ("BOX 32".to_string(), "BOX 62".to_string()));
     std::fs::remove_dir_all(&folder).unwrap();
 }
 

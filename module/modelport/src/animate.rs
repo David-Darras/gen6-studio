@@ -339,11 +339,15 @@ fn hermite(a: usize, b: usize, f: usize, va: f64, vb: f64, sa: f64, sb: f64) -> 
 /// The frames that are worth a key, and the values and slopes of the curve at the first frame, at each key and at the last frame.
 ///
 /// A key is added where the curve between the keys would be farther from the sampled values than the tolerance.
-fn reduce_keys(column: &[f64]) -> (Vec<usize>, Vec<(f64, f64)>) {
+fn reduce_keys(column: &[f64]) -> gen6_core::motion::Keys {
+    let (low, high) = column.iter().fold((f64::MAX, f64::MIN), |(l, h), &v| (l.min(v), h.max(v)));
+    reduce_keys_with(column, f64::max(KEY_FLOOR, KEY_TOLERANCE * (high - low)))
+}
+
+/// The same with the tolerance of the caller, in the unit of the values.
+pub(crate) fn reduce_keys_with(column: &[f64], tolerance: f64) -> gen6_core::motion::Keys {
     let n = column.len() - 1;
     let slopes = slopes_of(column);
-    let (low, high) = column.iter().fold((f64::MAX, f64::MIN), |(l, h), &v| (l.min(v), h.max(v)));
-    let tolerance = f64::max(KEY_FLOOR, KEY_TOLERANCE * (high - low));
     let (mut keys, mut a) = (Vec::new(), 0);
     while a < n {
         let mut b = n;

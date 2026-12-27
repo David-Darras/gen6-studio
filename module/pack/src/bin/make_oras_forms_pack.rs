@@ -58,7 +58,7 @@ const fn mega(number: u16, name: &'static str, forms: &'static [(&'static str, u
 const SPECIES: &[Species] = &[
     mega(15, "Beedrill", &[("Mega", 19)]),
     mega(18, "Pidgeot", &[("Mega", 23)]),
-    Species { number: 25, name: "Pikachu", forms: &[("Rock Star", 39), ("Belle", 38), ("Pop Star", 35), ("Ph.D.", 33), ("Libre", 31), ("Cosplay", 34)], mega: false },
+    Species { number: 25, name: "Pikachu", forms: &[("Rock Star", 39), ("Belle", 31), ("Pop Star", 35), ("Ph.D.", 33), ("Libre", 38), ("Cosplay", 34)], mega: false },
     mega(80, "Slowbro", &[("Mega", 101)]),
     mega(208, "Steelix", &[("Mega", 290)]),
     mega(254, "Sceptile", &[("Mega", 344)]),
@@ -200,6 +200,7 @@ fn main() -> Result<(), String> {
                 gender: None,
                 moves: Vec::new(),
                 games: None,
+                retired: false,
             });
             let name = format!("{}-{form}", species.number);
             pack.icon_files.insert(name.clone(), icon(&icons, icon_file)?);

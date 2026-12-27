@@ -327,6 +327,35 @@ pub fn refit(file: &[u8], colour: &[String]) -> Result<Option<Vec<u8>>, String> 
     }))
 }
 
+/// A file of textures of a Pokémon model that has `most` bytes at most: its biggest textures lose half of their pixels until the file
+/// fits. Gives `None` when the file fits already, or when no texture can be smaller.
+pub fn lighten_textures(file: &[u8], most: usize) -> Result<Option<Vec<u8>>, String> {
+    if file.len() <= most || file.first() != Some(&b'P') {
+        return Ok(None);
+    }
+    let mut files = Vec::new();
+    for entry in crate::pc::entries(file)? {
+        let places = if entry.starts_with(b"BCH") { gen6_core::model::texture_places(entry)? } else { Vec::new() };
+        files.push((entry, places.into_iter().map(|(name, start, size, width, height, format)| Texture { name, width, height, format, mips: 1, pixels: entry[start..start + size].to_vec() }).collect::<Vec<_>>()));
+    }
+    let mut over = (file.len() - most) as isize;
+    let mut changed = vec![false; files.len()];
+    while over > 0 {
+        let biggest = files.iter().enumerate().flat_map(|(k, (_, textures))| textures.iter().enumerate().map(move |(i, t)| (t.pixels.len(), k, i, t))).filter(|t| resizable(t.3, MIN_TEXTURE_DIM / 2)).max_by_key(|t| t.0);
+        let Some((size, k, i, _)) = biggest else { break };
+        shrink(&mut files[k].1[i]);
+        changed[k] = true;
+        over -= size as isize - files[k].1[i].pixels.len() as isize;
+    }
+    if !changed.contains(&true) {
+        return Ok(None);
+    }
+    let entries: Vec<Vec<u8>> = files.iter().zip(&changed).map(|((entry, textures), &changed)| if changed { write_texture_bch_as_it_is(textures, entry[4] < 0x21) } else { entry.to_vec() }).collect();
+    let mut pack = crate::pc::pack(&entries);
+    pack[..2].copy_from_slice(&file[..2]);
+    Ok(Some(pack))
+}
+
 #[cfg(test)]
 mod test {
     use super::*;

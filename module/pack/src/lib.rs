@@ -104,6 +104,21 @@ mod test {
         let _ = std::fs::remove_dir_all(&folder);
     }
 
+    /// A form that is not offered any more keeps its place in the table, and the library says so. The pack file keeps the choice.
+    #[test]
+    fn a_retired_form_keeps_its_place() {
+        let mut p = Pack { id: "forms".into(), name: "forms".into(), version: "1".into(), ..Pack::default() };
+        for form in 1..=2 {
+            p.forms.push(PackForm { species: Ref::Game(658), form, name: format!("Form {form}"), model: None, female_model: None, data: pack::to_hex(&[7; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: form == 1 });
+        }
+        let p = Pack::from_json(&p.to_json().unwrap()).unwrap();
+        let mut library = Library::default();
+        library.install(p).unwrap();
+        assert_eq!(library.retired_forms(), vec![(658, 1)]);
+        let forms: Vec<u16> = library.table().unwrap().forms.iter().map(|f| f.form).collect();
+        assert_eq!(forms, vec![1, 2]);
+    }
+
     /// The item icons of a pack replace files of the game in `item/icon`, with the list that the plugin reads, and leave with
     /// the pack. A file that the user changed in the Item page and that no pack replaces stays.
     #[test]
@@ -234,7 +249,7 @@ mod test {
     #[test]
     fn packs_that_need_other_packs_wait_for_them() {
         let mut forms = pack("forms", &[]);
-        forms.forms.push(PackForm { species: Ref::key("Beta"), form: 1, name: String::new(), model: None, female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None });
+        forms.forms.push(PackForm { species: Ref::key("Beta"), form: 1, name: String::new(), model: None, female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false });
         let mut library = Library::default();
         // The forms come first in the list but need Beta.
         let results = library.install_many(vec![forms, pack("one", &["Alpha", "Beta"]), pack("one", &["Alpha"])]);
@@ -253,7 +268,7 @@ mod test {
 
     /// A form of a species of the game with a model of the pack.
     fn game_form(species: u16, form: u16) -> PackForm {
-        PackForm { species: Ref::Game(species), form, name: String::new(), model: Some(ModelRef::File { file: format!("{species}#{form}") }), female_model: None, data: pack::to_hex(&[form as u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None }
+        PackForm { species: Ref::Game(species), form, name: String::new(), model: Some(ModelRef::File { file: format!("{species}#{form}") }), female_model: None, data: pack::to_hex(&[form as u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false }
     }
 
     #[test]
@@ -309,8 +324,8 @@ mod test {
         let mut library = Library::default();
         library.install(pack("one", &["Alpha", "Beta"])).unwrap();
         let mut forms = pack("forms", &[]);
-        forms.forms.push(PackForm { species: Ref::key("Beta"), form: 1, name: "Big".into(), model: None, female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None });
-        forms.forms.push(PackForm { species: Ref::Game(25), form: 2, name: String::new(), model: Some(ModelRef::Native { native: 25 }), female_model: None, data: pack::to_hex(&[6u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None });
+        forms.forms.push(PackForm { species: Ref::key("Beta"), form: 1, name: "Big".into(), model: None, female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false });
+        forms.forms.push(PackForm { species: Ref::Game(25), form: 2, name: String::new(), model: Some(ModelRef::Native { native: 25 }), female_model: None, data: pack::to_hex(&[6u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false });
         library.install(forms).unwrap();
         library.save(&sd).unwrap();
         let again = Library::open(&sd).unwrap();
@@ -429,9 +444,9 @@ mod test {
         let mut pack = pack("modeled", &["Alpha", "Beta"]);
         pack.species[0].model = ModelRef::File { file: "Alpha".into() };
         pack.species[1].model = ModelRef::File { file: "Beta".into() };
-        pack.forms.push(PackForm { species: Ref::key("Alpha"), form: 1, name: String::new(), model: Some(ModelRef::File { file: "Alpha".into() }), female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None });
+        pack.forms.push(PackForm { species: Ref::key("Alpha"), form: 1, name: String::new(), model: Some(ModelRef::File { file: "Alpha".into() }), female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false });
         // A form of a species of the game with a model of its own: Venusaur gets one more slot at the end of its list.
-        pack.forms.push(PackForm { species: Ref::Game(3), form: 2, name: String::new(), model: Some(ModelRef::File { file: "Gigantamax".into() }), female_model: None, data: pack::to_hex(&[4u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None });
+        pack.forms.push(PackForm { species: Ref::Game(3), form: 2, name: String::new(), model: Some(ModelRef::File { file: "Gigantamax".into() }), female_model: None, data: pack::to_hex(&[4u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false });
         let files_of = |name: &str| -> Vec<Vec<u8>> { (0..8u8).map(|n| vec![name.as_bytes()[0], n, 9, 9]).collect() };
         let file = sdmc.join("modeled.gen6pack");
         pack.save_with_models(&file, &mut |name| Ok(files_of(name))).unwrap();
@@ -688,7 +703,7 @@ mod test {
         let sd = SdCard::open(folder.to_str().unwrap()).unwrap();
         let files: Vec<Vec<u8>> = (0..8u8).map(|n| vec![b'F', n, 9, 9]).collect();
         let mut pack = pack("borrowed", &["Alpha"]);
-        pack.forms.push(PackForm { species: Ref::key("Alpha"), form: 1, name: String::new(), model: Some(ModelRef::Native { native: 25 }), female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None });
+        pack.forms.push(PackForm { species: Ref::key("Alpha"), form: 1, name: String::new(), model: Some(ModelRef::Native { native: 25 }), female_model: None, data: pack::to_hex(&[5u8; pack::DATA_SIZE]), mega: None, gender: None, moves: Vec::new(), games: None, retired: false });
         let file = folder.join("borrowed.gen6pack");
         pack.save(&file).unwrap();
         let mut library = Library::default();

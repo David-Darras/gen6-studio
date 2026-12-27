@@ -334,8 +334,13 @@ fn mesh(data: &[u8], at: usize) -> Result<Mesh, String> {
         draw.face.ib = bytes(data, q, ib)?.to_vec();
         q += ib;
     }
+    // The source can move a draw with more joints than the game.
+    let mut fitting = Vec::with_capacity(count);
+    for draw in draws {
+        fitting.extend(crate::geometry::split_draw(draw.face)?.into_iter().map(|face| Draw { material: draw.material.clone(), face }));
+    }
     let (low, high) = ([bounds[0], bounds[1], bounds[2]], [bounds[4], bounds[5], bounds[6]]);
-    Ok(Mesh { name, low, high, draws })
+    Ok(Mesh { name, low, high, draws: fitting })
 }
 
 /// The box of the vertices of the draws, for a mesh whose box is empty. The position is the first value of a vertex.

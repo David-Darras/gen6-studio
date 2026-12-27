@@ -39,12 +39,14 @@ struct State {
     names: Vec<(u16, u16, String)>,
     /// The forms of the packs that belong to one gender: the species, the form and the gender.
     genders: Vec<(u16, u16, gen6_pack::pack::Gender)>,
+    /// The forms of the packs that are not offered any more: the species and the form.
+    retired: Vec<(u16, u16)>,
     /// The bytes that the table was read from, to know when the file changed.
     bytes: Vec<u8>,
     checked: Option<Instant>,
 }
 
-static STATE: RwLock<State> = RwLock::new(State { table: Table { species: Vec::new(), forms: Vec::new() }, names: Vec::new(), genders: Vec::new(), bytes: Vec::new(), checked: None });
+static STATE: RwLock<State> = RwLock::new(State { table: Table { species: Vec::new(), forms: Vec::new() }, names: Vec::new(), genders: Vec::new(), retired: Vec::new(), bytes: Vec::new(), checked: None });
 
 static FORM_MOVES: RwLock<Vec<u8>> = RwLock::new(Vec::new());
 
@@ -75,7 +77,7 @@ pub fn refresh(sd: Option<&SdCard>) -> bool {
         return false;
     }
     state.table = if bytes.is_empty() { Table::default() } else { Table::from_bytes(&bytes).unwrap_or_default() };
-    (state.names, state.genders) = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| (library.form_names(), library.form_genders())).unwrap_or_default();
+    (state.names, state.genders, state.retired) = sd.and_then(|sd| gen6_pack::Library::open(sd).ok()).map(|library| (library.form_names(), library.form_genders(), library.retired_forms())).unwrap_or_default();
     state.bytes = bytes;
     true
 }
@@ -84,6 +86,11 @@ pub fn refresh(sd: Option<&SdCard>) -> bool {
 pub fn pack_form_name(species: usize, form: usize) -> Option<String> {
     let state = STATE.read().ok()?;
     state.names.iter().find(|(s, f, _)| *s as usize == species && *f as usize == form).map(|(_, _, name)| name.clone())
+}
+
+/// True for a form of a pack that the menus do not offer, because it looks like another form (see `PackForm::retired`).
+pub fn is_retired(species: usize, form: usize) -> bool {
+    STATE.read().is_ok_and(|state| state.retired.iter().any(|&(s, f)| (usize::from(s), usize::from(f)) == (species, form)))
 }
 
 /// The gender that a form of a pack belongs to, when it belongs to one (see `PackForm::gender`).

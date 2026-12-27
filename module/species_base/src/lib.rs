@@ -121,7 +121,7 @@ pub fn from_form_key(key: u16) -> (usize, usize) {
 pub fn species_form_menu(species: impl IntoIterator<Item = usize>) -> Vec<(u16, String)> {
     species
         .into_iter()
-        .flat_map(|number| (0..menu_form_count(number)).map(move |form| (form_key(number, form), format!("#{number:03} {}", species_form_name(number, form)))))
+        .flat_map(|number| (0..menu_form_count(number)).filter(move |&form| !extras::is_retired(number, form)).map(move |form| (form_key(number, form), format!("#{number:03} {}", species_form_name(number, form)))))
         .collect()
 }
 

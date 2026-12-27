@@ -219,6 +219,94 @@ pub fn short_entrance(file: &[u8]) -> Result<Vec<u8>, String> {
     Ok(crate::pc::pack(&files))
 }
 
+/// Makes the motions of a file of motions again with `change`, and writes the motions that are the same one time: their slots give the same
+/// place. Gives `None` when the file does not hold motions, or when it would not be smaller.
+fn rewrite(file: &[u8], change: impl Fn(usize, &[u8]) -> Option<Vec<u8>>) -> Option<Vec<u8>> {
+    let mut files: Vec<Vec<u8>> = crate::pc::entries(file).ok()?.into_iter().map(<[u8]>::to_vec).collect();
+    let pack = files.first_mut()?;
+    let word = |at: usize| pack.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+    let count = word(0).filter(|count| (2..=1024).contains(count))?;
+    let header = 4 + 4 * (count + 1);
+    let places = (0..count).map(|k| word(4 + 4 * k)).collect::<Option<Vec<_>>>()?;
+    let end = word(4 + 4 * count).filter(|&end| end <= pack.len())?;
+    let mut starts: Vec<usize> = places.iter().copied().filter(|&place| place != 0).collect();
+    starts.sort_unstable();
+    starts.dedup();
+    if starts.first().is_some_and(|&first| first < header) || starts.last().is_some_and(|&last| last >= end) {
+        return None;
+    }
+    let mut body: Vec<u8> = Vec::new();
+    let mut written: HashMap<Vec<u8>, usize> = HashMap::new();
+    let mut moved: HashMap<usize, usize> = HashMap::new();
+    for (k, &start) in starts.iter().enumerate() {
+        let entry = &pack[start..starts.get(k + 1).copied().unwrap_or(end)];
+        let slot = places.iter().position(|&place| place == start)?;
+        let entry = change(slot, entry).unwrap_or_else(|| entry.to_vec());
+        let place = match written.get(&entry) {
+            Some(&place) => place,
+            None => {
+                body.resize(body.len().next_multiple_of(4), 0);
+                let place = header + body.len();
+                body.extend_from_slice(&entry);
+                written.insert(entry, place);
+                place
+            }
+        };
+        moved.insert(start, place);
+    }
+    let mut made = (count as u32).to_le_bytes().to_vec();
+    for place in places.iter().map(|place| moved.get(place).copied().unwrap_or(0)).chain([header + body.len()]) {
+        made.extend_from_slice(&(place as u32).to_le_bytes());
+    }
+    made.extend_from_slice(&body);
+    if made.len() >= pack.len() {
+        return None;
+    }
+    *pack = made;
+    Some(crate::pc::pack(&files))
+}
+
+/// The file of the motions of a model with each motion one time. The converted models repeat many motions, and the PC of the game has only
+/// 3 MB for a model with its textures and its motions. Gives `None` when nothing repeats, or when the file does not hold motions.
+pub fn share_motions(file: &[u8]) -> Option<Vec<u8>> {
+    rewrite(file, |_, _| None)
+}
+
+/// How far a curve can go from its values when [`lighten_motions`] takes keys away: a part of the range of the curve.
+const LIGHTER_STEPS: [f64; 5] = [0.005, 0.01, 0.015, 0.02, 0.03];
+
+/// The file of the motions with less keys in the curves, so that it has `most` bytes at most. The tolerance grows step by step and stops
+/// as soon as the file fits. A file that cannot fit comes back with the last step. Gives `None` when nothing has to change.
+pub fn lighten_motions(file: &[u8], most: usize) -> Option<Vec<u8>> {
+    if file.len() <= most {
+        return None;
+    }
+    let pack = gen6_core::motion::MotionPack::parse(crate::pc::entries(file).ok()?.first()?).ok()?;
+    let mut made = None;
+    for step in LIGHTER_STEPS {
+        made = rewrite(file, |slot, _| {
+            // The first place is the pose of rest.
+            let motion = pack.motion(slot.checked_sub(1)?).ok()?;
+            let changed = motion.refitted(&|part, column| {
+                // The smallest range: a part of a joint that almost does not move needs no key for its noise. The largest one: a joint
+                // that makes a full turn stays exact.
+                let (least, most) = match part {
+                    gen6_core::motion::Part::Translation => (5.0, 40.0),
+                    gen6_core::motion::Part::Rotation => (0.5, 1.5),
+                    gen6_core::motion::Part::Scale | gen6_core::motion::Part::Model => (0.1, 1.0),
+                };
+                let (low, high) = column.iter().fold((f64::MAX, f64::MIN), |(low, high), &v| (low.min(v), high.max(v)));
+                crate::animate::reduce_keys_with(column, step * (high - low).clamp(least, most))
+            });
+            Some(changed.bytes())
+        });
+        if made.as_ref().is_some_and(|made| made.len() <= most) {
+            break;
+        }
+    }
+    made
+}
+
 /// A motion pack with the slots of the template pack, every slot of the template that is used holding the pose of rest.
 pub fn rest_pose_pack(template: &[u8], joints: &[Joint]) -> Result<Vec<u8>, String> {
     let order = skeleton_order(joints);
@@ -250,4 +338,73 @@ pub fn rest_pose_pack(template: &[u8], joints: &[Joint]) -> Result<Vec<u8>, Stri
     }
     out.extend_from_slice(&body);
     Ok(out)
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// A pack of motions with these entries (an empty one has no place).
+    fn pack_of(entries: &[&[u8]]) -> Vec<u8> {
+        let header = 4 + 4 * (entries.len() + 1);
+        let (mut places, mut body) = (Vec::new(), Vec::new());
+        for entry in entries {
+            places.push(if entry.is_empty() { 0 } else { (header + body.len()) as u32 });
+            body.extend_from_slice(entry);
+        }
+        places.push((header + body.len()) as u32);
+        let mut out = (entries.len() as u32).to_le_bytes().to_vec();
+        places.iter().for_each(|place| out.extend_from_slice(&place.to_le_bytes()));
+        out.extend_from_slice(&body);
+        out
+    }
+
+    #[test]
+    fn a_motion_with_less_keys_stays_near_its_values() {
+        // A long motion of one joint: two numbers for the model, a place that stays, a turn with a key at each frame, a size that stays.
+        let frames = 300u16;
+        let wave = |f: u16| (f32::from(f) / 40.0).sin();
+        let slope = |f: u16| (f32::from(f) / 40.0).cos() * 30.0 / 40.0;
+        let mut motion = [7u16.to_le_bytes(), frames.to_le_bytes()].concat();
+        let kinds = [0u32, 0, 1, 7, 0, 0, 1].iter().enumerate().fold(0, |word, (i, kind)| word | kind << (3 * i));
+        motion.extend_from_slice(&kinds.to_le_bytes());
+        [frames - 1].into_iter().chain(1..frames).for_each(|number| motion.extend_from_slice(&number.to_le_bytes()));
+        motion.resize(motion.len().next_multiple_of(4), 0);
+        (0..=frames).flat_map(|f| [wave(f), slope(f)]).for_each(|value| motion.extend_from_slice(&value.to_le_bytes()));
+        // The pose of rest: one joint, no name and no picture channel.
+        let mut rest = [0; 64];
+        rest[0] = 1;
+        let file = crate::pc::pack(&[pack_of(&[&rest, &motion])]);
+        let read = |file: &[u8]| gen6_core::motion::MotionPack::parse(crate::pc::entries(file).unwrap()[0]).unwrap().motion(0).unwrap();
+        assert!(read(&file).bytes() == motion, "a motion that does not change keeps its bytes");
+        assert!(lighten_motions(&file, file.len()).is_none(), "a file that fits stays as it is");
+        let made = lighten_motions(&file, 1000).unwrap();
+        assert!(made.len() <= 1000, "{} bytes", made.len());
+        let after = read(&made);
+        assert_eq!(after.frames, frames);
+        for f in 0..=frames {
+            let value = after.pose(1, f32::from(f)).joints[0].rotation.unwrap()[0];
+            assert!((value - wave(f)).abs() < 0.05, "frame {f}: {value}");
+        }
+    }
+
+    #[test]
+    fn the_motions_that_are_the_same_are_written_one_time() {
+        let (rest, one, two) = ([1u8; 8], [2u8; 400], [3u8; 200]);
+        let other = vec![9u8; 40];
+        let file = crate::pc::pack(&[pack_of(&[&rest, &one, &[], &two, &one, &one]), other.clone()]);
+        let made = share_motions(&file).unwrap();
+        assert!(made.len() + 700 < file.len());
+        let parts = crate::pc::entries(&made).unwrap();
+        assert!(parts[1].starts_with(&other));
+        let word = |k: usize| u32::from_le_bytes(parts[0][4 * k..4 * k + 4].try_into().unwrap()) as usize;
+        assert_eq!((word(0), word(3), word(5), word(6)), (6, 0, word(2), word(2)));
+        assert_eq!(&parts[0][word(1)..word(1) + 8], &rest);
+        assert_eq!(&parts[0][word(2)..word(2) + 400], &one);
+        assert_eq!(&parts[0][word(4)..word(4) + 200], &two);
+        // Nothing is left to share, and a file without motions stays as it is.
+        assert!(share_motions(&made).is_none());
+        assert!(share_motions(b"nope").is_none());
+        assert!(share_motions(&crate::pc::pack(&[vec![7; 300]])).is_none());
+    }
 }
