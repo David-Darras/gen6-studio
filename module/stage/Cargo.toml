@@ -10,6 +10,8 @@ gen6-core.workspace = true
 gen6-choreography.workspace = true
 gen6-effect.workspace = true
 gen6-layout.workspace = true
+gen6-music.workspace = true
+gen6-player.workspace = true
 gen6-species-base.workspace = true
 gen6-ui.workspace = true
 

@@ -202,6 +202,10 @@ fn value_widget(ui: &mut egui::Ui, step: &mut Step, place: usize, kind: Kind, id
             number_menu(ui, ("title_value", id), &mut value, entries, 240.0);
             step.set_int(place, value);
         }
+        Kind::Text(size) => {
+            let bytes: Vec<u8> = (0..size / 4).flat_map(|at| step.int(place + at).to_le_bytes()).take_while(|b| *b != 0).collect();
+            ui.label(String::from_utf8_lossy(&bytes).to_string());
+        }
         Kind::Locked(note) => {
             let value = step.int(place);
             let music = (value as u32 >> 16 == gen6_music::ids::GROUP_MUSIC).then(|| gen6_music::names::MUSIC_NAMES.get(value as usize & 0xFFFF)).flatten();

@@ -17,6 +17,8 @@
 //!
 //! Generated from the data of the game. Do not edit by hand.
 
+use crate::natives_xy::{MOVE_COMMANDS_X_Y, NATIVES_X_Y};
+
 /// A parameter of a native function: its name, the kind of value that it takes and what it means.
 #[derive(Clone, Copy, Debug)]
 pub struct Param {
@@ -308,13 +310,13 @@ pub const NATIVES: &[Native] = &[
     Native { name: "IsCanFieldTrade", alias: "is_can_field_trade", group: "Common", params: &[], known: true, help: "Tells whether a trade in the game can be done.", returns: "", returns_list: "" },
     Native { name: "FieldTradeGetData", alias: "get_field_trade_data", group: "Common", params: &[Param { name: "trade_data_index", kind: "number from 0 to 65535", help: "Index of the trade data.", list: "Trade data" }, Param { name: "trade_data_type", kind: "value from a list of the game", help: "", list: "" }], known: true, help: "Gets the data of a trade in the game.", returns: "", returns_list: "" },
     Native { name: "FieldTradeCheckSelectMons", alias: "check_field_trade_select_species", group: "Common", params: &[Param { name: "trade_data_index", kind: "number from 0 to 65535", help: "Index of the trade data.", list: "" }, Param { name: "select_position", kind: "whole number", help: "Position of the choice.", list: "" }, Param { name: "select_index", kind: "whole number", help: "Index of the choice.", list: "" }], known: true, help: "Checks the Pokémon chosen for a trade in the game.", returns: "", returns_list: "" },
-    Native { name: "ChangeFace", alias: "change_face", group: "Common", params: &[Param { name: "character", kind: "number from 0 to 65535", help: "The number of a character on the map (its number in the events of the zone).", list: "" }, Param { name: "value2", kind: "whole number", help: "", list: "" }], known: true, help: "Changes the face of a character.", returns: "", returns_list: "" },
+    Native { name: "ChangeFace", alias: "change_face", group: "Common", params: &[Param { name: "character", kind: "number from 0 to 65535", help: "The number of a character on the map (its number in the events of the zone).", list: "" }, Param { name: "face", kind: "whole number", help: "0 normal, 1 eyes closed, 2 happy, 3 angry, 4 sad, 5 surprised, 6 proud.", list: "" }], known: true, help: "Changes the face of a character.", returns: "", returns_list: "" },
     Native { name: "SpMotionReqLoad", alias: "load_special_motion_request", group: "Common", params: &[Param { name: "archive", kind: "number from 0 to 65535", help: "Number of the archive that holds the motion file.", list: "" }], known: true, help: "Asks to load a special motion.", returns: "", returns_list: "" },
     Native { name: "SpMotionLoadIsEnd", alias: "load_special_motion_is_end", group: "Common", params: &[], known: true, help: "Tells whether the special motion is loaded.", returns: "", returns_list: "" },
     Native { name: "SpMotionSetup", alias: "setup_special_motion", group: "Common", params: &[], known: true, help: "Prepares the special motion.", returns: "", returns_list: "" },
     Native { name: "SpMotionDelete", alias: "delete_special_motion", group: "Common", params: &[], known: true, help: "Removes the special motion.", returns: "", returns_list: "" },
     Native { name: "SpMotionPlay", alias: "play_special_motion", group: "Common", params: &[Param { name: "character", kind: "number from 0 to 65535", help: "The number of a character on the map (its number in the events of the zone).", list: "" }, Param { name: "motion", kind: "whole number", help: "Number of the motion.", list: "" }, Param { name: "repeat", kind: "yes or no", help: "Number of times that the motion is repeated.", list: "" }], known: true, help: "Plays a special motion on a character.", returns: "", returns_list: "" },
-    Native { name: "SpMotionPlayMove", alias: "play_special_motion_move", group: "Common", params: &[Param { name: "character", kind: "number from 0 to 65535", help: "The number of a character on the map (its number in the events of the zone).", list: "" }, Param { name: "motion", kind: "number from 0 to 65535", help: "Number of the motion.", list: "" }, Param { name: "value3", kind: "whole number", help: "", list: "" }, Param { name: "value4", kind: "whole number", help: "", list: "" }, Param { name: "value5", kind: "whole number", help: "", list: "" }, Param { name: "source_facing", kind: "number from 0 to 255", help: "Facing at the start of the move.", list: "" }, Param { name: "destination_facing", kind: "number from 0 to 255", help: "Facing at the end of the move.", list: "" }], known: true, help: "Plays a special motion that moves a character.", returns: "", returns_list: "" },
+    Native { name: "SpMotionPlayMove", alias: "play_special_motion_move", group: "Common", params: &[Param { name: "character", kind: "number from 0 to 65535", help: "The number of a character on the map (its number in the events of the zone).", list: "" }, Param { name: "motion", kind: "number from 0 to 65535", help: "Number of the motion.", list: "" }, Param { name: "column", kind: "whole number", help: "The column of the tile where the character is at the end.", list: "" }, Param { name: "level", kind: "whole number", help: "The level of this tile.", list: "" }, Param { name: "row", kind: "whole number", help: "The row of this tile.", list: "" }, Param { name: "source_facing", kind: "number from 0 to 255", help: "Facing at the start of the move.", list: "" }, Param { name: "destination_facing", kind: "number from 0 to 255", help: "Facing at the end of the move.", list: "" }], known: true, help: "Plays a special motion that moves a character.", returns: "", returns_list: "" },
     Native { name: "MdlSpMotionUpdate", alias: "update_model_special_motion", group: "Common", params: &[Param { name: "character", kind: "whole number", help: "The number of a character on the map (its number in the events of the zone).", list: "" }], known: true, help: "Runs the special motion of a character.", returns: "", returns_list: "" },
     Native { name: "MdlSpMotionMoveUpdate", alias: "move_model_special_motion_update", group: "Common", params: &[Param { name: "character", kind: "whole number", help: "The number of a character on the map (its number in the events of the zone).", list: "" }], known: true, help: "Runs the special moving motion of a character.", returns: "", returns_list: "" },
     Native { name: "MotionSEPlay", alias: "play_motion_sound_effect", group: "Common", params: &[Param { name: "label", kind: "whole number", help: "Name of the label of the motion.", list: "" }], known: true, help: "Plays a sound effect that goes with a motion.", returns: "", returns_list: "" },
@@ -373,7 +375,7 @@ pub const NATIVES: &[Native] = &[
     Native { name: "VanishKeyWaitMark", alias: "vanish_key_wait_mark", group: "Common", params: &[], known: true, help: "Hides the mark that waits for a key.", returns: "", returns_list: "" },
     Native { name: "SetTimerIcon", alias: "set_timer_icon", group: "Common", params: &[], known: true, help: "Shows the timer mark.", returns: "", returns_list: "" },
     Native { name: "VanishTimerIcon", alias: "vanish_timer_icon", group: "Common", params: &[], known: true, help: "Hides the timer mark.", returns: "", returns_list: "" },
-    Native { name: "_FadeRequestIn_Ex", alias: "fade_request_in_extra", group: "Common", params: &[Param { name: "type", kind: "kind of fade-in", help: "Kind (a value of the game).", list: "Fade-in" }, Param { name: "display", kind: "value from a list of the game", help: "Mode of display (number of digits, with or without a leading zero).", list: "" }, Param { name: "sync", kind: "whole number", help: "Yes to wait until it is finished.", list: "" }], known: true, help: "Starts a fade in with a color and a time.", returns: "", returns_list: "" },
+    Native { name: "_FadeRequestIn_Ex", alias: "fade_request_in_extra", group: "Common", params: &[Param { name: "type", kind: "kind of fade-in", help: "Kind (a value of the game).", list: "Fade-in" }, Param { name: "display", kind: "value from a list of the game", help: "The screen that fades.", list: "Screen" }, Param { name: "frames", kind: "whole number", help: "The time of the fade.", list: "" }], known: true, help: "Starts a fade in with a color and a time.", returns: "", returns_list: "" },
     Native { name: "LayoutFadeRequestIn", alias: "layout_fade_request_in", group: "Common", params: &[], known: true, help: "Starts the fade in of the screen layout.", returns: "", returns_list: "" },
     Native { name: "LayoutFadeRequestOut", alias: "layout_fade_request_out", group: "Common", params: &[], known: true, help: "Starts the fade out of the screen layout.", returns: "", returns_list: "" },
     Native { name: "LayoutFadeIsEnd", alias: "is_layout_fade_end", group: "Common", params: &[], known: true, help: "Waits for the end of the fade of the screen layout.", returns: "", returns_list: "" },
@@ -920,7 +922,7 @@ pub const NATIVES: &[Native] = &[
     Native { name: "DestroyLoveCommand", alias: "destroy_love_command", group: "Pokémon-Amie", params: &[], known: false, help: "Stops the running pampering command completely.", returns: "", returns_list: "" },
     Native { name: "EndFacialGame", alias: "end_facial_game", group: "Pokémon-Amie", params: &[], known: false, help: "Ends the face game.", returns: "", returns_list: "" },
     Native { name: "FadeIsEnd", alias: "is_fade_end", group: "Pokémon-Amie", params: &[], known: false, help: "Tells whether the fade has ended.", returns: "Yes if the fade has ended, no if not.", returns_list: "" },
-    Native { name: "FadeRequestOut", alias: "fade_request_out", group: "Pokémon-Amie", params: &[], known: false, help: "Starts a fade-out on one screen or on both.", returns: "", returns_list: "" },
+    Native { name: "FadeRequestOut", alias: "fade_request_out", group: "Pokémon-Amie", params: &[Param { name: "type", kind: "kind of fade-out", help: "Kind (a value of the game).", list: "Fade-out" }, Param { name: "display", kind: "value from a list of the game", help: "The screen that fades.", list: "Screen" }, Param { name: "frames", kind: "whole number", help: "The time of the fade.", list: "" }], known: true, help: "Starts a fade-out on one screen or on both.", returns: "", returns_list: "" },
     Native { name: "GetMicVolume", alias: "get_microphone_volume", group: "Pokémon-Amie", params: &[], known: false, help: "Gives the loudest volume that the microphone heard.", returns: "The loudest volume that was heard.", returns_list: "" },
     Native { name: "GetPadOff", alias: "get_pad_off", group: "Pokémon-Amie", params: &[], known: false, help: "Gives the buttons that were released on this frame.", returns: "The buttons that were released on this frame.", returns_list: "" },
     Native { name: "GetPadOn", alias: "get_pad_on", group: "Pokémon-Amie", params: &[], known: false, help: "Gives the buttons that were pressed on this frame.", returns: "The buttons that were pressed on this frame.", returns_list: "" },
@@ -1031,12 +1033,27 @@ pub const LISTS: &[ValueList] = &[
 
 /// The list with this name.
 pub fn list(name: &str) -> Option<&'static ValueList> {
+    // X and Y do not number the movement orders in the same way.
+    if x_y() && name == MOVE_COMMANDS_X_Y.name {
+        return Some(&MOVE_COMMANDS_X_Y);
+    }
     LISTS.iter().find(|l| l.name == name)
+}
+
+fn x_y() -> bool {
+    gen6_core::game::Game::current().is_x_y()
+}
+
+/// The natives of the current game. The ones that only X and Y have come first: they share their alias with the ones that do the same
+/// work in the other games.
+pub fn natives() -> impl Iterator<Item = &'static Native> {
+    let own: &[Native] = if x_y() { NATIVES_X_Y } else { &[] };
+    own.iter().chain(NATIVES)
 }
 
 /// The native with this name or this alias.
 pub fn find(word: &str) -> Option<&'static Native> {
-    NATIVES.iter().find(|n| n.name == word || n.alias == word)
+    natives().find(|n| n.name == word || n.alias == word)
 }
 
 /// The number that the game writes for a native called by its name or by its alias.
@@ -1046,7 +1063,7 @@ pub fn word_hash(word: &str) -> u32 {
 
 /// The name that a script shows for each native: the number of the native and its alias.
 pub fn display_names() -> std::collections::HashMap<u32, String> {
-    NATIVES.iter().map(|n| (hash(n.name), n.alias.to_string())).collect()
+    natives().map(|n| (hash(n.name), n.alias.to_string())).collect()
 }
 
 /// The number that the game writes in a script for the name of a native function (and of a public function).

@@ -564,6 +564,10 @@ fn choreography(r: &mut Reader, cutscene: bool) -> bool {
                 }
                 ParamKind::Text(size) => r.text(from, size, label),
                 ParamKind::Choice(list) => r.shown(from, 4, label, "i32, choice", |n, _| choice(list, n)),
+                ParamKind::List(list) => r.shown(from, 4, label, "i32, choice", |n, _| {
+                    let found = list.iter().find(|(value, _)| *value as u32 == n);
+                    found.map_or_else(|| n.to_string(), |(_, name)| format!("{n} ({name})"))
+                }),
                 ParamKind::Asset(asset) => r.shown(from, 4, label, "i32, file", |n, _| {
                     let found = (asset == "effect").then(|| gen6_choreography::effect_names().iter().find(|(number, _)| *number as u32 == n)).flatten();
                     found.map_or_else(|| format!("{n} ({asset})"), |(_, file)| format!("{n} ({file})"))

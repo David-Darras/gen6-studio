@@ -21,10 +21,10 @@
 //!
 //! **Angles** (kind 4): 9 words from 0x0c, the scale, the rotation (angles x, y, z) and the translation, each with three numbers. A
 //! number is a constant (the bit of the flags is set), a curve (see `animation::read_curve`) or missing (the bit 16 + number is set: the
-//! bone keeps the value of the model). Bits 9 to 11 say that the angles are constants, bits 13 to 15 the same for the translation.
+//! bone keeps the value of the model). Bits 6 to 8 say that the scales are constants, bits 9 to 11 the angles, bits 13 to 15 the translation.
 //!
-//! **Quaternion** (kind 7): the element is 0x18 bytes: the scale (0x0c, always 0), the place of the rotation (0x10) and the place of the
-//! translation (0x14). The bits of the flags: 0 the translation is a constant (three floats), 1 the rotation is a constant (four floats:
+//! **Quaternion** (kind 7): the element is 0x18 bytes: the place of the scale (0x0c), the place of the rotation (0x10) and the place of the
+//! translation (0x14). The bits of the flags: 0 the translation is a constant (three floats), 2 the scale too, 1 the rotation is a constant (four floats:
 //! x, y, z, w), 3 there is no translation, 4 no rotation, 5 no scale. Else the place is a curve: its first frame and its last frame
 //! (floats), a word that the game does not need, the place of the values (0x0c) and their number (0x10): one value for each frame.
 
@@ -128,13 +128,22 @@ fn read_track(file: &File, at: usize) -> Result<Track, String> {
             let rotation = numbers(3, 9, 19)?;
             Ok(Track {
                 bone,
-                // The numbers of the scale have no bit of constant in the files: a scale is a curve or it is missing.
-                scale: as_vector(numbers(0, 32, 16)?),
+                scale: as_vector(numbers(0, 6, 16)?),
                 rotation: if rotation.iter().all(Option::is_none) { Rotation::Missing } else { Rotation::Angles(rotation) },
                 translation: as_vector(numbers(6, 13, 22)?),
             })
         }
         QUATERNION => {
+            // The scale and the translation: a constant, a list of values or nothing.
+            let vector = |word: usize, constant: u32, missing: u32| -> Result<Vector, String> {
+                if bit(missing) {
+                    return Ok(Vector::Missing);
+                }
+                let place = file.content + file.u32(at + word)? as usize;
+                let (first, place, count) = if bit(constant) { (0.0, place, 1) } else { dense(file, place)? };
+                let values = (0..count).map(|k| Ok([file.f32(place + 12 * k)?, file.f32(place + 12 * k + 4)?, file.f32(place + 12 * k + 8)?])).collect::<Result<Vec<_>, String>>()?;
+                Ok(Vector::Samples { first, values })
+            };
             let rotation = if bit(4) {
                 Rotation::Missing
             } else if bit(1) {
@@ -145,17 +154,7 @@ fn read_track(file: &File, at: usize) -> Result<Track, String> {
                 let values = (0..count).map(|k| Ok([file.f32(place + 16 * k)?, file.f32(place + 16 * k + 4)?, file.f32(place + 16 * k + 8)?, file.f32(place + 16 * k + 12)?])).collect::<Result<Vec<_>, String>>()?;
                 Rotation::Quaternions { first, values }
             };
-            let translation = if bit(3) {
-                Vector::Missing
-            } else if bit(0) {
-                let place = file.content + file.u32(at + 0x14)? as usize;
-                Vector::Samples { first: 0.0, values: vec![[file.f32(place)?, file.f32(place + 4)?, file.f32(place + 8)?]] }
-            } else {
-                let (first, place, count) = dense(file, file.content + file.u32(at + 0x14)? as usize)?;
-                let values = (0..count).map(|k| Ok([file.f32(place + 12 * k)?, file.f32(place + 12 * k + 4)?, file.f32(place + 12 * k + 8)?])).collect::<Result<Vec<_>, String>>()?;
-                Vector::Samples { first, values }
-            };
-            Ok(Track { bone, scale: Vector::Missing, rotation, translation })
+            Ok(Track { bone, scale: vector(0x0c, 2, 5)?, rotation, translation: vector(0x14, 0, 3)? })
         }
         other => Err(format!("The animation of the bone {bone} has a kind that the reader does not know ({other}).")),
     }

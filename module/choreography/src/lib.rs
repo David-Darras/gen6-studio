@@ -199,18 +199,23 @@ fn family_word(name: &str) -> &str {
 }
 
 /// The tracks of the timeline, from the top: what a step acts on.
-const TRACKS: [&str; 7] = ["Pokémon", "Camera", "Effects", "Models", "Sounds", "Screen", "Other"];
+const TRACKS: &[&str] = &["Pokémon", "Characters", "Camera", "Effects", "Models", "Sounds", "Screen", "Other"];
 
 /// The track of a step, from the name of its type.
 fn track_of(name: &str) -> &'static str {
+    // "3D sound: play" is a sound, "3D: depth" is about the picture.
+    if name.starts_with("3D sound") {
+        return "Sounds";
+    }
     match family_word(name) {
-        "Pokemon" | "Pokémon" => TRACKS[0],
-        "Camera" => TRACKS[1],
-        "Effect" | "Particles" | "Light" => TRACKS[2],
-        "Model" | "Debris" => TRACKS[3],
-        "Sound" | "Sound3d" | "Music" => TRACKS[4],
-        "Overlay" | "Screen" | "Backdrop" | "Logo" | "3D" => TRACKS[5],
-        _ => TRACKS[6],
+        "Pokemon" | "Pokémon" => "Pokémon",
+        "Character" | "Trainer" => "Characters",
+        "Camera" => "Camera",
+        "Effect" | "Particles" | "Light" => "Effects",
+        "Model" | "Debris" | "Sky" | "Poké" => "Models",
+        "Sound" | "Sound3d" | "Music" => "Sounds",
+        "Overlay" | "Screen" | "Backdrop" | "Logo" | "3D" | "Picture" | "Text" => "Screen",
+        _ => "Other",
     }
 }
 
@@ -225,7 +230,7 @@ struct Lane {
 /// The rows of the timeline for the steps of a choreography: each track has as many rows as it needs so that no bar covers another.
 fn lanes_of(steps: &[move_choreography::Step]) -> Vec<Lane> {
     let mut lanes = Vec::new();
-    for track in TRACKS {
+    for &track in TRACKS {
         // For each row of the track: the last frame that its bars reach, and the steps.
         let mut rows: Vec<(i32, Vec<usize>)> = Vec::new();
         for (place, step) in steps.iter().enumerate() {
@@ -304,12 +309,12 @@ fn dragged(grip: Grip, start: i32, end: i32, delta: i32) -> (i32, i32) {
 /// The color of a step on the timeline, by the family of its type (the first word of the name).
 fn family_color(name: &str) -> egui::Color32 {
     match family_word(name) {
-        "Pokemon" | "Pokémon" => color::ACCENT,
+        "Pokemon" | "Pokémon" | "Trainer" | "Character" => color::ACCENT,
         "Camera" => egui::Color32::from_rgb(14, 165, 233),
         "Effect" | "Particles" | "Light" => color::amber(),
-        "Model" | "Debris" => egui::Color32::from_rgb(168, 85, 247),
+        "Model" | "Debris" | "Sky" => egui::Color32::from_rgb(168, 85, 247),
         "Sound" | "Sound3d" | "Music" => color::TEAL,
-        "Overlay" | "Screen" | "Backdrop" | "Logo" | "3D" => egui::Color32::from_rgb(236, 72, 153),
+        "Overlay" | "Screen" | "Backdrop" | "Logo" | "3D" | "Picture" | "Text" => egui::Color32::from_rgb(236, 72, 153),
         _ => color::muted(),
     }
 }
@@ -985,6 +990,9 @@ impl Choreography {
             let step = &mut choreography.steps[place];
             ui.horizontal_wrapped(|ui| {
                 ui.label(widget::title(kind.map_or("Unknown step", |k| k.name)));
+                if let Some(command) = kind.filter(|_| demo::active()).and_then(|k| gen6_core::sequence_commands::command(k.number)) {
+                    widget::help(ui, command.about);
+                }
                 if order_button(ui, "▲", can_up) {
                     up = Some(place);
                 }
@@ -1018,8 +1026,12 @@ impl Choreography {
                 });
                 ui.end_row();
                 ui.label("Plays when");
-                let conditions = ENUMS.iter().find(|(name, _)| *name == "StepCondition").map_or(&[][..], |(_, list)| *list);
-                let entries: Vec<(i32, String)> = conditions.iter().map(|(name, value)| (*value, name.to_string())).collect();
+                let entries: Vec<(i32, String)> = if demo::active() {
+                    gen6_core::sequence_commands::CUTSCENE_CONDITIONS.iter().map(|(value, name)| (*value, name.to_string())).collect()
+                } else {
+                    let conditions = ENUMS.iter().find(|(name, _)| *name == "StepCondition").map_or(&[][..], |(_, list)| *list);
+                    conditions.iter().map(|(name, value)| (*value, name.to_string())).collect()
+                };
                 let mut condition = i32::from(step.condition);
                 named_menu(ui, "choreography_condition", &mut condition, &entries, 280.0);
                 step.condition = condition as u16;
@@ -1142,6 +1154,9 @@ impl Choreography {
 
 /// The note for a beginner of a value of a step.
 fn note_of(name: &str) -> Option<&'static str> {
+    if demo::active() {
+        return gen6_core::sequence_commands::value_note(name);
+    }
     Some(match name {
         "who" => "The Pokémon that the step acts on: the one that uses the move (Attacker) or the one that receives it (Defender).",
         "destination" | "toward" => "The Pokémon that the movement goes to, or looks at.",
@@ -1305,6 +1320,12 @@ fn param_widget(ui: &mut egui::Ui, id: &str, kind: ParamKind, value: &mut Value)
         (ParamKind::Choice(name), Value::Int(v)) => {
             let list = ENUMS.iter().find(|(n, _)| *n == name).map_or(&[][..], |(_, list)| *list);
             let entries: Vec<(i32, String)> = list.iter().map(|(label, number)| (*number, label.to_string())).collect();
+            let before = *v;
+            named_menu(ui, id, v, &entries, 240.0);
+            *v != before
+        }
+        (ParamKind::List(list), Value::Int(v)) => {
+            let entries: Vec<(i32, String)> = list.iter().map(|(number, label)| (*number, label.to_string())).collect();
             let before = *v;
             named_menu(ui, id, v, &entries, 240.0);
             *v != before

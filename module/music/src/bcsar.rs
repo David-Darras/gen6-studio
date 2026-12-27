@@ -81,6 +81,12 @@ pub struct Sound {
     /// For a stream: the loop that the archive gives (the first and the last frame), when the stream has one. The streams of
     /// Pokémon X and Y (AAC files) keep their loop only here.
     pub loop_frames: Option<(u32, u32)>,
+    /// How loud the sound is: 127 is the loudness of its data.
+    pub volume: u8,
+    /// The place of the player of the sound in the list of the players.
+    pub player: u32,
+    /// For a sequence: the place of its first command.
+    pub start: u32,
 }
 
 /// The sounds of an archive.
@@ -213,9 +219,11 @@ impl Archive {
             };
             let name = name_of(at + 20)?;
             let mut used = Vec::new();
+            let mut start = 0;
             if kind == Kind::Sequence {
                 let detail = r.target(at + 12, at)?;
                 let list = r.target(detail, detail)?;
+                start = r.option(detail + 12, 0)?.unwrap_or(0);
                 for k in 0..r.u32(list)? as usize {
                     used.push((r.u32(list + 4 + k * 4)? & 0x00FF_FFFF) as usize);
                 }
@@ -242,7 +250,7 @@ impl Archive {
                     }
                 }
             }
-            out.push(Sound { index, name, kind, file_id, place: place_of(file_id)?, banks: used, loop_frames });
+            out.push(Sound { index, name, kind, file_id, place: place_of(file_id)?, banks: used, loop_frames, volume: (r.u32(at + 8)? & 0xFF) as u8, start, player: r.u32(at + 4)? & 0x00FF_FFFF });
         }
         Ok(Archive { sounds: out, banks, wave_archives, file_block: file as u32 })
     }

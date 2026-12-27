@@ -135,6 +135,9 @@ pub struct MotionPack {
     pub channel_kinds: Vec<u8>,
     /// The points that the game puts effects on (the mouth, the head, the hands).
     pub nodes: Vec<Node>,
+    /// The joints whose motion gives the place that they reach, in the model, and not their translation: the feet of the people of the
+    /// maps. The joint before them bends for it.
+    pub reaching: Vec<usize>,
     places: Vec<usize>,
     data: Vec<u8>,
 }
@@ -216,8 +219,15 @@ impl MotionPack {
             return Err("The rest pose has no joint.".into());
         }
         let mut at = base + 2;
+        // The kind of a joint that reaches a place, without the two bits of the ground.
+        const REACHES: u8 = 9;
+        let reaches = data.get(base + 1).is_some_and(|&count| count > 0);
+        let mut reaching = Vec::new();
         let mut parents = vec![None];
-        for _ in 1..joint_count {
+        for joint in 1..joint_count {
+            if reaches && data.get(at + 1).is_some_and(|kind| kind & 0x3F == REACHES) {
+                reaching.push(joint);
+            }
             parents.push(Some(*data.get(at).ok_or("The rest pose stops early.")? as usize));
             at += 3;
         }
@@ -243,7 +253,7 @@ impl MotionPack {
         }
         let end = places.iter().copied().filter(|&place| place > at).min().unwrap_or(data.len());
         let nodes = find_nodes(data, at + 28 * joint_count, end, joint_count);
-        Ok(MotionPack { joints, channel_kinds, nodes, places, data: data.to_vec() })
+        Ok(MotionPack { joints, channel_kinds, nodes, reaching, places, data: data.to_vec() })
     }
 
     /// The point of this name, when the model has it.
@@ -277,7 +287,7 @@ impl MotionPack {
 impl MotionPack {
     /// A pack with only a rest pose, for the tests of other modules.
     pub(crate) fn parse_for_test(joints: Vec<Joint>) -> MotionPack {
-        MotionPack { joints, channel_kinds: Vec::new(), nodes: Vec::new(), places: Vec::new(), data: Vec::new() }
+        MotionPack { joints, channel_kinds: Vec::new(), nodes: Vec::new(), reaching: Vec::new(), places: Vec::new(), data: Vec::new() }
     }
 }
 

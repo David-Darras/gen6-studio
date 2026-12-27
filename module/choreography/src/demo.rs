@@ -56,14 +56,15 @@ fn leak(text: String) -> &'static str {
     Box::leak(text.into_boxed_str())
 }
 
-static KINDS: OnceLock<Vec<StepKind>> = OnceLock::new();
-
-/// The types of steps of the cutscenes of the game, by their number.
+/// The types of steps of the cutscenes of the game that is open, by their number. X and Y have fewer types, and some have fewer values.
 pub fn kinds() -> &'static [StepKind] {
-    KINDS.get_or_init(|| {
+    static ORAS: OnceLock<Vec<StepKind>> = OnceLock::new();
+    static X_Y: OnceLock<Vec<StepKind>> = OnceLock::new();
+    let x_y = gen6_core::game::Game::current().is_x_y();
+    if x_y { &X_Y } else { &ORAS }.get_or_init(|| {
         (0..SIZES.len())
-            .map(|number| {
-                let size = SIZES[number];
+            .filter_map(|number| {
+                let size = if x_y { written_x_y(number as u16)?.1 } else { SIZES[number] };
                 let known = sequence_commands::command(number as u16);
                 let mut params: Vec<Param> = Vec::new();
                 let mut offset = 0;
@@ -73,7 +74,9 @@ pub fn kinds() -> &'static [StepKind] {
                             Kind::Bool => (ParamKind::Bool, 4),
                             Kind::Float => (ParamKind::Float, 4),
                             Kind::Vec3 => (ParamKind::Vec3, 12),
-                            Kind::Int | Kind::Choice(_) | Kind::Locked(_) => (ParamKind::Int, 4),
+                            Kind::Text(size) => (ParamKind::Text(*size), *size),
+                            Kind::Choice(list) => (ParamKind::List(list), 4),
+                            Kind::Int | Kind::Locked(_) => (ParamKind::Int, 4),
                         };
                         if offset + bytes <= size {
                             params.push(Param { name, kind, offset, size: bytes });
@@ -87,7 +90,7 @@ pub fn kinds() -> &'static [StepKind] {
                     offset += 4;
                 }
                 let name = known.map_or_else(|| leak(format!("Step {number}")), |command| command.name);
-                StepKind { number: number as u16, name, size, params: Box::leak(params.into_boxed_slice()) }
+                Some(StepKind { number: number as u16, name, size, params: Box::leak(params.into_boxed_slice()) })
             })
             .collect()
     })
@@ -103,12 +106,12 @@ const X_Y_NONE: u8 = 255;
 
 /// For each number of a cutscene file of X and Y, the number of the type in the list of Omega Ruby and Alpha Sapphire.
 const X_Y_KINDS: &[u8] = &[
-    0, 1, 2, 255, 255, 5, 6, 7, 8, 10, 255, 255, 13, 14, 15, 16, 255, 20, 255, 22, 24, 255, 255, 255, 28, 29, 30, 31,
+    0, 1, 3, 255, 255, 6, 7, 8, 9, 10, 255, 255, 13, 14, 15, 16, 255, 20, 255, 22, 24, 255, 255, 255, 28, 29, 30, 31,
     255, 33, 34, 255, 36, 37, 255, 39, 40, 41, 255, 48, 49, 50, 255, 255, 255, 255, 255, 255, 255, 58, 59, 60, 61, 62,
     63, 64, 255, 66, 67, 255, 69, 255, 71, 72, 73, 255, 75, 76, 77, 78, 255, 81, 255, 255, 255, 85, 86, 255, 89, 255,
     255, 255, 93, 94, 95, 255, 255, 98, 255, 255, 101, 102, 103, 104, 255, 106, 255, 108, 109, 255, 111, 112, 114, 115,
     116, 117, 118, 119, 120, 255, 122, 124, 125, 255, 255, 255, 255, 255, 131, 255, 255, 135, 136, 137, 138, 139, 255,
-    255, 255, 143, 255, 148, 255, 150, 255,
+    255, 255, 146, 255, 148, 255, 152, 255,
 ];
 
 /// For each number of a cutscene file of X and Y, the size of the values. It is the start of the values of Omega Ruby and Alpha
@@ -133,45 +136,80 @@ pub fn written_x_y(kind: u16) -> Option<(u16, usize)> {
     Some((at as u16, usize::from(X_Y_SIZES[at])))
 }
 
-/// The files of X and Y whose content tells what they are.
-const X_Y_FILE_NAMES: &[(usize, &str)] = &[
-    (0, "Pokémon display 1"),
-    (1, "Pokémon display 2"),
-    (2, "Pokémon display 3"),
-    (3, "Pokémon display 4"),
-    (5, "Gym 1 (field)"),
-    (6, "Gym 2 (field)"),
-    (7, "Gym 3 (field)"),
-    (8, "Gym 4 (field)"),
-    (9, "Gym 5 (field)"),
-    (10, "Gym 6 (field)"),
-    (11, "Gym 7 (field)"),
-    (12, "Gym 8 (field)"),
-    (32, "Trade: download"),
-    (33, "Trade: upload"),
-    (34, "Trade: infrared"),
-    (35, "Trade: normal"),
-    (43, "Gym 1 entrance"),
-    (44, "Gym 2 entrance"),
-    (45, "Gym 3 entrance"),
-    (46, "Gym 4 entrance"),
-    (47, "Gym 5 entrance"),
-    (48, "Gym 6 entrance"),
-    (49, "Gym 7 entrance"),
-    (50, "Gym 8 entrance"),
-    (52, "Hatching an egg"),
-    (53, "Evolution"),
-    (54, "Evolution: before"),
-    (55, "Evolution: after"),
-    (56, "Field cut-in"),
-    (57, "Field cut-in with a flash"),
-    (65, "Trade: exchange"),
+/// The names of the files of X and Y, by their number.
+pub const X_Y_FILE_NAMES: &[&str] = &[
+    "Pokémon display 1 (not used)",
+    "Pokémon display 2, from black (not used)",
+    "Pokémon display 3, from black with a sound (not used)",
+    "Pokémon display",
+    "Flying in the sky",
+    "Badge 1",
+    "Badge 2",
+    "Badge 3",
+    "Badge 4",
+    "Badge 5",
+    "Badge 6",
+    "Badge 7",
+    "Badge 8",
+    "Introduction: the road to the bedroom",
+    "Professor Sycamore appears",
+    "Fireworks at the palace",
+    "Looker chapter 1",
+    "Looker chapter 2",
+    "Looker chapter 3",
+    "Looker chapter 4",
+    "Looker chapter 5",
+    "Looker chapter 6",
+    "Parade, before the battle",
+    "Parade, after the battle",
+    "The rival appears",
+    "Title screen X",
+    "Title screen X, bottom screen",
+    "Title screen X, old version 1 (not used)",
+    "Title screen Y",
+    "Title screen Y, bottom screen",
+    "Title screen Y, old version 1 (not used)",
+    "Prism Tower lights up",
+    "Trade: download",
+    "Trade: upload",
+    "Trade: infrared",
+    "Trade: normal",
+    "The ultimate weapon fires, X",
+    "Xerneas wakes up",
+    "The ultimate weapon fires, Y",
+    "Yveltal wakes up",
+    "Team Flare appears",
+    "Ending, X",
+    "Ending, Y",
+    "Gym 1 entrance",
+    "Gym 2 entrance",
+    "Gym 3 entrance",
+    "Gym 4 entrance",
+    "Gym 5 entrance",
+    "Gym 6 entrance",
+    "Gym 7 entrance",
+    "Gym 8 entrance",
+    "Gym entrance: fade",
+    "Hatching an egg",
+    "Evolution",
+    "Evolution: before",
+    "Evolution: after",
+    "Field cut-in",
+    "Field cut-in with a flash",
+    "Looker chapter 7",
+    "The story of AZ, X",
+    "The story of AZ, Y",
+    "The ultimate weapon appears, X",
+    "The ultimate weapon appears, Y",
+    "Title screen X, old version 2 (not used)",
+    "Title screen Y, old version 2 (not used)",
+    "Trade: exchange",
 ];
 
 /// The name of a file of the archive of the cutscenes in the current game, when it is known.
 pub fn file_name(file: usize) -> Option<&'static str> {
     if gen6_core::game::Game::current().is_x_y() {
-        X_Y_FILE_NAMES.iter().find(|(number, _)| *number == file).map(|&(_, name)| name)
+        X_Y_FILE_NAMES.get(file).copied()
     } else {
         FILE_NAMES.get(file).copied()
     }
@@ -279,8 +317,21 @@ mod test {
             assert_eq!(used, kind.size / 4 * 4, "{}", kind.name);
             assert!(kind.params.iter().all(|param| param.offset + param.size <= kind.size));
         }
-        assert_eq!(kinds().len(), SIZES.len());
-        assert_eq!(kinds()[21].name, "Pokémon: show");
+        assert_eq!(kinds().iter().find(|kind| kind.number == 21).unwrap().name, "Pokémon: show");
+    }
+
+    /// Each type of a file of X and Y has one type in the list, which has at least as many bytes.
+    #[test]
+    fn the_types_of_x_and_y_are_in_the_list() {
+        assert_eq!(X_Y_KINDS.len(), X_Y_SIZES.len());
+        let mut seen = std::collections::BTreeSet::new();
+        for (number, (&kind, &size)) in X_Y_KINDS.iter().zip(X_Y_SIZES).enumerate() {
+            if kind != X_Y_NONE {
+                assert!(seen.insert(kind), "the type {kind} comes two times");
+                assert!(usize::from(size) <= SIZES[usize::from(kind)], "the type {number} of X and Y is too long");
+                assert_eq!(written_x_y(u16::from(kind)), Some((number as u16, usize::from(size))));
+            }
+        }
     }
 
     #[test]

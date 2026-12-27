@@ -21,7 +21,8 @@ use gen6_layout::bclan::{Bclan, Channel};
 use gen6_layout::bclyt::{Bclyt, Kind};
 use gen6_layout::bundle::Bundle;
 use gen6_layout::tex;
-use std::collections::HashMap;
+use gen6_core::font::GameFont;
+use std::collections::{BTreeMap, HashMap};
 
 /// A picture of the layout: the width, the height and the pixels (red, green, blue, opacity).
 type Picture = (usize, usize, Vec<u8>);
@@ -36,6 +37,23 @@ struct MaterialInfo {
     maps: usize,
     /// The seven colors of the material, from 0 to 255: the third one holds the opacity that the animations of the logo change.
     colors: [[f32; 4]; 7],
+}
+
+/// The number of a pane, from its name: the game writes it with the ten digits then the 26 letters.
+fn number_of(name: &str) -> Option<usize> {
+    (!name.is_empty() && name.bytes().all(|c| c.is_ascii_digit() || c.is_ascii_lowercase())).then(|| usize::from_str_radix(name, 36).ok())?
+}
+
+/// What a cutscene changes on a pane, over the file and its animations.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PaneChange {
+    pub position: Option<[f32; 3]>,
+    pub scale: Option<[f32; 2]>,
+    /// The opacity, from 0 to 255.
+    pub alpha: Option<f32>,
+    pub visible: Option<bool>,
+    /// The text of a text box.
+    pub text: Option<Vec<u16>>,
 }
 
 /// A layout with its pictures and its animations.
@@ -145,8 +163,12 @@ struct Corner {
     color: [f32; 4],
 }
 
+/// The colors that a material puts in the place of the black and of the white of its picture, from 0 to 1.
+type Shades = [[f32; 4]; 2];
+const PLAIN: Shades = [[0.0; 4], [1.0; 4]];
+
 /// Draws a triangle of a picture over the canvas, with the opacity of the pane.
-fn triangle(canvas: &mut Canvas, corners: [Corner; 3], picture: Option<(&Picture, (u8, u8))>, alpha: f32, additive: bool) {
+fn triangle(canvas: &mut Canvas, corners: [Corner; 3], picture: Option<(&Picture, (u8, u8))>, shades: Shades, alpha: f32, additive: bool) {
     let [a, b, c] = corners;
     let area = (b.place.0 - a.place.0) * (c.place.1 - a.place.1) - (c.place.0 - a.place.0) * (b.place.1 - a.place.1);
     if area.abs() < 1e-6 {
@@ -170,7 +192,7 @@ fn triangle(canvas: &mut Canvas, corners: [Corner; 3], picture: Option<(&Picture
             if let Some((picture, wrap)) = picture {
                 let found = pixel(picture, mix(&|k| k.uv[0]), mix(&|k| k.uv[1]), wrap);
                 for k in 0..4 {
-                    color[k] *= found[k];
+                    color[k] *= shades[0][k] + (shades[1][k] - shades[0][k]) * found[k];
                 }
             }
             let opacity = (color[3] * alpha).clamp(0.0, 1.0);
@@ -190,11 +212,60 @@ fn triangle(canvas: &mut Canvas, corners: [Corner; 3], picture: Option<(&Picture
     }
 }
 
+/// Writes the text of a text box with the font of the game. `to_pixel` gives the place on the picture of a place of the pane.
+fn write(canvas: &mut Canvas, layout: &Bclyt, block: usize, font: &GameFont, chars: &[u16], to_pixel: &dyn Fn(f32, f32) -> (f32, f32), alpha: f32) {
+    let [width, height] = layout.size(block);
+    let (column, row) = layout.origin(block);
+    let (left, top) = (-f32::from(column) * width / 2.0, f32::from(row) * height / 2.0);
+    let (cell_width, cell_height) = font.cell_size();
+    let size = layout.font_size(block);
+    let (scale_x, scale_y) = (size[0] / cell_width.max(1) as f32, size[1] / cell_height.max(1) as f32);
+    let [between, between_lines] = layout.text_spacing(block);
+    let end = chars.iter().position(|&c| c == 0).unwrap_or(chars.len());
+    let lines: Vec<&[u16]> = chars[..end].split(|&c| c == u16::from(b'\n')).collect();
+    let advance = |c: u16| font.widths(c).map_or(0.0, |w| f32::from(w.advance) * scale_x + between);
+    let line_height = cell_height as f32 * scale_y + between_lines;
+    let whole = line_height * lines.len() as f32 - between_lines;
+    let position = layout.text_position(block);
+    // The place of the text in the pane: three columns, then three rows.
+    let (across, down) = (position % 3, position / 3);
+    // The lines are at the left (1), in the middle (2) or at the right (3). The value 0 follows the place of the text in the pane.
+    let align = match layout.text_align(block) {
+        0 => across,
+        side => side - 1,
+    };
+    let colors = layout.text_colors(block).map(|c| c.map(|v| f32::from(v) / 255.0));
+    for (number, line) in lines.iter().enumerate() {
+        let length: f32 = line.iter().map(|&c| advance(c)).sum();
+        let mut x = left + (width - length) * f32::from(align) / 2.0;
+        let y = top - (height - whole) * f32::from(down) / 2.0 - number as f32 * line_height;
+        for &c in *line {
+            if let (Some(glyph), Some(widths)) = (font.glyph(c), font.widths(c)) {
+                let picture: Picture = (glyph.width, glyph.height, glyph.alpha.iter().flat_map(|&a| [255, 255, 255, a]).collect());
+                let from = x + f32::from(widths.left) * scale_x;
+                let part = f32::from(widths.glyph) / glyph.width.max(1) as f32;
+                let to = from + f32::from(widths.glyph) * scale_x;
+                let low = y - glyph.height as f32 * scale_y;
+                let corner = |x: f32, y: f32, u: f32, v: f32, color: [f32; 4]| Corner { place: to_pixel(x, y), uv: [u, v], color };
+                let corners = [corner(from, y, 0.0, 0.0, colors[0]), corner(to, y, part, 0.0, colors[0]), corner(from, low, 0.0, 1.0, colors[1]), corner(to, low, part, 1.0, colors[1])];
+                triangle(canvas, [corners[0], corners[1], corners[2]], Some((&picture, (0, 0))), PLAIN, alpha, false);
+                triangle(canvas, [corners[1], corners[3], corners[2]], Some((&picture, (0, 0))), PLAIN, alpha, false);
+            }
+            x += advance(c);
+        }
+    }
+}
+
 impl Layout {
     /// A layout from a file of the archive of the cutscene data.
     pub fn parse(bytes: &[u8]) -> Option<Layout> {
+        Self::parse_named(bytes, "")
+    }
+
+    /// The layout of a bundle whose name ends with some letters.
+    pub fn parse_named(bytes: &[u8], end: &str) -> Option<Layout> {
         let bundle = Bundle::parse(bytes).ok()?;
-        let name = bundle.layouts().into_iter().next()?;
+        let name = bundle.layouts().into_iter().find(|name| name.ends_with(end))?;
         let layout = Bclyt::parse(&bundle.darc.find(&name)?.data).ok()?;
         let mut pictures = HashMap::new();
         let mut animations = Vec::new();
@@ -212,6 +283,33 @@ impl Layout {
         }
         let materials = Self::read_materials(&layout);
         Some(Layout { layout, materials, pictures, animations })
+    }
+
+    /// Adds the pictures of another bundle that the layout does not have.
+    pub fn add_pictures(&mut self, bytes: &[u8]) {
+        let Ok(bundle) = Bundle::parse(bytes) else { return };
+        for file in &bundle.darc.files {
+            let short = file.path.rsplit('/').next().unwrap_or_default();
+            if short.ends_with(".bclim") && !self.pictures.contains_key(short) {
+                if let Ok(picture) = tex::decode(&file.data) {
+                    self.pictures.insert(short.to_string(), (picture.width, picture.height, picture.rgba));
+                }
+            }
+        }
+    }
+
+    /// The numbers of the text panes, in the order of the file.
+    pub fn text_panes(&self) -> Vec<usize> {
+        self.panes_of(Kind::Text)
+    }
+
+    /// The numbers of the panes that show a picture. In the window of a screen, it is the background.
+    pub fn pictures_of_the_back(&self) -> Vec<usize> {
+        self.panes_of(Kind::Picture)
+    }
+
+    fn panes_of(&self, kind: Kind) -> Vec<usize> {
+        self.layout.nodes().iter().filter(|node| node.kind == kind).filter_map(|node| number_of(&self.layout.name(node.block))).collect()
     }
 
     /// The materials of the layout (the block `mat1`): the name, the colors, and the blend of the pictures. After the flags come the pictures (4 bytes
@@ -293,19 +391,58 @@ impl Layout {
         colors
     }
 
-    /// Draws the layout over a canvas. `animation` is the animation that plays and its frame.
-    pub fn draw(&self, canvas: &mut Canvas, animation: Option<(usize, f32)>) {
+    /// The number of the first text box.
+    pub fn first_text(&self) -> Option<usize> {
+        self.text_panes().into_iter().next()
+    }
+
+    /// The place in the list of the nodes of the pane that a step names by its number. The panes, their materials and the groups have
+    /// their numbers in one list: a material comes after its pane, and its number leads to the pane.
+    fn node_of(&self, number: usize) -> Option<usize> {
+        let numbers = self.layout.nodes().iter().enumerate().filter_map(|(at, node)| Some((number_of(&self.layout.name(node.block))?, at))).collect::<Vec<_>>();
+        numbers.into_iter().filter(|&(own, _)| own <= number).max().map(|(_, at)| at)
+    }
+
+    /// The place, the size and the opacity of a pane as the file has them.
+    pub fn pane(&self, pane: usize) -> Option<([f32; 3], [f32; 2], f32)> {
+        let block = self.layout.nodes()[self.node_of(pane)?].block;
+        Some((self.layout.position(block), self.layout.scale(block), f32::from(self.layout.alpha(block))))
+    }
+
+    /// Draws the layout over a canvas. `playing` has the animations that play and the frame of each one, in the order of their starts;
+    /// `changes` has what the cutscene changed on the panes, by their number.
+    pub fn draw(&self, canvas: &mut Canvas, playing: &[(usize, f32)], changes: &BTreeMap<usize, PaneChange>, font: Option<&GameFont>) {
         let mut layout = self.layout.clone();
         let mut materials = self.materials.clone();
         let mut animated_colors = HashMap::new();
-        if let Some((index, frame)) = animation {
+        for &(index, frame) in playing {
             if let Some(found) = self.animations.get(index) {
                 let length = f32::from(found.frames());
                 let at = if found.looped() && length > 0.0 { frame.rem_euclid(length) } else { frame.min(length) };
-                animated_colors = Self::animate(&mut layout, &mut materials, found, at);
+                animated_colors.extend(Self::animate(&mut layout, &mut materials, found, at));
             }
         }
         let nodes = layout.nodes();
+        let mut texts: HashMap<usize, &[u16]> = HashMap::new();
+        for (&pane, change) in changes {
+            let Some(at) = self.node_of(pane) else { continue };
+            let block = nodes[at].block;
+            if let Some(text) = change.text.as_deref() {
+                texts.insert(at, text);
+            }
+            if let Some(place) = change.position {
+                layout.set_position(block, place);
+            }
+            if let Some(scale) = change.scale {
+                layout.set_scale(block, scale);
+            }
+            if let Some(alpha) = change.alpha {
+                layout.set_alpha(block, alpha.clamp(0.0, 255.0).round() as u8);
+            }
+            if let Some(visible) = change.visible {
+                layout.set_visible(block, visible);
+            }
+        }
         let textures = layout.textures();
         let shapes = layout.materials();
         let (width, height) = layout.screen();
@@ -327,11 +464,32 @@ impl Layout {
 
         for (index, node) in nodes.iter().enumerate() {
             let (world, alpha, visible) = worlds[index];
-            if !visible || alpha <= 0.0 || node.kind != Kind::Picture {
+            if !visible || alpha <= 0.0 {
                 continue;
             }
             let b = node.block;
-            let material_number = layout.material_index(b);
+            if node.kind == Kind::Text {
+                let own;
+                let chars = match texts.get(&index) {
+                    Some(text) => text,
+                    None => {
+                        own = layout.text(b).encode_utf16().collect::<Vec<u16>>();
+                        own.as_slice()
+                    }
+                };
+                if let Some(font) = font {
+                    write(canvas, &layout, b, font, chars, &|x, y| {
+                        let (x, y) = world.apply(x, y);
+                        to_pixel(x, y)
+                    }, alpha);
+                }
+                continue;
+            }
+            if node.kind != Kind::Picture && node.kind != Kind::Window {
+                continue;
+            }
+            let is_window = node.kind == Kind::Window;
+            let material_number = if is_window { layout.window_material(b) } else { layout.material_index(b) };
             let material = material_number.and_then(|m| shapes.get(m)).copied();
             let info = material_number.and_then(|m| materials.get(m));
             let name = material.and_then(|m| m.texture).and_then(|t| textures.get(t));
@@ -340,9 +498,40 @@ impl Layout {
             let (column, row) = layout.origin(b);
             let left = -(f32::from(column)) * pane_width / 2.0;
             let top = f32::from(row) * pane_height / 2.0;
-            let spots = [(left, top), (left + pane_width, top), (left, top - pane_height), (left + pane_width, top - pane_height)];
-            let colors = animated_colors.get(&b).copied().unwrap_or_else(|| layout.corner_colors(b).map(|c| c.map(f32::from)));
-            let mut uvs = layout.corner_uvs(b);
+            // A window with one picture for its edge shows it four times, turned to each corner, and its content is inside.
+            let edge = if is_window { layout.window_frame_materials(b) } else { Vec::new() };
+            let edge = if let [number] = edge[..] { Some(number) } else { None };
+            let edge = edge.and_then(|number| {
+                let name = textures.get(shapes.get(number)?.texture?)?;
+                Some((self.pictures.get(name)?, materials.get(number)))
+            });
+            if let Some((picture, info)) = edge {
+                let (wide, high) = (picture.0 as f32, picture.1 as f32);
+                let (right, bottom) = (left + pane_width, top - pane_height);
+                let additive = info.is_some_and(|info| info.additive);
+                let shades = info.map_or(PLAIN, |info| [info.colors[0], info.colors[1]].map(|color| color.map(|v| v / 255.0)));
+                // Each part starts at its corner of the window (`corner`) and goes along an edge until the next part.
+                for (corner, from, to) in [
+                    ([left, top], [left, top], [right - wide, top - high]),
+                    ([right, top], [right - wide, top], [right, bottom + high]),
+                    ([right, bottom], [left + wide, bottom + high], [right, bottom]),
+                    ([left, bottom], [left, top - high], [left + wide, bottom]),
+                ] {
+                    let corners: [Corner; 4] = [(from[0], from[1]), (to[0], from[1]), (from[0], to[1]), (to[0], to[1])].map(|(x, y)| {
+                        let place = world.apply(x, y);
+                        Corner { place: to_pixel(place.0, place.1), uv: [(x - corner[0]).abs() / wide, (y - corner[1]).abs() / high], color: [1.0; 4] }
+                    });
+                    triangle(canvas, [corners[0], corners[1], corners[2]], Some((picture, (0, 0))), shades, alpha, additive);
+                    triangle(canvas, [corners[1], corners[3], corners[2]], Some((picture, (0, 0))), shades, alpha, additive);
+                }
+            }
+            let [edge_width, edge_height] = edge.map_or([0.0; 2], |(picture, _)| [picture.0 as f32, picture.1 as f32]);
+            let [over_left, over_right, over_top, over_bottom] = if is_window { layout.window_inflation(b) } else { [0.0; 4] };
+            let (left, right) = (left + edge_width - over_left, left + pane_width - edge_width + over_right);
+            let (top, bottom) = (top - edge_height + over_top, top - pane_height + edge_height - over_bottom);
+            let spots = [(left, top), (right, top), (left, bottom), (right, bottom)];
+            let colors = animated_colors.get(&b).copied().unwrap_or_else(|| if is_window { layout.window_colors(b) } else { layout.corner_colors(b) }.map(|c| c.map(f32::from)));
+            let mut uvs = if is_window { [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]] } else { layout.corner_uvs(b) };
             if let Some(srt) = material.and_then(|m| m.srt) {
                 for uv in uvs.iter_mut() {
                     *uv = texture_matrix(srt, *uv);
@@ -362,8 +551,9 @@ impl Layout {
                 _ => alpha,
             };
             let additive = info.is_some_and(|info| info.additive);
-            triangle(canvas, [corners[0], corners[1], corners[2]], picture, alpha, additive);
-            triangle(canvas, [corners[1], corners[3], corners[2]], picture, alpha, additive);
+            let shades = info.filter(|info| info.maps < 2).map_or(PLAIN, |info| [info.colors[0], info.colors[1]].map(|color| color.map(|v| v / 255.0)));
+            triangle(canvas, [corners[0], corners[1], corners[2]], picture, shades, alpha, additive);
+            triangle(canvas, [corners[1], corners[3], corners[2]], picture, shades, alpha, additive);
         }
     }
 }

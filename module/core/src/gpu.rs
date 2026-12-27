@@ -48,6 +48,20 @@ const AMBIENT: f32 = 0.35;
 /// this is fitted on the pictures of the game, where the highlights are soft.
 const REFLECTION_GREEN: f32 = 0.4;
 
+/// A light of a scene, in the space of the point of view (as [`LIGHT`]). The colors go from 0 to 1, or more.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lamp {
+    /// The direction to the light.
+    pub direction: [f32; 3],
+    pub ambient: [f32; 3],
+    pub diffuse: [f32; 3],
+    /// The color of the first and of the second highlight.
+    pub shine: [[f32; 3]; 2],
+}
+
+/// The light that a model gets when nothing gives the lights of its scene.
+pub const OWN_LAMP: Lamp = Lamp { direction: LIGHT, ambient: [AMBIENT; 3], diffuse: [1.0 - AMBIENT; 3], shine: [[1.0; 3]; 2] };
+
 /// The light of a fragment.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lighting {
@@ -131,12 +145,17 @@ impl VertexColor {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Gpu {
     pub lighting: Option<Lighting>,
+    /// The set of lights of the scene that the material takes.
+    pub light_set: usize,
     /// `None` for a material that takes the colors of the vertices of the file.
     pub vertex_color: Option<VertexColor>,
     /// `Some` for the puffs of the flames and of the gas: the vertex program does not draw the triangles of the mesh but a
     /// square that faces the eye around each vertex. The side of the square of a vertex is this number twice, times the red
     /// of the vertex; its alpha says which picture of the row of eight the square shows.
     pub sprites: Option<f32>,
+    /// True when the vertex program covers the whole screen, whatever the place of the mesh: the cutscenes use it to make the depth
+    /// empty again.
+    pub whole_screen: bool,
     pub mappings: [Mapping; 3],
     pub vertex_color_scale: f32,
     /// The registers 0x40, 0x100, 0x101, 0x103, 0x104 and 0x107.
@@ -272,8 +291,10 @@ impl Gpu {
         let scale = f32::from_bits(word(params + 0x88));
         Some(Gpu {
             lighting,
+            light_set: (word(params + 0x54) & 0xffff) as usize,
             vertex_color,
             sprites,
+            whole_screen: file.name(word(params + 0x104)).ends_with("@FillScrean"),
             mappings,
             vertex_color_scale: if scale.is_finite() && scale > 0.0 { scale } else { 1.0 },
             cull: get(0x40) & 3,
@@ -335,7 +356,27 @@ impl Lighting {
     /// The two colors of the light of a fragment. `normal` is the direction of the surface and `view` the direction to the
     /// eye, in the space of the point of view.
     pub fn colors(&self, normal: [f32; 3], view: [f32; 3]) -> ([f32; 4], [f32; 4]) {
-        let light = normalized(LIGHT);
+        let (mut light, shine) = self.of_lamp(normal, view, &OWN_LAMP, REFLECTION_GREEN);
+        light = light.map(|v| v.min(1.0));
+        (light, shine)
+    }
+
+    /// The same with the lights of a scene: each one adds its colors.
+    pub fn colors_of(&self, normal: [f32; 3], view: [f32; 3], lamps: &[Lamp]) -> ([f32; 4], [f32; 4]) {
+        let mut out = ([self.emission[0], self.emission[1], self.emission[2], 1.0], [0.0, 0.0, 0.0, 1.0]);
+        for lamp in lamps {
+            let (light, shine) = self.of_lamp(normal, view, lamp, 1.0);
+            for k in 0..3 {
+                out.0[k] = (out.0[k] + light[k] - self.emission[k]).clamp(0.0, 1.0);
+                out.1[k] = (out.1[k] + shine[k]).clamp(0.0, 1.0);
+            }
+            (out.0[3], out.1[3]) = (light[3], shine[3]);
+        }
+        out
+    }
+
+    fn of_lamp(&self, normal: [f32; 3], view: [f32; 3], lamp: &Lamp, green: f32) -> ([f32; 4], [f32; 4]) {
+        let light = normalized(lamp.direction);
         let half = normalized(std::array::from_fn(|k| light[k] + view[k]));
         let facing = dot(normal, light);
         let sample = |place: usize, flag: u8| -> f32 {
@@ -357,7 +398,7 @@ impl Lighting {
             (value * self.scales[place]).min(1.0)
         };
         let lit = facing.max(0.0);
-        let primary: [f32; 3] = std::array::from_fn(|k| (self.emission[k] + self.ambient[k] * AMBIENT + self.diffuse[k] * lit * (1.0 - AMBIENT)).clamp(0.0, 1.0));
+        let primary: [f32; 3] = std::array::from_fn(|k| (self.emission[k] + self.ambient[k] * lamp.ambient[k] + self.diffuse[k] * lit * lamp.diffuse[k]).max(0.0));
 
         // The shadow of the geometry.
         let geometry = |flag: u8| if self.flags & flag != 0 { (lit / dot(half, half).max(1e-6)).min(1.0) } else { 1.0 };
@@ -366,18 +407,21 @@ impl Lighting {
             // A table of green or blue that is missing takes the red one.
             let other = |place: usize| if self.tables[place].is_some() { sample(place, 0) } else { red };
             // The places are red, green, blue; the registers hold them the other way round.
-            [red, other(REFLECT_RED + 1) * REFLECTION_GREEN, other(REFLECT_RED + 2)]
+            [red, other(REFLECT_RED + 1) * green, other(REFLECT_RED + 2)]
         } else {
             self.specular1
         };
         let first = sample(DIST0, USE_DIST0) * geometry(USE_GEOMETRY0);
         let second = sample(DIST1, USE_DIST1) * geometry(USE_GEOMETRY1);
         let clamp = if self.flags & CLAMP_HIGHLIGHTS != 0 && facing < 0.0 { 0.0 } else { 1.0 };
-        let secondary: [f32; 3] = std::array::from_fn(|k| ((self.specular0[k] * first + reflection[k] * second) * clamp).clamp(0.0, 1.0));
+        let secondary: [f32; 3] = std::array::from_fn(|k| ((self.specular0[k] * lamp.shine[0][k] * first + reflection[k] * lamp.shine[1][k] * second) * clamp).clamp(0.0, 1.0));
 
         let rim = if self.fresnel != 0 { sample(FRESNEL, 0) } else { 1.0 };
         let opacity = |bit: u8| if self.fresnel & bit != 0 { rim } else { 1.0 };
-        ([primary[0], primary[1], primary[2], opacity(1)], [secondary[0], secondary[1], secondary[2], opacity(2)])
+        (
+            [primary[0], primary[1], primary[2], opacity(1)],
+            [secondary[0], secondary[1], secondary[2], opacity(2)],
+        )
     }
 }
 
@@ -619,7 +663,7 @@ mod test {
     use super::*;
 
     fn gpu() -> Gpu {
-        Gpu { lighting: None, vertex_color: None, sprites: None, mappings: [Mapping::Position(0); 3], vertex_color_scale: 1.0, cull: 0, color_operation: 0x100, blend_function: 0x7676_0000, blend_color: [0.0; 4], alpha_test: 0, depth_mask: 0x1f51, stencil: Stencil::default() }
+        Gpu { lighting: None, light_set: 0, vertex_color: None, sprites: None, whole_screen: false, mappings: [Mapping::Position(0); 3], vertex_color_scale: 1.0, cull: 0, color_operation: 0x100, blend_function: 0x7676_0000, blend_color: [0.0; 4], alpha_test: 0, depth_mask: 0x1f51, stencil: Stencil::default() }
     }
 
     #[test]

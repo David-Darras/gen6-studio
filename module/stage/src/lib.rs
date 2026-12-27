@@ -18,19 +18,34 @@
 
 mod assets;
 mod clip;
+mod crew;
 mod cutscene;
 mod debris;
+mod files;
+mod lamp;
 mod layout;
 mod math;
+mod play;
+mod player;
 mod raster;
 mod rest;
 mod scene;
 mod sim;
+mod sound;
 mod viewer;
 
 pub use clip::{CameraClip, Shot};
+
+/// The view of a camera: the eye, the point that it looks at, the way to the top and the angle of view in degrees.
+pub fn view_of(eye: [f32; 3], target: [f32; 3], up: [f32; 3], angle: f32) -> gen6_effect::View {
+    play::view_of((eye, target, up, angle, 4.0, 60_000.0))
+}
+
+pub use crew::{Character, Crew, Layer, MarkKind, Who};
 pub use assets::{place_from_bytes, Choice, Library, Place};
-pub use cutscene::{Cutscene, CutsceneViewer, BOTTOM, TOP};
+pub use cutscene::{Cutscene, Stage, BOTTOM, TOP};
+pub use play::{Given, FRAMES_PER_SECOND};
+pub use player::{whole_frames, CutsceneViewer};
 pub use raster::Canvas;
 pub use scene::{picture, piece_kind, piece_picture, piece_start, PieceKind, Surroundings, places};
 pub use sim::{default_camera, Run, Setup, State, ATTACKER, TARGET};

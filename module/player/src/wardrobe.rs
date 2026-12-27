@@ -20,7 +20,7 @@
 //! gives its textures.
 
 use gen6_core::fashion::{self, Values};
-use gen6_core::model::{parse_model, parse_textures, replace_texture, Model, Texture};
+use gen6_core::model::{parse_model, parse_textures, replace_texture, Bone, Model, Texture};
 use gen6_core::{archive_path, lz, Dump, Garc, SdCard};
 use gen6_modelport::skeleton::Joint;
 use std::collections::HashMap;
@@ -638,7 +638,18 @@ fn give_texture(piece: &mut Model, texture: &str) {
 
 /// Puts the meshes of a piece on the skeleton of the whole model. The joints are found by their names.
 fn add(whole: &mut Model, piece: Model) {
-    let joints: Vec<u16> = piece.bones.iter().map(|bone| whole.bones.iter().position(|other| other.name == bone.name).unwrap_or(0) as u16).collect();
+    // A piece has bones of its own (a ponytail, a skirt, the strap of a bag): they go on the bone that holds them.
+    let mut joints: Vec<u16> = Vec::with_capacity(piece.bones.len());
+    for bone in &piece.bones {
+        let known = whole.bones.iter().position(|other| other.name == bone.name);
+        joints.push(known.unwrap_or_else(|| {
+            // The first bone of a file holds the whole file, and it has the name of the file.
+            let Some(parent) = bone.parent else { return 0 };
+            let parent = joints.get(parent).map_or(0, |&at| usize::from(at));
+            whole.bones.push(Bone { parent: Some(parent), ..bone.clone() });
+            whole.bones.len() - 1
+        }) as u16);
+    }
     let materials = whole.materials.len();
     whole.materials.extend(piece.materials);
     for mut mesh in piece.meshes {

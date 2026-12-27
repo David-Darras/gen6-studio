@@ -202,6 +202,36 @@ pub fn first_outfit(boy: bool) -> [u8; OUTFIT_SIZE] {
     outfit
 }
 
+/// The outfits that the code of X and Y holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Clothes {
+    /// The clothes of a new player.
+    Start,
+    /// The clothes of the first scene, in the bedroom.
+    Night,
+    /// The rival: the character that the player did not choose.
+    Rival,
+    /// The rival with the Mega Ring.
+    RivalWithRing,
+}
+
+/// An outfit of the game (see [`Clothes`]).
+pub fn game_outfit(boy: bool, clothes: Clothes) -> [u8; OUTFIT_SIZE] {
+    let start: &[u8] = match (boy, clothes) {
+        (true, Clothes::Start) => &[0x88, 0x60, 0x09, 0x01, 0x01, 0xcb, 0x08, 0x03, 0x21],
+        (true, Clothes::Night) => &[0x88, 0x00, 0x09, 0x01, 0x0a, 0x6a, 0x00, 0x00, 0x21],
+        (true, Clothes::Rival) => &[0x88, 0x00, 0x09, 0x02, 0x01, 0xcb, 0x08, 0x00, 0x21],
+        (true, Clothes::RivalWithRing) => &[0x88, 0x00, 0x09, 0x06, 0x01, 0xcb, 0x08, 0x00, 0x21],
+        (false, Clothes::Start) => &[0x80, 0x3a, 0x24, 0x02, 0x00, 0x20, 0x13, 0x03, 0x41, 0x05, 0x10],
+        (false, Clothes::Night) => &[0x80, 0x02, 0x24, 0x02, 0x4c, 0x05, 0x90, 0x02, 0x00, 0x04, 0x10],
+        (false, Clothes::Rival) => &[0x80, 0x02, 0x44, 0x04, 0x00, 0x20, 0x13, 0x03, 0x01, 0x04, 0x10],
+        (false, Clothes::RivalWithRing) => &[0x80, 0x02, 0x44, 0x0c, 0x00, 0x20, 0x13, 0x03, 0x01, 0x04, 0x10],
+    };
+    let mut outfit = [0; OUTFIT_SIZE];
+    outfit[..start.len()].copy_from_slice(start);
+    outfit
+}
+
 /// The file of the English names of the clothes: the one of the SD card, else the one of the game.
 fn names_file(dump: &Dump, sd: Option<&SdCard>) -> Option<TextFile> {
     if let Some(file) = sd.and_then(|sd| sd.read(&names_path())).and_then(|bytes| TextFile::from_bytes(&bytes).ok()) {

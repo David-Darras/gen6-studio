@@ -23,7 +23,8 @@
 //! the same bone in the rest pose.
 
 use crate::model::{Bone, Model};
-use crate::motion::{MotionPack, Pose};
+use crate::motion::{JointPose, MotionPack, Pose};
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 /// A matrix of 3 rows and 4 columns: a rotation with a scale, and a translation.
@@ -67,7 +68,7 @@ impl Affine {
     pub fn inverse(&self) -> Option<Affine> {
         let m = &self.0;
         let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-        if det.abs() < 1e-9 {
+        if det.abs() < 1e-10 {
             return None;
         }
         let d = 1.0 / det;
@@ -147,9 +148,14 @@ pub fn rest_worlds(bones: &[Bone]) -> Vec<Affine> {
     worlds(bones, &rest_locals(bones))
 }
 
+/// The scale that a bone with a scale of 0 has in the rest pose. An animation can open a bone that is flat in the file: with a scale of
+/// exactly 0, all its vertices would be at one place, and their own places would be lost.
+const FLAT: f32 = 1e-3;
+
 /// The matrix of each bone in the rest pose of the file.
 fn rest_locals(bones: &[Bone]) -> Vec<Affine> {
-    bones.iter().map(|b| Affine::with_parent_scale(b.translation, rotation_zyx(b.rotation), b.scale, removed_scale(b, b.parent.and_then(|p| bones.get(p)).map(|parent| parent.scale)))).collect()
+    let open = |scale: [f32; 3]| scale.map(|v| if v == 0.0 { FLAT } else { v });
+    bones.iter().map(|b| Affine::with_parent_scale(b.translation, rotation_zyx(b.rotation), open(b.scale), removed_scale(b, b.parent.and_then(|p| bones.get(p)).map(|parent| parent.scale)))).collect()
 }
 
 /// The scale of the parent that a bone takes out of its own matrix.
@@ -165,9 +171,84 @@ pub struct BoneValues {
     pub scale: [f32; 3],
 }
 
+/// The pose where the joints that reach a place are there: the joint before them bends, and the one before turns to the place.
+fn settled<'a>(pack: &MotionPack, pose: &'a Pose) -> Cow<'a, Pose> {
+    if pack.reaching.is_empty() {
+        return Cow::Borrowed(pose);
+    }
+    let mut out = pose.clone();
+    for &end in &pack.reaching {
+        let Some(place) = pose.joints.get(end).and_then(|state| state.translation) else { continue };
+        let Some((bend, first)) = pack.joints[end].parent.and_then(|bend| Some((bend, pack.joints.get(bend)?.parent?))) else { continue };
+        // The place and the turn of a joint in the model.
+        let world = |pose: &Pose, joint: usize| {
+            let mut line = vec![joint];
+            while let Some(parent) = pack.joints[line[line.len() - 1]].parent.filter(|_| line.len() < pack.joints.len()) {
+                line.push(parent);
+            }
+            line.iter().rev().fold(Affine::IDENTITY, |world, &at| {
+                let (joint, state) = (&pack.joints[at], pose.joints.get(at).copied().unwrap_or_default());
+                world.then(&Affine::with_parent_scale(state.translation.unwrap_or(joint.translation), joint_rotation(pack, at, &state), [1.0; 3], [1.0; 3]))
+            })
+        };
+        out.joints[end].translation = None;
+        let long = |v: [f32; 3]| v.iter().map(|c| c * c).sum::<f32>().sqrt();
+        let (upper, lower) = (long(pack.joints[bend].translation), long(pack.joints[end].translation));
+        let start = world(&out, first).point([0.0; 3]);
+        let way: [f32; 3] = std::array::from_fn(|k| place[k] - start[k]);
+        let reach = long(way).clamp((upper - lower).abs(), upper + lower);
+        if upper * lower <= 0.0 || reach <= 0.0 {
+            continue;
+        }
+        let angle = ((reach * reach - upper * upper - lower * lower) / (2.0 * upper * lower)).clamp(-1.0, 1.0).acos();
+        out.joints[bend].rotation = Some([0.0, angle, 0.0]);
+        // The first joint turns the shortest way from where the end is now to the place.
+        let now = world(&out, end).point([0.0; 3]);
+        let now: [f32; 3] = std::array::from_fn(|k| now[k] - start[k]);
+        let turn = shortest_turn(now, way);
+        let before = pack.joints[first].parent.map_or(Affine::IDENTITY, |parent| world(&out, parent)).0;
+        let before: [[f32; 3]; 3] = std::array::from_fn(|r| std::array::from_fn(|c| before[r][c]));
+        let own = joint_rotation(pack, first, &out.joints[first]);
+        out.joints[first].rotation = Some(angles_zyx(multiply(transpose(before), multiply(turn, multiply(before, own)))));
+    }
+    Cow::Owned(out)
+}
+
+/// The rotation of a joint from its parent joint.
+fn joint_rotation(pack: &MotionPack, joint: usize, state: &JointPose) -> [[f32; 3]; 3] {
+    match state.rotation {
+        Some(angles) => rotation_zyx(angles),
+        None => {
+            // The rest rotation is in the model: from the parent it is the parent turned back, then this one.
+            let own = rotation_quaternion(pack.joints[joint].rotation);
+            match pack.joints[joint].parent.and_then(|p| pack.joints.get(p)) {
+                Some(parent) => multiply(transpose(rotation_quaternion(parent.rotation)), own),
+                None => own,
+            }
+        }
+    }
+}
+
+/// The rotation that turns a direction to another one by the shortest way.
+fn shortest_turn(from: [f32; 3], to: [f32; 3]) -> [[f32; 3]; 3] {
+    let unit = |v: [f32; 3]| v.map(|c| c / v.iter().map(|c| c * c).sum::<f32>().sqrt().max(1e-9));
+    let (a, b) = (unit(from), unit(to));
+    let [x, y, z] = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let w = 1.0 + a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let long = (x * x + y * y + z * z + w * w).sqrt();
+    // Two opposite directions have no shortest way: nothing turns.
+    if long < 1e-6 { rotation_quaternion([0.0, 0.0, 0.0, 1.0]) } else { rotation_quaternion([x / long, y / long, z / long, w / long]) }
+}
+
+/// The three angles of a rotation: the opposite of [`rotation_zyx`].
+fn angles_zyx(m: [[f32; 3]; 3]) -> [f32; 3] {
+    [m[2][1].atan2(m[2][2]), (-m[2][0]).clamp(-1.0, 1.0).asin(), m[1][0].atan2(m[0][0])]
+}
+
 /// The values that a pose gives to each bone of a model: `None` for a bone that no joint of the motion moves.
 pub fn bone_values(model: &Model, pack: &MotionPack, pose: &Pose) -> Vec<Option<BoneValues>> {
     let bones = &model.bones;
+    let pose = &*settled(pack, pose);
     let by_name: HashMap<&str, usize> = pack.joints.iter().enumerate().filter(|(_, j)| !j.name.is_empty()).map(|(i, j)| (j.name.as_str(), i)).collect();
     let origin = pack.joints.get(1).and_then(|j| bones.iter().find(|b| b.name == j.name)).and_then(|b| b.parent);
     bones
@@ -208,6 +289,7 @@ pub fn posed_worlds(model: &Model, pack: &MotionPack, pose: &Pose) -> Vec<Affine
 
 /// The matrix of each bone in the space of its parent bone, in a pose of a motion pack.
 fn posed_locals(bones: &[Bone], pack: &MotionPack, pose: &Pose, rest: &[Affine]) -> Vec<Affine> {
+    let pose = &*settled(pack, pose);
     let by_name: HashMap<&str, usize> = pack.joints.iter().enumerate().filter(|(_, j)| !j.name.is_empty()).map(|(i, j)| (j.name.as_str(), i)).collect();
     // The first joint is the parent of the first named joint (the bone "Origin"), and has no name.
     let origin = pack.joints.get(1).and_then(|j| bones.iter().find(|b| b.name == j.name)).and_then(|b| b.parent);
@@ -250,9 +332,18 @@ pub fn posed(model: &Model, pack: &MotionPack, pose: &Pose) -> Model {
 /// The model with the values of its bones (see [`BoneValues`]): `None` keeps the bone as the file has it. The animations of a model file
 /// give such values.
 pub fn posed_by_values(model: &Model, values: &[Option<BoneValues>]) -> Model {
-    let bones = &model.bones;
-    let rest = rest_locals(bones);
-    let locals: Vec<Affine> = (0..bones.len())
+    let rest = rest_locals(&model.bones);
+    let locals = locals_by_values(&model.bones, values, &rest);
+    skinned(model, &rest, &locals)
+}
+
+/// The matrix of each bone in the space of the model, with the values of its bones (see [`posed_by_values`]).
+pub fn posed_worlds_by_values(model: &Model, values: &[Option<BoneValues>]) -> Vec<Affine> {
+    worlds(&model.bones, &locals_by_values(&model.bones, values, &rest_locals(&model.bones)))
+}
+
+fn locals_by_values(bones: &[Bone], values: &[Option<BoneValues>], rest: &[Affine]) -> Vec<Affine> {
+    (0..bones.len())
         .map(|i| match values.get(i).copied().flatten() {
             Some(v) => {
                 let parent_scale = removed_scale(&bones[i], bones[i].parent.filter(|&p| p < bones.len()).map(|p| values.get(p).copied().flatten().map_or(bones[p].scale, |v| v.scale)));
@@ -260,8 +351,7 @@ pub fn posed_by_values(model: &Model, values: &[Option<BoneValues>]) -> Model {
             }
             None => rest[i],
         })
-        .collect();
-    skinned(model, &rest, &locals)
+        .collect()
 }
 
 /// The model with each vertex moved by the bones, from the matrix of each bone in the rest pose and in the pose.

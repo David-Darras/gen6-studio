@@ -17,6 +17,7 @@
 
 use crate::games::{self, Games};
 use crate::natives::{self, NATIVES};
+use crate::natives_xy::NATIVES_X_Y;
 use std::collections::HashSet;
 
 #[test]
@@ -25,12 +26,29 @@ fn a_native_has_one_alias_that_finds_it() {
     for native in NATIVES {
         assert!(!native.alias.is_empty(), "{} has no alias", native.name);
         assert!(native.alias.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{}: {}", native.name, native.alias);
+        // In X and Y the alias stands for the native that these games have.
+        if gen6_core::game::Game::current().is_x_y() && NATIVES_X_Y.iter().any(|n| n.alias == native.alias) {
+            continue;
+        }
         // The same native can be in two tables; two different natives never share an alias.
         if seen.insert(native.alias) {
             assert_eq!(natives::find(native.alias).map(|n| n.name), Some(native.name), "{}", native.alias);
         }
         assert_eq!(natives::word_hash(native.alias), natives::hash(native.name), "{}", native.name);
         assert_eq!(natives::word_hash(native.name), natives::hash(native.name));
+    }
+}
+
+#[test]
+fn a_native_of_x_and_y_has_its_own_name() {
+    let mut seen = HashSet::new();
+    for native in NATIVES_X_Y {
+        assert!(games::ONLY_X_Y.contains(&native.name), "{}", native.name);
+        assert!(seen.insert(native.alias), "{}", native.alias);
+        assert!(native.alias.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_'), "{}", native.alias);
+        // An alias that both pairs of games have stands for a native of each.
+        let other = NATIVES.iter().find(|n| n.alias == native.alias);
+        assert!(other.map_or(true, |n| games::games(n.name) == Games::OmegaRubyAlphaSapphire), "{}", native.alias);
     }
 }
 
@@ -51,7 +69,7 @@ fn the_games_of_the_natives_are_consistent() {
 fn the_aliases_use_the_words_of_the_plugin() {
     assert_eq!(natives::find("PlayerGetSex").unwrap().alias, "get_player_gender");
     let words = ["direction", "sex", "obj", "mons", "waza", "zukan", "sodateya", "grid", "mdl", "msg", "wk", "btl"];
-    for native in NATIVES {
+    for native in NATIVES.iter().chain(NATIVES_X_Y) {
         for word in native.alias.split('_') {
             assert!(!words.contains(&word), "{}: {}", native.name, native.alias);
         }
@@ -77,7 +95,7 @@ fn the_lists_of_values_name_their_enumerators() {
             }
         }
     }
-    for native in NATIVES {
+    for native in NATIVES.iter().chain(NATIVES_X_Y) {
         for param in native.params {
             assert!(param.list.is_empty() || natives::list(param.list).is_some(), "{}({}): the list {} does not exist", native.name, param.name, param.list);
         }

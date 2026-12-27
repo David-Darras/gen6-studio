@@ -57,16 +57,21 @@ pub struct Shot {
     pub eye: [f32; 3],
     pub target: [f32; 3],
     pub field: f32,
+    /// The way to the top of the picture.
+    pub up: [f32; 3],
 }
 
-/// A character to draw on a map: its model, its place in tiles of the world and its facing.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Actor {
-    pub model: u16,
-    pub x: f32,
-    pub z: f32,
-    pub facing: u8,
+/// A picture over the map, with the distance of each pixel along the look of the camera: the map hides what is behind it.
+#[derive(Clone, Debug, Default)]
+pub struct Cover {
+    pub width: usize,
+    pub height: usize,
+    pub rgba: Vec<u8>,
+    pub depth: Vec<f32>,
 }
+
+/// The height of the ground at a place, in tiles of the world: the first ground under a height in units.
+pub type Ground<'a> = &'a dyn Fn(f32, f32, f32) -> f32;
 
 /// A character of the events of a map.
 #[derive(Clone, Copy, Debug)]
@@ -74,6 +79,8 @@ pub struct Person {
     /// Its number on the map, as the scripts name it.
     pub number: u16,
     pub model: u16,
+    /// The file of the model, when it has one.
+    pub pack: Option<usize>,
     pub x: u16,
     pub z: u16,
     /// The height of its feet, in units.
@@ -91,8 +98,6 @@ pub struct Cast {
     pub people: Vec<Person>,
     /// The places that start a script when the player walks on them: the script, the column and the row.
     pub starts: Vec<(u16, u16, u16)>,
-    /// The model of the player.
-    pub player: u16,
 }
 
 /// A view of a map that is only looked at, for the pages that play something on it.
@@ -104,8 +109,8 @@ pub struct MapPreview {
 }
 
 impl MapPreview {
-    /// Draws the map in `rect`. Says what happens when the map is not there yet.
-    pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, rect: egui::Rect, map: usize, shot: Option<Shot>, actors: &[Actor]) -> Result<bool, String> {
+    /// Draws the map in `rect`, then what `scene` gives once the map is open: the camera and the picture over the map. Says what happens when the map is not there yet.
+    pub fn show(&mut self, ui: &mut egui::Ui, session: &Session, rect: egui::Rect, map: usize, scene: &mut dyn FnMut(Ground) -> (Option<Shot>, Option<std::sync::Arc<Cover>>)) -> Result<bool, String> {
         let (Some(dump), Some(sd)) = (session.dump.as_ref(), session.sd.as_ref()) else { return Ok(false) };
         let root = dump.root().to_path_buf();
         if self.root.as_deref() != Some(root.as_path()) {
@@ -125,7 +130,7 @@ impl MapPreview {
         if let Some(message) = &self.error {
             return Err(message.clone());
         }
-        Ok(self.viewer.as_mut().is_some_and(|viewer| viewer.playback(ui, rect, map, shot, actors)))
+        Ok(self.viewer.as_mut().is_some_and(|viewer| viewer.playback(ui, rect, map, scene)))
     }
 
     /// The place of the ground under a point of the view: the column, the height in units and the row.
@@ -134,8 +139,8 @@ impl MapPreview {
     }
 
     /// Who is on the map that is shown.
-    pub fn cast(&self) -> Option<Cast> {
-        self.viewer.as_ref()?.cast()
+    pub fn cast(&mut self) -> Option<Cast> {
+        self.viewer.as_mut()?.cast()
     }
 }
 

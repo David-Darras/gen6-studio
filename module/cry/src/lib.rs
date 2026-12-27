@@ -35,6 +35,11 @@ pub mod table;
 /// The number of the archive of the cries.
 pub const ARCHIVE: usize = 100;
 
+/// The place of a file of the cries on the SD card: the plugin reads it in place of the file of the game.
+pub fn card_path(file: u32) -> String {
+    format!("species/cry/{file}.bin")
+}
+
 /// The biggest wave archive that the game loads, in bytes: it keeps a cry in a memory of this size, and a bigger file stays silent.
 pub const MAX_ARCHIVE_BYTES: usize = 40_000;
 

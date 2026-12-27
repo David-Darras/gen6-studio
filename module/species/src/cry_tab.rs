@@ -34,10 +34,7 @@ use std::sync::Arc;
 
 mod editor;
 
-/// The place of the wave archive of a cry on the SD card: the plugin reads it in place of the file of the game.
-pub fn cry_path(file: u32) -> String {
-    format!("species/cry/{file}.bin")
-}
+pub use gen6_cry::card_path as cry_path;
 
 /// The rate of the sounds of the game: an imported sound is brought to it.
 pub(crate) const RATE: u32 = 32728;

@@ -96,7 +96,7 @@ mod test {
         gen6_core::Dump::open(&root).unwrap();
         let x_y = gen6_core::game::Game::current().is_x_y();
         let sounds = effects(&std::path::Path::new(&root).join("sound"));
-        assert_eq!(sounds.len(), if x_y { 1312 } else { 1436 });
+        assert_eq!(sounds.len(), if x_y { 1391 } else { 1436 });
         assert!(sounds[0].name.starts_with("Sound of "));
         // The number that the page of the choreographies showed alone: the sound of the move 180.
         let spite = sounds.iter().find(|sound| sound.id == 852196).unwrap();

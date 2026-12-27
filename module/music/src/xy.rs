@@ -51,9 +51,6 @@ pub fn music_name(label: &str) -> String {
     words.join(" ")
 }
 
-/// The numbers that the maps of X and Y give to musics that only these games have: their names are not known.
-const MAP_ONLY: &[u32] = &[38, 39, 49, 70, 71, 72, 97, 98, 132, 134, 168];
-
 /// The musics that a map of X or Y can have: the id and the name. `sound` is the folder `sound` of the dump. The names of the
 /// list of the ids are the ones of Omega Ruby and Alpha Sapphire, so these come from the sound archive of X and Y.
 pub fn map_musics(sound: &Path) -> Vec<(u32, String)> {
@@ -66,12 +63,6 @@ pub fn map_musics(sound: &Path) -> Vec<(u32, String)> {
             (id, label.map_or_else(|| "Music".to_string(), |sound| music_name(&sound.name)))
         })
         .collect();
-    for &number in MAP_ONLY {
-        let id = (crate::ids::GROUP_MUSIC << 16) | number;
-        if !found.iter().any(|(other, _)| *other == id) {
-            found.push((id, "Music of X and Y".to_string()));
-        }
-    }
     found.sort_unstable();
     found
 }

@@ -265,6 +265,7 @@ mod plan;
 mod events_view;
 mod gizmo;
 mod modes;
+mod cover;
 mod playback;
 mod transform;
 

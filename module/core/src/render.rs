@@ -312,6 +312,8 @@ fn set_pixel(pixels: &mut [u8], size: usize, x: i32, y: i32, color: [u8; 3]) {
 /// The width of the outline in the final picture, in pixels. The picture that is drawn bigger has a wider outline, so the
 /// width does not change with the smoothing.
 const OUTLINE_PIXELS: f32 = 3.0;
+/// The rows of pixels of the upper screen of the console.
+const SCREEN_ROWS: f32 = 240.0;
 
 fn draw(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, frame: ([f32; 3], f32), width: usize, height: usize, outline_width: usize, line_only: bool) -> Vec<u8> {
     let mut pixels = vec![0u8; width * height * 4];
@@ -351,7 +353,7 @@ fn draw(model: &Model, textures: &HashMap<String, Texture>, camera: &Camera, fra
     // models (trainers, characters, backgrounds) are drawn the simple way below.
     if line_only || has_chip_materials(model) {
         let place = |p: [f32; 3]| if camera.inside { turn_inside(p) } else { turn(p) };
-        let view = View { inside: camera.inside, near, radius, half: [half_x, half_y], scale, focal, outline: camera.outline.then_some(outline_width).filter(|_| !line_only), table_view: !camera.inside, mirrored: false, tint: None };
+        let view = View { inside: camera.inside, near, radius, half: [half_x, half_y], scale, focal, outline: camera.outline.then_some(outline_width).filter(|_| !line_only), table_view: !camera.inside, mirrored: false, tint: None, lamps: None, layer: None };
         let mut pixels = vec![crate::gpu::Pixel::EMPTY; width * height];
         draw_chip(model, textures, &view, &place, &turn_direction, width, height, &mut pixels);
         if line_only {
@@ -1011,7 +1013,7 @@ pub fn combine_values(stages: &[crate::model::Stage], buffer_color: [u8; 4], pic
 }
 
 /// How the points of a model go to the picture.
-struct View {
+struct View<'a> {
     inside: bool,
     near: f32,
     radius: f32,
@@ -1026,6 +1028,10 @@ struct View {
     mirrored: bool,
     /// A color over the model and its strength.
     tint: Option<([f32; 3], f32)>,
+    /// The lights of the scene, for each set of lights.
+    lamps: Option<&'a [Vec<crate::gpu::Lamp>]>,
+    /// The one layer of the meshes that is drawn, or all of them.
+    layer: Option<u16>,
 }
 
 /// A picture that a scene draws: colors from 0 to 255 and, for each pixel, the distance along the look of the camera.
@@ -1049,6 +1055,8 @@ pub struct Seen<'a> {
     pub mirrored: bool,
     /// A color over the model and its strength, from 0 to 1.
     pub tint: ([f32; 3], f32),
+    /// The lights of the scene, for each set of lights (see `crate::gpu::Lamp`): `None` for the light of a model alone.
+    pub lamps: Option<&'a [Vec<crate::gpu::Lamp>]>,
 }
 
 /// True for a model that is drawn the way the graphics chip does it: the model of a Pokémon.
@@ -1089,6 +1097,8 @@ pub fn draw_in_picture(model: &Model, textures: &HashMap<String, Texture>, seen:
         table_view: true,
         mirrored: seen.mirrored,
         tint: (seen.tint.1 > 0.0).then_some((seen.tint.0, seen.tint.1.min(1.0))),
+        lamps: seen.lamps,
+        layer: None,
     };
     let mut pixels: Vec<crate::gpu::Pixel> = picture
         .color
@@ -1103,6 +1113,56 @@ pub fn draw_in_picture(model: &Model, textures: &HashMap<String, Texture>, seen:
     }
 }
 
+/// Draws the models of a scene as the graphics chip does: the layers of the meshes one after the other, over all the models, then the dark
+/// line of the parts that have one. The models are the ones whose materials all have the values of the chip.
+pub fn draw_scene_in_picture(models: &[(&Model, &HashMap<String, Texture>, &Seen)], picture: Picture) {
+    let (width, height) = (picture.width, picture.height);
+    if width == 0 || height == 0 || models.is_empty() {
+        return;
+    }
+    let mut pixels: Vec<crate::gpu::Pixel> = picture
+        .color
+        .iter()
+        .zip(picture.depth.iter())
+        .map(|(color, &depth)| crate::gpu::Pixel { color: color.map(|v| v / 255.0), coverage: 1.0, depth, ..crate::gpu::Pixel::EMPTY })
+        .collect();
+    let layers: std::collections::BTreeSet<u16> = models.iter().flat_map(|(model, _, _)| model.meshes.iter().filter(|mesh| !mesh.hidden).map(|mesh| mesh.order)).collect();
+    for layer in layers {
+        for (model, textures, seen) in models {
+            // The x of the screen goes against the x of the space of the drawing.
+            let flip = |p: [f32; 3]| [-p[0], p[1], p[2]];
+            let place = |p: [f32; 3]| flip((seen.point)(p));
+            let direction = |n: [f32; 3]| flip((seen.direction)(n));
+            let view = View {
+                inside: true,
+                near: seen.near,
+                // The size gives the difference of depth that counts as none: two models of a scene are never taken for one.
+                radius: 2.5,
+                half: [width as f32 / 2.0, height as f32 / 2.0],
+                scale: 1.0,
+                focal: seen.focal,
+                outline: None,
+                table_view: seen.lamps.is_none(),
+                mirrored: seen.mirrored,
+                tint: (seen.tint.1 > 0.0).then_some((seen.tint.0, seen.tint.1.min(1.0))),
+                lamps: seen.lamps,
+                layer: Some(layer),
+            };
+            draw_chip(model, textures, &view, &place, &direction, width, height, &mut pixels);
+        }
+    }
+    if pixels.iter().any(|pixel| pixel.outlined < f32::MAX) {
+        // The line of the game is one pixel of its screen wide.
+        let line = body_outline_light(&pixels, width, ((height as f32 / SCREEN_ROWS).round() as usize).max(1));
+        for (pixel, light) in pixels.iter_mut().zip(line) {
+            pixel.color = pixel.color.map(|value| value * light);
+        }
+    }
+    for ((color, depth), pixel) in picture.color.iter_mut().zip(picture.depth.iter_mut()).zip(&pixels) {
+        *color = pixel.color.map(|v| v.clamp(0.0, 1.0) * 255.0);
+        *depth = pixel.depth;
+    }
+}
 
 /// A vertex, in the space of the point of view.
 #[derive(Clone, Copy)]
@@ -1182,11 +1242,16 @@ fn sample_puff(texture: &Texture, u: f32, v: f32, kinds: [u8; 2]) -> [f32; 4] {
 /// steps and the tests of its material (see `crate::gpu`).
 fn draw_chip(model: &Model, textures: &HashMap<String, Texture>, view: &View, place: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync), turn_direction: &(dyn Fn([f32; 3]) -> [f32; 3] + Sync), width: usize, height: usize, pixels: &mut [crate::gpu::Pixel]) {
     use crate::gpu::Pixel;
-    let mut order: Vec<usize> = (0..model.meshes.len()).filter(|&k| !model.meshes[k].hidden).collect();
+    let mut order: Vec<usize> = (0..model.meshes.len()).filter(|&k| !model.meshes[k].hidden && view.layer.is_none_or(|layer| model.meshes[k].order == layer)).collect();
+    if order.is_empty() {
+        return;
+    }
     order.sort_by_key(|&k| model.meshes[k].order);
     let outlined = |k: usize| model.materials.get(model.meshes[k].material).and_then(|m| m.gpu.as_ref()).is_some_and(|gpu| gpu.has_outline());
     // The line is drawn after the last part that has it: what comes later (flames, gas) covers it.
     let cut = order.iter().rposition(|&k| outlined(k)).map_or(0, |at| at + 1);
+    // In a scene, a model with no line hides the ones that are behind it.
+    let hides = view.layer.is_some() && !(0..model.meshes.len()).any(outlined);
     let moved: Vec<Vec<Moved>> = model
         .meshes
         .iter()
@@ -1302,7 +1367,10 @@ fn draw_chip(model: &Model, textures: &HashMap<String, Texture>, view: &View, pl
                                     }
                                 }
                                 let eye = if !view.table_view { crate::gpu::normalized(mix3(&|m| m.position).map(|v| -v)) } else { crate::gpu::normalized(TABLE_VIEW) };
-                                lighting.colors(normal, eye)
+                                match view.lamps {
+                                    Some(sets) => lighting.colors_of(normal, eye, sets.get(gpu.light_set).or_else(|| sets.first()).map_or(&[], Vec::as_slice)),
+                                    None => lighting.colors(normal, eye),
+                                }
                             }
                             None => ([0.0; 4], [0.0; 4]),
                         };
@@ -1319,6 +1387,10 @@ fn draw_chip(model: &Model, textures: &HashMap<String, Texture>, view: &View, pl
                         if (drawn || level) && gpu.has_outline() && depth < pixel.outlined {
                             pixel.outlined = depth;
                             pixel.normal = surface;
+                        }
+                        // Another model stands in front of the part: its line is not seen.
+                        if drawn && hides && gpu.writes_depth() && depth < pixel.outlined {
+                            pixel.outlined = f32::MAX;
                         }
                     }
                 }

@@ -19,11 +19,9 @@
 use crate::sequence::Sequence;
 use crate::store::Store;
 use gen6_core::{SdCard, Session};
-use gen6_stage::{Cutscene, Library, BOTTOM, TOP};
+use gen6_stage::{whole_frames, Cutscene, Library, Stage, BOTTOM, FRAMES_PER_SECOND, TOP};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget};
-
-const FRAMES_PER_SECOND: f32 = 30.0;
 
 pub struct Preview {
     library: Library,
@@ -31,6 +29,8 @@ pub struct Preview {
     /// The bytes of the two sequences that the cutscenes were read from.
     read_from: [Vec<u8>; 2],
     frame: i32,
+    /// The part of a frame that has passed.
+    rest: f32,
     playing: bool,
     repeat: bool,
     last_tick: Option<std::time::Instant>,
@@ -40,7 +40,7 @@ pub struct Preview {
 
 impl Default for Preview {
     fn default() -> Self {
-        Preview { library: Library::default(), cutscenes: Default::default(), read_from: Default::default(), frame: 0, playing: true, repeat: true, last_tick: None, textures: [None, None], drawn: None }
+        Preview { library: Library::default(), cutscenes: [false, true].map(|bottom| Cutscene::on(Stage::title(bottom))), read_from: Default::default(), frame: 0, rest: 0.0, playing: true, repeat: true, last_tick: None, textures: [None, None], drawn: None }
     }
 }
 
@@ -86,7 +86,7 @@ impl Preview {
             let now = std::time::Instant::now();
             if self.playing {
                 let seconds = self.last_tick.map_or(0.0, |t| now.duration_since(t).as_secs_f32().min(0.25));
-                self.frame += (seconds * FRAMES_PER_SECOND).round() as i32;
+                self.frame += whole_frames(&mut self.rest, seconds);
                 if self.frame > length {
                     self.frame = if self.repeat { 0 } else { length };
                     self.playing = self.repeat;

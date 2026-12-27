@@ -40,14 +40,14 @@ const CONSTANT_CURVE: u32 = 2;
 const SPLINE_KEYS: u32 = 8;
 
 #[derive(Clone, Debug, PartialEq)]
-enum Curve {
+pub(crate) enum Curve {
     Fixed(f32),
     /// The frame, the value, the slope before and the slope after of each key.
     Keys(Vec<[f32; 4]>),
 }
 
 impl Curve {
-    fn at(&self, frame: f32) -> f32 {
+    pub(crate) fn at(&self, frame: f32) -> f32 {
         let keys = match self {
             Curve::Fixed(value) => return *value,
             Curve::Keys(keys) => keys,
@@ -84,6 +84,9 @@ pub struct CameraClip {
     angle: f32,
     /// True when the view is turned by angles (kept in `target`) and does not look at a point.
     rotated: bool,
+    /// What is nearer or farther than this is not drawn.
+    pub near: f32,
+    pub far: f32,
     /// The number of frames.
     pub frames: f32,
     /// True when the animation starts again at its end.
@@ -99,38 +102,38 @@ const MOVE_TWIST: usize = 9;
 const MOVE_ANGLE: usize = 10;
 const MOVE_ROTATE: usize = 11;
 
-struct File<'a>(&'a [u8]);
+pub(crate) struct File<'a>(pub(crate) &'a [u8]);
 
 impl File<'_> {
-    fn word(&self, at: usize) -> Option<u32> {
+    pub(crate) fn word(&self, at: usize) -> Option<u32> {
         self.0.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn number(&self, at: usize) -> Option<f32> {
+    pub(crate) fn number(&self, at: usize) -> Option<f32> {
         self.word(at).map(f32::from_bits).filter(|v| v.is_finite())
     }
 
-    fn vector(&self, at: usize) -> Option<V3> {
+    pub(crate) fn vector(&self, at: usize) -> Option<V3> {
         Some([self.number(at)?, self.number(at + 4)?, self.number(at + 8)?])
     }
 
     /// The place that the offset at `at` points at.
-    fn follow(&self, at: usize) -> Option<usize> {
+    pub(crate) fn follow(&self, at: usize) -> Option<usize> {
         let offset = self.word(at)?;
         (offset != 0).then(|| at.wrapping_add(offset as i32 as usize))
     }
 
-    fn text(&self, at: usize) -> Option<&str> {
+    pub(crate) fn text(&self, at: usize) -> Option<&str> {
         let tail = self.0.get(at..)?;
         std::str::from_utf8(&tail[..tail.iter().position(|&b| b == 0)?]).ok()
     }
 
     /// The object of the entry `number` of a list: its header (12 bytes), its root (16), then the entries (16 each).
-    fn entry(&self, list: usize, number: usize) -> Option<usize> {
+    pub(crate) fn entry(&self, list: usize, number: usize) -> Option<usize> {
         self.follow(list + 28 + 16 * number + 12)
     }
 
-    fn curve(&self, at: usize) -> Option<Curve> {
+    pub(crate) fn curve(&self, at: usize) -> Option<Curve> {
         let flags = self.word(at + 0x0C)?;
         if flags & CONSTANT_CURVE != 0 {
             return self.number(at + 0x10).map(Curve::Fixed);
@@ -155,19 +158,44 @@ impl File<'_> {
     }
 }
 
+impl File<'_> {
+    /// One of the lists of the file (the cameras, the lights...), when it has something.
+    pub(crate) fn list(&self, number: usize) -> Option<usize> {
+        (self.word(LISTS + 8 * number)? > 0).then(|| self.follow(LISTS + 8 * number + 4)).flatten()
+    }
+
+    /// The number of entries of a list.
+    pub(crate) fn count(&self, number: usize) -> usize {
+        self.word(LISTS + 8 * number).unwrap_or(0) as usize
+    }
+}
+
 impl CameraClip {
-    /// Reads a file. `None` when it is not a camera with an animation.
+    /// Reads a file: a camera, with an animation or without. `None` when it holds no camera.
     pub fn parse(bytes: &[u8]) -> Option<CameraClip> {
+        Self::parse_with(bytes, None)
+    }
+
+    /// The same for one animation of a file that has several ones.
+    pub fn parse_named(bytes: &[u8], name: &str) -> Option<CameraClip> {
+        Self::parse_with(bytes, Some(name))
+    }
+
+    fn parse_with(bytes: &[u8], wanted: Option<&str>) -> Option<CameraClip> {
         let file = File(bytes);
         if !bytes.starts_with(b"CGFX") {
             return None;
         }
-        let list = |number: usize| (file.word(LISTS + 8 * number)? > 0).then(|| file.follow(LISTS + 8 * number + 4)).flatten();
-        let camera = file.entry(list(CAMERAS)?, 0)?;
-        let animation = file.entry(list(CAMERA_ANIMATIONS)?, 0)?;
-        if bytes.get(camera + 4..camera + 8)? != b"CCAM" || bytes.get(animation..animation + 4)? != b"CANM" {
+        let camera = file.entry(file.list(CAMERAS)?, 0)?;
+        if bytes.get(camera + 4..camera + 8)? != b"CCAM" {
             return None;
         }
+        // Some files are a camera that does not move.
+        let place = match wanted {
+            Some(name) => (0..file.count(CAMERA_ANIMATIONS)).find(|&k| file.list(CAMERA_ANIMATIONS).and_then(|list| file.follow(list + 28 + 16 * k + 8)).and_then(|at| file.text(at)) == Some(name))?,
+            None => 0,
+        };
+        let animation = file.list(CAMERA_ANIMATIONS).and_then(|list| file.entry(list, place)).filter(|&at| bytes.get(at..at + 4) == Some(b"CANM"));
         // The camera of the file: its place, then the pointers to its view and to its projection.
         let position = file.vector(camera + 0x48)?;
         let (view, projection) = (file.follow(camera + 0xBC)?, file.follow(camera + 0xC0)?);
@@ -175,7 +203,9 @@ impl CameraClip {
         let (up, twist) = if file.word(view)? == AIM_VIEW { ([0.0, 1.0, 0.0], file.number(view + 0x14)?) } else { (file.vector(view + 0x14)?, 0.0) };
         let angle = file.number(projection + 0x10)?;
         let rotated = file.word(view)? == ROTATE_VIEW;
-        let mut clip = CameraClip { position, target, up, twist, angle, rotated, frames: file.number(animation + 0x14)?, repeat: file.word(animation + 0x10)? == 1, moves: Default::default() };
+        let mut clip = CameraClip { position, target, up, twist, angle, rotated, near: file.number(projection + 4)?, far: file.number(projection + 8)?, frames: 0.0, repeat: false, moves: Default::default() };
+        let Some(animation) = animation else { return Some(clip) };
+        (clip.frames, clip.repeat) = (file.number(animation + 0x14)?, file.word(animation + 0x10)? == 1);
         // A camera with no moving member stays where it is.
         let count = file.word(animation + 0x18)? as usize;
         let members = file.follow(animation + 0x1C).unwrap_or(0);

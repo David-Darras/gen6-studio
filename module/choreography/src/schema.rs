@@ -28,6 +28,8 @@ pub enum ParamKind {
     Text(usize),
     /// A choice in the list of that name (see [`ENUMS`]).
     Choice(&'static str),
+    /// A choice in a list of numbers with their names.
+    List(&'static [(i32, &'static str)]),
     /// A resource: `effect`, `model` or `layout` (see the lists of names).
     Asset(&'static str),
     /// The five keys of a curve (80 bytes).

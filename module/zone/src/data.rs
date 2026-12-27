@@ -265,6 +265,19 @@ impl Camera {
     }
 }
 
+/// The camera that follows the player on a map. The angles are in degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MapCamera {
+    /// The point that the camera looks at, from the player: to the side and up.
+    pub side: f32,
+    pub raise: f32,
+    pub tilt: f32,
+    pub turn: f32,
+    pub roll: f32,
+    pub field: f32,
+    pub distance: f32,
+}
+
 /// Everything that the page edits for a map.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Edit {
@@ -399,6 +412,18 @@ impl Store {
         let part = |n: usize| parts.get(n).copied().ok_or_else(|| "The file of the map has not all its parts.".to_string());
         let water = if gen6_core::game::Game::current().is_x_y() { Water([0; WATER_SIZE]) } else { Water::parse(part(WATER_PART)?)? };
         Ok((Settings::parse(part(SETTINGS_PART)?)?, water))
+    }
+
+    /// The camera of a map while the player walks, in every game.
+    pub fn map_camera(&self, sd: Option<&SdCard>, area: usize) -> Option<MapCamera> {
+        let (size, entry) = if gen6_core::game::Game::current().is_x_y() { (64, 36) } else { (CAMERA_SIZE, AREA_ENTRY) };
+        let table = plain(Store::raw(&self.areas, sd, "area", self.areas.file_count().checked_sub(1)?).ok()?).ok()?;
+        let at = area * entry + AREA_CAMERA_AT;
+        let used = usize::from(u16::from_le_bytes(table.get(at..at + 2)?.try_into().ok()?));
+        let pack = plain(Store::raw(&self.areas, sd, "area", area).ok()?).ok()?;
+        let camera = bundle::split(&pack).ok()?.1.get(CAMERA_PART)?.get(used * size..(used + 1) * size)?.to_vec();
+        let value = |at: usize| f32::from_le_bytes([camera[at], camera[at + 1], camera[at + 2], camera[at + 3]]);
+        Some(MapCamera { side: value(4), raise: value(8), tilt: value(12), turn: value(16), roll: value(20), field: value(32), distance: value(36) })
     }
 
     /// The camera that an area uses, and its cameras.

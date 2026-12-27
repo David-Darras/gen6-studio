@@ -208,6 +208,11 @@ impl TextFile {
         self.lines.is_empty()
     }
 
+    /// The characters of a line, with the 0 that ends it.
+    pub fn line(&self, line: usize) -> Option<&[u16]> {
+        self.lines.get(line).map(Vec::as_slice)
+    }
+
     /// The plain form of a line (see [`chars_to_text`]).
     pub fn text(&self, line: usize) -> Option<String> {
         self.lines.get(line).map(|chars| chars_to_text(&chars[..text_end(chars).unwrap_or(chars.len())]))

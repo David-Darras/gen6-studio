@@ -215,11 +215,11 @@ impl ScenePage {
             inputs.people = crate::people(cast, self.script, &inputs);
             // Nothing says where the player is: the preview puts them in front of the first character.
             if let Some(first) = cast.people.first() {
-                let player = crate::actors::Pose { x: f32::from(first.x) + 0.5, z: f32::from(first.z) + 1.5, facing: actors::UP, visible: true };
+                let player = crate::actors::Pose { x: f32::from(first.x) + 0.5, z: f32::from(first.z) + 1.5, height: first.height, facing: actors::UP, visible: true };
                 inputs.people.entry(actors::PLAYER).or_insert(player);
             }
         }
-        Ok(run::play(&amx, start, &gen6_script::display_names(), &inputs, &mut |_| None))
+        Ok(run::play(&amx, start, &gen6_script::display_names(), &inputs, &mut self.world(dump, sd)))
     }
 
     /// Makes the preview again: up to the selected card, or all of it to play it.
@@ -444,9 +444,9 @@ impl ScenePage {
                 self.editor.view = near.map(|p| Orbit::over(f32::from(p.x) + 0.5, f32::from(p.z) + 0.5, p.height));
             }
         }
-        let shot = camera.map(|o| o.shot()).or_else(|| self.shot()).or_else(|| self.editor.view.map(|o| o.shot()));
-        let actors = self.actors();
-        match self.preview.show(ui, session, rect, usize::from(self.map), shot, &actors) {
+        let own = self.scene.as_ref().is_some_and(|scene| scene.2.camera.moves());
+        let forced = camera.or_else(|| self.editor.view.filter(|_| !own)).map(|o| o.shot());
+        match self.show_map(ui, session, rect, forced) {
             Ok(true) => {
                 if self.cast.as_ref().map(|c| c.map) != Some(usize::from(self.map)) {
                     self.cast = self.preview.cast();

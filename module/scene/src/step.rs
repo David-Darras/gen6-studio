@@ -160,7 +160,7 @@ mod test {
             let Some(bytes) = gen6_script::map_script(&garc, None, map, MapPart::Map) else { continue };
             let Ok(amx) = Amx::parse(&bytes) else { continue };
             for (_, start) in gen6_script::script_numbers(&amx) {
-                let scene = run::play(&amx, start, &names, &Default::default(), &mut |_| None);
+                let scene = run::play(&amx, start, &names, &Default::default(), &mut run::NoWorld);
                 let found = scene.steps.iter().enumerate().find_map(|(k, s)| match &s.kind {
                     Kind::Action { values, .. } => s.from.iter().enumerate().find_map(|(v, o)| Some((k, v, (*o)?, values[v]))),
                     _ => None,
@@ -168,7 +168,7 @@ mod test {
                 let Some((step, value, origin, old)) = found else { continue };
                 let mut edited = amx.clone();
                 patch(&mut edited, origin, old.wrapping_add(1)).unwrap();
-                let after = run::play(&edited, start, &names, &Default::default(), &mut |_| None);
+                let after = run::play(&edited, start, &names, &Default::default(), &mut run::NoWorld);
                 if let Some(Kind::Action { values, .. }) = after.steps.get(step).map(|s| &s.kind) {
                     assert_eq!(values[value], old.wrapping_add(1), "map {map}");
                     changed += 1;

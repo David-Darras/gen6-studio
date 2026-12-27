@@ -148,7 +148,7 @@ fn cut(points: [Seen; 3], near: f32) -> Vec<Seen> {
 }
 
 /// The determinant of the turn and size of a matrix: below 0 the matrix mirrors.
-fn determinant(matrix: &Affine) -> f32 {
+pub fn determinant(matrix: &Affine) -> f32 {
     let m = &matrix.0;
     m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
 }
@@ -162,7 +162,7 @@ fn draw_pokemon(canvas: &mut Canvas, view: &View, item: &Item) {
     let seen_of = |p: V3| [math::dot(p, view.right), math::dot(p, view.up), math::dot(p, view.forward)];
     let point = |p: [f32; 3]| seen_of(math::sub(item.matrix.point(p), view.eye));
     let direction = |n: [f32; 3]| seen_of(math::normalized(item.matrix.direction(n)));
-    let seen = gen6_core::render::Seen { point: &point, direction: &direction, focal: view.focal * canvas.height as f32, near: view.near, mirrored: determinant(&item.matrix) < 0.0, tint: (tint, strength) };
+    let seen = gen6_core::render::Seen { point: &point, direction: &direction, focal: view.focal * canvas.height as f32, near: view.near, mirrored: determinant(&item.matrix) < 0.0, tint: (tint, strength), lamps: None };
     draw_in_picture(item.model, item.textures, &seen, Picture { width: canvas.width, height: canvas.height, color: &mut canvas.color, depth: &mut canvas.depth });
 }
 

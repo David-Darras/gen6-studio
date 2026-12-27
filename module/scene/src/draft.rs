@@ -54,7 +54,7 @@ impl Orbit {
         let target = [self.column * TILE, self.height, self.row * TILE];
         let (turn, tilt) = (self.turn.to_radians(), self.tilt.to_radians());
         let eye = [target[0] + self.distance * tilt.cos() * turn.sin(), target[1] + self.distance * tilt.sin(), target[2] + self.distance * tilt.cos() * turn.cos()];
-        gen6_overworld::Shot { eye, target, field: self.field }
+        gen6_overworld::Shot { eye, target, field: self.field, up: [0.0, 1.0, 0.0] }
     }
 }
 
@@ -225,7 +225,7 @@ fn add(cards: &[Card], ops: &mut Vec<Op>) {
             Card::Walk { character, column, level, row } => {
                 ops.push(Op::Call("initialize_model_action_command", vec![*character]));
                 // The movement of 7 frames for each tile is the one that the scenes of the game use.
-                ops.push(Op::Call("make_model_action_command_move_extra", vec![19, *column, *level, *row, 3, 1, 1]));
+                ops.push(Op::Call("make_model_action_command_move_extra", vec![gen6_script::orders::own(19).unwrap_or(19), *column, *level, *row, 3, 1, 1]));
                 ops.push(Op::Call("set_model_action_command_end", vec![]));
                 ops.push(Op::Until("update_model_action_command", vec![*character]));
             }
@@ -496,7 +496,7 @@ mod test {
         for (answers, lines) in [(vec![0, 1], vec![1, 3, 5, 7]), (vec![0, 0], vec![1, 3, 6, 7]), (vec![1], vec![1, 7])] {
             let answers = answers.iter().enumerate().map(|(k, &a)| (k, if k == 1 { i32::from(a == 1) } else { a })).collect();
             let inputs = Inputs { answers, ..Inputs::default() };
-            let scene = run::play(&amx, start, &gen6_script::display_names(), &inputs, &mut |_| None);
+            let scene = run::play(&amx, start, &gen6_script::display_names(), &inputs, &mut run::NoWorld);
             assert_eq!(scene.stopped, None);
             let found: Vec<usize> = scene.steps.iter().filter_map(|s| match s.kind { Kind::Say { line, .. } => Some(line), _ => None }).collect();
             assert_eq!(found, lines);
@@ -557,7 +557,7 @@ mod test {
         let written = gen6_script::map_script(&garc, Some(&sd), 6, MapPart::Map).unwrap();
         let amx = Amx::parse(&written).unwrap();
         let start = gen6_script::script_numbers(&amx).into_iter().find(|s| s.0 == script).unwrap().1;
-        let scene = run::play(&amx, start, &gen6_script::display_names(), &Inputs::default(), &mut |_| None);
+        let scene = run::play(&amx, start, &gen6_script::display_names(), &Inputs::default(), &mut run::NoWorld);
         assert_eq!(scene.stopped, None);
         let said = scene.steps.iter().find_map(|s| match s.kind {
             Kind::Say { line, .. } => Some(line),

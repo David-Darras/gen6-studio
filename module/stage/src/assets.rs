@@ -19,6 +19,7 @@
 use crate::clip::CameraClip;
 use gen6_core::animation::Look;
 use gen6_core::model::{first_bone_name, parse_model, parse_textures, Material, Model, Stage, Texture};
+use gen6_core::model_settings::ModelNumbers;
 use gen6_core::motion::MotionPack;
 use gen6_core::{lz, Bundle, Garc, SdCard, Session};
 use gen6_effect::Effect;
@@ -92,6 +93,8 @@ pub struct Pokemon {
     pub no_jump: bool,
     /// The top of the model in its rest pose.
     pub top: f32,
+    /// The box and the camera that the file gives for a Pokémon in a frame.
+    pub numbers: Option<ModelNumbers>,
 }
 
 impl Pokemon {
@@ -272,7 +275,7 @@ impl Library {
         }
     }
 
-    pub(crate) fn archive(&mut self, number: usize) -> Option<Rc<Garc>> {
+    pub fn archive(&mut self, number: usize) -> Option<Rc<Garc>> {
         if let Some(garc) = self.archives.get(&number) {
             return Some(garc.clone());
         }
@@ -368,7 +371,8 @@ impl Library {
         };
         let no_jump = self.archive(gen6_species_base::ARCHIVE).and_then(|garc| gen6_species_base::game_data(&garc, choice.species, choice.form)).is_some_and(|data| data.ev_yield & 0x1000 != 0);
         let top = model.meshes.iter().flat_map(|m| &m.vertices).map(|v| v.position[1]).fold(0.0, f32::max);
-        Ok(Pokemon { choice, model, textures, motions, looks, endless, keys, height, shown_height, size, no_jump, top })
+        let numbers = ModelNumbers::parse(&setting).ok();
+        Ok(Pokemon { choice, model, textures, motions, looks, endless, keys, height, shown_height, size, no_jump, top, numbers })
     }
 
     /// The files of the model of a species of a pack, from the folder `species/model` of the SD card.

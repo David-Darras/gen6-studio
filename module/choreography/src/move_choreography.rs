@@ -244,7 +244,7 @@ impl Step {
     pub fn value(&self, param: &schema::Param) -> Value {
         let bytes = &self.data[param.offset..param.offset + param.size];
         match param.kind {
-            ParamKind::Int | ParamKind::Choice(_) | ParamKind::Asset(_) => Value::Int(int_at(bytes, 0)),
+            ParamKind::Int | ParamKind::Choice(_) | ParamKind::List(_) | ParamKind::Asset(_) => Value::Int(int_at(bytes, 0)),
             ParamKind::Bool => Value::Bool(int_at(bytes, 0) != 0),
             ParamKind::Float => Value::Float(f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]])),
             ParamKind::Vec3 => Value::Vec3([0, 4, 8].map(|k| f32::from_le_bytes([bytes[k], bytes[k + 1], bytes[k + 2], bytes[k + 3]]))),

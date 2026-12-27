@@ -906,13 +906,13 @@ impl ScriptPage {
         ui.add_space(4.0);
         egui::ScrollArea::vertical().id_salt("script_api").auto_shrink([false, false]).show(ui, |ui| {
             let mut groups: Vec<&str> = Vec::new();
-            for native in natives::NATIVES {
+            for native in natives::natives() {
                 if !groups.contains(&native.group) {
                     groups.push(native.group);
                 }
             }
             for group in groups {
-                let shown: Vec<&natives::Native> = natives::NATIVES.iter().filter(|n| n.group == group && (needle.is_empty() || gen6_ui::picker::simple(&format!("{} {}", n.alias.replace('_', " "), n.name)).contains(&needle) || gen6_ui::picker::simple(n.help).contains(&needle))).collect();
+                let shown: Vec<&natives::Native> = natives::natives().filter(|n| n.group == group && (needle.is_empty() || gen6_ui::picker::simple(&format!("{} {}", n.alias.replace('_', " "), n.name)).contains(&needle) || gen6_ui::picker::simple(n.help).contains(&needle))).collect();
                 if shown.is_empty() {
                     continue;
                 }

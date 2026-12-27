@@ -27,3 +27,4 @@ mod wardrobe;
 mod wardrobe_view;
 
 pub use page::PlayerPage;
+pub use wardrobe::Wardrobe;

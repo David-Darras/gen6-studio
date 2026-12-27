@@ -25,24 +25,26 @@ mod editor;
 mod step;
 mod run;
 mod shared;
+mod shots;
+mod world;
 
 use gen6_core::text::{self, TextFile, LANGUAGES};
 use actors::{Pose, DOWN, PLAYER};
 use gen6_core::{Dump, Garc, SdCard};
-use gen6_overworld::{Actor, Cast, MapPreview, Shot};
+use gen6_overworld::{Cast, MapPreview, Shot};
 use gen6_script::Amx;
 use gen6_ui::picker::{picker, Group};
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget, Module, Session};
 use gen6_zone::data::{Store, PLACE_NAME, SCRIPT_TEXT};
 use run::{Inputs, Kind, Scene};
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::collections::HashMap;
 use std::path::PathBuf;
 
 /// The frames of a second of the game.
 const FPS: f32 = 30.0;
-/// The seconds that a line stays while the scene plays.
-const LINE_SECONDS: f32 = 2.5;
 
 /// A map with its scripts.
 struct Map {
@@ -77,20 +79,20 @@ pub struct ScenePage {
     /// The texts that were read, by language and file.
     texts: HashMap<(usize, usize), Option<TextFile>>,
     preview: MapPreview,
+    /// The files of the characters, and the pictures of them.
+    troupe: Rc<RefCell<world::Troupe>>,
+    /// The camera of the map that is open.
+    camera: Option<(u16, Option<gen6_zone::data::MapCamera>)>,
+    /// The player is the girl.
+    girl: bool,
+    /// The picture of a cutscene that plays in the scene: its number, its frame and its picture.
+    film: Option<(usize, i32, egui::TextureHandle)>,
     /// The open tab: play the scenes of the game, or create one.
     tab: usize,
     editor: editor::Editor,
     typed: step::Typed,
     /// What went wrong with the last change of a step.
     error_of_step: Option<String>,
-}
-
-/// The camera between two cameras.
-fn between(from: Shot, to: Shot, part: f32) -> Shot {
-    let part = part.clamp(0.0, 1.0);
-    let part = part * part * (3.0 - 2.0 * part);
-    let mix = |a: f32, b: f32| a + (b - a) * part;
-    Shot { eye: std::array::from_fn(|k| mix(from.eye[k], to.eye[k])), target: std::array::from_fn(|k| mix(from.target[k], to.target[k])), field: mix(from.field, to.field) }
 }
 
 /// The words of a step in the list.
@@ -106,6 +108,7 @@ fn label(kind: &Kind) -> String {
             Some(place) => format!("Question: choice {} of {}", place + 1, choices.len()),
             None => "Question".to_string(),
         },
+        Kind::Cutscene { number } => format!("Cutscene {number}"),
         Kind::Moves { character } => format!("Moves: {}", speaker(*character)),
         Kind::Action { name, .. } => run::words(name),
     }
@@ -119,15 +122,6 @@ fn speaker(character: i32) -> String {
     }
 }
 
-/// The seconds that a step lasts while the scene plays.
-fn seconds(kind: &Kind) -> f32 {
-    match kind {
-        Kind::Say { .. } | Kind::Question { .. } => LINE_SECONDS,
-        Kind::Camera { frames } | Kind::CameraBack { frames } | Kind::Wait { frames } => (*frames as f32 / FPS).max(0.2),
-        Kind::Moves { .. } | Kind::Action { .. } => 0.2,
-    }
-}
-
 /// The characters before the script. The player is where the script can start: in front of the character that has the
 /// script, or on the place that starts it.
 fn people(cast: &Cast, script: u16, inputs: &Inputs) -> std::collections::BTreeMap<i32, Pose> {
@@ -136,7 +130,7 @@ fn people(cast: &Cast, script: u16, inputs: &Inputs) -> std::collections::BTreeM
         .iter()
         .map(|p| {
             let hidden = p.hide_flag != 0 && inputs.flags.get(&i32::from(p.hide_flag)) == Some(&true);
-            (i32::from(p.number), Pose { x: f32::from(p.x) + 0.5, z: f32::from(p.z) + 0.5, facing: p.facing.min(3), visible: !hidden })
+            (i32::from(p.number), Pose { x: f32::from(p.x) + 0.5, z: f32::from(p.z) + 0.5, height: p.height, facing: p.facing.min(3), visible: !hidden })
         })
         .collect();
     let talked = cast.people.iter().find(|p| p.script == script).map(|p| {
@@ -146,13 +140,24 @@ fn people(cast: &Cast, script: u16, inputs: &Inputs) -> std::collections::BTreeM
             actors::RIGHT => (1.0, 0.0, actors::LEFT),
             _ => (0.0, 1.0, actors::UP),
         };
-        Pose { x: f32::from(p.x) + 0.5 + x, z: f32::from(p.z) + 0.5 + z, facing: back, visible: true }
+        Pose { x: f32::from(p.x) + 0.5 + x, z: f32::from(p.z) + 0.5 + z, height: p.height, facing: back, visible: true }
     });
-    let walked = cast.starts.iter().find(|s| s.0 == script).map(|s| Pose { x: f32::from(s.1) + 0.5, z: f32::from(s.2) + 0.5, facing: actors::UP, visible: true });
+    let level = cast.people.first().map_or(0.0, |p| p.height);
+    let walked = cast.starts.iter().find(|s| s.0 == script).map(|s| Pose { x: f32::from(s.1) + 0.5, z: f32::from(s.2) + 0.5, height: level, facing: actors::UP, visible: true });
     if let Some(player) = talked.or(walked) {
         people.insert(PLAYER, player);
     }
     people
+}
+
+/// The color that a fade puts over the picture at a frame.
+fn fade_at(fades: &[run::Fade], now: f32) -> Option<egui::Color32> {
+    let fade = fades.iter().rev().find(|fade| now >= fade.start as f32)?;
+    let part = if fade.frames == 0 { 1.0 } else { ((now - fade.start as f32) / fade.frames as f32).min(1.0) };
+    let strength = if fade.out { part } else { 1.0 - part };
+    let white = matches!(fade.kind, 1 | 3);
+    // The kind 4 only stops the picture.
+    (strength > 0.0 && fade.kind != 4).then(|| if white { egui::Color32::from_white_alpha((strength * 255.0) as u8) } else { egui::Color32::from_black_alpha((strength * 255.0) as u8) })
 }
 
 impl ScenePage {
@@ -195,12 +200,61 @@ impl ScenePage {
             gen6_core::game::Game::AlphaSapphire => 26,
             gen6_core::game::Game::OmegaRuby => 27,
         };
-        let fields = Garc::open(&dump.archive(shared::ARCHIVE)).ok();
-        let x_y = dump.game().is_x_y();
-        let scene = run::play(amx, start, &gen6_script::display_names(), &self.inputs, &mut |script| shared::load(fields.as_ref()?, Some(sd), x_y, script));
+        let scene = run::play(amx, start, &gen6_script::display_names(), &self.inputs, &mut self.world(dump, sd));
         self.scene = Some((self.map, self.script, scene));
         let step = self.keep.take().unwrap_or(0);
         self.go_to(step);
+    }
+
+    /// The game as the script sees it.
+    fn world(&self, dump: &Dump, sd: &SdCard) -> world::Game {
+        let session = Session { dump: Some(dump.clone()), sd: Some(sd.clone()), ..Session::default() };
+        self.troupe.borrow_mut().crew.use_session(&session);
+        world::Game { troupe: self.troupe.clone(), session, scripts: Garc::open(&dump.archive(shared::ARCHIVE)).ok(), people: world::people_of(self.cast.as_ref(), !self.girl) }
+    }
+
+    /// The camera of the map while the player walks.
+    fn map_camera(&mut self, dump: &Dump, sd: &SdCard) -> Option<gen6_zone::data::MapCamera> {
+        if self.camera.map(|camera| camera.0) != Some(self.map) {
+            let read = || {
+                let store = Store::open(dump).ok()?;
+                let (settings, _) = store.settings(Some(sd), usize::from(self.map)).ok()?;
+                store.map_camera(Some(sd), settings.get(gen6_zone::data::AREA) as usize)
+            };
+            self.camera = Some((self.map, read()));
+        }
+        self.camera.and_then(|camera| camera.1)
+    }
+
+    /// Draws the map with the characters as they are now, then the fades and the cutscenes. `forced` takes the place of the camera.
+    fn show_map(&mut self, ui: &mut egui::Ui, session: &Session, rect: egui::Rect, forced: Option<Shot>) -> Result<bool, String> {
+        let camera = session.dump.as_ref().zip(session.sd.as_ref()).and_then(|(dump, sd)| self.map_camera(dump, sd));
+        let now = self.now();
+        let people = world::people_of(self.cast.as_ref(), !self.girl);
+        // While the scene plays, the characters have the size of the picture of the game: the drawing follows.
+        let size = if self.playing { [400, 240] } else { [800, 480] };
+        let (scene, troupe) = (self.scene.as_ref().map(|scene| &scene.2), &self.troupe);
+        let shown = self.preview.show(ui, session, rect, usize::from(self.map), &mut |ground| match scene {
+            Some(scene) => world::seen(&mut troupe.borrow_mut(), session, scene, &people, camera.as_ref(), forced, now, size, ground),
+            None => (forced, None),
+        })?;
+        let Some((_, _, scene)) = self.scene.as_ref().filter(|_| shown) else { return Ok(shown) };
+        if let Some(film) = scene.films.iter().find(|film| now >= film.start as f32 && now < film.end as f32) {
+            let frame = (now - film.start as f32) as i32;
+            if self.film.as_ref().map(|shown| (shown.0, shown.1)) != Some((film.number, frame)) {
+                self.film = self.troupe.borrow_mut().picture(session, film.number, frame).map(|canvas| {
+                    let image = egui::ColorImage::from_rgba_unmultiplied([canvas.width, canvas.height], &canvas.rgba());
+                    (film.number, frame, ui.ctx().load_texture("scene_cutscene", image, egui::TextureOptions::LINEAR))
+                });
+            }
+            if let Some((_, _, picture)) = &self.film {
+                egui::Image::new(picture).paint_at(ui, rect);
+            }
+        }
+        if let Some(cover) = fade_at(&scene.fades, now) {
+            ui.painter().rect_filled(rect, 0.0, cover);
+        }
+        Ok(true)
     }
 
     /// Reads the scripts of the map, and keeps the chosen one to a script that the map has.
@@ -242,7 +296,13 @@ impl ScenePage {
         };
         if self.time >= length {
             if self.step + 1 < self.steps() {
+                // The steps without a length pass at once.
+                let left = self.time - length;
                 self.go_to(self.step + 1);
+                while self.length() == Some(0.0) && self.step + 1 < self.steps() {
+                    self.go_to(self.step + 1);
+                }
+                self.time = left;
             } else {
                 self.playing = false;
             }
@@ -260,45 +320,25 @@ impl ScenePage {
     fn length(&self) -> Option<f32> {
         let (start, end) = self.frames()?;
         let step = self.scene.as_ref()?.2.steps.get(self.step)?;
-        Some(seconds(&step.kind).max((end - start) as f32 / FPS))
+        Some(((end - start) as f32 / FPS).max(if matches!(step.kind, Kind::Moves { .. } | Kind::Action { .. }) { 0.0 } else { 0.03 }))
     }
 
-    /// The characters as they are now.
-    fn actors(&self) -> Vec<Actor> {
-        let (Some(cast), Some((_, _, scene))) = (&self.cast, &self.scene) else { return Vec::new() };
-        let frame = match self.frames() {
+    /// The frame of the scene that is shown: while it does not play, the end of the step.
+    fn now(&self) -> f32 {
+        match self.frames() {
             Some((start, end)) if self.playing => (start as f32 + self.time * FPS).min(end as f32),
-            Some((_, end)) => end as f32,
+            Some((start, end)) => (end as f32 - 0.01).max(start as f32),
             None => 0.0,
-        };
-        scene
-            .actors
-            .iter()
-            .filter_map(|(&number, track)| {
-                let pose = track.at(frame);
-                let model = if number == PLAYER { Some(cast.player) } else { cast.people.iter().find(|p| i32::from(p.number) == number).map(|p| p.model) };
-                pose.visible.then_some(())?;
-                Some(Actor { model: model?, x: pose.x, z: pose.z, facing: pose.facing })
-            })
-            .collect()
-    }
-
-    /// The camera of the step that is shown.
-    fn shot(&self) -> Option<Shot> {
-        let steps = &self.scene.as_ref()?.2.steps;
-        let step = steps.get(self.step)?;
-        let to = step.shot?;
-        let before = self.step.checked_sub(1).and_then(|k| steps[k].shot);
-        match (&step.kind, before) {
-            (Kind::Camera { frames }, Some(from)) if *frames > 0 && self.playing => Some(between(from, to, self.time * FPS / *frames as f32)),
-            _ => Some(to),
         }
     }
 
     /// The line that is said at the step that is shown, or the last one before it.
     fn said(&self) -> Option<(usize, i32, Option<usize>)> {
         let steps = &self.scene.as_ref()?.2.steps;
-        match steps.get(self.step)?.kind {
+        // A line stays on the screen until its window closes.
+        let now = self.now();
+        let open = self.scene.as_ref()?.2.lines.iter().rev().find(|line| now >= line.start as f32 && now < line.end as f32)?;
+        match steps.get(open.step)?.kind {
             Kind::Say { line, character, texts } => Some((line, character, texts)),
             _ => None,
         }
@@ -350,6 +390,9 @@ impl ScenePage {
                 self.playing = false;
                 self.go_to(self.step + 1);
             }
+            if widget::checkbox(ui, &mut self.girl, "Girl").changed() {
+                self.scene = None;
+            }
             ui.label(widget::hint(&format!("{} of {}", if self.steps() == 0 { 0 } else { self.step + 1 }, self.steps())));
         });
     }
@@ -366,7 +409,9 @@ impl ScenePage {
                 ui.label(widget::hint("This script shows nothing with these values."));
             }
             for (k, step) in scene.steps.iter().enumerate() {
-                let row = widget::menu_row(ui, k == self.step, format!("{}. {}", k + 1, label(&step.kind)));
+                let why = if let Kind::Action { name, .. } = &step.kind { world::missing(name) } else { None };
+                let row = widget::menu_row(ui, k == self.step, format!("{}. {}{}", k + 1, label(&step.kind), if why.is_some() { " (not shown)" } else { "" }));
+                let row = if let Some(why) = why { row.on_hover_text(format!("Not shown: {why}.")) } else { row };
                 if k == self.step && self.playing {
                     row.scroll_to_me(None);
                 }
@@ -437,9 +482,7 @@ impl ScenePage {
         let room = ui.available_size() - egui::vec2(0.0, 150.0);
         let width = room.x.min(room.y * 5.0 / 3.0).max(100.0);
         let (rect, _) = ui.allocate_exact_size(egui::vec2(width, width * 0.6), egui::Sense::hover());
-        let shot = self.shot();
-        let actors = self.actors();
-        match self.preview.show(ui, session, rect, usize::from(self.map), shot, &actors) {
+        match self.show_map(ui, session, rect, None) {
             Ok(true) => {
                 // The characters are known once the map is open: the scene is then played again with them.
                 if self.cast.as_ref().map(|c| c.map) != Some(usize::from(self.map)) {
@@ -557,6 +600,15 @@ impl Module for ScenePage {
 mod test {
     use super::*;
 
+    /// Only the shared scripts.
+    struct Shares<'a>(&'a Garc, bool);
+    impl actors::Lengths for Shares<'_> {}
+    impl run::World for Shares<'_> {
+        fn shared(&mut self, script: i32) -> Option<shared::Shared> {
+            shared::load(self.0, None, self.1, script)
+        }
+    }
+
     /// With the dump: in a shared script, another answer gives another scene, and the steps before the question stay.
     #[test]
     fn an_answer_changes_the_scene() {
@@ -568,7 +620,7 @@ mod test {
         let (mut asked, mut changed) = (0, 0);
         for number in 2000..11100 {
             let Some(script) = shared::load(&fields, None, x_y, number) else { continue };
-            let play = |answers| run::play(&script.amx, script.start, &names, &Inputs { version: 26, answers, ..Inputs::default() }, &mut |n| shared::load(&fields, None, x_y, n));
+            let play = |answers| run::play(&script.amx, script.start, &names, &Inputs { version: 26, answers, ..Inputs::default() }, &mut Shares(&fields, x_y));
             let first = play(Default::default());
             let Some((at, other)) = first.steps.iter().enumerate().find_map(|(at, step)| match &step.kind {
                 Kind::Question { choices, chosen, .. } => Some((at, choices.iter().find(|c| c.value != *chosen)?.value)),
@@ -628,10 +680,11 @@ mod test {
     }
 
     #[test]
-    fn the_camera_goes_from_one_shot_to_the_next() {
-        let shot = |x| Shot { eye: [x, 0.0, 0.0], target: [0.0; 3], field: 30.0 };
-        assert_eq!(between(shot(0.0), shot(10.0), 0.5).eye[0], 5.0);
-        assert_eq!(between(shot(0.0), shot(10.0), 2.0).eye[0], 10.0);
+    fn a_fade_covers_then_leaves_the_picture() {
+        let fades = [run::Fade { start: 10, frames: 10, out: true, kind: 0 }, run::Fade { start: 30, frames: 10, out: false, kind: 0 }];
+        assert_eq!(fade_at(&fades, 5.0), None);
+        assert_eq!(fade_at(&fades, 25.0), Some(egui::Color32::BLACK));
+        assert_eq!(fade_at(&fades, 40.0), None);
     }
 
     /// With the dump, with the keys only: a button of the top row plays the scene or goes to its next step.
