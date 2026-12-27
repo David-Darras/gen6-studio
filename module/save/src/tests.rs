@@ -551,8 +551,12 @@ fn every_pokemon_replaces_the_boxes_and_a_bank_keeps_them() {
     let count = list.len();
     let entries = crate::all::entries(&game);
     let names: Vec<String> = entries.iter().map(|&(species, form)| gen6_species_base::species_form_name(species.into(), form.into())).collect();
-    // The order of the Species page: by number, then by form. No form is missing, the ones of a battle too.
-    assert!(entries.is_sorted());
+    // The Pokémon of the game, then the ones of the packs, each part by number and by form. No form is missing, the ones of a battle too.
+    let is_added = |&(species, form): &(u16, u8)| gen6_species_base::extras::data(species.into(), form.into()).is_some();
+    assert!(entries.is_sorted_by_key(|entry| (is_added(entry), *entry)));
+    let own = entries.iter().take_while(|entry| !is_added(entry)).count();
+    println!("{own} of the game, {} of the packs", count - own);
+    assert!(own > 721 && entries[..own].iter().all(|&(species, _)| species <= 721));
     assert_eq!(count, entries.len());
     let missing: Vec<(usize, usize)> = gen6_species_base::extras::species_ids()
         .into_iter()

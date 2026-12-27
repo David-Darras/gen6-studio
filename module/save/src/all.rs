@@ -38,8 +38,8 @@ fn item_of(species: u16, form: u8) -> u16 {
     }
 }
 
-/// Every species and form, the ones of a battle too, in the order of the list of the Species page. A form that looks like another one and
-/// is not offered any more is left out.
+/// Every species and form, the ones of a battle too: first the ones that the game has by itself, then the ones that the packs add, each
+/// part by number and by form. A form that looks like another one and is not offered any more is left out.
 pub fn entries(game: &GameData) -> Vec<(u16, u8)> {
     let mut all = Vec::new();
     for species in extras::species_ids() {
@@ -51,6 +51,7 @@ pub fn entries(game: &GameData) -> Vec<(u16, u8)> {
             }
         }
     }
+    all.sort_by_key(|&(species, form)| extras::data(species.into(), form.into()).is_some());
     all
 }
 

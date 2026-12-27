@@ -27,10 +27,11 @@ const BORROWED_MATERIALS: &[(&str, &str)] = &[("Body01", "pm0005_00_Eye1"), ("RI
 /// The kind of outline of a part of the body: the game draws it from the directions of the surface.
 const BODY_OUTLINE: u32 = 0;
 
-/// The registers of the graphics chip that the repairs read: the mix with the picture behind, the alpha test, the depth, and the first
-/// register of each of the six color steps.
+/// The registers of the graphics chip that the repairs read: the mix with the picture behind, the alpha test, the mask test, the depth,
+/// and the first register of each of the six color steps.
 const BLEND: u16 = 0x101;
 const ALPHA_TEST: u16 = 0x104;
+const MASK_TEST: u16 = 0x105;
 const DEPTH: u16 = 0x107;
 /// The mix that adds the new color to the one behind (the part of the color behind is 1), and the one that covers it.
 const ADD_ALL: u32 = 1;
@@ -58,7 +59,7 @@ const COLORS_OF_STEPS: usize = 0xC0;
 
 /// The places of the numbers that a list of commands gives to the vertex program: the vector, the number in it (x is 0), the value and
 /// the place of the value in the list. A vector comes with its last number first.
-pub(crate) fn program_numbers(words: &[u32]) -> Vec<(usize, usize, f32, usize)> {
+pub fn program_numbers(words: &[u32]) -> Vec<(usize, usize, f32, usize)> {
     let mut out = Vec::new();
     let (mut first, mut sent) = (0usize, 0usize);
     let mut at = 0;
@@ -86,6 +87,12 @@ pub(crate) fn program_numbers(words: &[u32]) -> Vec<(usize, usize, f32, usize)> 
 /// True when the material covers what is behind it: the mix takes all of the new color and none of the old one.
 fn is_opaque(blend: u32) -> bool {
     blend >> 16 & 0xFF == 0x01
+}
+
+/// True for a part of the body in a borrowed material: it covers what is behind it and it writes its depth. A real flame uses the mask
+/// test, and it keeps its own kind of outline: the game does not show it with the one of a body.
+fn is_body(blend: Option<u32>, depth: Option<u32>, mask_test: Option<u32>) -> bool {
+    blend.is_none_or(is_opaque) && depth.is_some_and(|v| v >> 12 & 1 != 0) && mask_test.is_none_or(|v| v & 1 == 0)
 }
 
 /// The values to write over the ones of the file: the place in the file and the value.
@@ -125,7 +132,8 @@ fn changes(file: &Template) -> Changes {
         let opaque = get(BLEND).is_none_or(|v| is_opaque(v.0));
 
         // A part of the body that has the material of a flame: a flame has no outline, or one of its own.
-        if is_borrowed && opaque && get(DEPTH).is_some_and(|v| v.0 >> 12 & 1 != 0) {
+        let setting = |register: u16| get(register).map(|v| v.0);
+        if is_borrowed && is_body(setting(BLEND), setting(DEPTH), setting(MASK_TEST)) {
             let map = file.c32(content + 0x10C);
             for entry in (0..file.c32(map + 4)).map(|k| file.c32(map) + 12 * k) {
                 if file.string(file.c32(entry)) == "$EdgeType" {
@@ -253,6 +261,16 @@ mod test {
         let numbers = program_numbers(&words);
         let scale = |number: usize| numbers.iter().find(|n| n.0 == POSITION_SCALES && n.1 == number).map(|n| (n.2, n.3));
         assert_eq!((scale(0), scale(1), scale(3)), (Some((1.0, 10)), Some((0.0, 9)), Some((0.5, 7))));
+    }
+
+    /// The flames of Galarian Moltres are opaque and they write their depth, as a body: only the mask test tells that they are flames.
+    #[test]
+    fn a_flame_with_a_mask_is_not_a_part_of_the_body() {
+        let (opaque, depth) = (Some(0x0101_0000), Some(0x1F51));
+        assert!(is_body(opaque, depth, Some(0xFF40)));
+        assert!(!is_body(opaque, depth, Some(0xFF78_FF11)));
+        assert!(!is_body(Some(0x0706_0000), depth, None));
+        assert!(!is_body(opaque, Some(0x0F51), None));
     }
 
     /// With the dump of the game: the models of the game are right already, so the repairs change nothing in them.
