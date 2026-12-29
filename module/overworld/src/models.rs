@@ -88,11 +88,15 @@ impl ModelBank {
                 self.build = Some((Vec::new(), p, a));
             }
         }
+        // The import of a map adds props and changes tilesets: the files of the card come first.
+        let sd = crate::events::sd_dir().unwrap_or_default();
+        let of_card = |folder: &str, number: usize| std::fs::read(crate::plugin_dir::maps(&sd, folder).join(format!("{number}.bin"))).ok().filter(|bytes| !bytes.is_empty());
         let loaded = self.build.as_ref().and_then(|(_, packs, tilesets)| {
-            let mut model = Self::parse(packs.get(kind as usize)?.first()?).ok()?;
+            let pack = of_card("prop", kind as usize).or_else(|| packs.get(kind as usize)?.first().cloned())?;
+            let mut model = Self::parse(&pack).ok()?;
             // The pictures of the build models of the tileset.
-            let raw = tilesets.get(tileset)?.first()?;
-            let data = if raw.first() == Some(&0x11) { gen6_core::lz::decompress(raw).ok()? } else { raw.clone() };
+            let raw = of_card("area", tileset).or_else(|| tilesets.get(tileset)?.first().cloned())?;
+            let data = if raw.first() == Some(&0x11) { gen6_core::lz::decompress(&raw).ok()? } else { raw };
             let (_, parts) = gen6_core::bundle::split(&data).ok()?;
             if let Some(part) = parts.get(1).filter(|p| p.starts_with(b"BCH\0")) {
                 if let Ok(bch) = Bch::parse(part) {
@@ -105,6 +109,11 @@ impl ModelBank {
         });
         self.props.insert(key, loaded.clone());
         loaded
+    }
+
+    /// Forgets the props: their files or their pictures changed.
+    pub fn forget_props(&mut self) {
+        self.props.clear();
     }
 
     /// Tells the folders where models of the SD card are.

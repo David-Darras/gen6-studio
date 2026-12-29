@@ -263,6 +263,7 @@ mod chrome;
 mod draw;
 mod plan;
 mod events_view;
+mod import_panel;
 mod gizmo;
 mod modes;
 mod cover;
@@ -1212,6 +1213,8 @@ pub struct Viewer {
     newmap_share: bool,
     /// Copy one block only, not all the blocks of the map.
     newmap_one_block: bool,
+    /// The import of a map of the other pair of games in an empty cell.
+    import: import_panel::ImportPanel,
     /// The place name that the new map gets (empty: the one of the map that it copies).
     newmap_name: String,
     /// The map whose settings and scripts the new map copies (a place in the list of the maps of the open block).
@@ -1265,6 +1268,8 @@ pub struct Viewer {
     world_filter: String,
     /// The block or the world that the user asked for: the viewer changes at the end of the frame.
     pending_block: Option<usize>,
+    /// The map of the other pair of games that the user asked to import, with the name of its place.
+    pending_import: Option<(usize, String)>,
     /// The map that was chosen in the list of the maps: the camera shows it all when it is open.
     fit_map: Option<usize>,
     pending_world: Option<usize>,
@@ -1339,7 +1344,7 @@ struct HistoryEntry {
 
 /// Where the blocks of a map go in a grid: the first one (top, then left) goes to the chosen cell, and the others keep their
 /// places around it. `cells` is in this order. Returns (column, row, block) for each, or why they do not fit.
-fn place_blocks(cells: &[(usize, usize, u16)], to: (usize, usize), width: usize, height: usize, ids: &[u16]) -> Result<Vec<(usize, usize, u16)>, String> {
+pub(crate) fn place_blocks(cells: &[(usize, usize, u16)], to: (usize, usize), width: usize, height: usize, ids: &[u16]) -> Result<Vec<(usize, usize, u16)>, String> {
     let Some(&(column, row, _)) = cells.first() else { return Err("the map has no block".into()) };
     cells
         .iter()
@@ -1359,7 +1364,7 @@ fn place_blocks(cells: &[(usize, usize, u16)], to: (usize, usize), width: usize,
 }
 
 /// The blocks (column, row) that a map has most of, top row first.
-fn map_cells(layout: &events::MatrixLayout, map: usize) -> Vec<(usize, usize, u16)> {
+pub(crate) fn map_cells(layout: &events::MatrixLayout, map: usize) -> Vec<(usize, usize, u16)> {
     (0..layout.height)
         .flat_map(|row| (0..layout.width).map(move |column| (column, row)))
         .filter_map(|(column, row)| {
@@ -1572,6 +1577,7 @@ impl Viewer {
             newmap_cell: (0, 0),
             newmap_share: false,
             newmap_one_block: false,
+            import: Default::default(),
             newmap_name: String::new(),
             newmap_template: None,
             keep_world: None,
@@ -1592,6 +1598,7 @@ impl Viewer {
             worlds: Vec::new(),
             world_filter: String::new(),
             pending_block: None,
+            pending_import: None,
             pending_world: None,
             pending_map: None,
             place_wanted: false,
@@ -2247,6 +2254,9 @@ impl Viewer {
             return false;
         }
         // An empty cell: choose the map to put in it.
+        if let Some((map, name)) = self.import.ui(ui, gen6_core::game::Game::current().is_x_y()) {
+            self.pending_import = Some((map, name));
+        }
         ui.label(format!("Cell ({c}, {r}) is empty. Choose the map to put in it: it becomes a new map that copies it."));
         // Any map of the game can be copied, sorted by world.
         if self.worlds.is_empty() {
@@ -2489,6 +2499,40 @@ impl Viewer {
                 self.finish_reset(frame);
             }
             Err(message) => self.status = format!("Cannot make the map: {message}"),
+        }
+    }
+
+    /// Makes a new map in the chosen cell from a map of the other pair of games.
+    fn import_map(&mut self, map: usize, name: &str, frame: &Frame) {
+        let result: Result<String, String> = (|| {
+            let at = self.ev.at().cloned().ok_or("no map is open")?;
+            let layout = self.ev.matrix.clone().ok_or("the grid of the world is not read")?;
+            let source = self.import.source().ok_or("the other game is not open")?;
+            // The camera zones that are changed in the window go to the card before the import reads them.
+            self.cameras.save(&self.arc_dir, &self.export_dir)?;
+            self.cameras.forget_written();
+            let place = crate::import::Place { arc_dir: &self.arc_dir, sd_dir: &self.export_dir, matrix: at.matrix, layout: &layout, cell: self.newmap_cell, world_map: at.map, name };
+            let imported = crate::import::run(source, map, &place)?;
+            for block in &imported.blocks {
+                // A block of this number that was open before is not the new one.
+                self.world.remove(block);
+                self.neigh_heights.remove(block);
+            }
+            // The import changes the tileset of the world and can add props.
+            self.models.forget_props();
+            self.object_files = crate::objects::ObjectFiles::new(&self.arc_dir);
+            self.objects_drawn = None;
+            Ok(imported.message)
+        })();
+        match result {
+            Ok(message) => {
+                self.status = message;
+                self.history.clear();
+                self.future.clear();
+                self.reset_events_state();
+                self.finish_reset(frame);
+            }
+            Err(message) => self.status = format!("Cannot import the map: {message}"),
         }
     }
 
@@ -3972,6 +4016,9 @@ impl Viewer {
         }
         if create_map_now {
             self.create_map(frame);
+        }
+        if let Some((map, name)) = self.pending_import.take() {
+            self.import_map(map, &name, frame);
         }
         if drawn_changed || self.events_mode || self.map_tools {
             self.refresh_neighbours(frame);

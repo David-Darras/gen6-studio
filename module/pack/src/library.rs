@@ -61,6 +61,9 @@ pub const MODELS_PER_CARRIER: usize = 254;
 pub const MAX_MODELS: usize = MODELS_PER_CARRIER * CARRIERS.len();
 /// The archive of the models of the Pokémon.
 pub const MODEL_ARCHIVE: usize = 8;
+/// The archive of the data of the species, and where a file of it has the number of forms.
+const SPECIES_DATA_ARCHIVE: usize = 195;
+const FORM_COUNT: usize = 0x20;
 /// The most bytes that a screen loads for a model of X and Y: the models of the game stay under it. A model of a pack that goes over it
 /// gets lighter motions, because the PC of the game keeps only 0x310000 bytes for a model and freezes when it needs more.
 const LARGEST_MODEL: usize = 2_800_000;
@@ -1430,11 +1433,18 @@ impl Library {
                 extended.push(replacement.species);
             }
         }
+        // The data of the species gives the number of forms that the game has: the numbers of the packs start after them.
+        let data = Garc::open(&dump.archive(SPECIES_DATA_ARCHIVE)).map_err(|e| format!("Archive {SPECIES_DATA_ARCHIVE}: {e}"))?;
         for species in extended {
             let (first, count, flags) = entry(&list, species as usize).ok_or_else(|| format!("The species {species} is not in the list of the models."))?;
+            let game_forms = game_file(&data, species as usize).and_then(|bytes| bytes.get(FORM_COUNT).copied()).ok_or_else(|| format!("The data of the species {species} is missing."))?.max(1);
+            let numbers: std::collections::BTreeSet<u16> = self.registry.forms.iter().filter(|f| f.species == Ref::Game(species)).map(|f| f.form).collect();
             let owned: Vec<&RegisteredForm> = self.forms_in_order().into_iter().filter(|f| f.slots > 0 && f.species == Ref::Game(species)).collect();
             let extra: usize = owned.iter().map(|f| f.slots as usize).sum();
-            let total = count + extra;
+            // A number with no form, because no installed pack has it, keeps its place: the game finds a model by the number.
+            let gaps = |from: u16, to: u16| (from..to).filter(|number| !numbers.contains(number)).count();
+            let last_form = owned.iter().map(|f| f.form).max().unwrap_or(0);
+            let total = count + extra + gaps(game_forms.into(), last_form);
             let start = next;
             slot_entries.resize(2 * (start + total), 0);
             for slot in 0..count {
@@ -1449,7 +1459,18 @@ impl Library {
             list[at + 2] = u8::try_from(total).map_err(|_| format!("The species {species} has too many models."))?;
             list[at + 3] = flags | 4;
             let mut offset = count;
+            let mut number = u16::from(game_forms);
             for registered in owned {
+                // The places with no form show the normal model.
+                for _ in 0..gaps(number, registered.form) {
+                    slot_entries.copy_within(2 * first..2 * first + 2, 2 * (start + offset));
+                    for file in 0..MODEL_FILES {
+                        let bytes = game_file(&archive, gen6_core::game::Game::model_file(first) + file).ok_or_else(|| format!("The model of the species {species} is cut."))?;
+                        write(gen6_core::game::Game::model_file(start + offset) + file, &bytes)?;
+                    }
+                    offset += 1;
+                }
+                number = number.max(registered.form + 1);
                 let form = self.packs.iter().find(|p| p.id == registered.pack && self.is_active(&p.id)).and_then(|pack| pack.forms.iter().find(|f| f.species == registered.species && f.form == registered.form).map(|form| (pack, form)));
                 if let Some((pack, form)) = form {
                     for (place, model) in [form.model.as_ref(), form.female_model.as_ref()].into_iter().flatten().enumerate() {

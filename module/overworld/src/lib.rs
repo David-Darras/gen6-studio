@@ -31,6 +31,7 @@ mod garc;
 mod gltf_export;
 mod gltf_import;
 mod icon;
+mod import;
 mod models;
 mod objects;
 mod photo;
@@ -43,6 +44,8 @@ mod scripts;
 mod stamps;
 mod thumb;
 mod top_view;
+pub mod transfer;
+mod props;
 mod versions;
 mod viewer;
 

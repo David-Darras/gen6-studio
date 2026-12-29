@@ -597,7 +597,7 @@ mod test {
         // The first setting of the tab Graphics is a check box.
         frame(&mut page, key(egui::Key::ArrowDown));
         frame(&mut page, key(egui::Key::Space));
-        assert_eq!(page.choices.get("graphics.no_outlines"), Some(&Value::Switch(true)), "{:?}", page.choices);
+        assert_eq!(page.choices.get("graphics.use_ambient_light"), Some(&Value::Switch(true)), "{:?}", page.choices);
         frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(page.choices.is_empty(), "undone: {:?}", page.choices);
         let _ = std::fs::remove_dir_all(&folder);

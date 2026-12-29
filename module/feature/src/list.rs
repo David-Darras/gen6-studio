@@ -187,14 +187,12 @@ pub const SETTINGS: &[Setting] = &[
     setting(TITLE_PAGE, "Title screen", "title.no_shadow", "No shadow on the title screen", "The title screen shows without its shadow.", Kind::Switch(false)),
     setting(TITLE_PAGE, "Title screen", "title.skip_to_frame", "Start at the frame", "0: the start.", Kind::Whole { default: 0, min: 0, max: 3000 }),
     setting(TITLE_PAGE, "Title screen", "title.skip_screen", "Skip the title screen", "The game loads the save at once, without the title screen and the title menu.", Kind::Switch(false)),
-    setting(0, "Outlines", "graphics.no_outlines", "No outlines", "No dark line around the 3D models.", Kind::Switch(false)),
-    setting(0, "Outlines", "graphics.outline_width", "Width of the outlines in battle", "0: the width of the game. The overworld keeps its width.", Kind::Decimal { default: 0.0, min: 0.0, max: 10.0, step: 0.1 }),
-    setting(0, "Outlines", "graphics.use_outline_color", "Another color for the outlines", "", Kind::Switch(false)),
-    setting(0, "Outlines", "graphics.outline_color", "Color of the outlines", "It shows with Another color for the outlines.", Kind::Color(0x000000)),
     setting(0, "Lights", "graphics.use_ambient_light", "Another ambient light", "The light that comes from everywhere.", Kind::Switch(false)),
     setting(0, "Lights", "graphics.ambient_color", "Color of the ambient light", "It shows with Another ambient light.", Kind::Color(0xFFFFFF)),
     setting(0, "Lights", "graphics.use_diffuse_light", "Another diffuse light", "The light that comes from one side.", Kind::Switch(false)),
     setting(0, "Lights", "graphics.diffuse_color", "Color of the diffuse light", "It shows with Another diffuse light.", Kind::Color(0xFFFFFF)),
+    setting(0, "Outlines", "graphics.outline_width", "Width of the outlines", "1: the width of the game. 0: no outline.", Kind::Decimal { default: 1.0, min: 0.0, max: 10.0, step: 0.1 }),
+    setting(0, "Outlines", "graphics.outline_color", "Color of the outlines", "000000: the color of the game.", Kind::Color(0x000000)),
     setting(0, "Pokémon", "graphics.pokemon_filter", "Color filter of the Pokémon", "In battle and in the menus.", Kind::Choice { default: 0, names: &FILTERS }),
     setting(0, "Trainers", "graphics.trainer_filter", "Color filter of the trainers", "In battle. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
     setting(0, "Environment", "graphics.environment_filter", "Color filter of the environment", "In battle: the ground, the sky and the platforms. The filters with a shine or edges only change the colors here.", Kind::Choice { default: 0, names: &FILTERS }),
@@ -219,10 +217,19 @@ pub const SETTINGS: &[Setting] = &[
     setting(2, "Rules", "battle.dynamax", "Dynamax", "Adds a Dynamax button to the move choice, at the place of the Mega Evolution button: L and R change the button. Your Pokémon becomes big for 3 turns, once in a battle, and comes down to the ground when it flies. With a pack that has its Gigantamax form, it takes that form. Saving puts the new menu on the SD card.", Kind::Switch(false)),
     setting(2, "Rules", "battle.terastallize", "Terastallization", "Adds a Tera button to the move choice, at the place of the Mega Evolution button: L and R change the button. Once in a battle, your Pokémon takes its Tera Type at the start of its turn: it shines with the color of this type and the place gets dark. The Tera Type of each Pokémon is chosen at random. Saving puts the new menu on the SD card.", Kind::Switch(false)),
     setting(2, "Rules", "battle.evolve_in_battle", "Evolve during the battle", "A Pokémon of yours that reached the level of an evolution evolves at the start of its turn, with a white glow. An Everstone stops it. The evolutions by item, trade, friendship, place or move are not done.", Kind::Switch(false)),
-    setting(2, "Rules", "battle.level_caps", "Level cap for each badge", "Your Pokémon gain no experience above a level that depends on the badges: 17, 19, 28, 38, 42, 50, 62, 67 and 80 for 0 to 8 badges. It stops when the game is finished.", Kind::Switch(false)),
     setting(2, "Rules", "battle.one_catch_per_zone", "One catch for each map", "You can catch one Pokémon on each map. The maps are saved in the photo bits of the profile of the save file.", Kind::Switch(false)),
     setting(2, "Rules", "battle.permadeath", "Fainted Pokémon leave the party", "A Pokémon that fainted leaves the party when you are back in the overworld.", Kind::Switch(false)),
     setting(2, "Rules", "wild.scale_levels", "Wild levels follow the party", "The level of a wild Pokémon is the average level of your party, plus or minus the spread of the levels.", Kind::Switch(false)),
+    setting(2, "Level caps", "battle.level_caps", "Level cap for each badge", "Your Pokémon gain no experience above the level of your number of badges. It stops when the game is finished.", Kind::Switch(false)),
+    setting(2, "Level caps", "battle.level_cap_0", "No badge", "", Kind::Whole { default: 17, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_1", "1 badge", "", Kind::Whole { default: 19, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_2", "2 badges", "", Kind::Whole { default: 28, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_3", "3 badges", "", Kind::Whole { default: 38, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_4", "4 badges", "", Kind::Whole { default: 42, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_5", "5 badges", "", Kind::Whole { default: 50, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_6", "6 badges", "", Kind::Whole { default: 62, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_7", "7 badges", "", Kind::Whole { default: 67, min: 1, max: 100 }),
+    setting(2, "Level caps", "battle.level_cap_8", "8 badges", "", Kind::Whole { default: 80, min: 1, max: 100 }),
     setting(2, "Screen", "battle.type_helper", "Effectiveness of the moves", "Shows how effective each move is against the opponent.", Kind::Switch(false)),
     setting(2, "Screen", "battle.hp_gradient", "Color gradient of the HP bar", "The HP bar goes from magenta when the HP is low to cyan when it is full.", Kind::Switch(false)),
     setting(2, "Screen", "battle.real_sizes", "Pokémon at their real sizes", "Each Pokémon has its true size: the big ones are much bigger in a battle, and a Pokémon that flies comes down to the ground. In the Boxes, the Summary screen and the Pokédex, a small Pokémon is smaller in its frame.", Kind::Switch(false)),
@@ -459,7 +466,7 @@ mod test {
         assert!(longest < 6000, "{longest} bytes");
         // Every feature is off, or the value of the game.
         assert!(matches!(find("battle.hp_gradient").unwrap().kind, Kind::Switch(false)));
-        assert!(matches!(find("graphics.no_outlines").unwrap().kind, Kind::Switch(false)));
+        assert!(matches!(find("graphics.use_ambient_light").unwrap().kind, Kind::Switch(false)));
     }
 
     /// With `GEN6_PLUGIN` (the folder of the plugin): the plugin knows every key of the page, and the page every key of the plugin.

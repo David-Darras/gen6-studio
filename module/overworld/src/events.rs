@@ -541,10 +541,15 @@ pub fn read_matrix(arc_dir: &str, sd_dir: &str, matrix: usize) -> Result<MatrixL
             files.get(matrix).and_then(|f| f.first()).ok_or("no such matrix")?.clone()
         }
     };
-    let (width, height, ids) = matrix_blocks(&raw)?;
+    parse_matrix(&raw)
+}
+
+/// The blocks and the grid of maps of the file of a matrix.
+pub fn parse_matrix(raw: &[u8]) -> Result<MatrixLayout, String> {
+    let (width, height, ids) = matrix_blocks(raw)?;
     // After the blocks: the map of each cell (4 x 4 for each block), when the number at the start of the grid says that the file
     // has one. A world of one map has none: the bytes there are something else.
-    let data = unpack(&raw)?;
+    let data = unpack(raw)?;
     let has_zones = u16_at(&data, 16) != 0;
     let cells = width * 4 * height * 4;
     let from = 24 + 2 * width * height;

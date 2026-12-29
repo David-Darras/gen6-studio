@@ -145,6 +145,18 @@ impl ObjectFiles {
     }
 
     fn file(&mut self, archive: Archive, number: usize) -> Option<Vec<u8>> {
+        // The import of a map adds props and changes tilesets: the files of the card come first.
+        let folder = match archive {
+            Archive::Props => Some("prop"),
+            Archive::Tilesets => Some("area"),
+            _ => None,
+        };
+        if let Some(folder) = folder {
+            let file = crate::plugin_dir::maps(events::sd_dir().unwrap_or_default(), folder).join(format!("{number}.bin"));
+            if let Some(bytes) = file.is_absolute().then(|| std::fs::read(&file).ok()).flatten().filter(|bytes| !bytes.is_empty()) {
+                return opened(&bytes);
+            }
+        }
         let dir = &self.arc_dir;
         let garc = self.archives.entry(archive.number()).or_insert_with(|| Garc::open(&locate(dir, archive)).ok());
         opened(garc.as_ref()?.first_file(number)?)

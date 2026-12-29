@@ -30,6 +30,7 @@ pub mod game;
 pub mod glow;
 pub mod idle_parts;
 pub mod model_colors;
+pub mod model_version;
 pub mod shading;
 pub mod model_settings;
 pub mod backup;

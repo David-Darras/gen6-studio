@@ -374,6 +374,15 @@ pub const MODEL_NAMES: [&str; 354] = [
     "Lanette",
 ];
 
+/// The names of the maps of one pair of games.
+pub fn map_names_of(x_y: bool) -> &'static [&'static str] {
+    if x_y {
+        MAP_NAMES_XY
+    } else {
+        MAP_NAMES
+    }
+}
+
 /// The names of the maps of the current game: the number of a map is its place in the list.
 pub fn game_map_names() -> &'static [&'static str] {
     if gen6_core::game::Game::current().is_x_y() {

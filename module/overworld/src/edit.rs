@@ -440,7 +440,7 @@ enum Piece {
 pub type AddedVertices = (usize, usize, usize);
 
 /// The size of a door model in the list of the props, in bytes.
-const PROP_SIZE: usize = 0x2c;
+pub(crate) const PROP_SIZE: usize = 0x2c;
 
 /// A door model that the game puts at a door. The place is in units of the
 /// map (the matrix), not of the block.
