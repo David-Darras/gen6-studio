@@ -46,6 +46,14 @@ fn make_command(game: Game) -> String {
 }
 /// The folder where the installer of devkitPro puts it.
 const USUAL_DEVKITPRO: &str = "C:/devkitPro";
+/// The width of the card of the build.
+const CARD_WIDTH: f32 = 680.0;
+/// The room that the output needs to be next to the card of the build.
+const OUTPUT_MIN_WIDTH: f32 = 320.0;
+/// The height of the lines of the output when its card is under the card of the build.
+const OUTPUT_HEIGHT: f32 = 280.0;
+/// The height of the card of the output around its lines: its margins and its title.
+const OUTPUT_AROUND: f32 = 40.0;
 /// The shell of devkitPro, from its folder.
 const SHELL: &str = "msys2/usr/bin/bash.exe";
 /// The number of lines of the output that stay.
@@ -277,8 +285,24 @@ impl Run {
             let usual = Path::new(USUAL_DEVKITPRO).join(SHELL).is_file().then(|| USUAL_DEVKITPRO.to_string());
             self.devkitpro.text = settings.devkitpro.or(usual).unwrap_or_default();
         }
+        // The output is next to the card of the build, or under it in a narrow window.
+        if ui.available_width() >= CARD_WIDTH + OUTPUT_MIN_WIDTH {
+            ui.horizontal_top(|ui| {
+                let height = ui.vertical(|ui| self.build_card(ui, open)).response.rect.height();
+                // As high as the card of the build.
+                ui.vertical(|ui| self.output(ui, height - OUTPUT_AROUND));
+            });
+        } else {
+            self.build_card(ui, open);
+            ui.add_space(8.0);
+            self.output(ui, OUTPUT_HEIGHT);
+        }
+    }
+
+    /// The folders of the build and the button Run.
+    fn build_card(&mut self, ui: &mut egui::Ui, open: Option<Game>) {
         widget::card(ui, |ui| {
-            ui.set_width(680.0_f32.min(ui.available_width()));
+            ui.set_width(CARD_WIDTH.min(ui.available_width()));
             ui.label(widget::title("Run"));
             ui.add_space(6.0);
             let plugin = checked_row(ui, "Plugin folder", "C:\\...\\gen6_studio_plugin", "Folder of the Gen6 plugin", &mut self.plugin, check_plugin, |s, folder| s.plugin = Some(folder));
@@ -330,19 +354,20 @@ impl Run {
             if let Phase::Failed(message) = &phase {
                 ui.label(egui::RichText::new(message).color(color::ROSE));
             }
-            self.output(ui, matches!(phase, Phase::Building | Phase::Failed(_)));
         });
     }
 
-    /// The output of the build: open while it runs and after a failure.
-    fn output(&self, ui: &mut egui::Ui, open: bool) {
-        let progress = lock(&self.shared);
-        if progress.lines.is_empty() {
-            return;
-        }
-        ui.add_space(6.0);
-        egui::CollapsingHeader::new("Output").id_salt(("run_output", open)).default_open(open).show(ui, |ui| {
-            egui::ScrollArea::both().id_salt("run_lines").max_height(280.0).auto_shrink([false, true]).stick_to_bottom(true).show(ui, |ui| {
+    /// The output of the build, in its own card.
+    fn output(&self, ui: &mut egui::Ui, height: f32) {
+        widget::card(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(widget::title("Output"));
+            ui.add_space(6.0);
+            let progress = lock(&self.shared);
+            egui::ScrollArea::both().id_salt("run_lines").max_height(height).min_scrolled_height(height).auto_shrink([false, false]).stick_to_bottom(true).show(ui, |ui| {
+                if progress.lines.is_empty() {
+                    ui.label(widget::hint("The result of Run shows here."));
+                }
                 for line in &progress.lines {
                     let wrong = line.contains("error") || line.contains("Error") || line.contains("***");
                     let text = egui::RichText::new(line).monospace().size(12.0);
