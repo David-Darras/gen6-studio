@@ -22,9 +22,6 @@ pub use versions::{Restored, Saves, Version};
 /// The name of the folder that Gen6 Studio uses inside the folder `sdmc` of the emulator.
 pub const SD_FOLDER_NAME: &str = "gen6-studio";
 
-/// The name of that folder in the older versions.
-const OLD_SD_FOLDER_NAME: &str = "sango-studio";
-
 /// The file that tells the plugin that something changed.
 pub const RELOAD_FILE: &str = "reload.bin";
 const RELOAD_SIGNATURE: &[u8; 4] = b"SREL";
@@ -107,27 +104,12 @@ const PUBLISHED: &[&str] = &[
 /// the World page (the editor of the maps writes them there).
 const CARD_ONLY: [&str; 6] = ["species/model/", "overworld/", "music/", "save/", "saves/", "plugin/"];
 
-/// The folder of the files of the plugin (the settings of its menu, what its editors write, its logs) in the folder of the studio of the SD
-/// card. The studio does not read, move or remove them.
+/// The folder of the files of the plugin (the settings of its menu, what its editors write, its logs) in the folder of a game. The
+/// studio does not read, move or remove them.
 pub const PLUGIN_FOLDER: &str = "plugin";
 
 /// The folder of the maps in the folder of the studio of the SD card.
 pub const OVERWORLD_FOLDER: &str = "overworld";
-
-/// Where the older versions of the editor of the maps wrote its files, in `gen6` (next to the folder of the studio), and where they are
-/// now, in `overworld`.
-const OLD_MAP_PLACES: [(&str, &str); 5] = [("overworld_model", "model"), ("land", "land"), ("area", "area"), ("matrix", "matrix"), ("zone", "zone")];
-
-/// The places of the files in the older versions of the studio, and where they are now. A folder ends with `/`.
-const OLD_PLACES: [(&str, &str); 7] = [
-    ("pokemon/data/", "species/data/"),
-    ("pokemon/pokedex_data.bin", "species/pokedex_data.bin"),
-    ("pokemon/icon/", "species/icon/"),
-    ("pokemon/egg_moves/", "species/egg_moves/"),
-    ("pokemon/experience/", "leveling_rate/"),
-    ("text/", "game_text/"),
-    ("archive/100/", "species/cry/"),
-];
 
 /// The folder on the computer where the studio keeps all its files. When it is set, the folder of the SD card only gets the files that the
 /// plugin reads (see [`SdCard::published`]). Set once, when the program starts.
@@ -262,7 +244,6 @@ impl SdCard {
     /// The same, with the folder of the files of the studio on the computer (None: the SD card holds everything).
     pub fn open_with(path: &str, workspace: Option<PathBuf>) -> Result<SdCard, String> {
         let card = Self::find(path, workspace)?;
-        card.move_the_files_of_one_game()?;
         if card.is_split() {
             std::fs::create_dir_all(card.local()).map_err(|e| format!("Cannot make {}: {e}", card.local().display()))?;
             card.move_files_to_the_computer()?;
@@ -283,11 +264,6 @@ impl SdCard {
             return Err("Give the folder of the SD card.".into());
         }
         let mut given = Path::new(path);
-        // A path of the older versions: the folder was renamed.
-        let renamed = given.with_file_name(SD_FOLDER_NAME);
-        if !given.exists() && given.file_name().is_some_and(|name| name.eq_ignore_ascii_case(OLD_SD_FOLDER_NAME)) && renamed.is_dir() {
-            given = renamed.as_path();
-        }
         // The folder of a game stands for the folder that holds it: [`SdCard::root`] adds the game again.
         if given.file_name().and_then(|name| name.to_str()).is_some_and(is_game_folder) {
             if let Some(parent) = given.parent().filter(|parent| parent.is_dir()) {
@@ -302,13 +278,8 @@ impl SdCard {
         }
         let root = if given.file_name().is_some_and(|name| name.eq_ignore_ascii_case("sdmc")) {
             let inner = given.join(SD_FOLDER_NAME);
-            Self::take_the_old_folder(&given.join(OLD_SD_FOLDER_NAME), &inner);
             std::fs::create_dir_all(&inner).map_err(|e| format!("Cannot make {}: {e}", inner.display()))?;
             inner
-        } else if given.file_name().is_some_and(|name| name.eq_ignore_ascii_case(OLD_SD_FOLDER_NAME)) {
-            let new = given.with_file_name(SD_FOLDER_NAME);
-            Self::take_the_old_folder(given, &new);
-            if new.is_dir() { new } else { given.to_path_buf() }
         } else {
             given.to_path_buf()
         };
@@ -318,13 +289,6 @@ impl SdCard {
         let _ = std::fs::remove_file(&probe);
         let local = workspace.unwrap_or_else(|| root.clone());
         Ok(SdCard { base_root: root, base_local: local, game: Game::current() })
-    }
-
-    /// The older versions named the folder of the studio `sango-studio`: it takes the new name when the new folder is not there.
-    fn take_the_old_folder(old: &Path, new: &Path) {
-        if old.is_dir() && !new.exists() {
-            let _ = std::fs::rename(old, new);
-        }
     }
 
     /// The folder of the SD card for the game that is open (the plugin reads it): the folder of Gen6 Studio, then the number of the game.
@@ -340,39 +304,14 @@ impl SdCard {
         self.base_local.join(self.game.title_id())
     }
 
-    /// The versions before the folders of the games kept the files of Omega Ruby and Alpha Sapphire in the folder of the studio itself.
-    /// They go in the folder of the game that is open, once, when it is Omega Ruby or Alpha Sapphire and its folder does not exist yet.
-    fn move_the_files_of_one_game(&self) -> Result<(), String> {
-        if self.game.is_x_y() {
-            return Ok(());
-        }
-        let is_game_folder = |name: &std::ffi::OsStr| Game::ALL.iter().any(|game| name.eq_ignore_ascii_case(game.title_id()));
-        for (base, folder) in [(&self.base_root, self.root_dir()), (&self.base_local, self.local_dir())] {
-            if folder.exists() {
-                continue;
-            }
-            let Ok(entries) = std::fs::read_dir(base) else { continue };
-            let old: Vec<_> = entries.flatten().filter(|entry| entry.file_name() != PLUGIN_FOLDER && !is_game_folder(&entry.file_name()) && entry.file_name() != ".gen6_write_test").collect();
-            if old.is_empty() {
-                continue;
-            }
-            std::fs::create_dir_all(&folder).map_err(|e| format!("Cannot make {}: {e}", folder.display()))?;
-            for entry in old {
-                let to = folder.join(entry.file_name());
-                std::fs::rename(entry.path(), &to).map_err(|e| format!("{}: {e}", to.display()))?;
-            }
-        }
-        Ok(())
-    }
-
     /// The game whose files this card holds.
     pub fn game(&self) -> Game {
         self.game
     }
 
-    /// The folder of the files of the plugin that all the games share.
+    /// The folder of the files of the plugin of this game.
     pub fn plugin_folder(&self) -> PathBuf {
-        self.base_root.join(PLUGIN_FOLDER)
+        self.root_dir().join(PLUGIN_FOLDER)
     }
 
     /// The folder of the maps, in the folder of the studio of the SD card: `overworld`. The editor of the maps writes the files of the
@@ -401,7 +340,8 @@ impl SdCard {
             let bytes = found.iter().map(|file| std::fs::metadata(folder.join(file.trim_start_matches('/'))).map_or(0, |m| m.len())).sum();
             (found.len(), bytes)
         };
-        let card = count(&self.root_dir());
+        let (all, plugin) = (count(&self.root_dir()), count(&self.plugin_folder()));
+        let card = (all.0 - plugin.0, all.1 - plugin.1);
         Erased { computer: if self.is_split() { count(&self.local_dir()) } else { (0, 0) }, card }
     }
 
@@ -411,8 +351,8 @@ impl SdCard {
     }
 
     /// Starts from zero: removes all the files of the studio on the computer and on the SD card, with the maps and the 3D models that the
-    /// studio wrote on the SD card. The folders themselves stay. The settings of the program, the dump of the game and the files of the
-    /// plugin that are not in the folder of the studio (the names, the events) are not touched.
+    /// studio wrote on the SD card. The folders themselves stay. The settings of the program, the dump of the game and the folder of the
+    /// plugin are not touched.
     pub fn erase_everything(&self) -> Result<Erased, String> {
         let done = self.count_everything();
         let counter = self.reload_state().0;
@@ -453,12 +393,9 @@ impl SdCard {
         PUBLISHED.iter().any(|entry| if entry.ends_with('/') { relative.starts_with(entry) } else { relative == *entry })
     }
 
-    /// At each opening: the files that the studio wrote on the SD card before the workspace existed come to the computer, and the SD card
-    /// keeps only the files that the plugin reads (all of them, as the computer has them).
+    /// At each opening: the files that the plugin wrote on the SD card come to the computer, and the SD card keeps only the files that the
+    /// plugin reads (all of them, as the computer has them).
     fn move_files_to_the_computer(&self) -> Result<(), String> {
-        self.move_the_old_models()?;
-        self.move_the_old_music()?;
-        self.move_the_old_maps()?;
         let card = Self::details(&self.root_dir());
         let computer = Self::details(&self.local_dir());
         for (relative, seen) in &card {
@@ -481,7 +418,6 @@ impl SdCard {
             }
         }
         Self::remove_empty_folders(&self.root_dir());
-        self.move_to_the_new_places()?;
         // The files that the plugin reads are on the SD card, as the computer has them. The studio writes the copy of the SD card after its
         // own file: a copy with the same size that is not older is the same file. There can be thousands of files, so only the others are read.
         for (relative, own) in Self::details(&self.local_dir()).iter().filter(|(relative, _)| Self::published(relative)) {
@@ -516,95 +452,6 @@ impl SdCard {
         let mut found = std::collections::BTreeMap::new();
         walk(folder, "", &mut found);
         found
-    }
-
-    /// The models that the older versions wrote in `sango/pokemodel` (next to the folder of the studio) come into the folder of the studio.
-    fn move_the_old_models(&self) -> Result<(), String> {
-        let Some(old) = self.base_root.parent().map(|sdmc| sdmc.join("sango").join("pokemodel")) else { return Ok(()) };
-        let new = self.models_folder();
-        if old.is_dir() && !new.exists() {
-            if let Some(folder) = new.parent() {
-                std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-            }
-            std::fs::rename(&old, &new).map_err(|e| format!("{} to {}: {e}", old.display(), new.display()))?;
-        }
-        Ok(())
-    }
-
-    /// The music files and the sound archive that the older versions wrote in `sango/bgm` and `sango/sound` (next to the folder of the
-    /// studio) come into the folder `music` of the studio.
-    fn move_the_old_music(&self) -> Result<(), String> {
-        let Some(gen6) = self.base_root.parent().map(|sdmc| sdmc.join("sango")) else { return Ok(()) };
-        let new = self.bgm_folder();
-        let (bgm, archive) = (gen6.join("bgm"), gen6.join("sound").join("gen6_sound.bcsar"));
-        if bgm.is_dir() && !new.exists() {
-            std::fs::rename(&bgm, &new).map_err(|e| format!("{} to {}: {e}", bgm.display(), new.display()))?;
-        }
-        if archive.is_file() && !self.sound_archive().exists() {
-            std::fs::create_dir_all(&new).map_err(|e| format!("{}: {e}", new.display()))?;
-            std::fs::rename(&archive, self.sound_archive()).map_err(|e| format!("{}: {e}", archive.display()))?;
-        }
-        Ok(())
-    }
-
-    /// The files of the maps that the older versions of the editor wrote in `gen6` (next to the folder of the studio) come into the folder
-    /// `overworld` of the studio.
-    fn move_the_old_maps(&self) -> Result<(), String> {
-        let Some(gen6) = self.base_root.parent().map(|sdmc| sdmc.join("sango")) else { return Ok(()) };
-        for (old, new) in OLD_MAP_PLACES {
-            let (from, to) = (gen6.join(old), self.overworld_folder().join(new));
-            if from.is_dir() && !to.exists() {
-                if let Some(folder) = to.parent() {
-                    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-                }
-                std::fs::rename(&from, &to).map_err(|e| format!("{} to {}: {e}", from.display(), to.display()))?;
-            }
-        }
-        Ok(())
-    }
-
-    /// The files of the older versions of the studio get their new places (the data of the species in `species`, the experience tables in
-    /// `leveling_rate`, the texts in `game_text`...), and the lists of the folders are written. The copies by archive are dropped.
-    fn move_to_the_new_places(&self) -> Result<(), String> {
-        let mut found = Vec::new();
-        Self::collect(&self.local_dir(), "", &mut found);
-        let mut moved = false;
-        for relative in found.iter().map(|f| f.trim_start_matches('/').to_string()) {
-            let old = self.local_dir().join(&relative);
-            if relative.starts_with("archive/") && !relative.starts_with("archive/100/") {
-                // A copy that the studio makes again from its files.
-                let _ = std::fs::remove_file(&old);
-                continue;
-            }
-            let Some(new) = OLD_PLACES.iter().find_map(|(from, to)| {
-                if from.ends_with('/') {
-                    relative.strip_prefix(from).map(|rest| format!("{to}{rest}"))
-                } else {
-                    (relative == *from).then(|| to.to_string())
-                }
-            }) else {
-                continue;
-            };
-            let target = self.local_dir().join(&new);
-            if !relative.ends_with("/index.bin") && !target.exists() {
-                if let Some(folder) = target.parent() {
-                    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-                }
-                std::fs::rename(&old, &target).map_err(|e| format!("{} to {}: {e}", old.display(), target.display()))?;
-            } else {
-                let _ = std::fs::remove_file(&old);
-            }
-            moved = true;
-        }
-        Self::remove_empty_folders(&self.local_dir());
-        if moved {
-            for (folder, _) in crate::file_lists::folders() {
-                if self.local_dir().join(&folder).is_dir() {
-                    crate::file_lists::write_index(self, &folder)?;
-                }
-            }
-        }
-        Ok(())
     }
 
     /// Removes the folders that have nothing in them (the folder itself stays).
@@ -713,8 +560,6 @@ impl SdCard {
             return Ok(());
         }
         let (mut counter, mut paths) = self.reload_state();
-        // The older versions put the files of the folders with a list here too: they took the places of the others.
-        paths.retain(|path| Self::needs_path(path));
         let mut recent = self.recent_changes();
         for (what, is_listed) in &changes {
             counter = counter.wrapping_add(1);
@@ -1103,24 +948,19 @@ mod test {
     }
 
     #[test]
-    fn the_files_that_the_sd_card_had_before_come_to_the_computer() {
+    fn what_is_only_on_the_sd_card_comes_to_the_computer() {
         let (card, work) = (folder("move_card"), folder("move_work"));
-        fs::create_dir_all(card.join("species/packs")).unwrap();
-        fs::create_dir_all(card.join("code/src")).unwrap();
-        fs::write(card.join("species/packs/a.gen6pack"), b"pack").unwrap();
-        fs::write(card.join("code/src/x.cc"), b"code").unwrap();
-        fs::write(card.join("species/table.bin"), b"table").unwrap();
         Game::set_current(Game::AlphaSapphire);
         let id = Game::AlphaSapphire.title_id();
+        fs::create_dir_all(card.join(id).join("species")).unwrap();
+        fs::write(card.join(id).join("species/table.bin"), b"table").unwrap();
+        fs::write(card.join(id).join("species/registry.json"), b"{}").unwrap();
         let _sd = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
-        // The files of the studio moved, the table of the plugin stayed (and is on the computer too).
-        assert_eq!(fs::read(work.join(id).join("species/packs/a.gen6pack")).unwrap(), b"pack");
-        assert_eq!(fs::read(work.join(id).join("code/src/x.cc")).unwrap(), b"code");
+        // The file that the plugin does not read moves, the other one is in the two places.
+        assert!(!card.join(id).join("species/registry.json").exists() && work.join(id).join("species/registry.json").is_file());
         assert_eq!(fs::read(work.join(id).join("species/table.bin")).unwrap(), b"table");
-        assert!(!card.join(id).join("species/packs").exists() && !card.join(id).join("code").exists());
         assert_eq!(fs::read(card.join(id).join("species/table.bin")).unwrap(), b"table");
         // A file that the plugin reads and that only the computer has goes to the SD card at the next opening.
-        fs::write(work.join(id).join("pokemon/data_new.bin"), b"x").ok();
         fs::create_dir_all(work.join(id).join("ability")).unwrap();
         fs::write(work.join(id).join("ability/192.bin"), b"ability").unwrap();
         let _again = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
@@ -1141,11 +981,11 @@ mod test {
         fs::write(card.join("gen6-studio").join(Game::AlphaSapphire.title_id()).join("species/model/0.raw"), b"models").unwrap();
         fs::create_dir_all(card.join("sango/maker")).unwrap();
         fs::write(card.join("sango/maker/names.bin"), b"names").unwrap();
-        fs::create_dir_all(card.join("gen6-studio/plugin")).unwrap();
-        fs::write(card.join("gen6-studio/plugin/menu.ini"), b"menu").unwrap();
+        fs::create_dir_all(sd.plugin_folder()).unwrap();
+        fs::write(sd.plugin_folder().join("menu.ini"), b"menu").unwrap();
         // A new opening of the card leaves the files of the plugin where they are.
         let sd = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
-        assert!(card.join("gen6-studio/plugin/menu.ini").exists() && !work.join("plugin").exists());
+        assert!(sd.plugin_folder().join("menu.ini").exists() && !sd.local().join("plugin").exists());
         let before = erase_count();
         let counted = sd.count_everything();
         // The notice for the plugin (reload.bin) is one of the files, on the computer and on the card.
@@ -1154,7 +994,7 @@ mod test {
         assert!(sd.files_in("species").is_empty() && !card.join("gen6-studio").join(Game::AlphaSapphire.title_id()).join("species/model").exists());
         assert!(!sd.overworld_folder().join("land/0.bin").exists(), "the maps go too");
         assert!(card.join("sango/maker/names.bin").exists(), "the other files of the card stay");
-        assert!(card.join("gen6-studio/plugin/menu.ini").exists(), "the files of the plugin stay");
+        assert!(sd.plugin_folder().join("menu.ini").exists(), "the files of the plugin stay");
         assert!(sd.root().is_dir() && work.is_dir(), "the folders stay");
         assert!(erase_count() > before, "the counter moved (another test may erase at the same time)");
     }
@@ -1173,34 +1013,15 @@ mod test {
     }
 
     #[test]
-    fn the_models_stay_on_the_sd_card_and_an_older_folder_of_models_comes_in() {
+    fn the_models_stay_on_the_sd_card() {
         let card = folder("models").join("sdmc");
-        fs::create_dir_all(card.join("sango/pokemodel")).unwrap();
-        fs::write(card.join("sango/pokemodel/0.raw"), b"models").unwrap();
+        fs::create_dir_all(&card).unwrap();
         let work = folder("models_work");
         let sd = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
-        assert_eq!(fs::read(sd.models_folder().join("0.raw")).unwrap(), b"models", "the older folder moved in");
-        assert!(!card.join("sango/pokemodel").exists());
-        assert!(!work.join("species").exists(), "the models are not copied to the computer");
-        // The next opening does not copy them either.
-        let _again = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
-        assert!(!work.join("species/model").exists() && sd.models_folder().join("0.raw").is_file());
-    }
-
-    #[test]
-    fn the_maps_of_the_older_editor_come_into_the_overworld_folder_and_stay_on_the_card_only() {
-        let card = folder("maps").join("sdmc");
-        fs::create_dir_all(card.join("sango/land")).unwrap();
-        fs::write(card.join("sango/land/0.bin"), b"land").unwrap();
-        fs::create_dir_all(card.join("sango/overworld_model")).unwrap();
-        fs::write(card.join("sango/overworld_model/index.bin"), b"models").unwrap();
-        let work = folder("maps_work");
-        let sd = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
-        assert_eq!(fs::read(sd.overworld_folder().join("land/0.bin")).unwrap(), b"land");
-        assert_eq!(fs::read(sd.overworld_folder().join("model/index.bin")).unwrap(), b"models");
-        assert!(!card.join("sango/land").exists() && !work.join("overworld").exists(), "the maps are not copied to the computer");
-        // Starting from zero removes them.
-        sd.erase_everything().unwrap();
-        assert!(!sd.overworld_folder().join("land/0.bin").exists());
+        fs::create_dir_all(sd.models_folder()).unwrap();
+        fs::write(sd.models_folder().join("0.raw"), b"models").unwrap();
+        // The next opening does not copy them to the computer.
+        let again = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
+        assert!(!again.local().join("species/model").exists() && again.models_folder().join("0.raw").is_file());
     }
 }

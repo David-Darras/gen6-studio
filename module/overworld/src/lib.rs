@@ -105,11 +105,6 @@ pub struct Cast {
     pub starts: Vec<(u16, u16, u16)>,
 }
 
-/// The folder of the SD card with the text files of the maps of the older versions.
-fn old_folder(sd: &gen6_core::SdCard) -> PathBuf {
-    sd.root().parent().map(|sdmc| sdmc.join("sango")).unwrap_or_else(|| PathBuf::from("sango"))
-}
-
 /// The characters and the starts of the events of a map.
 fn cast_of(map: usize, now: &events::MapEvents, models: &mut models::ModelBank) -> Cast {
     let people = now.characters.iter().map(|c| Person { number: c.local_id, model: c.model, pack: models.pack_of(c.model), x: c.x, z: c.z, height: c.height, facing: c.facing, script: c.script, hide_flag: c.hide_flag }).collect();
@@ -136,10 +131,9 @@ impl MapPreview {
             *self = MapPreview { root: Some(root.clone()), ..MapPreview::default() };
         }
         if self.viewer.is_none() && self.error.is_none() {
-            let gen6 = old_folder(sd);
             let state = ui.ctx().data(|d| d.get_temp::<eframe::egui_wgpu::RenderState>(egui::Id::new(RENDER_STATE_KEY)));
             match state {
-                Some(state) => match open(&state, &root, &gen6, &sd.overworld_folder(), &sd.local().join("overworld")) {
+                Some(state) => match open(&state, &root, &sd.overworld_folder(), &sd.local().join("overworld")) {
                     Ok(viewer) => self.viewer = Some(viewer),
                     Err(message) => self.error = Some(message),
                 },
@@ -179,7 +173,7 @@ pub struct Overworld {
 }
 
 /// Opens the editor on the block that was open the last time.
-fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, gen6: &Path, maps: &Path, own: &Path) -> Result<viewer::Viewer, String> {
+fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, maps: &Path, own: &Path) -> Result<viewer::Viewer, String> {
     // The files of the maps are in the folder of the studio of the SD card, the files of the editor in the workspace.
     plugin_dir::set_maps(maps);
     config::set_folder(own);
@@ -191,7 +185,7 @@ fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, gen6: &Path, maps: 
     };
     let mut editor = editor::Editor::new(&arc, block)?;
     editor.set_tileset(scene.tileset);
-    let viewer = viewer::Viewer::new(state, gen6, scene.textures, editor, format!("Block {block}"), arc)?;
+    let viewer = viewer::Viewer::new(state, maps, scene.textures, editor, format!("Block {block}"), arc)?;
     Ok(viewer)
 }
 
@@ -231,8 +225,6 @@ impl Module for Overworld {
         };
         let root = dump.root().to_path_buf();
         scripts::refresh_created(sd);
-        // The text files of the maps (the scripts, the events) stay in the folder `gen6` of the SD card, next to the folder of the studio.
-        let gen6 = old_folder(sd);
         let (maps, own) = (sd.overworld_folder(), sd.local().join("overworld"));
         if self.root.as_deref() != Some(root.as_path()) {
             *self = Overworld { root: Some(root.clone()), ..Overworld::default() };
@@ -248,7 +240,7 @@ impl Module for Overworld {
             }
             let state = ui.ctx().data(|d| d.get_temp::<eframe::egui_wgpu::RenderState>(egui::Id::new(RENDER_STATE_KEY)));
             match state {
-                Some(state) => match open(&state, &root, &gen6, &maps, &own) {
+                Some(state) => match open(&state, &root, &maps, &own) {
                     Ok(viewer) => self.viewer = Some(viewer),
                     Err(message) => self.error = Some(message),
                 },

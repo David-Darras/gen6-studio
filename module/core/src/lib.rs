@@ -108,8 +108,9 @@ pub struct Session {
 impl Session {
     /// A session that opens the two folders of the last run, when they are still there.
     pub fn restore() -> Session {
+        let mut dump = setting::read().dump.and_then(|path| Dump::open(&path).ok());
+        // The dump gives the game: the other settings are read for this game.
         let settings = setting::read();
-        let mut dump = settings.dump.and_then(|path| Dump::open(&path).ok());
         if let (Some(dump), Some(update)) = (dump.as_mut(), &settings.update) {
             let _ = dump.set_update(update);
         }
@@ -133,6 +134,7 @@ impl Session {
             self.sd = if sd.game() == dump.game() { Some(sd) } else { SdCard::open(&sd.root().to_string_lossy()).ok() };
         }
         self.dump = Some(dump);
+        self.save_file = setting::read().save.map(std::path::PathBuf::from).filter(|path| path.is_file());
         self.save();
         Ok(())
     }

@@ -28,7 +28,7 @@ pub fn set_maps(folder: &Path) {
 }
 
 /// The folder of a kind of files of the maps: `land`, `area`, `matrix`, `zone` or `overworld_model`. The models of the characters are in
-/// `model`. Without a folder of the maps, the kind is a folder of `base` (the layout of the older versions).
+/// `model`. Without a folder of the maps, the kind is a folder of `base` (the tests).
 pub fn maps(base: impl AsRef<Path>, kind: &str) -> PathBuf {
     let name = if kind == "overworld_model" { "model" } else { kind };
     match MAPS.lock().ok().and_then(|slot| slot.clone()) {

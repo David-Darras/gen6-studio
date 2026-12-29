@@ -41,7 +41,6 @@ pub use machines::BP_TUTORS;
 pub mod custom_moves;
 pub mod model_export;
 mod model_import;
-mod old_layout;
 mod egg_design;
 mod hatch_egg;
 mod idle_effect;
@@ -2614,12 +2613,6 @@ impl Module for Species {
             }
             self.icon_textures.clear();
             self.form_icon_textures.clear();
-            // The files that older versions wrote by species and form get the number of their file.
-            if let (Some(sd), Some(garc)) = (session.sd.as_ref(), self.garc.as_ref()) {
-                if let Err(message) = old_layout::migrate(sd, garc) {
-                    self.status = Some((false, message));
-                }
-            }
             self.list_rows = None;
             self.loaded = None;
             self.examples = match (&self.garc, self.read_pokedex_romfs()) {

@@ -15,6 +15,8 @@
 
 use std::path::PathBuf;
 
+use crate::game::Game;
+
 /// What Gen6 Studio keeps between two runs: the folders that the user gave, and the open page.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
@@ -44,11 +46,6 @@ fn base() -> Option<PathBuf> {
         return Some(PathBuf::from(folder));
     }
     let base = std::env::var_os("APPDATA").map(PathBuf::from).or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    // The older versions used the folder `SangoStudio`: it becomes the folder of this program, once.
-    let (old, new) = (base.join("SangoStudio"), base.join("Gen6Studio"));
-    if old.is_dir() && !new.exists() {
-        let _ = std::fs::rename(old, new);
-    }
     Some(base)
 }
 
@@ -59,7 +56,7 @@ pub fn own_folder() -> Option<PathBuf> {
 
 /// The folder where Gen6 Studio keeps the copies of the save before it writes it.
 pub fn save_copies_folder() -> PathBuf {
-    base().unwrap_or_else(std::env::temp_dir).join("Gen6Studio").join("save_backups")
+    base().unwrap_or_else(std::env::temp_dir).join("Gen6Studio").join("save_backups").join(Game::current().title_id())
 }
 
 /// The file of the settings: in the folder of the application data of the user.
@@ -67,14 +64,11 @@ fn file() -> Option<PathBuf> {
     Some(base()?.join("Gen6Studio").join("settings.txt"))
 }
 
-/// The files of the first versions, which kept only the dump: read when the new file is not there.
-fn old_files() -> Vec<PathBuf> {
-    let Some(base) = base() else { return Vec::new() };
-    vec![base.join("Gen6Studio").join("dump_path.txt"), base.join("SangoStudio").join("dump_path.txt"), base.join("SangoEditor").join("dump_path.txt")]
-}
+/// The keys that each game has for itself: the file keeps them as `key.<title id>`.
+const GAME_KEYS: [&str; 2] = ["update", "save"];
 
-/// Reads the settings from their text: one `key=value` on each line.
-pub fn parse(text: &str) -> Settings {
+/// Reads the settings of a game from their text: one `key=value` on each line.
+pub fn parse(text: &str, game: Game) -> Settings {
     let mut settings = Settings::default();
     for line in text.lines() {
         let Some((key, value)) = line.split_once('=') else { continue };
@@ -82,7 +76,13 @@ pub fn parse(text: &str) -> Settings {
         if value.is_empty() {
             continue;
         }
-        match key.trim() {
+        let key = match key.trim().split_once('.') {
+            Some((key, id)) if id == game.title_id() && GAME_KEYS.contains(&key) => key,
+            Some(_) => continue,
+            None if GAME_KEYS.contains(&key.trim()) => continue,
+            None => key.trim(),
+        };
+        match key {
             "dump" => settings.dump = Some(value.to_string()),
             "update" => settings.update = Some(value.to_string()),
             "sd" => settings.sd = Some(value.to_string()),
@@ -98,14 +98,14 @@ pub fn parse(text: &str) -> Settings {
     settings
 }
 
-/// Writes the settings as text.
-pub fn format(settings: &Settings) -> String {
+/// Writes the settings of a game as text.
+pub fn format(settings: &Settings, game: Game) -> String {
     let mut text = String::new();
     if let Some(dump) = &settings.dump {
         text.push_str(&format!("dump={dump}\n"));
     }
     if let Some(update) = &settings.update {
-        text.push_str(&format!("update={update}\n"));
+        text.push_str(&format!("update.{}={update}\n", game.title_id()));
     }
     if let Some(sd) = &settings.sd {
         text.push_str(&format!("sd={sd}\n"));
@@ -117,8 +117,7 @@ pub fn format(settings: &Settings) -> String {
         text.push_str(&format!("devkitpro={devkitpro}\n"));
     }
     if let Some(save) = &settings.save {
-        text.push_str(&format!("save={save}
-"));
+        text.push_str(&format!("save.{}={save}\n", game.title_id()));
     }
     if let Some(page) = &settings.page {
         text.push_str(&format!("page={page}\n"));
@@ -132,28 +131,33 @@ pub fn format(settings: &Settings) -> String {
     text
 }
 
-/// The settings of the last run.
+/// The settings of the last run, for the game that is open.
 pub fn read() -> Settings {
-    if let Some(text) = file().and_then(|path| std::fs::read_to_string(path).ok()) {
-        return parse(&text);
-    }
-    // A first version kept only the path of the dump, alone on the first line.
-    let dump = old_files()
-        .into_iter()
-        .find_map(|path| std::fs::read_to_string(path).ok())
-        .and_then(|text| text.lines().next().map(|line| line.trim().to_string()))
-        .filter(|line| !line.is_empty());
-    Settings { dump, ..Settings::default() }
+    file().and_then(|path| std::fs::read_to_string(path).ok()).map(|text| parse(&text, Game::current())).unwrap_or_default()
 }
 
-/// Keeps the settings for the next run. A failure is not an error: Gen6 Studio works without it.
+/// Keeps the settings for the next run: the lines of the other games stay. A failure is not an error: Gen6 Studio works without it.
 pub fn write(settings: &Settings) {
     if let Some(file) = file() {
         if let Some(folder) = file.parent() {
             let _ = std::fs::create_dir_all(folder);
         }
-        let _ = std::fs::write(file, format(settings));
+        let old = std::fs::read_to_string(&file).unwrap_or_default();
+        let _ = std::fs::write(file, merge(&old, settings, Game::current()));
     }
+}
+
+/// The text of the file with the settings of a game: the lines of the other games stay.
+fn merge(old: &str, settings: &Settings, game: Game) -> String {
+    let mut text = format(settings, game);
+    let others = old.lines().filter(|line| {
+        line.split_once('=').and_then(|(key, _)| key.split_once('.')).is_some_and(|(key, id)| id != game.title_id() && GAME_KEYS.contains(&key))
+    });
+    for line in others {
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
 }
 
 #[cfg(test)]
@@ -163,19 +167,28 @@ mod test {
     #[test]
     fn the_settings_are_read_back() {
         let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
-        assert_eq!(parse(&format(&settings)), settings);
+        assert_eq!(parse(&format(&settings, Game::X), Game::X), settings);
     }
 
     #[test]
     fn a_missing_or_empty_value_is_none() {
-        assert_eq!(parse("dump=\nsd=  \nother=1\nno equal sign"), Settings::default());
-        assert_eq!(parse("sd=D:/card").sd.as_deref(), Some("D:/card"));
-        assert_eq!(format(&Settings::default()), "");
+        assert_eq!(parse("dump=\nsd=  \nother=1\nno equal sign", Game::X), Settings::default());
+        assert_eq!(parse("sd=D:/card", Game::X).sd.as_deref(), Some("D:/card"));
+        assert_eq!(format(&Settings::default(), Game::X), "");
+    }
+
+    #[test]
+    fn each_game_keeps_its_save() {
+        let of = |save: &str| Settings { sd: Some("D:/card".into()), save: Some(save.into()), ..Settings::default() };
+        let text = merge(&merge("", &of("x/main"), Game::X), &of("as/main"), Game::AlphaSapphire);
+        assert_eq!(parse(&text, Game::X), of("x/main"));
+        assert_eq!(parse(&text, Game::AlphaSapphire), of("as/main"));
+        assert_eq!(parse(&text, Game::Y).save, None);
     }
 
     #[test]
     fn a_path_can_have_an_equal_sign() {
-        assert_eq!(parse("dump=C:/a=b/romfs").dump.as_deref(), Some("C:/a=b/romfs"));
+        assert_eq!(parse("dump=C:/a=b/romfs", Game::X).dump.as_deref(), Some("C:/a=b/romfs"));
     }
 }
 

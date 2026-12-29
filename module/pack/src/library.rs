@@ -633,16 +633,6 @@ impl Library {
     /// Reads the registry and the packs from the SD card. An empty library when nothing is installed.
     pub fn open(sd: &SdCard) -> Result<Library, String> {
         let Some(bytes) = sd.read(REGISTRY_PATH) else { return Ok(Library::default()) };
-        // The older versions named the files `.sangopack`.
-        for old in sd.files_in(&format!("{FOLDER}/packs")).into_iter().filter(|name| name.ends_with(".sangopack")) {
-            let new = format!("{}.gen6pack", old.trim_end_matches(".sangopack"));
-            if let Some(content) = sd.read(&old) {
-                if sd.read(&new).is_none() {
-                    sd.write(&new, &content)?;
-                }
-                let _ = sd.remove(&old);
-            }
-        }
         let registry: Registry = serde_json::from_slice(&bytes).map_err(|e| format!("{REGISTRY_PATH}: {e}"))?;
         let mut packs = Vec::new();
         for installed in &registry.packs {

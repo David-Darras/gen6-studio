@@ -309,7 +309,7 @@ impl MapObjects {
     pub fn open(dump: &gen6_core::Dump, sd: Option<&gen6_core::SdCard>) -> Option<MapObjects> {
         if let Some(sd) = sd {
             crate::plugin_dir::set_maps(&sd.overworld_folder());
-            events::set_sd_dir(&crate::old_folder(sd).to_string_lossy());
+            events::set_sd_dir(&sd.overworld_folder().to_string_lossy());
         }
         Some(MapObjects(ObjectFiles::new(&crate::config::archives(Some(&dump.root().to_string_lossy())).ok()?)))
     }

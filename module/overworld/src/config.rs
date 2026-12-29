@@ -34,21 +34,6 @@ pub fn set_folder(folder: &std::path::Path) {
     if let Ok(mut slot) = FOLDER.lock() {
         *slot = Some(folder.to_path_buf());
     }
-    copy_old_files(folder);
-}
-
-/// The first time: the files that the tool kept alone (in the data of the user, in `gen6_editor`) come to the folder of the studio.
-fn copy_old_files(folder: &std::path::Path) {
-    let Some(base) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) else { return };
-    let old = base.join("gen6_editor");
-    if folder.exists() || !old.is_dir() || std::fs::create_dir_all(folder).is_err() {
-        return;
-    }
-    if let Ok(list) = std::fs::read_dir(&old) {
-        for entry in list.flatten() {
-            let _ = std::fs::copy(entry.path(), folder.join(entry.file_name()));
-        }
-    }
 }
 
 /// The folder where the editor keeps its own files.
