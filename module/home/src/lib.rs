@@ -49,8 +49,10 @@ pub struct Home {
     sd: Field,
     save: Field,
     run: run::Run,
-    /// True once the fields took the folders of the session.
-    filled: bool,
+    /// The dump whose folders the fields show: another one fills them again.
+    filled: Option<Option<std::path::PathBuf>>,
+    /// Why a game of the list did not open.
+    game_error: Option<String>,
     /// "Start from zero": the user asked and did not answer yet, the box of the answer, and what happened.
     asking: bool,
     understood: bool,
@@ -140,8 +142,10 @@ impl Module for Home {
 impl Home {
     /// The page: the button "Start from zero", the folders, then the card "Run".
     fn content(&mut self, ui: &mut egui::Ui, session: &mut Session) {
-        if !self.filled {
-            self.filled = true;
+        let open = session.dump.as_ref().map(|dump| dump.root().to_path_buf());
+        if self.filled.as_ref() != Some(&open) {
+            self.filled = Some(open);
+            [&mut self.dump, &mut self.update, &mut self.sd, &mut self.save].into_iter().for_each(|field| *field = Field::default());
             if let Some(dump) = &session.dump {
                 self.dump.text = dump.root().to_string_lossy().to_string();
             }
@@ -179,6 +183,7 @@ impl Home {
             ui.label(widget::hint("The studio finds the game from the dump. Dump the romfs of the base game (version 1.0), then install the update (X and Y: 1.5, Omega Ruby and Alpha Sapphire: 1.4)."));
         });
         ui.add_space(8.0);
+        self.games(ui, session);
         self.guide(ui, session);
         ui.add_space(8.0);
 
@@ -297,6 +302,45 @@ impl Home {
                     ui.add_space(6.0);
                 }
             });
+    }
+}
+
+impl Home {
+    /// The games that were opened: one click opens another one, with its update and its save.
+    fn games(&mut self, ui: &mut egui::Ui, session: &mut Session) {
+        let games = gen6_core::games();
+        if games.is_empty() {
+            return;
+        }
+        let open = session.dump.as_ref().map(|dump| dump.game());
+        widget::card(ui, |ui| {
+            ui.set_width(680.0_f32.min(ui.available_width()));
+            ui.label(widget::title("Your games"));
+            for (game, path) in &games {
+                ui.push_id(game.title_id(), |ui| {
+                    ui.horizontal(|ui| {
+                        ui.allocate_ui_with_layout(egui::vec2(190.0, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            ui.set_min_width(190.0);
+                            ui.label(game.name());
+                        });
+                        if open == Some(*game) {
+                            widget::badge(ui, "Current", color::GREEN);
+                        } else if widget::button(ui, "Open") {
+                            self.game_error = session.set_dump(path).err().map(|why| format!("{}: {why}", game.name()));
+                        }
+                        if open != Some(*game) && widget::button(ui, "Remove") {
+                            gen6_core::remember_game(*game, "");
+                        }
+                        ui.add(egui::Label::new(widget::hint(path)).truncate());
+                    });
+                });
+            }
+            if let Some(why) = &self.game_error {
+                ui.label(egui::RichText::new(why).color(color::ROSE));
+            }
+            ui.label(widget::hint("To add a game, give its dump below."));
+        });
+        ui.add_space(8.0);
     }
 }
 

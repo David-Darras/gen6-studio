@@ -147,11 +147,45 @@ pub fn write(settings: &Settings) {
     }
 }
 
+/// The games that were opened, each with its dump: the file keeps them as `game.<title id>`.
+pub fn games() -> Vec<(Game, String)> {
+    games_of(&file().and_then(|path| std::fs::read_to_string(path).ok()).unwrap_or_default())
+}
+
+fn games_of(text: &str) -> Vec<(Game, String)> {
+    let dump_of = |game: Game| {
+        let key = format!("game.{}=", game.title_id());
+        text.lines().find_map(|line| line.strip_prefix(&key)).map(str::trim).filter(|path| !path.is_empty())
+    };
+    Game::ALL.iter().filter_map(|&game| dump_of(game).map(|path| (game, path.to_string()))).collect()
+}
+
+/// Keeps the dump of a game in the list of the games. An empty path takes the game out of the list.
+pub fn remember_game(game: Game, dump: &str) {
+    if let Some(file) = file() {
+        if let Some(folder) = file.parent() {
+            let _ = std::fs::create_dir_all(folder);
+        }
+        let old = std::fs::read_to_string(&file).unwrap_or_default();
+        let _ = std::fs::write(file, with_game(&old, game, dump));
+    }
+}
+
+fn with_game(old: &str, game: Game, dump: &str) -> String {
+    let key = format!("game.{}=", game.title_id());
+    let mut text: String = old.lines().filter(|line| !line.starts_with(&key)).map(|line| format!("{line}\n")).collect();
+    if !dump.is_empty() {
+        text.push_str(&format!("{key}{dump}\n"));
+    }
+    text
+}
+
 /// The text of the file with the settings of a game: the lines of the other games stay.
 fn merge(old: &str, settings: &Settings, game: Game) -> String {
     let mut text = format(settings, game);
     let others = old.lines().filter(|line| {
-        line.split_once('=').and_then(|(key, _)| key.split_once('.')).is_some_and(|(key, id)| id != game.title_id() && GAME_KEYS.contains(&key))
+        // The list of the games is not part of the settings: all of it stays.
+        line.split_once('=').and_then(|(key, _)| key.split_once('.')).is_some_and(|(key, id)| key == "game" || id != game.title_id() && GAME_KEYS.contains(&key))
     });
     for line in others {
         text.push_str(line);
@@ -184,6 +218,15 @@ mod test {
         assert_eq!(parse(&text, Game::X), of("x/main"));
         assert_eq!(parse(&text, Game::AlphaSapphire), of("as/main"));
         assert_eq!(parse(&text, Game::Y).save, None);
+    }
+
+    #[test]
+    fn the_games_stay_when_the_settings_are_written() {
+        let text = with_game(&with_game("", Game::X, "C:/x/romfs"), Game::AlphaSapphire, "C:/as/romfs");
+        let written = merge(&text, &Settings { sd: Some("D:/card".into()), ..Settings::default() }, Game::X);
+        assert_eq!(games_of(&written), vec![(Game::X, "C:/x/romfs".to_string()), (Game::AlphaSapphire, "C:/as/romfs".to_string())]);
+        assert_eq!(games_of(&with_game(&written, Game::X, "")), vec![(Game::AlphaSapphire, "C:/as/romfs".to_string())]);
+        assert_eq!(parse(&written, Game::X).sd.as_deref(), Some("D:/card"));
     }
 
     #[test]

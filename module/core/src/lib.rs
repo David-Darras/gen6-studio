@@ -78,7 +78,7 @@ pub use clim::Clim;
 pub use dump::Dump;
 pub use garc::Garc;
 pub use dump::archive_path;
-pub use setting::{remembered_dark, remembered_page, save_dark, save_page};
+pub use setting::{games, remember_game, remembered_dark, remembered_page, save_dark, save_page};
 pub use sd::{change_count, content_removed, default_workspace, erase_count, removal_count, set_workspace, write_whole, Erased, Restored, Saves, SdCard, Version, PLUGIN_FOLDER, SD_FOLDER_NAME};
 
 /// The name of the application.
@@ -115,6 +115,9 @@ impl Session {
         if let (Some(dump), Some(update)) = (dump.as_mut(), &settings.update) {
             let _ = dump.set_update(update);
         }
+        if let Some(dump) = &dump {
+            setting::remember_game(dump.game(), &dump.root().to_string_lossy());
+        }
         Session {
             dump,
             sd: settings.sd.and_then(|path| SdCard::open(&path).ok()),
@@ -134,6 +137,7 @@ impl Session {
         if let Some(sd) = self.sd.take() {
             self.sd = if sd.game() == dump.game() { Some(sd) } else { SdCard::open(&sd.root().to_string_lossy()).ok() };
         }
+        setting::remember_game(dump.game(), &dump.root().to_string_lossy());
         self.dump = Some(dump);
         self.save_file = setting::read().save.map(std::path::PathBuf::from).filter(|path| path.is_file());
         self.save();

@@ -39,6 +39,8 @@ fn sections() -> &'static [(usize, &'static str)] {
 
 struct App {
     modules: Vec<Box<dyn Module>>,
+    /// The dump that the pages read. Another one makes new pages.
+    pages_of: Option<std::path::PathBuf>,
     current: usize,
     session: Session,
     /// The frames since the start: the window is maximized during the first ones.
@@ -181,7 +183,8 @@ impl App {
         // The page of the last run opens, then GEN6_PAGE=2 opens the third page at once (to test a page without clicking).
         let last = gen6_core::remembered_page().and_then(|title| modules.iter().position(|m| m.title() == title));
         let current = std::env::var("GEN6_PAGE").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&i| i < modules.len()).or(last).unwrap_or(0);
-        App { modules, current, session, frames: 0, side_bar_focus: true, warmed: 0, confirm_close: false,
+        let pages_of = session.dump.as_ref().map(|dump| dump.root().to_path_buf());
+        App { modules, pages_of, current, session, frames: 0, side_bar_focus: true, warmed: 0, confirm_close: false,
             pending_page: None, remembered: String::new(), in_sight: None, jump: None, trail: Trail::default(), saving: Saving::default() }
     }
 
@@ -673,6 +676,25 @@ impl App {
     }
 
     /// The question before another page opens (see [`App::go_to`]).
+    /// The user opened another game: the pages kept the data of the one before, so they are made again. Home stays. The other
+    /// pages saved their changes when the user left them.
+    fn follow_the_game(&mut self, ctx: &egui::Context) {
+        let open = self.session.dump.as_ref().map(|dump| dump.root().to_path_buf());
+        if open == self.pages_of {
+            return;
+        }
+        if self.pages_of.is_some() {
+            let mut fresh = Self::pages();
+            std::mem::swap(&mut fresh[0], &mut self.modules[0]);
+            self.modules = fresh;
+            self.trail = Trail::default();
+            self.pending_page = None;
+            self.warmed = 0;
+            ctx.request_repaint();
+        }
+        self.pages_of = open;
+    }
+
     fn page_guard(&mut self, ctx: &egui::Context) {
         let Some(target) = self.pending_page else { return };
         match self.ask(ctx, self.current) {
@@ -792,6 +814,7 @@ impl App {
             self.go_to(ctx, target);
         }
         self.page_guard(ctx);
+        self.follow_the_game(ctx);
 
         self.forget_erased_files();
         self.clean_the_save(ctx);
@@ -976,6 +999,7 @@ mod test {
     #[test]
     fn the_other_pages_are_loaded_out_of_sight() {
         let mut app = App {
+            pages_of: None,
             modules: vec![Box::new(gen6_home::Home::default()), Box::new(gen6_species::Species::default()), Box::new(gen6_item::Item::default())],
             current: 0,
             session: Session::restore(),
@@ -1092,6 +1116,7 @@ mod test {
         let first = std::rc::Rc::new(std::cell::Cell::new(1));
         let second = std::rc::Rc::new(std::cell::Cell::new(1));
         let mut app = App {
+            pages_of: None,
             modules: vec![Box::new(Entries { title: "First", shown: first.clone() }), Box::new(Entries { title: "Second", shown: second.clone() }), Box::new(Changed::default())],
             current: 0,
             session: Session::default(),
@@ -1143,6 +1168,7 @@ mod test {
     #[test]
     fn a_change_is_saved_at_once() {
         let mut app = App {
+            pages_of: None,
             modules: vec![Box::new(Changed { changed: true, ..Default::default() })],
             current: 0,
             session: Session::default(),
@@ -1166,6 +1192,7 @@ mod test {
     #[test]
     fn a_page_with_its_own_button_keeps_its_changes() {
         let mut app = App {
+            pages_of: None,
             modules: vec![Box::new(Changed { changed: true, manual: true, ..Default::default() })],
             current: 0,
             session: Session::default(),
@@ -1196,6 +1223,7 @@ mod test {
         session.sd = Some(gen6_core::SdCard::open_with(card.to_str().unwrap(), None).unwrap());
         let before = files(&card);
         let mut app = App {
+            pages_of: None,
             modules: App::pages(),
             current: 0,
             session,
@@ -1247,6 +1275,7 @@ mod test {
     #[test]
     fn another_page_waits_for_the_answer_about_the_changes() {
         let mut app = App {
+            pages_of: None,
             modules: vec![Box::new(gen6_home::Home::default()), Box::new(Changed { changed: true, fails: true, ..Default::default() })],
             current: 1,
             session: Session::restore(),
@@ -1276,6 +1305,7 @@ mod test {
     #[test]
     fn the_keys_go_to_any_page() {
         let mut app = App {
+            pages_of: None,
             modules: vec![Box::new(gen6_home::Home::default()), Box::new(Changed::default()), Box::new(gen6_archive::Archive::default())],
             current: 0,
             session: Session::default(),
@@ -1320,6 +1350,7 @@ mod test {
     #[test]
     fn clicking_in_species_page() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1368,6 +1399,7 @@ mod test {
     #[test]
     fn sidebar_wraps_around_up_and_down() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1426,6 +1458,7 @@ mod test {
     #[test]
     fn entering_home_page_with_arrow_right_focuses_browse_button() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1489,6 +1522,7 @@ mod test {
     #[test]
     fn arrow_down_navigates_between_home_buttons() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1545,6 +1579,7 @@ mod test {
     #[test]
     fn archive_missing_card_has_focusable_go_to_home_button() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1600,6 +1635,7 @@ mod test {
     #[test]
     fn exiting_species_page_with_arrow_left_returns_to_sidebar() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1652,6 +1688,7 @@ mod test {
     #[test]
     fn sidebar_navigates_with_ctrl_arrows_and_enters_page() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
@@ -1727,6 +1764,7 @@ mod test {
     #[test]
     fn ctrl_arrow_navigates_between_species_tabs() {
         let mut app = App {
+            pages_of: None,
             modules: vec![
                 Box::new(gen6_home::Home::default()),
                 Box::new(gen6_archive::Archive::default()),
