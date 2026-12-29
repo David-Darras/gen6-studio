@@ -87,7 +87,8 @@ const AREAS: &[(&str, &str)] = &[
     ("contest", "Contests"),
     ("story_text", "Story texts"),
     ("static", "Static Pokémon"),
-    ("features.ini", "Settings of the plugin"),
+    ("features.bin", "Settings of the plugin"),
+    ("tables.bin", "Tables of the pages"),
     ("rom.ini", "Credits and menu of the ROM"),
 ];
 

@@ -792,7 +792,7 @@ pub(crate) fn place_name_line(files: &mut [gen6_core::text::TextFile], name: &st
 pub fn set_place_name(arc_dir: &str, sd_dir: &str, map: usize, name: &str) -> Result<(), String> {
     use gen6_core::text::{sd_path, TextFile, LANGUAGES};
     let dump = gen6_core::Dump::open(arc_dir)?;
-    let sd = gen6_core::SdCard::open(sd_dir)?;
+    let sd = gen6_core::SdCard::open_again(sd_dir)?;
     let mut languages = Vec::new();
     let mut files = Vec::new();
     for (language, entry) in LANGUAGES.iter().enumerate() {
@@ -864,20 +864,30 @@ pub fn write_zone_table(arc_dir: &str, sd_dir: &str, map: usize) -> Result<(), S
 
 /// The list of the names of the new maps (`<map>,<name>`) in the folder `zone`: the plugin shows these names in its list
 /// of the maps, in place of the name of the map of the game that had the number.
-const MAP_NAMES: &str = "names.csv";
+const MAP_NAMES: &str = "names.bin";
+/// The path of the table, which says what its columns are.
+const MAP_NAMES_TABLE: &str = "overworld/zone/names.csv";
+
+/// The list of the names of the new maps of a folder, as text.
+pub fn map_names(folder: &std::path::Path) -> String {
+    let sections = std::fs::read(folder.join(MAP_NAMES)).ok().and_then(|bytes| gen6_core::tables::parse(&bytes).ok()).unwrap_or_default();
+    sections.get("overworld/zone/names").and_then(|rows| gen6_core::tables::text_of(MAP_NAMES_TABLE, rows)).unwrap_or_default()
+}
 
 fn put_map_name(folder: &std::path::Path, map: usize, name: &str) -> Result<(), String> {
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
     let path = folder.join(MAP_NAMES);
     let start = format!("{map},");
-    let mut lines: Vec<String> = std::fs::read_to_string(&path).unwrap_or_default().lines().filter(|l| !l.starts_with(&start)).map(str::to_string).collect();
+    let mut lines: Vec<String> = map_names(folder).lines().filter(|l| !l.starts_with(&start)).map(str::to_string).collect();
     lines.push(format!("{start}{name}"));
-    gen6_core::write_whole(&path, (lines.join("\n") + "\n").as_bytes()).map_err(|e| format!("{}: {e}", path.display()))
+    let rows = gen6_core::tables::rows_of(MAP_NAMES_TABLE, &lines.join("\n")).unwrap_or_default();
+    let sections = gen6_core::tables::Sections::from([("overworld/zone/names".to_string(), rows)]);
+    gen6_core::write_whole(&path, gen6_core::tables::to_bytes(&sections)).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// Changes the name of a new map in the list of the plugin. A map that is not in the list stays out of it.
 pub fn rename_map(folder: &std::path::Path, map: usize, name: &str) -> Result<(), String> {
-    let list = std::fs::read_to_string(folder.join(MAP_NAMES)).unwrap_or_default();
+    let list = map_names(folder);
     if list.lines().any(|l| l.starts_with(&format!("{map},"))) {
         put_map_name(folder, map, name)?;
     }

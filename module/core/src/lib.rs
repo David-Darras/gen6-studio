@@ -67,6 +67,7 @@ pub mod online;
 pub mod posing;
 pub mod skeletal;
 pub mod render;
+pub mod tables;
 pub mod text;
 pub mod text_tags;
 pub mod trainer;
@@ -78,7 +79,7 @@ pub use dump::Dump;
 pub use garc::Garc;
 pub use dump::archive_path;
 pub use setting::{remembered_dark, remembered_page, save_dark, save_page};
-pub use sd::{change_count, default_workspace, erase_count, set_workspace, write_whole, Erased, Restored, Saves, SdCard, Version, PLUGIN_FOLDER, SD_FOLDER_NAME};
+pub use sd::{change_count, content_removed, default_workspace, erase_count, removal_count, set_workspace, write_whole, Erased, Restored, Saves, SdCard, Version, PLUGIN_FOLDER, SD_FOLDER_NAME};
 
 /// The name of the application.
 pub const NAME: &str = "Gen6 Studio";

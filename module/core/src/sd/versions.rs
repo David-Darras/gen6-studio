@@ -459,6 +459,7 @@ impl SdCard {
         if written + removed > 0 {
             // The pages and a game that runs read everything again (see `erase_everything`).
             ERASED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            crate::sd::content_removed();
             super::count_change();
             let (counter, paths) = self.reload_state();
             self.write_reload(counter.wrapping_add(RECENT_MAX as u32 + 1), &paths, &[])?;

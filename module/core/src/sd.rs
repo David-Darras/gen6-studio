@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+use crate::tables;
 use std::path::{Component, Path, PathBuf};
 use crate::game::Game;
 
@@ -98,6 +99,8 @@ const PUBLISHED: &[&str] = &[
     "static/",
     "features.ini",
     "rom.ini",
+    "features.bin",
+    "tables.bin",
 ];
 
 /// The files that stay on the SD card only: the 3D models of the packs (some hundreds of megabytes, made again from the packs) and the maps of
@@ -148,6 +151,20 @@ pub fn erase_count() -> u32 {
     ERASED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
+/// How many times a species, a form, an item, a move or an ability could leave the files of the studio: the save of the game is
+/// cleaned when it changes.
+static REMOVALS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Says that something that a save can hold was removed.
+pub fn content_removed() {
+    REMOVALS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// How many times [`content_removed`] was called.
+pub fn removal_count() -> u32 {
+    REMOVALS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// What [`SdCard::erase_everything`] removed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Erased {
@@ -184,7 +201,7 @@ struct Details {
 }
 
 /// The files that the menu of the plugin writes on the SD card.
-const PLUGIN_WRITES: &[&str] = &["species/data/", "move/data/", "item/data/", "machine/moves.csv", "type/chart.bin"];
+const PLUGIN_WRITES: &[&str] = &["species/data/", "move/data/", "item/data/", "machine/moves.bin", "features.bin", "type/chart.bin"];
 
 /// Two files that the studio writes one after the other have about the same time.
 const CLOCK_STEP: std::time::Duration = std::time::Duration::from_secs(10);
@@ -372,6 +389,7 @@ impl SdCard {
             }
         }
         ERASED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        content_removed();
         // A game that runs must forget the files that are gone: with more changes than the notice can tell, it reads everything again.
         self.write_reload(counter.wrapping_add(RECENT_MAX as u32 + 1), &[], &[])?;
         Ok(done)
@@ -479,6 +497,12 @@ impl SdCard {
 
     /// Writes a file. The folders on the way are made.
     pub fn write(&self, relative: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+        if let Some((file, name)) = tables::place(relative) {
+            let text = String::from_utf8_lossy(bytes);
+            let rows = tables::rows_of(relative, &text).unwrap_or_default();
+            self.change_section(file, relative, |sections| sections.get(name) != Some(&rows) && sections.insert(name.to_string(), rows.clone()).map_or(true, |_| true))?;
+            return self.path(file);
+        }
         let path = self.path(relative)?;
         if let Some(folder) = path.parent() {
             std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -506,6 +530,22 @@ impl SdCard {
     }
 
     /// A list of the files of a folder, which the plugin reads: when it changes, the plugin must read it again.
+    /// Changes a section of a table file. `change` says if it changed something: only then the file is written, and the plugin is
+    /// told the path of the table.
+    fn change_section(&self, file: &str, relative: &str, change: impl FnOnce(&mut tables::Sections) -> bool) -> Result<bool, String> {
+        let mut sections = self.read(file).map(|bytes| tables::parse(&bytes)).transpose()?.unwrap_or_default();
+        if !change(&mut sections) {
+            return Ok(false);
+        }
+        if sections.is_empty() {
+            self.remove(file)?;
+        } else {
+            self.write(file, &tables::to_bytes(&sections))?;
+        }
+        self.tell(relative)?;
+        Ok(true)
+    }
+
     fn is_file_list(relative: &str) -> bool {
         relative.ends_with("/index.bin")
     }
@@ -514,7 +554,7 @@ impl SdCard {
     /// data are for the start of the game only.
     fn tell(&self, relative: &str) -> Result<(), String> {
         let is_data_list = relative.strip_suffix("/index.bin").is_some_and(|folder| crate::file_lists::DATA_FOLDERS.contains(&folder));
-        if is_data_list || relative == RELOAD_FILE || !Self::published(relative) || crate::file_lists::folder_of(relative).is_some() {
+        if is_data_list || relative == RELOAD_FILE || tables::is_table_file(relative) || !Self::published(relative) || crate::file_lists::folder_of(relative).is_some() {
             return Ok(());
         }
         self.bump_reload(relative)
@@ -690,6 +730,9 @@ impl SdCard {
 
     /// Removes a file. A file that is not there is not an error. Gives true when a file was removed.
     pub fn remove(&self, relative: &str) -> Result<bool, String> {
+        if let Some((file, name)) = tables::place(relative) {
+            return self.change_section(file, relative, |sections| sections.remove(name).is_some());
+        }
         let path = self.path(relative)?;
         if self.is_split() && Self::published(relative) {
             let _ = std::fs::remove_file(self.root_dir().join(relative));
@@ -713,6 +756,13 @@ impl SdCard {
         if let Ok(path) = self.path(relative) {
             Self::collect(&path, relative, &mut found);
         }
+        // The tables of the folder are in the table files: they have their own paths, the files that keep them do not.
+        found.retain(|path| !tables::is_table_file(path));
+        let inside = format!("{relative}/");
+        for file in [tables::TABLES_FILE, tables::FEATURES_FILE, tables::MACHINE_FILE, tables::MAP_NAMES_FILE] {
+            let sections = self.read(file).and_then(|bytes| tables::parse(&bytes).ok()).unwrap_or_default();
+            found.extend(sections.keys().filter_map(|name| tables::path_of(name)).filter(|path| path.starts_with(&inside)));
+        }
         found.sort();
         found
     }
@@ -732,6 +782,10 @@ impl SdCard {
 
     /// Reads a file. The result is `None` when the file is not there.
     pub fn read(&self, relative: &str) -> Option<Vec<u8>> {
+        if let Some((file, name)) = tables::place(relative) {
+            let sections = tables::parse(&self.read(file)?).ok()?;
+            return tables::text_of(relative, sections.get(name)?).map(String::into_bytes);
+        }
         std::fs::read(self.path(relative).ok()?).ok()
     }
 }

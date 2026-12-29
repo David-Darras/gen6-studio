@@ -27,6 +27,8 @@ mod editor;
 mod event_names;
 mod events;
 mod badges;
+mod clean;
+mod clean_data;
 mod bank;
 mod fashion;
 mod format;
@@ -39,6 +41,7 @@ mod wallpaper;
 #[cfg(test)]
 mod tests;
 
+pub use clean::clean_files;
 pub use context::language_of;
 pub use fashion::{give_outfit_to_file, outfit_of_file};
 pub use page::SavePage;

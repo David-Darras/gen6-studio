@@ -22,7 +22,7 @@
 //! The page has two tabs: the Trainers (their class, their name and their list of sets) and the Pokémon sets. The files that changed go on
 //! the SD card, one file for each Trainer or set (see [`data::Maison::write`]). The plugin reads them when the game starts.
 
-mod data;
+pub mod data;
 
 use data::{Maison, Set, MOST_SETS, NAME_FILES, SETS};
 use gen6_core::SdCard;

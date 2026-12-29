@@ -311,6 +311,7 @@ impl SavePage {
         let has_copies = !format::copies(&gen6_core::setting::save_copies_folder()).is_empty();
         let mut clicks = Default::default();
         let mut again = false;
+        let mut clean = false;
         ui.horizontal_wrapped(|ui| {
             clicks = widget::action_bar(
                 ui,
@@ -332,6 +333,7 @@ impl SavePage {
             );
             self.history.buttons(ui, ready);
             again = ui.add_enabled_ui(session.save_file.is_some(), |ui| widget::button_tip(ui, "Read again", "Reads the file of the save again: the changes of the page are lost.")).inner;
+            clean = ui.add_enabled_ui(session.save_file.is_some() && session.missing().is_none(), |ui| widget::button_tip(ui, "Clean up", "Takes out of the save the Pokémon, items, moves and abilities that were removed in the studio. A copy of the save is kept.")).inner;
             if changed {
                 widget::badge(ui, "Not saved", color::amber());
             }
@@ -359,6 +361,16 @@ impl SavePage {
         }
         if clicks.reset {
             self.copies_open = true;
+        }
+        if clean {
+            if let (Some(dump), Some(sd), Some(file)) = (&session.dump, &session.sd, session.save_file.clone()) {
+                let result = crate::clean::clean_files(dump, sd, Some(&file));
+                self.read(&file);
+                self.status = Some(match result {
+                    Ok(done) => (true, done.unwrap_or_else(|| "Nothing to clean.".to_string())),
+                    Err(message) => (false, message),
+                });
+            }
         }
         if again {
             if let Some(file) = session.save_file.clone() {

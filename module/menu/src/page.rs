@@ -394,7 +394,8 @@ mod test {
         page.setup.set_hidden("Overworld > Teleport", true);
         page.setup.name = "My ROM".into();
         page.save(&sd);
-        let text = std::fs::read_to_string(sd.root().join(ROM_FILE)).unwrap();
+        assert!(sd.root().join(gen6_core::tables::TABLES_FILE).exists(), "the plugin reads the file of the SD card");
+        let text = String::from_utf8(sd.read(ROM_FILE).unwrap()).unwrap();
         assert!(text.contains("name = My ROM") && text.contains("hide1 = Overworld > Teleport"), "{text}");
         // Nothing chosen: the file goes away.
         page.setup = RomSetup::default();

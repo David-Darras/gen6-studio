@@ -116,6 +116,17 @@ impl GameData {
         self.sd.as_ref().and_then(|sd| sd.read(path))
     }
 
+    /// The number of the file of a species or of a form in the archives of the learnsets and of the evolutions.
+    pub(crate) fn species_file(&self, species: u16, form: u8) -> usize {
+        gen6_species_base::file_index(&self.species, usize::from(species), usize::from(form))
+    }
+
+    /// The data of a species or of a form without the changes of the user.
+    pub(crate) fn original_species(&self, species: u16, form: u8) -> Option<SpeciesData> {
+        let (species, form) = (usize::from(species), usize::from(form));
+        gen6_species_base::game_data(&self.species, species, form).or_else(|| extras::data(species, form))
+    }
+
     /// The data of a species or of a form.
     pub fn species(&self, species: u16, form: u8) -> Option<SpeciesData> {
         let (species, form) = (usize::from(species), usize::from(form));

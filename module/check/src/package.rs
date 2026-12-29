@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 const README: &str = "README-hack.txt";
 
 /// What the player does with the archive.
-const HOW_TO_INSTALL: &str = "How to install this hack\n========================\n\n1. Unpack the archive in the folder `sdmc` of the SD card (or of the emulator): the folder `gen6-studio` gets the files.\n2. Start the game with the Gen6 plugin.\n\nThe file `gen6-studio/features.ini` holds the settings of the plugin.\n\n";
+const HOW_TO_INSTALL: &str = "How to install this hack\n========================\n\n1. Unpack the archive in the folder `sdmc` of the SD card (or of the emulator): the folder `gen6-studio` gets the files.\n2. Start the game with the Gen6 plugin.\n\nThe file `gen6-studio/features.bin` holds the settings of the plugin.\n\n";
 
 /// The files to pack: the full path and the path in the archive. The notice for the plugin, the save slots and the lists that the
 /// studio keeps for itself are left out.
@@ -102,7 +102,7 @@ mod test {
         sd.write("reload.bin", &[1]).unwrap();
         let listed = files(&sd);
         let names: Vec<&str> = listed.iter().map(|(_, name)| name.as_str()).collect();
-        assert!(names.contains(&"gen6-studio/features.ini") && names.contains(&"gen6-studio/species/cry/5000.bin"));
+        assert!(names.contains(&"gen6-studio/features.bin") && names.contains(&"gen6-studio/species/cry/5000.bin"));
         assert!(!names.iter().any(|name| name.contains("saves") || name.contains("reload")));
         let destination = folder.join("hack.zip");
         let message = write(&listed, "- Cries: 1 file\n", &destination, &Progress::default()).unwrap();

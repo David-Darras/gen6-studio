@@ -27,7 +27,7 @@ mod move_choreography;
 mod placement;
 mod resources;
 mod schema;
-mod variants;
+pub mod variants;
 mod xy;
 
 pub use link::{new_effect_names, set_new_effect_name, animations, create as create_for_move, Start, Template, TEMPLATES, file_of_move, has_file as has_move_file, path_of_file, read as read_move_choreography, remove as remove_for_move, request_file, write as write_move_choreography};

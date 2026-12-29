@@ -97,6 +97,7 @@ fn run_action(mut library: Library, sd: &SdCard, dump: &Dump, action: &Action) -
             Action::Remove(id) => {
                 library.remove(id)?;
                 library.apply(sd, dump)?;
+                gen6_core::content_removed();
                 Ok(format!("Removed {id}. Its numbers stay reserved."))
             }
             Action::Rewrite => {

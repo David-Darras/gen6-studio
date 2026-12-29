@@ -18,7 +18,7 @@
 //! The page has one tab for each kind of record (see [`data`]). A record is a list of numbers, shown in cards. The files that changed go on the
 //! SD card, in `contest/`. The plugin reads them when the game starts.
 
-mod data;
+pub mod data;
 
 use data::{Contests, Field, Show, Table, CONTEST_TYPES, RANKS};
 use gen6_core::SdCard;

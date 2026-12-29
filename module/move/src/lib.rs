@@ -294,6 +294,7 @@ impl Move {
                 self.loaded = None;
                 self.list_names = None;
                 self.status = Some((true, format!("The new move {id} was deleted.")));
+                gen6_core::content_removed();
             }
             Err(message) => self.status = Some((false, message)),
         }

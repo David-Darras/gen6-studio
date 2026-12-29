@@ -269,6 +269,32 @@ impl App {
         self.warmed = 0;
     }
 
+    /// After a removal in the studio: the save of the game loses what is gone, and a window says what changed.
+    fn clean_the_save(&mut self, ctx: &egui::Context) {
+        static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let notice = egui::Id::new("save_cleaned");
+        let count = gen6_core::removal_count();
+        if SEEN.swap(count, std::sync::atomic::Ordering::Relaxed) != count {
+            if let (Some(dump), Some(sd)) = (&self.session.dump, &self.session.sd) {
+                match gen6_save::clean_files(dump, sd, self.session.save_file.as_deref()) {
+                    Ok(Some(done)) => ctx.data_mut(|data| data.insert_temp(notice, done)),
+                    Ok(None) => {}
+                    Err(message) => ctx.data_mut(|data| data.insert_temp(notice, format!("The save was not cleaned: {message}"))),
+                }
+            }
+        }
+        let Some(text) = ctx.data(|data| data.get_temp::<String>(notice)) else { return };
+        let mut close = false;
+        egui::Window::new("Save").collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+            ui.set_max_width(460.0);
+            ui.label(text);
+            close = widget::button(ui, "OK");
+        });
+        if close {
+            ctx.data_mut(|data| data.remove::<String>(notice));
+        }
+    }
+
     fn side_bar(&mut self, ctx: &egui::Context) {
         let frame = egui::Frame::none().fill(color::surface()).inner_margin(egui::Margin::same(14.0)).stroke(egui::Stroke::new(1.0_f32, color::border()));
         egui::SidePanel::left("side_bar").exact_width(SIDE_BAR_WIDTH).resizable(false).frame(frame).show(ctx, |ui| {
@@ -768,6 +794,7 @@ impl App {
         self.page_guard(ctx);
 
         self.forget_erased_files();
+        self.clean_the_save(ctx);
         self.session.focus_page = !self.side_bar_focus && self.jump.is_none();
         widget::set_page_focus(ctx, self.session.focus_page);
         // The dump of another game can be open now: its side bar does not have every page.

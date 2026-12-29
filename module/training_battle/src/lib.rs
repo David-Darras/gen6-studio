@@ -19,7 +19,7 @@
 //! the ones that the other records use, so they begin at 0: a stage names its bosses, a boss names its AI and its moves, a move names a missile
 //! or a fire pattern. The records that changed go on the SD card, one file for each record. The plugin reads them when the game starts.
 
-mod data;
+pub mod data;
 
 use data::{Battles, Field, Kind, Show, Table};
 use gen6_core::SdCard;

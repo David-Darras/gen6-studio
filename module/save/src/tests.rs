@@ -25,7 +25,7 @@ use gen6_core::{Dump, SdCard};
 use gen6_ui::{egui, widget, Module, Session};
 use std::path::PathBuf;
 
-fn dump() -> Option<Dump> {
+pub(crate) fn dump() -> Option<Dump> {
     Dump::open(&std::env::var("GEN6_DUMP").ok()?).ok()
 }
 

@@ -95,7 +95,7 @@ impl Custom {
     }
 
     pub fn to_csv(&self) -> String {
-        format!("# Status condition added in Gen6 Studio.\n# name: {}\nslot,{}\nstops_healing,{}\ncancels_boosts,{}\n", self.name, self.slot, u8::from(self.stops_healing), u8::from(self.cancels_boosts))
+        format!("# Status condition added in Gen6 Studio.\nname,{}\nslot,{}\nstops_healing,{}\ncancels_boosts,{}\n", self.name, self.slot, u8::from(self.stops_healing), u8::from(self.cancels_boosts))
     }
 
     pub fn from_csv(text: &str) -> Result<Custom, String> {
@@ -103,7 +103,7 @@ impl Custom {
         let (mut stops_healing, mut cancels_boosts) = (false, false);
         for (n, line) in text.lines().enumerate() {
             let line = line.trim();
-            if let Some(value) = line.strip_prefix("# name:") {
+            if let Some(value) = line.strip_prefix("# name:").or_else(|| line.strip_prefix("name,")) {
                 name = Some(Self::clean_name(value));
             } else if line.is_empty() || line.starts_with('#') {
                 continue;

@@ -1617,12 +1617,19 @@ dependencies = [
 name = "gen6-save"
 version = "0.1.0"
 dependencies = [
+ "gen6-choreography",
+ "gen6-contest",
  "gen6-core",
+ "gen6-encounter",
  "gen6-layout",
+ "gen6-maison",
  "gen6-overworld",
+ "gen6-pack",
+ "gen6-shop",
  "gen6-species",
  "gen6-species-base",
  "gen6-trainer",
+ "gen6-training-battle",
  "gen6-ui",
  "gen6-zone",
  "image",

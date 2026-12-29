@@ -199,6 +199,7 @@ impl Ability {
         let id = self.id;
         match self.store.delete(sd, id) {
             Ok(()) => {
+                gen6_core::content_removed();
                 self.id = 1;
                 self.list_names = None;
                 self.usage_ready = false;

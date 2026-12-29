@@ -1305,6 +1305,7 @@ impl Species {
                 self.loaded = None;
                 self.list_rows = None;
                 self.status = Some((true, format!("{name} was deleted.")));
+                gen6_core::content_removed();
             }
             Err(message) => self.status = Some((false, message)),
         }
@@ -1329,6 +1330,7 @@ impl Species {
                 }
                 self.list_rows = None;
                 self.status = Some((true, format!("{name} was deleted.")));
+                gen6_core::content_removed();
             }
             Err(message) => self.status = Some((false, message)),
         }

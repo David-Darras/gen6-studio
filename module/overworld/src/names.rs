@@ -1308,7 +1308,7 @@ pub fn map_name(map: usize) -> String {
     let own = NEW_NAMES.lock().ok().and_then(|mut slot| {
         let old = slot.as_ref().is_none_or(|(at, _)| at.elapsed() > std::time::Duration::from_secs(1));
         if old {
-            let list = std::fs::read_to_string(crate::plugin_dir::maps("", "zone").join("names.csv")).unwrap_or_default();
+            let list = crate::events::map_names(&crate::plugin_dir::maps("", "zone"));
             let names = list.lines().filter_map(|l| l.split_once(',')).filter_map(|(m, name)| Some((m.trim().parse().ok()?, name.to_string()))).collect();
             *slot = Some((std::time::Instant::now(), names));
         }
