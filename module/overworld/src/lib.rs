@@ -419,3 +419,24 @@ mod test {
 // The name of a new map in the list of the plugin: the page Map Data changes it too.
 pub use edit::{remove_index, write_index};
 pub use events::rename_map;
+
+#[cfg(test)]
+mod tmp_probe {
+    #[test]
+    fn probe() {
+        let plain = |d: &[u8]| if d.first() == Some(&0x11) { gen6_core::lz::decompress(d).unwrap() } else { d.to_vec() };
+        for (game, a, n, size, rates) in [("000400000011C500", 13usize, 536usize, 260usize, 14usize), ("0004000000055D00", 12, 360, 392, 16)] {
+            let maps = gen6_core::Garc::open(&std::path::Path::new("C:/Users/David/AppData/Roaming/Azahar/dump/romfs").join(format!("{game}/a/{}/{}/{}", a / 100, a / 10 % 10, a % 10))).unwrap();
+            let mut seen = vec![std::collections::BTreeMap::<u8, usize>::new(); rates];
+            let mut shown = 0;
+            for map in 0..n {
+                let p = plain(maps.first_file(map).unwrap());
+                let (_, parts) = gen6_core::bundle::split(&p).unwrap();
+                let Some(t) = parts.get(3).filter(|t| t.len() >= size) else { continue };
+                for i in 0..rates { *seen[i].entry(t[i]).or_insert(0) += 1; }
+                if shown < 3 && t[rates] != 0 { println!("{game} map {map} rates {:?}", &t[..rates]); shown += 1; }
+            }
+            for (i, s) in seen.iter().enumerate() { println!("{game} rate {i}: {s:?}"); }
+        }
+    }
+}

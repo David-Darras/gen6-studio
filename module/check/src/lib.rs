@@ -320,8 +320,8 @@ impl Module for ChangesPage {
         });
         if package {
             if let Some(path) = gen6_ui::dialog::FileDialog::new().set_file_name("hack.zip").add_filter("Archive", &["zip"]).save_file() {
-                let (files, notes) = (package::files(sd), changes::export_text(sd));
-                self.task = Some(gen6_ui::task::Task::start("Making the package", move |progress| package::write(&files, &notes, &path, progress)));
+                let (card, notes) = (sd.clone(), changes::export_text(sd));
+                self.task = Some(gen6_ui::task::Task::start("Making the package", move |progress| package::write(&package::files(&card)?, card.game(), &notes, &path, progress)));
             }
         }
         if again {

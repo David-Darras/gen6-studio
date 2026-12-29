@@ -62,6 +62,8 @@ const OLD_MATERIAL: usize = 0x58;
 const NEW_MATERIAL: usize = 0x2c;
 /// The register of the graphics chip that gives the base address of the buffers of the vertices.
 const BUFFER_BASE: u32 = 0x200;
+/// The value of this register in the models of X and Y: the address of the video memory, divided by 8.
+const BASE_OF_BUFFERS: u32 = 0x0300_0000;
 
 /// The places that hold an address: (block of the place, place in this block) to the block that the address is in.
 type Pointers = BTreeMap<(u32, usize), u32>;
@@ -95,7 +97,7 @@ pub fn convert(data: &[u8], version: u8) -> Result<Vec<u8>, String> {
     // The blocks of raw data are joined before the pictures take their new target: the address of a picture of the second
     // block moves with it.
     if version == XY {
-        parts.pointers.retain(|_, target| *target != BASE_ADDRESS);
+        fix_buffer_bases(&mut parts)?;
         join_raw(&mut parts)?;
     }
     pictures(&mut parts, version)?;
@@ -396,6 +398,18 @@ fn pictures(parts: &mut Parts, version: u8) -> Result<(), String> {
     Ok(())
 }
 
+/// The older form does not relocate the base address of the buffers: the file itself gives it. A file of the newer form
+/// has 0 there, and the graphics chip then reads the vertices at a wrong address: the model does not show.
+fn fix_buffer_bases(parts: &mut Parts) -> Result<(), String> {
+    let bases: Vec<(u32, usize)> = parts.pointers.iter().filter(|(_, &target)| target == BASE_ADDRESS).map(|(&place, _)| place).collect();
+    for (source, place) in bases {
+        let bytes = if source == CONTENT { &mut parts.content } else { &mut parts.commands };
+        set_word(bytes, place, BASE_OF_BUFFERS)?;
+        parts.pointers.remove(&(source, place));
+    }
+    Ok(())
+}
+
 /// The words of the commands that write the base address of the buffers: the newer form relocates them.
 fn add_buffer_bases(parts: &mut Parts) -> Result<(), String> {
     let buffers: Vec<usize> = parts.pointers.iter().filter(|(&(source, _), &target)| source == COMMANDS && (RAW..=RAW_LAST).contains(&target)).map(|(&(_, at), _)| at).collect();
@@ -595,6 +609,14 @@ mod test {
         let older = convert(&part, XY).unwrap();
         assert!(pictures(&older) == wanted, "the pictures change in the older form");
         assert!(pictures(&convert(&older, ORAS).unwrap()) == wanted, "the pictures change back");
+    }
+
+    #[test]
+    fn the_older_form_has_the_base_of_the_buffers_in_the_file() {
+        let mut parts = Parts { content: Vec::new(), strings: Vec::new(), commands: vec![0; 8], raw: Vec::new(), raw_ext: Vec::new(), pointers: Pointers::from([((COMMANDS, 4), BASE_ADDRESS)]), uninit_commands: 0 };
+        fix_buffer_bases(&mut parts).unwrap();
+        assert_eq!(word(&parts.commands, 4).unwrap(), 0x0300_0000);
+        assert!(parts.pointers.is_empty());
     }
 
     #[test]

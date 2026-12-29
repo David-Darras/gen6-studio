@@ -8,4 +8,5 @@ description = "The start page of Gen6 Studio: the dump of the game."
 [dependencies]
 gen6-core.workspace = true
 gen6-ui.workspace = true
+gen6-check.workspace = true
 rfd.workspace = true

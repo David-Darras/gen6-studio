@@ -453,6 +453,11 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     }
     let world_parts = parts(&pack)?;
     let zones = match (source_parts.get(CAMERA_PART), world_parts.get(CAMERA_PART)) {
+        // X and Y need a zone for the camera to follow the player. The cameras of the other pair do not come.
+        (_, Some(to_part)) if target_x_y => {
+            let blocks: Vec<(usize, usize)> = places.iter().map(|place| (place.0, place.1)).collect();
+            Some((crate::camera_zones::follow(to_part, &blocks), blocks.len()))
+        }
         (Some(from_part), Some(to_part)) => {
             let from: Vec<(usize, usize)> = cells.iter().map(|cell| (cell.0, cell.1)).collect();
             crate::camera_zones::copy(from_part, to_part, &from, (places[0].0, places[0].1))
@@ -461,7 +466,9 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     };
     let camera = zones.as_ref().map_or(0, |(_, count)| *count);
     if let Some((mut part, count)) = zones {
-        crate::camera_zones::raise_last(&mut part, count, delta);
+        if !target_x_y {
+            crate::camera_zones::raise_last(&mut part, count, delta);
+        }
         put(&mut pack, CAMERA_PART, part)?;
     }
     let tileset_bytes = (added > 0 || camera > 0 || !kinds.is_empty()).then(|| if compressed { gen6_core::lz::compress_lz11(&pack) } else { pack });

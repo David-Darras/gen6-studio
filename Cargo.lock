@@ -1431,6 +1431,7 @@ dependencies = [
 name = "gen6-home"
 version = "0.1.0"
 dependencies = [
+ "gen6-check",
  "gen6-core",
  "gen6-ui",
  "rfd",

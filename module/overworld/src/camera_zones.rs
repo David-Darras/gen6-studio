@@ -339,6 +339,19 @@ pub fn copy(source: &[u8], dest: &[u8], from: &[(usize, usize)], to: (usize, usi
     Some((part, came.len()))
 }
 
+/// Gives each of these blocks (column, row) a zone with the usual camera, which follows the player. A zone that is all inside
+/// one of these blocks goes away (an older copy). In X and Y, the camera does not follow the player outside all the zones.
+pub fn follow(dest: &[u8], blocks: &[(usize, usize)]) -> Vec<u8> {
+    let places: Vec<[i32; 4]> = blocks.iter().filter_map(|&block| around(&[block])).collect();
+    let mut all = read(dest);
+    all.retain(|zone| {
+        let r = zone.bounds();
+        !places.iter().any(|p| r[0] >= p[0] && r[1] <= p[1] && r[2] >= p[2] && r[3] <= p[3])
+    });
+    all.extend(places.iter().map(|&place| Zone::new("follow", place)));
+    write(&all)
+}
+
 /// Adds `delta` to the height of the last `count` zones of a part, when they look at it.
 pub fn raise_last(part: &mut [u8], count: usize, delta: f32) {
     let total = zones(part).len();
@@ -379,6 +392,16 @@ mod tests {
         // The zone of Oldale stays, the old one of the new place goes, the two of the map come.
         assert_eq!((came, rects), (2, vec![[80, 119, 80, 115], [85, 117, 20, 79], [85, 117, 0, 19]]));
         assert_eq!(copy(&part(&[]), &part(&[]), &[(3, 3)], (0, 0)), None);
+    }
+
+    #[test]
+    fn a_new_block_has_a_camera_that_follows() {
+        let dest = part(&[[90, 100, 5, 30], [401, 410, 161, 170]]);
+        let made = follow(&follow(&dest, &[(4, 10)]), &[(4, 10)]);
+        // The older zones of the block go, the zone of another place stays, and a second call adds nothing.
+        let zones = read(&made);
+        assert_eq!(zones.iter().map(Zone::rect).collect::<Vec<_>>(), vec![[90, 100, 5, 30], [400, 439, 160, 199]]);
+        assert_eq!((zones[1].end(), zones[1].direction(), zones[1].height()), (View::USUAL, Direction::Fixed, None));
     }
 
     #[test]

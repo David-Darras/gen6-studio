@@ -91,6 +91,8 @@ pub struct EventsState {
     pub others: Vec<Option<(MapEvents, MapEvents)>>,
     /// For each map: shown or not (all are shown at first).
     pub map_shown: Vec<bool>,
+    /// The warps of a map of another world, read once: the number of the map and the text of each warp.
+    pub far_exits: Option<(u16, Vec<String>)>,
 }
 
 impl Default for EventsState {
@@ -115,6 +117,7 @@ impl Default for EventsState {
             cell: None,
             others: Vec::new(),
             map_shown: Vec::new(),
+            far_exits: None,
         }
     }
 }
@@ -255,6 +258,14 @@ impl Viewer {
                         }
                     }
                 }
+                // The maps that the grid of the card names are in this world too: a new map has no event yet.
+                if let Ok(layout) = events::read_matrix(&self.arc_dir, &self.export_dir, chosen.matrix) {
+                    for map in layout.zones.iter().filter(|z| **z != 0xFFFF).map(|z| usize::from(*z)) {
+                        if !all.iter().any(|z| z.map == map) {
+                            all.push(MapAt { map, ..chosen.clone() });
+                        }
+                    }
+                }
                 all.sort_by_key(|z| z.map);
                 self.ev.map_shown = vec![true; all.len()];
                 self.ev.map = all.iter().position(|z| z.map == chosen.map).unwrap_or(0);
@@ -264,6 +275,21 @@ impl Viewer {
             Ok(_) => self.status = "No map of the game uses this block: there are no events here.".into(),
             Err(e) => self.status = format!("Cannot read the maps: {e}"),
         }
+    }
+
+    /// The text of each warp of a map, for the list of the exits.
+    fn exits_of(&mut self, map: u16) -> Vec<String> {
+        if self.ev.at().is_some_and(|z| z.map == usize::from(map)) {
+            return exit_texts(&self.ev.now);
+        }
+        if let Some(place) = self.ev.maps.iter().position(|z| z.map == usize::from(map)) {
+            return self.map_events(place).map(exit_texts).unwrap_or_default();
+        }
+        if self.ev.far_exits.as_ref().is_none_or(|(of, _)| *of != map) {
+            let texts = self.load_events(usize::from(map)).map(|(_, now)| exit_texts(&now)).unwrap_or_default();
+            self.ev.far_exits = Some((map, texts));
+        }
+        self.ev.far_exits.as_ref().map(|(_, texts)| texts.clone()).unwrap_or_default()
     }
 
     /// The events of a map as the game has them, and as the file of the tool
@@ -286,6 +312,7 @@ impl Viewer {
                 self.ev.base = base;
                 self.ev.now = now;
                 self.ev.selected = None;
+                self.ev.far_exits = None;
                 self.ev.matrix = events::read_matrix(&self.arc_dir, &self.export_dir, at.matrix).ok();
                 self.ev.original_matrix = events::read_matrix(&self.arc_dir, "", at.matrix).ok();
                 self.ev.neigh_key = None;
@@ -1324,9 +1351,13 @@ impl Viewer {
     }
 
     /// Puts a new event in a tile.
-    /// The map of the world that a tile belongs to: the one whose events are the nearest. A new event
-    /// must be in the map where the player is when he stands there, else the game does not load it.
+    /// The map of the world that a tile belongs to: the one that the grid of the world gives, else the one whose events are
+    /// the nearest. A new event must be in the map where the player is when they stand there, else the game does not load it.
     fn map_for_tile(&self, tx: i32, tz: i32) -> usize {
+        let owner = self.ev.matrix.as_ref().and_then(|matrix| map_of_tile(matrix, tx, tz));
+        if let Some(place) = owner.and_then(|map| self.ev.maps.iter().position(|z| z.map == map)) {
+            return place;
+        }
         let (x, z) = (tx as f32 + 0.5, tz as f32 + 0.5);
         let mut best = (self.ev.map, f32::MAX);
         for zi in 0..self.ev.maps.len() {
@@ -1958,13 +1989,18 @@ impl Viewer {
                 Kind::Character => self.ev.base.characters.len(),
                 Kind::Decoration => 0,
             };
-            ui.label(format!("{} {index} ({})", kind.name(), if index < shipped { "from the game" } else { "added by you" }));
+            let map = self.ev.at().map_or(0, |z| z.map) as u16;
+            ui.label(format!("{} {index} of {} ({})", kind.name(), map_name(map), if index < shipped { "from the game" } else { "added by you" }));
+            let exits = match (kind, self.ev.now.warps.get(index).map(|w| w.map)) {
+                (Kind::Warp, Some(to)) => self.exits_of(to),
+                _ => Vec::new(),
+            };
             let now = &mut self.ev.now;
             changed |= match kind {
                 Kind::Prop => false,
                 Kind::Sign => now.signs.get_mut(index).map_or(false, |s| sign_fields(ui, s)),
                 Kind::Trigger => now.triggers.get_mut(index).map_or(false, |t| trigger_fields(ui, t)),
-                Kind::Warp => now.warps.get_mut(index).map_or(false, |w| warp_fields(ui, w)),
+                Kind::Warp => now.warps.get_mut(index).map_or(false, |w| warp_fields(ui, w, &exits)),
                 Kind::Character => now.characters.get_mut(index).map_or(false, |c| character_fields(ui, c)),
                 Kind::Decoration => now.decorations.get_mut(index).map_or(false, |d| decoration_fields(ui, d)),
             };
@@ -2002,6 +2038,52 @@ impl Viewer {
         });
         changed
     }
+}
+
+/// The text of each warp of a map, in the order of the game: the number of a warp is its place in this list.
+fn exit_texts(events: &MapEvents) -> Vec<String> {
+    let tile = |v: i16| (f32::from(v) / events::TILE).floor();
+    events.warps.iter().enumerate().map(|(i, w)| format!("#{i} at tile {}, {}, to {}", tile(w.x), tile(w.z), map_name(w.map))).collect()
+}
+
+/// The list of the warps of the map where a warp goes: the user takes one of them, and types no number.
+fn exit_choice(ui: &mut egui::Ui, value: &mut u16, exits: &[String]) -> bool {
+    let warning = ui.visuals().warn_fg_color;
+    if exits.is_empty() {
+        ui.colored_label(warning, "Arrive on: this map has no warp. Add one on it first.");
+        return false;
+    }
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.label("Arrive on");
+        let current = match exits.get(usize::from(*value)) {
+            Some(text) if text.chars().count() > 34 => egui::RichText::new(format!("{}...", text.chars().take(32).collect::<String>())),
+            Some(text) => egui::RichText::new(text),
+            None => egui::RichText::new("Choose a warp").color(warning),
+        };
+        let combo = gen6_ui::menu::ComboBox::from_id_salt("arrive_on").selected_text(current).width(250.0).show_ui(ui, |ui| {
+            egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {
+                for (number, text) in exits.iter().enumerate() {
+                    if gen6_ui::widget::menu_row(ui, usize::from(*value) == number, text.clone()).clicked() {
+                        *value = number as u16;
+                        changed = true;
+                    }
+                }
+            });
+        });
+        let values: Vec<u16> = (0..exits.len() as u16).collect();
+        changed |= gen6_ui::focus::combo_arrows(ui, &combo.response, value, &values);
+    });
+    changed
+}
+
+/// The map that the grid of the world gives to a tile. A block has 4 by 4 cells of 10 tiles in this grid.
+fn map_of_tile(matrix: &events::MatrixLayout, tx: i32, tz: i32) -> Option<usize> {
+    let (column, row) = (usize::try_from(tx).ok()? / 10, usize::try_from(tz).ok()? / 10);
+    if column >= matrix.width * 4 {
+        return None;
+    }
+    matrix.zones.get(row * matrix.width * 4 + column).filter(|&&map| map != 0xFFFF).map(|&map| usize::from(map))
 }
 
 fn number<T: egui::emath::Numeric>(ui: &mut egui::Ui, label: &str, value: &mut T) -> bool {
@@ -2164,10 +2246,10 @@ fn trigger_fields(ui: &mut egui::Ui, t: &mut Trigger) -> bool {
     c
 }
 
-fn warp_fields(ui: &mut egui::Ui, w: &mut Warp) -> bool {
+fn warp_fields(ui: &mut egui::Ui, w: &mut Warp, exits: &[String]) -> bool {
     let mut c = false;
     c |= choice(ui, "Goes to", &mut w.map, &map_options());
-    c |= number(ui, "Exit number", &mut w.exit);
+    c |= exit_choice(ui, &mut w.exit, exits);
     c |= choice_u8(ui, "Facing at the exit", &mut w.facing, &facing_options());
     let mut kind = w.kind as u16;
     if choice(ui, "Kind of exit", &mut kind, &exit_options()) {
@@ -2353,5 +2435,20 @@ mod extent_test {
         // A world of one map has no grid: all its blocks.
         let city = events::MatrixLayout { width: 2, height: 2, ids: vec![1, 2, 3, 4], zones: Vec::new() };
         assert_eq!(map_extent(&city, 14), Some(((0, 0), (1, 1))));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_tile_belongs_to_the_map_of_the_grid() {
+        let mut zones = vec![0xFFFF; 2 * 4 * 2 * 4];
+        zones[5 * 8 + 4] = 361;
+        let matrix = events::MatrixLayout { width: 2, height: 2, ids: vec![0; 4], zones };
+        assert_eq!(map_of_tile(&matrix, 45, 52), Some(361));
+        assert_eq!(map_of_tile(&matrix, 5, 5), None);
+        assert_eq!(map_of_tile(&matrix, -1, 5), None);
     }
 }

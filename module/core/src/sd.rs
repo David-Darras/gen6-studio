@@ -17,6 +17,7 @@ use crate::tables;
 use std::path::{Component, Path, PathBuf};
 use crate::game::Game;
 
+mod share;
 mod versions;
 pub use versions::{Restored, Saves, Version};
 

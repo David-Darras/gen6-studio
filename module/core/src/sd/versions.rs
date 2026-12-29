@@ -340,7 +340,7 @@ impl SdCard {
     }
 
     /// The files that the menu of the plugin changed on the SD card come to the computer first, as at the opening of the card.
-    fn bring_the_changes_of_the_game(&self) -> Result<(), String> {
+    pub(super) fn bring_the_changes_of_the_game(&self) -> Result<(), String> {
         if self.is_split() {
             std::fs::create_dir_all(self.local_dir()).map_err(|e| format!("{}: {e}", self.local_dir().display()))?;
             self.move_files_to_the_computer()?;

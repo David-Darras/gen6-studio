@@ -19,6 +19,7 @@
 //! path is used when the user presses Enter in its field, or picks it with Browse. The button "Start from zero" is at the top, under the name of the game.
 
 mod run;
+mod share;
 
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget, Module, Session};
@@ -49,6 +50,7 @@ pub struct Home {
     sd: Field,
     save: Field,
     run: run::Run,
+    share: share::Share,
     /// The dump whose folders the fields show: another one fills them again.
     filled: Option<Option<std::path::PathBuf>>,
     /// Why a game of the list did not open.
@@ -184,6 +186,9 @@ impl Home {
         });
         ui.add_space(8.0);
         self.games(ui, session);
+        if let (Some(_), Some(sd)) = (&session.dump, &session.sd) {
+            self.share.card(ui, sd);
+        }
         self.guide(ui, session);
         ui.add_space(8.0);
 
