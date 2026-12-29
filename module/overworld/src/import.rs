@@ -401,6 +401,18 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     if added > 0 {
         put(&mut pack, crate::data::TILESET_PICTURES, ground.pictures)?;
     }
+    // X and Y have a limited room for these pictures: the ones that the worlds do not have become smaller when it is full.
+    let mut smaller = 0;
+    if target_x_y && added > 0 {
+        let game = crate::data::tileset_pack(arc, world_tileset)?.0;
+        let game_pictures = parts(&game)?.get(crate::data::TILESET_PICTURES).ok_or("The tileset of the world has no pictures.")?.to_vec();
+        let now = parts(&pack)?.get(crate::data::TILESET_PICTURES).ok_or("The tileset of the world has no pictures.")?.to_vec();
+        let (fitted, count) = crate::pictures::fit(&now, &game_pictures, crate::pictures::LIMIT_X_Y)?;
+        if count > 0 {
+            put(&mut pack, crate::data::TILESET_PICTURES, fitted)?;
+            smaller = count;
+        }
+    }
 
     // The models of the props, their pictures and their records.
     let source_records = props::records(source_parts.first().ok_or("The tileset of the source is empty.")?);
@@ -526,6 +538,9 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     let wild_text = if wild.is_empty() { "" } else { " It has the wild Pokémon of the source." };
     let size = tileset_bytes.as_ref().map_or(0, Vec::len);
     let mut warning = String::new();
+    if smaller > 0 {
+        warning.push_str(&format!(" {smaller} pictures are two times smaller, because the world has a limited room for them."));
+    }
     if !target_x_y && size > 860_000 {
         warning.push_str(" The tileset may be too big for the game.");
     }

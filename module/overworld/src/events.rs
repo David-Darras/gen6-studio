@@ -638,6 +638,14 @@ pub fn write_matrix_override(arc_dir: &str, sd_dir: &str, matrix: usize, layout:
     if data.len() < 24 + 2 * layout.ids.len() {
         return Err("the matrix is too short".into());
     }
+    let added: Vec<(usize, usize)> = layout.ids.iter().enumerate().filter(|&(i, &id)| id != u16::MAX && id != u16_at(&data, 24 + 2 * i)).map(|(i, _)| (i % layout.width, i / layout.width)).collect();
+    // The second part is the frame of the camera: it must have room for the new blocks.
+    let frame = gen6_core::bundle::split(&data).ok().filter(|(_, parts)| parts.len() > 1).map(|(_, parts)| parts[1].to_vec());
+    if let Some(mut frame) = frame {
+        let from = u32::from_le_bytes([data[8], data[9], data[10], data[11]]) as usize;
+        crate::camera_zones::let_in(&mut frame, &added);
+        data[from..from + frame.len()].copy_from_slice(&frame);
+    }
     for (i, id) in layout.ids.iter().enumerate() {
         put16(&mut data, 24 + 2 * i, *id);
     }

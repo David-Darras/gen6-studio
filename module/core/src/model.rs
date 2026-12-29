@@ -1509,6 +1509,45 @@ pub(crate) fn etc1_encode_block(pixels: &[[u8; 3]; 16]) -> u64 {
     best.1
 }
 
+/// A compressed picture (ETC1, or ETC1A4 with `alpha`) two times smaller on each side. Each side of the result has to be a
+/// multiple of 8. None when the data is too short.
+pub fn halve_etc1(alpha: bool, width: usize, height: usize, data: &[u8]) -> Option<Vec<u8>> {
+    let (small_width, small_height) = (width / 2, height / 2);
+    if small_width % 8 != 0 || small_height % 8 != 0 {
+        return None;
+    }
+    let pixels = decode_texture(if alpha { 0xD } else { 0xC }, width, height, data)?;
+    // The decoded picture has its lines in the opposite order of the data.
+    let average = |x: usize, y: usize| -> [u8; 4] {
+        let line = height - 2 - 2 * y;
+        std::array::from_fn(|c| {
+            let sum: u32 = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().map(|&(dx, dy)| u32::from(pixels[((line + dy) * width + 2 * x + dx) * 4 + c])).sum();
+            ((sum + 2) / 4) as u8
+        })
+    };
+    let mut out = Vec::new();
+    for tile_y in (0..small_height).step_by(8) {
+        for tile_x in (0..small_width).step_by(8) {
+            for block in 0..4 {
+                let (left, top) = (tile_x + (block & 1) * 4, tile_y + (block >> 1) * 4);
+                let (mut colors, mut levels) = ([[0u8; 3]; 16], 0u64);
+                for py in 0..4 {
+                    for px in 0..4 {
+                        let pixel = average(left + px, top + py);
+                        colors[py * 4 + px] = [pixel[0], pixel[1], pixel[2]];
+                        levels |= u64::from(pixel[3] >> 4) << (4 * (px * 4 + py));
+                    }
+                }
+                if alpha {
+                    out.extend_from_slice(&levels.to_le_bytes());
+                }
+                out.extend_from_slice(&etc1_encode_block(&colors).to_le_bytes());
+            }
+        }
+    }
+    Some(out)
+}
+
 /// Writes a picture in a format of the graphics chip: the inverse of [`decode_texture`]. `rgba` has the first row at the top. `None` for a
 /// format that is not known (the HILO format) or a size that is not a multiple of 8.
 pub fn encode_texture(format: u32, width: usize, height: usize, rgba: &[u8]) -> Option<Vec<u8>> {
@@ -1571,6 +1610,23 @@ pub fn encode_texture(format: u32, width: usize, height: usize, rgba: &[u8]) -> 
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod halve_test {
+    use super::*;
+
+    #[test]
+    fn a_smaller_picture_keeps_its_places() {
+        // A picture of 32 x 32 with one colour for each half of the data: it stays in the same half.
+        let block = |value: u8| etc1_encode_block(&[[value; 3]; 16]).to_le_bytes();
+        let data: Vec<u8> = (0..64).flat_map(|i| block(if i < 32 { 0 } else { 255 })).collect();
+        let small = halve_etc1(false, 32, 32, &data).unwrap();
+        assert_eq!(small.len(), 16 * 8);
+        let (before, after) = (decode_texture(0xC, 32, 32, &data).unwrap(), decode_texture(0xC, 16, 16, &small).unwrap());
+        assert_eq!((before[0] > 128, before[31 * 32 * 4] > 128), (after[0] > 128, after[15 * 16 * 4] > 128));
+        assert!(after[0].abs_diff(after[15 * 16 * 4]) > 200);
+    }
 }
 
 #[cfg(test)]

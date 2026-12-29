@@ -339,16 +339,60 @@ pub fn copy(source: &[u8], dest: &[u8], from: &[(usize, usize)], to: (usize, usi
     Some((part, came.len()))
 }
 
-/// Gives each of these blocks (column, row) a zone with the usual camera, which follows the player. A zone that is all inside
-/// one of these blocks goes away (an older copy). In X and Y, the camera does not follow the player outside all the zones.
+/// A rectangle of the frame of a matrix: four numbers (north, south, west, east) in game units, then its mode.
+const FRAME: usize = 20;
+/// The mode of a rectangle that the point that the camera looks at does not leave.
+const STAY_INSIDE: u32 = 0;
+/// The tiles between a side of a block and the place where the camera stops, as at the north side of the games.
+const FRAME_MARGIN: f32 = 2.5;
+
+/// Makes the frame of the camera of a matrix (its second part: a number, then the rectangles) large enough for these blocks
+/// (column, row). The camera does not follow the player outside this frame. A matrix without a frame stays as it is.
+pub fn let_in(part: &mut [u8], blocks: &[(usize, usize)]) {
+    let Some(count) = part.get(..4).map(|n| u32::from_le_bytes([n[0], n[1], n[2], n[3]]) as usize) else { return };
+    for rect in part[4..].chunks_exact_mut(FRAME).take(count) {
+        if u32::from_le_bytes([rect[16], rect[17], rect[18], rect[19]]) != STAY_INSIDE {
+            continue;
+        }
+        for &(column, row) in blocks {
+            let near = |block: usize| (block as f32 * BLOCK as f32 + FRAME_MARGIN) * crate::events::TILE;
+            let far = |block: usize| ((block + 1) as f32 * BLOCK as f32 - FRAME_MARGIN) * crate::events::TILE;
+            for (at, wanted, smaller) in [(0, near(row), true), (4, far(row), false), (8, near(column), true), (12, far(column), false)] {
+                let now = f32::from_le_bytes([rect[at], rect[at + 1], rect[at + 2], rect[at + 3]]);
+                let value = if smaller { now.min(wanted) } else { now.max(wanted) };
+                rect[at..at + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+    }
+}
+
+/// The name of the zones that [`follow`] makes.
+const FOLLOW: &str = "follow";
+
+/// True when two rectangles have a tile in common or a side or a corner in common.
+fn joined(a: [i32; 4], b: [i32; 4]) -> bool {
+    a[0] <= b[1] + 1 && b[0] <= a[1] + 1 && a[2] <= b[3] + 1 && b[2] <= a[3] + 1
+}
+
+/// Gives these blocks (column, row) the usual camera, which follows the player: in X and Y, the camera does not follow the
+/// player outside all the zones. Blocks that touch have one zone for all of them, with the ones of an older call.
 pub fn follow(dest: &[u8], blocks: &[(usize, usize)]) -> Vec<u8> {
-    let places: Vec<[i32; 4]> = blocks.iter().filter_map(|&block| around(&[block])).collect();
     let mut all = read(dest);
+    let mut places: Vec<[i32; 4]> = blocks.iter().filter_map(|&block| around(&[block])).collect();
+    places.extend(all.iter().filter(|zone| zone.name() == FOLLOW).map(Zone::bounds));
     all.retain(|zone| {
         let r = zone.bounds();
-        !places.iter().any(|p| r[0] >= p[0] && r[1] <= p[1] && r[2] >= p[2] && r[3] <= p[3])
+        zone.name() != FOLLOW && !places.iter().any(|p| r[0] >= p[0] && r[1] <= p[1] && r[2] >= p[2] && r[3] <= p[3])
     });
-    all.extend(places.iter().map(|&place| Zone::new("follow", place)));
+    let mut merged: Vec<[i32; 4]> = Vec::new();
+    for mut place in places {
+        while let Some(at) = merged.iter().position(|&other| joined(other, place)) {
+            let other = merged.swap_remove(at);
+            place = [place[0].min(other[0]), place[1].max(other[1]), place[2].min(other[2]), place[3].max(other[3])];
+        }
+        merged.push(place);
+    }
+    all.extend(merged.into_iter().map(|place| Zone::new(FOLLOW, place)));
     write(&all)
 }
 
@@ -402,6 +446,27 @@ mod tests {
         let zones = read(&made);
         assert_eq!(zones.iter().map(Zone::rect).collect::<Vec<_>>(), vec![[90, 100, 5, 30], [400, 439, 160, 199]]);
         assert_eq!((zones[1].end(), zones[1].direction(), zones[1].height()), (View::USUAL, Direction::Fixed, None));
+        // Blocks that touch the first one, later: one zone for all of them. A block far away has its own.
+        let zones = read(&follow(&made, &[(4, 9), (5, 9), (6, 9), (12, 2)]));
+        let rects: Vec<[i32; 4]> = zones.iter().map(Zone::rect).collect();
+        assert_eq!(rects.len(), 3);
+        assert!(rects.contains(&[360, 439, 160, 279]) && rects.contains(&[80, 119, 480, 519]));
+    }
+
+    #[test]
+    fn the_frame_of_the_camera_grows_for_a_new_block() {
+        let tile = crate::events::TILE;
+        let mut part = 2u32.to_le_bytes().to_vec();
+        for (rect, mode) in [([402.5, 631.5, 163.5, 517.5], 0u32), ([414.5, 440.5, 444.5, 478.5], 1)] {
+            part.extend(rect.iter().flat_map(|v: &f32| (v * tile).to_le_bytes()));
+            part.extend(mode.to_le_bytes());
+        }
+        let before = part.clone();
+        let_in(&mut part, &[(4, 9)]);
+        let value = |at: usize| f32::from_le_bytes([part[at], part[at + 1], part[at + 2], part[at + 3]]) / tile;
+        assert_eq!([value(4), value(8), value(12), value(16)], [362.5, 631.5, 162.5, 517.5]);
+        // The rectangle that the camera stays out of does not change.
+        assert_eq!(part[24..], before[24..]);
     }
 
     #[test]
