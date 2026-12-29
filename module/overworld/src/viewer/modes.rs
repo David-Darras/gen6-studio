@@ -108,6 +108,10 @@ impl Viewer {
         if choice(ui, "Build", "Add new things to the map with a brush (B)", self.build.is_some() && !self.map_tools) {
             cmd.build = Some(Some(self.last_what));
         }
+        if choice(ui, "+ Map", "Add a map: click an empty cell of the grid of the world, then import or copy a map", false) && !self.map_tools {
+            self.map_tools = true;
+            cmd.refresh = true;
+        }
         if choice(ui, "Map tools", "The open block, the grid of the world, the versions", self.map_tools) {
             self.map_tools = !self.map_tools;
             cmd.refresh = true;
@@ -193,14 +197,15 @@ impl Viewer {
     }
 
     fn map_tools_ui(&mut self, ui: &mut egui::Ui, side: &mut Side) {
+        // First: the user adds a map here, and must see it without a scroll.
+        ui.label(chrome::section_title("Grid of the world"));
+        side.create_map |= self.new_map_ui(ui);
+        ui.add_space(6.0);
         self.versions_ui(ui);
         ui.add_space(6.0);
         self.block_tools_ui(ui);
         ui.add_space(6.0);
         self.camera_list_ui(ui);
-        ui.add_space(6.0);
-        ui.label(chrome::section_title("Grid of the world"));
-        side.create_map |= self.new_map_ui(ui);
         ui.add_space(6.0);
         ui.label(chrome::section_title("Picture of the map"));
         ui.horizontal_wrapped(|ui| {

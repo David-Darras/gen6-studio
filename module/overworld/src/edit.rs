@@ -455,6 +455,41 @@ pub struct Prop {
     pub tail: u32,
 }
 
+/// Adds `delta` to the heights of a collision model: its boxes and its points. The other bytes stay.
+fn raise_collision(data: &mut [u8], delta: f32) {
+    if data.len() < 32 || &data[0..4] != b"coll" {
+        return;
+    }
+    let word = |data: &[u8], at: usize| data.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let add = |data: &mut [u8], at: usize| {
+        // An empty box has no real height: it stays.
+        if let Some(y) = data.get(at..at + 4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).filter(|y| y.abs() < 1.0e29) {
+            data[at..at + 4].copy_from_slice(&(y + delta).to_le_bytes());
+        }
+    };
+    let [Some(levels), Some(x), Some(y), Some(z)] = [16, 20, 24, 28].map(|at| word(data, at).map(|v| v as usize)) else { return };
+    let per_box = x * y * z;
+    if levels < 2 || per_box == 0 || per_box > 4096 {
+        return;
+    }
+    let (mut boxes, mut leaves) = (0usize, 1usize);
+    for _ in 1..levels {
+        leaves *= per_box;
+        boxes += leaves;
+    }
+    for index in 0..boxes {
+        add(data, 32 + 32 * index + 4);
+        add(data, 32 + 32 * index + 20);
+    }
+    let spans_at = 32 + 32 * boxes;
+    let positions_at = spans_at + 8 * leaves;
+    // A point that two leaves have is in the list twice: the end of the list is the end of the last leaf.
+    let points = (0..leaves).filter_map(|leaf| Some((word(data, spans_at + 8 * leaf)? as i32).max(0) as usize + (word(data, spans_at + 8 * leaf + 4)? as i32).max(0) as usize)).max().unwrap_or(0);
+    for point in 0..points {
+        add(data, positions_at + 16 * point + 4);
+    }
+}
+
 /// The objects of a block, from the part of its pack that has them.
 pub(crate) fn props_of(bytes: &[u8]) -> Vec<Prop> {
     if bytes.len() < 4 {
@@ -577,6 +612,28 @@ impl EditableBlock {
             }
         }
         Ok(EditableBlock { id, compressed, pack, ranges, meshes })
+    }
+
+    /// The height of the ground of a block: the middle one of the flat triangles of its collision model. None when the
+    /// block has no ground.
+    pub fn floors(pack: &[u8]) -> Result<Vec<f32>, String> {
+        let block = Self::from_pack(0, false, pack.to_vec())?;
+        Ok(block.collision_triangles()?.iter().filter(|t| (t[0][1] - t[1][1]).abs() < 0.5 && (t[0][1] - t[2][1]).abs() < 0.5).map(|t| t[0][1]).collect())
+    }
+
+    /// The pack of a block with all of it higher by `delta`: the model, the tall grass and the collision model. The props
+    /// are not in the models: the caller moves them.
+    pub fn raised(pack: &[u8], delta: f32) -> Result<Vec<u8>, String> {
+        let mut block = Self::from_pack(0, false, pack.to_vec())?;
+        for mesh in 0..block.meshes.len() {
+            let vertices: Vec<usize> = (0..block.meshes[mesh].1.positions.len()).collect();
+            block.translate(mesh, &vertices, [0.0, delta, 0.0])?;
+        }
+        let mut pack = block.compacted_pack()?;
+        if let Some(&(start, end)) = gen6_core::bundle::ranges(&pack)?.get(2) {
+            raise_collision(&mut pack[start..end], delta);
+        }
+        Ok(pack)
     }
 
     /// The grid of tiles of the block (the part 0 of the pack).

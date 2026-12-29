@@ -31,6 +31,8 @@ use crate::editor::{Editor, Instance};
 use crate::events::{self, MapEvents};
 
 /// The size of a tile of the game, in units.
+/// The height of the grid of the world in the panel of the map tools.
+const GRID_HEIGHT: f32 = 240.0;
 const TILE: f32 = 18.0;
 /// "Grow" adds the pieces whose box is closer than this to the selection.
 const GROW_GAP: f32 = 6.0;
@@ -1207,6 +1209,8 @@ pub struct Viewer {
     /// The folder where the plugin reads its text files, as a text for the panel.
     /// The place (column, row) of the new map in the grid of the world.
     newmap_cell: (usize, usize),
+    /// The world whose grid the panel showed. A grid that opens goes to the open block.
+    grid_world: Option<usize>,
     /// The new map uses the block that is open (the same ground, shared), not its own copy.
     newmap_share: bool,
     /// Copy one block only, not all the blocks of the map.
@@ -1570,6 +1574,7 @@ impl Viewer {
             marks_changed: false,
             matrix_dirty: false,
             newmap_cell: (0, 0),
+            grid_world: None,
             newmap_share: false,
             newmap_one_block: false,
             import: Default::default(),
@@ -2125,54 +2130,72 @@ impl Viewer {
         self.newmap_cell.1 = self.newmap_cell.1.min(matrix.height.saturating_sub(1));
         let zone_of = |c: usize, r: usize| matrix.zones.get((r * 4) * matrix.width * 4 + c * 4).copied().unwrap_or(0xFFFF);
         let open = self.ev.at().map(|a| (a.column, a.row));
+        // At the first look, the grid shows the open block, and the empty cell next to it is chosen: the new map goes there.
+        let world = self.ev.at().map(|a| a.matrix);
+        let first_look = self.grid_world != world && open.is_some();
+        if first_look {
+            self.grid_world = world;
+            if let Some((column, row)) = open {
+                let empty = (0..matrix.ids.len()).filter(|&at| matrix.ids[at] == 0xFFFF).map(|at| (at % matrix.width, at / matrix.width));
+                if let Some(cell) = empty.min_by_key(|&(c, r)| c.abs_diff(column).pow(2) + r.abs_diff(row).pow(2)) {
+                    self.newmap_cell = cell;
+                }
+            }
+        }
         gen6_ui::widget::help(ui, "The grid of the world: the number is the block, the color is the map. Click a cell. Drag a block to move it, with its maps and events: on another block, the two change places.");
         // The grid.
         let mut clicked: Option<(usize, usize)> = None;
         let mut moved: Option<((usize, usize), (usize, usize))> = None;
-        egui::Grid::new("world_grid").spacing([2.0, 2.0]).show(ui, |ui| {
-            for r in 0..matrix.height {
-                for c in 0..matrix.width {
-                    let id = matrix.ids[r * matrix.width + c];
-                    let zone = zone_of(c, r);
-                    let (text, fill) = if id == 0xFFFF {
-                        ("+".to_string(), ui.visuals().faint_bg_color)
-                    } else {
-                        (if open == Some((c, r)) { format!("{id} \u{25cf}") } else { id.to_string() }, zone_colour(zone))
-                    };
-                    let selected = self.newmap_cell == (c, r);
-                    let mut button = egui::Button::new(egui::RichText::new(text).size(11.0).color(if id == 0xFFFF { ui.visuals().weak_text_color() } else { egui::Color32::WHITE }))
-                        .fill(fill)
-                        .min_size(egui::vec2(40.0, 26.0));
-                    if selected {
-                        button = button.stroke(egui::Stroke::new(2.5f32, egui::Color32::from_rgb(255, 225, 60)));
-                    }
-                    let tip = if id == 0xFFFF {
-                        format!("Cell ({c}, {r}): empty")
-                    } else {
-                        format!("Cell ({c}, {r}): block {id}, map {}{}", events_view::map_name(zone), if open == Some((c, r)) { " (the block that is open)" } else { "" })
-                    };
-                    let response = ui.add(button.sense(egui::Sense::click_and_drag())).on_hover_text(tip);
-                    if response.clicked() {
-                        clicked = Some((c, r));
-                    }
-                    if id != 0xFFFF {
-                        response.dnd_set_drag_payload(events_view::DraggedBlock(c, r));
-                        if let Some(pointer) = ui.ctx().pointer_interact_pos().filter(|_| response.dragged()) {
-                            let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("dragged_block")));
-                            let block = egui::Rect::from_center_size(pointer, response.rect.size());
-                            painter.rect_filled(block, 4.0, fill.gamma_multiply(0.8));
-                            painter.text(block.center(), egui::Align2::CENTER_CENTER, id.to_string(), egui::FontId::proportional(11.0), egui::Color32::WHITE);
+        // A large world scrolls in its own frame: what a cell offers stays in sight under the grid.
+        egui::ScrollArea::both().id_salt("world_grid_scroll").max_height(GRID_HEIGHT).auto_shrink([false, true]).show(ui, |ui| {
+            egui::Grid::new("world_grid").spacing([2.0, 2.0]).show(ui, |ui| {
+                for r in 0..matrix.height {
+                    for c in 0..matrix.width {
+                        let id = matrix.ids[r * matrix.width + c];
+                        let zone = zone_of(c, r);
+                        let (text, fill) = if id == 0xFFFF {
+                            ("+".to_string(), ui.visuals().faint_bg_color)
+                        } else {
+                            (if open == Some((c, r)) { format!("{id} \u{25cf}") } else { id.to_string() }, zone_colour(zone))
+                        };
+                        let selected = self.newmap_cell == (c, r);
+                        let mut button = egui::Button::new(egui::RichText::new(text).size(11.0).color(if id == 0xFFFF { ui.visuals().weak_text_color() } else { egui::Color32::WHITE }))
+                            .fill(fill)
+                            .min_size(egui::vec2(40.0, 26.0));
+                        if selected {
+                            button = button.stroke(egui::Stroke::new(2.5f32, egui::Color32::from_rgb(255, 225, 60)));
+                        }
+                        let tip = if id == 0xFFFF {
+                            format!("Cell ({c}, {r}): empty")
+                        } else {
+                            format!("Cell ({c}, {r}): block {id}, map {}{}", events_view::map_name(zone), if open == Some((c, r)) { " (the block that is open)" } else { "" })
+                        };
+                        let response = ui.add(button.sense(egui::Sense::click_and_drag())).on_hover_text(tip);
+                        if first_look && open == Some((c, r)) {
+                            response.scroll_to_me(Some(egui::Align::Center));
+                        }
+                        if response.clicked() {
+                            clicked = Some((c, r));
+                        }
+                        if id != 0xFFFF {
+                            response.dnd_set_drag_payload(events_view::DraggedBlock(c, r));
+                            if let Some(pointer) = ui.ctx().pointer_interact_pos().filter(|_| response.dragged()) {
+                                let painter = ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("dragged_block")));
+                                let block = egui::Rect::from_center_size(pointer, response.rect.size());
+                                painter.rect_filled(block, 4.0, fill.gamma_multiply(0.8));
+                                painter.text(block.center(), egui::Align2::CENTER_CENTER, id.to_string(), egui::FontId::proportional(11.0), egui::Color32::WHITE);
+                            }
+                        }
+                        if response.dnd_hover_payload::<events_view::DraggedBlock>().is_some_and(|from| (from.0, from.1) != (c, r)) {
+                            ui.painter().rect_stroke(response.rect, 3.0, egui::Stroke::new(2.5_f32, egui::Color32::from_rgb(255, 225, 60)));
+                        }
+                        if let Some(from) = response.dnd_release_payload::<events_view::DraggedBlock>().filter(|from| (from.0, from.1) != (c, r)) {
+                            moved = Some(((from.0, from.1), (c, r)));
                         }
                     }
-                    if response.dnd_hover_payload::<events_view::DraggedBlock>().is_some_and(|from| (from.0, from.1) != (c, r)) {
-                        ui.painter().rect_stroke(response.rect, 3.0, egui::Stroke::new(2.5_f32, egui::Color32::from_rgb(255, 225, 60)));
-                    }
-                    if let Some(from) = response.dnd_release_payload::<events_view::DraggedBlock>().filter(|from| (from.0, from.1) != (c, r)) {
-                        moved = Some(((from.0, from.1), (c, r)));
-                    }
+                    ui.end_row();
                 }
-                ui.end_row();
-            }
+            });
         });
         if let Some((from, to)) = moved {
             self.newmap_cell = to;

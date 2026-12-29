@@ -339,6 +339,20 @@ pub fn copy(source: &[u8], dest: &[u8], from: &[(usize, usize)], to: (usize, usi
     Some((part, came.len()))
 }
 
+/// Adds `delta` to the height of the last `count` zones of a part, when they look at it.
+pub fn raise_last(part: &mut [u8], count: usize, delta: f32) {
+    let total = zones(part).len();
+    for index in total.saturating_sub(count)..total {
+        let zone = 4 + index * ZONE;
+        let word = |at: usize| part.get(zone + at..zone + at + 2).map(|b| i16::from_le_bytes([b[0], b[1]]));
+        if let (Some(check), Some(height)) = (word(CHECK_HEIGHT_AT), word(HEIGHT_AT)) {
+            if check != 0 {
+                part[zone + HEIGHT_AT..zone + HEIGHT_AT + 2].copy_from_slice(&((f32::from(height) + delta).round() as i16).to_le_bytes());
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -54,7 +54,7 @@ impl ImportPanel {
     /// Draws the panel. Gives the map and the name of its place when the user asks to import it.
     pub(super) fn ui(&mut self, ui: &mut egui::Ui, target_is_x_y: bool) -> Option<(usize, String)> {
         let other = if target_is_x_y { "Omega Ruby and Alpha Sapphire" } else { "X and Y" };
-        let opened = egui::CollapsingHeader::new(format!("Import a map of {other}")).id_salt("import_other").default_open(false).show(ui, |ui| {
+        let opened = egui::CollapsingHeader::new(format!("Import a map of {other}")).id_salt("import_other").default_open(true).show(ui, |ui| {
             gen6_ui::widget::help(ui, "The ground, the walls, the tiles, the tall grass, the houses, the trees, the pictures and the camera zones come. The characters, the warps and the scripts do not come yet.");
             if self.source.is_none() {
                 self.source = Some(open(self.folder.clone(), target_is_x_y));

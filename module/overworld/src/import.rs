@@ -280,6 +280,12 @@ fn rename_all(data: &mut [u8], renamed: &[(String, String)]) {
     renamed.iter().for_each(|(old, new)| rename(data, old, new));
 }
 
+/// The middle value of a list of heights.
+fn middle(heights: &mut [f32]) -> Option<f32> {
+    heights.sort_by(f32::total_cmp);
+    heights.get(heights.len() / 2).copied()
+}
+
 /// Makes a new map in an empty place of a world from a map of the other pair of games.
 pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, String> {
     let target_x_y = Game::current().is_x_y();
@@ -326,6 +332,35 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
             prop.z += (z as f32 - row as f32) * side;
         }
         lists.push(list);
+    }
+
+    // The ground of the two games is not at the same height, and a world of X and Y has several: the new map takes the
+    // height of the blocks next to it.
+    let mut new_floors = Vec::new();
+    for block in &blocks {
+        new_floors.extend(crate::edit::EditableBlock::floors(block)?);
+    }
+    let land = crate::plugin_dir::maps(sd, "land");
+    let near = |at: usize| places.iter().map(|p| p.0.abs_diff(at % layout.width) + p.1.abs_diff(at / layout.width)).min().unwrap_or(0);
+    let taken: Vec<usize> = (0..layout.ids.len()).filter(|&at| events::is_block(usize::from(layout.ids[at]))).collect();
+    let nearest = taken.iter().map(|&at| near(at)).min();
+    let mut old_floors = Vec::new();
+    for &at in taken.iter().filter(|&&at| Some(near(at)) == nearest) {
+        let number = usize::from(layout.ids[at]);
+        let file = std::fs::read(land.join(format!("{number}.bin"))).ok().or_else(|| game_blocks.get(number).and_then(|f| f.first()).cloned());
+        if let Some(file) = file {
+            old_floors.extend(crate::edit::EditableBlock::floors(&plain(&file)?).unwrap_or_default());
+        }
+    }
+    let delta = match (middle(&mut old_floors), middle(&mut new_floors)) {
+        (Some(old), Some(new)) => (old - new).round(),
+        _ => 0.0,
+    };
+    if delta != 0.0 {
+        for block in &mut blocks {
+            *block = crate::edit::EditableBlock::raised(block, delta)?;
+        }
+        lists.iter_mut().flatten().for_each(|prop| prop.y += delta);
     }
 
     // The tileset of the world: the pictures of the blocks and the camera zones.
@@ -425,7 +460,8 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
         _ => None,
     };
     let camera = zones.as_ref().map_or(0, |(_, count)| *count);
-    if let Some((part, _)) = zones {
+    if let Some((mut part, count)) = zones {
+        crate::camera_zones::raise_last(&mut part, count, delta);
         put(&mut pack, CAMERA_PART, part)?;
     }
     let tileset_bytes = (added > 0 || camera > 0 || !kinds.is_empty()).then(|| if compressed { gen6_core::lz::compress_lz11(&pack) } else { pack });
@@ -533,6 +569,12 @@ mod test {
             tried += 1;
             let place = Place { arc_dir: into, sd_dir: &sd, matrix: world.matrix, layout: &layout, cell, world_map: world.maps[0], name: "Imported" };
             let imported = run(&source, chosen.map, &place).unwrap_or_else(|e| panic!("map {} {}: {e}", chosen.map, chosen.name));
+            // The ground of the new map is at the height of the world, and its collision model is still read.
+            let heights: Vec<f32> = imported.blocks.iter().flat_map(|&block| {
+                let file = std::fs::read(crate::plugin_dir::maps(&sd, "land").join(format!("{block}.bin"))).unwrap();
+                crate::edit::EditableBlock::floors(&plain(&file).unwrap()).unwrap()
+            }).collect();
+            println!("ground at {:?}", middle(&mut heights.clone()));
             let tileset = events::map_tileset(into, imported.map).unwrap();
             let textures = crate::data::tileset_textures(into, tileset).unwrap();
             for &block in &imported.blocks {
