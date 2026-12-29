@@ -1,64 +1,360 @@
 # Gen6 menu tree: way, kind (page or entry), description. Written by tools/gen_menu_tree.py from the source code.
 Gameplay	page	
-Gameplay > Favorites	page	
-Gameplay > Favorites > Game Speed	entry	
-Gameplay > Favorites > Frame Rate	entry	
-Gameplay > Favorites > Skip Key Presses	entry	
-Gameplay > Favorites > Skip Cutscenes	entry	
-Gameplay > Favorites > Instant Egg Hatch	entry	
-Gameplay > Favorites > Free Keyboard	entry	L and R turn the pages of all the characters in the keyboard of the game, and it takes every word. It applies the next time the keyboard opens.
-Gameplay > Favorites > Skip Title Screen	entry	The game loads the save without the title screen and the title menu. Restart the game to apply it.
-Gameplay > Player	page	
-Gameplay > Player > Noclip	entry	Fly through walls. D-pad moves, R up, L down, L + R let go: back to the ground.
-Gameplay > Player > No Collision	entry	
-Gameplay > Player > Walk Frames Per Tile	entry	
-Gameplay > Player > Run Frames Per Tile	entry	
-Gameplay > Player > Auto Surf	entry	Surf starts when you walk into water.
-Gameplay > Player > Motion	entry	
-Gameplay > Player > Play Motion	entry	Closes the menu and plays the motion on the player.
-Gameplay > Player > Effect	entry	
-Gameplay > Player > Play Effect	entry	Closes the menu and plays the effect on the player. The effects of the moves last about 1.5 seconds.
-Gameplay > Player > Model	entry	
-Gameplay > Player > Use Outfit	entry	
-Gameplay > Player > Apply Model	entry	Loads the map again. Every character with the same model code changes.
-Gameplay > Encounters	page	
-Gameplay > Encounters > Encounter Mode	entry	Normal: the game decides. Never: no wild Pokémon. Always: a wild Pokémon at each step in the grass.
-Gameplay > Encounters > Tall Grass Everywhere	entry	Plain grass on the free tiles around you (3 tiles). Battles use the grass table of the zone.
-Gameplay > Encounters > Pokémon In The Overworld	entry	Shows Pokémon of the grass table of the zone near you. Touch one to start the battle. It goes away when you win or catch it, and stays when you run away. Needs a zone with wild Pokémon in the grass.
-Gameplay > Encounters > Number Of Pokémon	entry	From 1 to 6 Pokémon at the same time.
-Gameplay > Encounters > Seconds Before A Pokémon Leaves	entry	A Pokémon leaves after about this time, and a new one comes.
-Gameplay > Encounters > Instant Bite	entry	
-Gameplay > Encounters > Fish Never Escapes	entry	
-Gameplay > Encounters > Change Shiny Chance	entry	Off: the chance of the game (1 out of 4096).
-Gameplay > Encounters > Shiny Chance (%)	entry	100 is always shiny. 0.002 is 2 out of 100000.
-Gameplay > Followers	page	
-Gameplay > Followers > Following Pokémon	entry	Your first Pokémon walks behind you. Off when Flight or Ride is on.
-Gameplay > Followers > Is Enabled	entry	A character follows you and heals the team.
-Gameplay > Followers > Character	entry	
-Gameplay > Followers > Mod	entry	
-Gameplay > Followers > Radius	entry	
-Gameplay > Followers > Rotation Speed	entry	
-Gameplay > Rules	page	
-Gameplay > Rules > No EV Limit	entry	
-Gameplay > Rules > Summary Editor	entry	On: the summary screen of the party has the Pokémon editor ({Y} starts it). Off: the summary screen is the one of the game.
-Gameplay > Rules > Legal Summary Editor	entry	On: the summary editor changes only the nature, the ability, the form, the IVs, the EVs and the contest values. Off: it changes all the values.
+Gameplay > Speed And Skips	page	
+Gameplay > Speed And Skips > Game Speed	entry	
+Gameplay > Speed And Skips > Frame Rate	entry	
+Gameplay > Speed And Skips > Skip Key Presses	entry	
+Gameplay > Speed And Skips > Skip Cutscenes	entry	
+Gameplay > Speed And Skips > Free Keyboard	entry	L and R turn the pages of all the characters in the keyboard of the game, and it takes every word. It applies the next time the keyboard opens.
+Gameplay > Title Screen	page	
+Gameplay > Title Screen > Skip Title Screen	entry	The game loads the save without the title screen and the title menu. Restart the game to apply it.
+Gameplay > Title Screen > No Delay	entry	The title screen of the game is the one with the videos 3 and 86, and the cry of Kyogre.
+Gameplay > Title Screen > No Shadow	entry	
+Gameplay > Title Screen > Skip To Frame	entry	
+Gameplay > Title Screen > Top Video	entry	
+Gameplay > Title Screen > Bottom Video	entry	
+Gameplay > Title Screen > Pokémon Cry	entry	
+Gameplay > Title Screen > Pokémon Cry Volume	entry	
+Gameplay > New Game	page	
+Gameplay > New Game > Skip Intro	entry	
+Gameplay > New Game > Player Gender	entry	
+Gameplay > New Game > Start Zone	entry	The first map of a new game. 65535: the map of the game.
+Gameplay > New Game > Start Tile X (-1: default)	entry	
+Gameplay > New Game > Start Tile Z (-1: default)	entry	
+Gameplay > New Game > Start Height (-32768: default)	entry	
+Gameplay > New Game > Start Facing	entry	
 Gameplay > Randomizer	page	
-Gameplay > Randomizer > Randomize Gift Pokémon	entry	
-Gameplay > Randomizer > Randomize Static Encounters	entry	
-Gameplay > Randomizer > Randomize Trades	entry	
-Gameplay > Randomizer > Show Real Starters	entry	
-Gameplay > Flight	page	
-Gameplay > Flight > Fly On A Pokémon	entry	L + R: take off or land. R up, L down.
-Gameplay > Flight > Flight Pokémon Size	entry	
-Gameplay > Flight > Flight Speed	entry	
-Gameplay > Flight > Climb Speed	entry	
-Gameplay > Ride	page	
-Gameplay > Ride > Ride A Pokémon	entry	L + R: get on or off.
-Gameplay > Ride > Ride Pokémon Size	entry	
-Gameplay > Ride > Ride Speed	entry	
-Gameplay > Ride > Ride Height	entry	
-Gameplay > Ride > Ride Leg Spread	entry	
-Gameplay > Ride > Ride Back	entry	
+Gameplay > Randomizer > Seed	entry	Used by every setting on Fixed Seed.
+Gameplay > Randomizer > Gifts And Trades	page	
+Gameplay > Randomizer > Gifts And Trades > Randomize Gift Pokémon	entry	
+Gameplay > Randomizer > Gifts And Trades > Randomize Static Encounters	entry	
+Gameplay > Randomizer > Gifts And Trades > Randomize Trades	entry	
+Gameplay > Randomizer > Gifts And Trades > Show Real Starters	entry	
+Gameplay > Randomizer > Species	page	
+Gameplay > Randomizer > Species > How The Stats Change	entry	
+Gameplay > Randomizer > Moves	page	
+Gameplay > Randomizer > Moves > Keep The Type	entry	
+Gameplay > Randomizer > Moves > Keep The Power	entry	
+Gameplay > Randomizer > Moves > Keep The Accuracy	entry	
+Gameplay > Randomizer > Moves > Keep The PP	entry	
+Gameplay > Randomizer > Moves > HM Moves Too	entry	The story can need the HMs: a new move can block the game.
+Gameplay > Randomizer > Trainers	page	
+Gameplay > Randomizer > Trainers > Any Strength	entry	
+Gameplay > Randomizer > Trainers > New Moves	entry	
+Gameplay > Randomizer > Trainers > New Held Items	entry	
+Gameplay > Randomizer > World	page	
+Gameplay > Randomizer > World > How The Species Change	entry	
+Gameplay > Randomizer > World > Legendary Pokémon	entry	
+Player	page	
+Player > Character	page	
+Player > Character > Noclip	entry	Fly through walls. D-pad moves, R up, L down, L + R let go: back to the ground.
+Player > Character > No Collision	entry	
+Player > Character > Walk Frames Per Tile	entry	
+Player > Character > Run Frames Per Tile	entry	
+Player > Character > Auto Surf	entry	Surf starts when you walk into water.
+Player > Character > Run Animation For Everyone	entry	A character without a run animation walks faster.
+Player > Character > Take Off Hat	entry	Enter a building or change the map to see it. Save the game to keep it.
+Player > Character > Motion	entry	
+Player > Character > Play Motion	entry	Closes the menu and plays the motion on the player.
+Player > Character > Effect	entry	
+Player > Character > Play Effect	entry	Closes the menu and plays the effect on the player. The effects of the moves last about 1.5 seconds.
+Player > Character > Model	entry	
+Player > Character > Use Outfit	entry	
+Player > Character > Apply Model	entry	Loads the map again. Every character with the same model code changes.
+Player > Flight	page	
+Player > Flight > Fly On A Pokémon	entry	L + R: take off or land. R up, L down.
+Player > Flight > Flying Pokémon	entry	
+Player > Flight > Flight Pokémon Size	entry	
+Player > Flight > Flight Speed	entry	
+Player > Flight > Climb Speed	entry	
+Player > Ride	page	
+Player > Ride > Ride A Pokémon	entry	L + R: get on or off.
+Player > Ride > Riding Pokémon	entry	
+Player > Ride > Ride Pokémon Size	entry	
+Player > Ride > Ride Speed	entry	
+Player > Ride > Ride Height	entry	
+Player > Ride > Ride Leg Spread	entry	
+Player > Ride > Ride Back	entry	
+Player > Followers	page	
+Player > Followers > Following Pokémon	entry	Your first Pokémon walks behind you. Off when Flight or Ride is on.
+Player > Followers > Is Enabled	entry	A character follows you and heals the team.
+Player > Followers > Character	entry	
+Player > Followers > Mod	entry	
+Player > Followers > Radius	entry	
+Player > Followers > Rotation Speed	entry	
+Player > Followers > Other Players On The Map	entry	The players of the other consoles that play with you through the plugin.
+Player > Camera	page	
+Player > Camera > Free Camera	entry	
+Player > Camera > State	entry	
+Player > Camera > Free Pos X (Left/Right)	entry	
+Player > Camera > Free Pos Y (Up/Down)	entry	
+Player > Camera > Free Pos Z (Forward/Back)	entry	
+Player > Camera > Free Yaw (Turn)	entry	
+Player > Camera > Free Pitch (Look)	entry	
+Player > Camera > Distance	entry	
+Player > Camera > Height	entry	
+Player > Camera > Shoulder Offset	entry	
+Player > Camera > Eye Height	entry	
+Player > Camera > Eye Offset	entry	
+Player > Camera > Orbit Radius	entry	
+Player > Camera > Orbit Height	entry	
+Player > Camera > Orbit Rotation Speed	entry	
+World	page	
+World > Location	page	
+World > Location > Teleport	entry	Goes to the map and to the tile below.
+World > Location > Map	entry	A new map sets Tile X, Tile Z and Height: the place where Fly lands, or the entrance of the map.
+World > Location > Tile X	entry	
+World > Location > Tile Z	entry	
+World > Location > Height	entry	
+World > Location > Use My Place	entry	
+World > Location > Fly Spot	entry	
+World > Location > Go To Fly Spot	entry	Goes to the place where Fly lands in the town.
+World > Location > Route	entry	
+World > Location > Go To Route	entry	Goes to the start place of the route.
+World > Location > Reload Map	entry	
+World > Location > Map ID	entry	
+World > Location > World X	entry	
+World > Location > World Z	entry	
+World > Location > World Height	entry	The position of the player in world units. A block has 720 x 720 units.
+World > Weather	page	
+World > Weather > Weather	entry	
+World > Weather > Current Weather	entry	
+World > Weather > Keep Weather Indoors	entry	
+World > Weather > Ignore Zone Weather	entry	
+World > Weather > Changing Weather	entry	
+World > Time of Day	page	
+World > Time of Day > Override Time	entry	
+World > Time of Day > Hour	entry	
+World > Time of Day > Minute	entry	
+World > Time of Day > Morning (7:00)	entry	
+World > Time of Day > Day (12:00)	entry	
+World > Time of Day > Evening (18:00)	entry	
+World > Time of Day > Night (22:00)	entry	
+World > Time of Day > Midnight (0:00)	entry	
+World > Encounters	page	
+World > Encounters > Encounter Mode	entry	Normal: the game decides. Never: no wild Pokémon. Always: a wild Pokémon at each step in the grass.
+World > Encounters > Tall Grass Everywhere	entry	Plain grass on the free tiles around you (3 tiles). Battles use the grass table of the zone.
+World > Encounters > 3D Tall Grass Settings	page	
+World > Encounters > 3D Tall Grass Settings > 3D Tall Grass	entry	It needs the grass models on the SD card.
+World > Encounters > 3D Tall Grass Settings > Kinds Of Grass	entry	
+World > Encounters > 3D Tall Grass Settings > Distance	entry	
+World > Encounters > 3D Tall Grass Settings > Density (%)	entry	
+World > Encounters > 3D Tall Grass Settings > Wild Battles In The Grass	entry	
+World > Encounters > 3D Tall Grass Settings > Chance Of A Battle (%)	entry	
+World > Encounters > Pokémon In The Overworld	entry	Shows Pokémon of the grass table of the zone near you. Touch one to start the battle. It goes away when you win or catch it, and stays when you run away. Needs a zone with wild Pokémon in the grass.
+World > Encounters > Number Of Pokémon	entry	From 1 to 6 Pokémon at the same time.
+World > Encounters > Seconds Before A Pokémon Leaves	entry	A Pokémon leaves after about this time, and a new one comes.
+World > Encounters > Instant Bite	entry	
+World > Encounters > Fish Never Escapes	entry	
+World > Encounters > No Contact Encounters	entry	
+World > Encounters > Walk Count	entry	
+World > Encounters > Encounter Rate	entry	
+World > Encounters > Fishing Chain	entry	
+World > Map Marks	page	
+World > Map Marks > Enabled	entry	Shows marks on the map when the menu is closed. Turn on the Legend to see the colors.
+World > Map Marks > Hide Walls, Water, Wild Pokémon	entry	Red: wall. Blue: water. Green: wild Pokémon.
+World > Map Marks > Blocks Trainers	entry	Orange: the tile blocks the trainers.
+World > Map Marks > Decoration Spots	entry	Purple: a decoration can stand on the tile.
+World > Map Marks > Hide Plain Tiles	entry	
+World > Map Marks > Outlines Only	entry	
+World > Map Marks > Radius (tiles)	entry	
+World > Map Marks > Opacity (%)	entry	
+World > Map Marks > Hide Signs	entry	Cyan: the zone where {A} starts a script.
+World > Map Marks > Hide Triggers	entry	Magenta: a script starts when you walk in. Pink: when you push against the zone.
+World > Map Marks > Hide Warps	entry	Lime: the zones that change the map.
+World > Map Marks > Hide Hidden Items	entry	A yellow mark on each hidden item of the map.
+World > Map Marks > Hide Script Numbers	entry	
+World > Map Marks > Hide Characters	entry	A square on each character. Orange: a trainer. Blue: another character.
+World > Map Marks > Hide Trainer Sight	entry	Orange tiles: where the trainer sees the player. The line stops at the first wall.
+World > Map Marks > Hide Player	entry	Off: a white mark on the player. If it is not on the player, change Screen Pivot.
+World > Map Marks > Legend	entry	
+World > Map Marks > Screen Pivot	entry	
+World > Field Moves	page	
+World > Field Moves > Fly	entry	
+World > Field Moves > Cut	entry	
+World > Field Moves > Rock Smash	entry	
+World > Field Moves > Strength	entry	
+World > Field Moves > Surf	entry	
+World > Field Moves > Dive	entry	
+World > Field Moves > Waterfall	entry	
+World > Field Moves > Flash	entry	
+World > Field Moves > Teleport	entry	
+World > Field Moves > Dig	entry	
+World > Field Moves > Sweet Scent	entry	
+World > Field Moves > Secret Power	entry	
+World > Berry Trees	page	
+World > Berry Trees > Tree	entry	
+World > Berry Trees > State	entry	
+World > Berry Trees > Berry ID	entry	
+World > Berry Trees > Berry	entry	
+World > Berry Trees > Count	entry	
+World > Berry Trees > Elapsed Minutes	entry	
+World > Berry Trees > Moisture Minutes	entry	
+World > Berry Trees > Use Default Berry	entry	
+World > Berry Trees > Map ID	entry	
+World > Berry Trees > Tile X	entry	
+World > Berry Trees > Tile Z	entry	
+World > Berry Trees > Height	entry	
+World > Applications	page	
+World > Applications > PC	entry	
+World > Applications > Team Place	entry	The Pokémon of the team that the entries below use.
+World > Applications > Move Reminder	entry	
+World > Applications > Move Deleter	entry	
+World > Applications > Rename Pokémon	entry	Opens the nickname screen of the Pokémon.
+World > Applications > Egg Hatching	entry	The Pokémon must be an Egg.
+World > Applications > Wonder Trade	entry	
+World > Applications > Shop	entry	
+World > Applications > Buy	entry	
+World > Applications > Sell	entry	
+World > Applications > Pokémon Catch	entry	
+World > Applications > Hall Of Fame	entry	
+World > Friend Safari	page	
+World > Friend Safari > Vivillon Pattern	entry	The pattern of the wild Scatterbug, Spewpa and Vivillon. The game keeps it in the save. The Poke Ball pattern comes from events only.
+World > Friend Safari > Add Test Friend	entry	On: the safari list has one made-up friend. Open the list again after a change.
+World > Friend Safari > Safari Type	entry	
+World > Friend Safari > Pokemon 1	entry	
+World > Friend Safari > Pokemon 2	entry	
+World > Friend Safari > Pokemon 3	entry	None: the Pokemon that the game selects.
+Battle	page	
+Battle > Settings	page	
+Battle > Settings > Rewards	page	
+Battle > Settings > Rewards > Experience	entry	
+Battle > Settings > Rewards > Catch Rate	entry	
+Battle > Settings > Rewards > Money	entry	
+Battle > Settings > Challenge	page	
+Battle > Settings > Challenge > Same Catch Rate For Every Ball	entry	
+Battle > Settings > Challenge > Team Faints Together	entry	
+Battle > Settings > Challenge > No Items	entry	
+Battle > Settings > Challenge > Dynamax	entry	A Dynamax button in the move choice: the first Pokémon of the player grows for three turns.
+Battle > Settings > Challenge > Terastallization	entry	A Tera button in the move choice, once in a battle.
+Battle > Settings > Challenge > Evolve During The Battle	entry	
+Battle > Settings > Challenge > Level Cap For Each Badge	entry	
+Battle > Settings > Challenge > Level Caps	page	
+Battle > Settings > Challenge > One Catch For Each Map	entry	
+Battle > Settings > Challenge > Fainted Pokémon Leave	entry	
+Battle > Settings > Challenge > Wild Levels Follow Party	entry	
+Battle > Settings > Challenge > Run From Trainers	entry	
+Battle > Settings > Challenge > Always Run From Wild	entry	
+Battle > Settings > Challenge > No Mega Evolution Limit	entry	
+Battle > Settings > Challenge > Several Megas In A Turn	entry	
+Battle > Settings > Display	page	
+Battle > Settings > Display > Type Helper	entry	
+Battle > Settings > Display > HP Bar Gradient	entry	
+Battle > Settings > Display > No Shader	entry	
+Battle > Settings > Display > Real Pokémon Sizes	entry	
+Battle > Settings > Animations	page	
+Battle > Settings > Animations > Short Trainer Intro	entry	
+Battle > Settings > Animations > Mega Evolution Animation	entry	
+Battle > Settings > Animations > Encounter Animation Length	entry	
+Battle > Settings > Animations > Fixed Camera	entry	
+Battle > Settings > Animations > Show Enemy POV	entry	
+Battle > Settings > Animations > No Trainer Animation	entry	
+Battle > Settings > Animations > No Poke Ball Animation	entry	
+Battle > Settings > Animations > Show Fade In	entry	
+Battle > Settings > Animations > No Shiny Animation	entry	
+Battle > Settings > Animations > Show Shiny Effect	entry	
+Battle > Settings > Trainer Models	page	
+Battle > Settings > Trainer Models > XY Trainer Models	entry	On: the trainers that have a model of Pokémon X and Y (see trainers.txt) show it in the battle. Applies at the next battle.
+Battle > Settings > Trainer Models > Player 3D Model In Battle	entry	The model of your trainer in a battle: it throws the Poke Ball. The models of X and Y need the files of gen6-studio/trainer/xy_model. Applies at the next battle.
+Battle > Settings > Trainer Models > Player Picture	page	
+Battle > Settings > Trainer Models > Player Picture > Use A Picture	entry	On: the player shows the 2D picture of a class, like a trainer with a 2D picture, and no 3D model. The introduction needs the files of gen6-studio/trainer/xy_sequence. Applies at the next battle.
+Battle > Settings > Trainer Models > Player Picture > Class	entry	
+Battle > Settings > Trainer Models > Player Picture > The names are missing: copy the folder plugin/names.	entry	
+Battle > Trainer Battle	page	
+Battle > Trainer Battle > Trainer	entry	The number of the trainer: the Trainer page of Gen6 Studio gives the number of each trainer.
+Battle > Trainer Battle > Format	entry	
+Battle > Trainer Battle > Start The Battle	entry	Closes the menu and starts the battle now. Use it in the overworld.
+Battle > Static Encounters	page	
+Battle > Static Encounters > Encounter	entry	
+Battle > Static Encounters > Start The Battle	entry	Starts the battle of this encounter now. Use it in the overworld.
+Battle > Static Encounters > Species	entry	
+Battle > Static Encounters > Form	entry	
+Battle > Static Encounters > Level	entry	
+Battle > Static Encounters > Held Item	entry	
+Battle > Static Encounters > Shiny	entry	
+Battle > Static Encounters > Gender	entry	
+Battle > Static Encounters > Ability	entry	
+Battle > Static Encounters > Kind	entry	Legendary: a special message and one battle only. Again: the Pokémon stays after the battle.
+Battle > Static Encounters > Background	entry	
+Battle > Static Encounters > Ground	entry	
+Battle > Static Encounters > Encounter Animation	entry	
+Battle > Static Encounters > The names are missing: install the pack of the backgrounds of X and Y.	entry	
+Battle > Live Battle	page	
+Battle > Live Battle > Battle ID	entry	
+Battle > Live Battle > Team	entry	
+Battle > Live Battle > Slot	entry	
+Battle > Live Battle > Selected	entry	
+Battle > Live Battle > Pokémon Data	page	
+Battle > Live Battle > Pokémon Data > There is no Pokémon in this slot.	entry	
+Battle > Live Battle > Pokémon Data > Species	entry	
+Battle > Live Battle > Pokémon Data > Form	entry	
+Battle > Live Battle > Pokémon Data > Level	entry	
+Battle > Live Battle > Pokémon Data > Gender	entry	
+Battle > Live Battle > Pokémon Data > Ability	entry	
+Battle > Live Battle > Pokémon Data > Held Item	entry	
+Battle > Live Battle > Pokémon Data > Friendship	entry	
+Battle > Live Battle > Pokémon Data > Experience	entry	
+Battle > Live Battle > Pokémon Data > Weight	entry	The weight in tenths of a kilogram: 60 is 6.0 kg.
+Battle > Live Battle > Pokémon Data > HP	entry	
+Battle > Live Battle > Pokémon Data > Max HP	entry	
+Battle > Live Battle > Pokémon Data > Attack	entry	
+Battle > Live Battle > Pokémon Data > Defense	entry	
+Battle > Live Battle > Pokémon Data > Sp. Atk	entry	
+Battle > Live Battle > Pokémon Data > Sp. Def	entry	
+Battle > Live Battle > Pokémon Data > Speed	entry	
+Battle > Live Battle > Pokémon Data > Attack Stage	entry	
+Battle > Live Battle > Pokémon Data > Defense Stage	entry	
+Battle > Live Battle > Pokémon Data > Sp. Atk Stage	entry	
+Battle > Live Battle > Pokémon Data > Sp. Def Stage	entry	
+Battle > Live Battle > Pokémon Data > Speed Stage	entry	
+Battle > Live Battle > Pokémon Data > Accuracy Stage	entry	
+Battle > Live Battle > Pokémon Data > Evasion Stage	entry	
+Battle > Live Battle > Pokémon Data > Move 1	entry	
+Battle > Live Battle > Pokémon Data > PP 1	entry	
+Battle > Live Battle > Pokémon Data > Move 2	entry	
+Battle > Live Battle > Pokémon Data > PP 2	entry	
+Battle > Live Battle > Pokémon Data > Move 3	entry	
+Battle > Live Battle > Pokémon Data > PP 3	entry	
+Battle > Live Battle > Pokémon Data > Move 4	entry	
+Battle > Live Battle > Pokémon Data > PP 4	entry	
+Battle > Live Battle > Pokémon Data > Type 1	entry	
+Battle > Live Battle > Pokémon Data > Type 2	entry	
+Battle > Live Battle > Pokémon Data > Type 3	entry	The third type comes from a move, for example Forest's Curse.
+Battle > Live Battle > Pokémon Data > EV HP	entry	
+Battle > Live Battle > Pokémon Data > EV Attack	entry	
+Battle > Live Battle > Pokémon Data > EV Defense	entry	
+Battle > Live Battle > Pokémon Data > EV Sp. Atk	entry	
+Battle > Live Battle > Pokémon Data > EV Sp. Def	entry	
+Battle > Live Battle > Pokémon Data > EV Speed	entry	
+Battle > Live Battle > Pokémon Data > EV Total	entry	
+Battle > Live Battle > Pokémon Model	page	
+Battle > Live Battle > Pokémon Model > Position X	entry	
+Battle > Live Battle > Pokémon Model > Position Y	entry	
+Battle > Live Battle > Pokémon Model > Position Z	entry	
+Battle > Live Battle > Pokémon Model > Rotation X	entry	In radians. One step is 4 degrees.
+Battle > Live Battle > Pokémon Model > Rotation Y	entry	In radians. One step is 4 degrees.
+Battle > Live Battle > Pokémon Model > Rotation Z	entry	In radians. One step is 4 degrees.
+Battle > Live Battle > Pokémon Model > Scale X	entry	
+Battle > Live Battle > Pokémon Model > Scale Y	entry	
+Battle > Live Battle > Pokémon Model > Scale Z	entry	
+Battle > Live Battle > There is no Pokémon in this slot.	entry	
+Battle > Live Battle > Camera	page	
+Battle > Live Battle > Camera > Target Pokémon Slot	entry	
+Battle > Live Battle > Camera > Free Camera	entry	
+Battle > Live Battle > Camera > State	entry	
+Battle > Live Battle > Camera > Free Pos X (Left/Right)	entry	
+Battle > Live Battle > Camera > Free Pos Y (Up/Down)	entry	
+Battle > Live Battle > Camera > Free Pos Z (Forward/Back)	entry	
+Battle > Live Battle > Camera > Free Yaw (Turn)	entry	
+Battle > Live Battle > Camera > Free Pitch (Look)	entry	
+Battle > Live Battle > Camera > Distance	entry	
+Battle > Live Battle > Camera > Height	entry	
+Battle > Live Battle > Camera > Shoulder Offset	entry	
+Battle > Live Battle > Camera > Eye Height	entry	
+Battle > Live Battle > Camera > Eye Offset	entry	
+Battle > Live Battle > Camera > Orbit Radius	entry	
+Battle > Live Battle > Camera > Orbit Height	entry	
+Battle > Live Battle > Camera > Orbit Rotation Speed	entry	
 Pokémon	page	
 Pokémon > Party	page	
 Pokémon > Party > Slot	entry	
@@ -76,6 +372,7 @@ Pokémon > Party > Battle Values > Heal Slot	entry
 Pokémon > Party > Battle Values > Set 1 HP	entry	The slot has 1 HP: to test a move that knocks out.
 Pokémon > Party > Battle Values > Faint Slot	entry	The slot has 0 HP. Hold {A}.
 Pokémon > Party > There is no Pokémon in this slot.	entry	
+Pokémon > Party > Species	entry	
 Pokémon > Party > Form	entry	
 Pokémon > Party > Level	entry	
 Pokémon > Party > Shiny	entry	
@@ -83,9 +380,15 @@ Pokémon > Party > Details	page	The nickname, the gender, the nature, the abilit
 Pokémon > Party > Details > Nickname	entry	
 Pokémon > Party > Details > Gender	entry	
 Pokémon > Party > Details > Nature	entry	
+Pokémon > Party > Details > Ability	entry	
+Pokémon > Party > Details > Held Item	entry	
 Pokémon > Party > Details > Is Egg	entry	
 Pokémon > Party > Details > Egg Steps	entry	
 Pokémon > Party > Moves	page	
+Pokémon > Party > Moves > Move 1	entry	
+Pokémon > Party > Moves > Move 2	entry	
+Pokémon > Party > Moves > Move 3	entry	
+Pokémon > Party > Moves > Move 4	entry	
 Pokémon > Party > Moves > PP 1	entry	
 Pokémon > Party > Moves > PP 2	entry	
 Pokémon > Party > Moves > PP 3	entry	
@@ -129,6 +432,7 @@ Pokémon > PC > Whole Box > All Shiny	entry	All the Pokémon of this box become 
 Pokémon > PC > Whole Box > All IVs To 31	entry	The six IVs of all the box. Hold {A}.
 Pokémon > PC > Whole Box > Clear All EVs	entry	The six EVs of all the box go to 0. Hold {A}.
 Pokémon > PC > There is no Pokémon in this slot.	entry	
+Pokémon > PC > Species	entry	
 Pokémon > PC > Form	entry	
 Pokémon > PC > Level	entry	
 Pokémon > PC > Shiny	entry	
@@ -136,9 +440,15 @@ Pokémon > PC > Details	page	The nickname, the gender, the nature, the ability, 
 Pokémon > PC > Details > Nickname	entry	
 Pokémon > PC > Details > Gender	entry	
 Pokémon > PC > Details > Nature	entry	
+Pokémon > PC > Details > Ability	entry	
+Pokémon > PC > Details > Held Item	entry	
 Pokémon > PC > Details > Is Egg	entry	
 Pokémon > PC > Details > Egg Steps	entry	
 Pokémon > PC > Moves	page	
+Pokémon > PC > Moves > Move 1	entry	
+Pokémon > PC > Moves > Move 2	entry	
+Pokémon > PC > Moves > Move 3	entry	
+Pokémon > PC > Moves > Move 4	entry	
 Pokémon > PC > Moves > PP 1	entry	
 Pokémon > PC > Moves > PP 2	entry	
 Pokémon > PC > Moves > PP 3	entry	
@@ -176,6 +486,7 @@ Pokémon > PC > Paste Pokémon	entry
 Pokémon > Battle Box	page	
 Pokémon > Battle Box > Slot	entry	
 Pokémon > Battle Box > There is no Pokémon in this slot.	entry	
+Pokémon > Battle Box > Species	entry	
 Pokémon > Battle Box > Form	entry	
 Pokémon > Battle Box > Level	entry	
 Pokémon > Battle Box > Shiny	entry	
@@ -183,9 +494,15 @@ Pokémon > Battle Box > Details	page	The nickname, the gender, the nature, the a
 Pokémon > Battle Box > Details > Nickname	entry	
 Pokémon > Battle Box > Details > Gender	entry	
 Pokémon > Battle Box > Details > Nature	entry	
+Pokémon > Battle Box > Details > Ability	entry	
+Pokémon > Battle Box > Details > Held Item	entry	
 Pokémon > Battle Box > Details > Is Egg	entry	
 Pokémon > Battle Box > Details > Egg Steps	entry	
 Pokémon > Battle Box > Moves	page	
+Pokémon > Battle Box > Moves > Move 1	entry	
+Pokémon > Battle Box > Moves > Move 2	entry	
+Pokémon > Battle Box > Moves > Move 3	entry	
+Pokémon > Battle Box > Moves > Move 4	entry	
 Pokémon > Battle Box > Moves > PP 1	entry	
 Pokémon > Battle Box > Moves > PP 2	entry	
 Pokémon > Battle Box > Moves > PP 3	entry	
@@ -225,6 +542,7 @@ Pokémon > Day Care > Day Care	entry
 Pokémon > Day Care > Pokémon	entry	
 Pokémon > Day Care > Egg Is Ready	entry	
 Pokémon > Day Care > There is no Pokémon in this slot.	entry	
+Pokémon > Day Care > Species	entry	
 Pokémon > Day Care > Form	entry	
 Pokémon > Day Care > Level	entry	
 Pokémon > Day Care > Shiny	entry	
@@ -232,9 +550,15 @@ Pokémon > Day Care > Details	page	The nickname, the gender, the nature, the abi
 Pokémon > Day Care > Details > Nickname	entry	
 Pokémon > Day Care > Details > Gender	entry	
 Pokémon > Day Care > Details > Nature	entry	
+Pokémon > Day Care > Details > Ability	entry	
+Pokémon > Day Care > Details > Held Item	entry	
 Pokémon > Day Care > Details > Is Egg	entry	
 Pokémon > Day Care > Details > Egg Steps	entry	
 Pokémon > Day Care > Moves	page	
+Pokémon > Day Care > Moves > Move 1	entry	
+Pokémon > Day Care > Moves > Move 2	entry	
+Pokémon > Day Care > Moves > Move 3	entry	
+Pokémon > Day Care > Moves > Move 4	entry	
 Pokémon > Day Care > Moves > PP 1	entry	
 Pokémon > Day Care > Moves > PP 2	entry	
 Pokémon > Day Care > Moves > PP 3	entry	
@@ -269,6 +593,15 @@ Pokémon > Day Care > Copy And Paste > Copy Pokémon	entry	Keeps a copy of this 
 Pokémon > Day Care > Copy And Paste > Paste Pokémon	entry	
 Pokémon > Day Care > Copy Pokémon	entry	Keeps a copy of this Pokémon. Then paste it in an other slot: team, PC box, Battle Box...
 Pokémon > Day Care > Paste Pokémon	entry	
+Pokémon > Rules	page	The shiny chance, the EV limit, the Summary editor and the Eggs.
+Pokémon > Rules > No EV Limit	entry	
+Pokémon > Rules > Summary Editor	entry	On: the summary screen of the party has the Pokémon editor ({Y} starts it). Off: the summary screen is the one of the game.
+Pokémon > Rules > Summary Editor Changes All	entry	Off: the summary editor changes only the nature, the ability, the form, the IVs, the EVs and the contest values. On: it changes all the values.
+Pokémon > Rules > Instant Egg Hatch	entry	
+Pokémon > Rules > More PC Boxes	entry	248 boxes. The new ones are on the SD card.
+Pokémon > Rules > L And R Show The Next Pokémon	entry	
+Pokémon > Rules > Change Shiny Chance	entry	Off: the chance of the game (1 out of 4096).
+Pokémon > Rules > Shiny Chance (%)	entry	100 is always shiny. 0.002 is 2 out of 100000.
 Pokémon > Whole Party	page	The count, the heal, the HP and the changes of all the team.
 Pokémon > Whole Party > Pokémon Count	entry	The number of Pokémon in the team. Change it with care.
 Pokémon > Whole Party > Heal The Team	entry	
@@ -279,6 +612,7 @@ Pokémon > Whole Party > Clear All EVs	entry	The six EVs of all the team go to 0
 Pokémon > Whole Party > Refresh Team	entry	Calculates the level, the stats and the maximum HP again from the saved data.
 Pokémon > Whole Party > Cure All Status Conditions	entry	
 Pokémon > Whole Party > Set All To 1 HP	entry	All the Pokémon have 1 HP at most. Hold {A}.
+Pokémon > Remind All Moves	entry	The Move Reminder also gives the moves above the level of the Pokémon, until the game restarts.
 Pokémon > Boxes Metadata	page	
 Pokémon > Boxes Metadata > Box	entry	
 Pokémon > Boxes Metadata > Name	entry	
@@ -296,17 +630,24 @@ Pokémon > Hall of Fame > Year	entry
 Pokémon > Hall of Fame > Month	entry	
 Pokémon > Hall of Fame > Day	entry	
 Pokémon > Hall of Fame > There is no Pokémon in this slot.	entry	
+Pokémon > Hall of Fame > Species	entry	
 Pokémon > Hall of Fame > Form	entry	
 Pokémon > Hall of Fame > Gender	entry	
 Pokémon > Hall of Fame > Level	entry	
 Pokémon > Hall of Fame > Shiny	entry	
 Pokémon > Hall of Fame > Has Nickname	entry	
 Pokémon > Hall of Fame > Nickname	entry	
+Pokémon > Hall of Fame > Held Item	entry	
 Pokémon > Hall of Fame > Name	entry	
 Pokémon > Hall of Fame > ID 0	entry	
 Pokémon > Hall of Fame > ID 1	entry	
+Pokémon > Hall of Fame > Move 1	entry	
+Pokémon > Hall of Fame > Move 2	entry	
+Pokémon > Hall of Fame > Move 3	entry	
+Pokémon > Hall of Fame > Move 4	entry	
 Pokémon > Fusion	page	The Pokémon inside a fused Kyurem (Reshiram or Zekrom).
 Pokémon > Fusion > There is no Pokémon in this slot.	entry	
+Pokémon > Fusion > Species	entry	
 Pokémon > Fusion > Form	entry	
 Pokémon > Fusion > Level	entry	
 Pokémon > Fusion > Shiny	entry	
@@ -314,9 +655,15 @@ Pokémon > Fusion > Details	page	The nickname, the gender, the nature, the abili
 Pokémon > Fusion > Details > Nickname	entry	
 Pokémon > Fusion > Details > Gender	entry	
 Pokémon > Fusion > Details > Nature	entry	
+Pokémon > Fusion > Details > Ability	entry	
+Pokémon > Fusion > Details > Held Item	entry	
 Pokémon > Fusion > Details > Is Egg	entry	
 Pokémon > Fusion > Details > Egg Steps	entry	
 Pokémon > Fusion > Moves	page	
+Pokémon > Fusion > Moves > Move 1	entry	
+Pokémon > Fusion > Moves > Move 2	entry	
+Pokémon > Fusion > Moves > Move 3	entry	
+Pokémon > Fusion > Moves > Move 4	entry	
 Pokémon > Fusion > Moves > PP 1	entry	
 Pokémon > Fusion > Moves > PP 2	entry	
 Pokémon > Fusion > Moves > PP 3	entry	
@@ -351,287 +698,60 @@ Pokémon > Fusion > Copy And Paste > Copy Pokémon	entry	Keeps a copy of this Po
 Pokémon > Fusion > Copy And Paste > Paste Pokémon	entry	
 Pokémon > Fusion > Copy Pokémon	entry	Keeps a copy of this Pokémon. Then paste it in an other slot: team, PC box, Battle Box...
 Pokémon > Fusion > Paste Pokémon	entry	
-Sound	page	
-Sound > Lock Music	entry	On: the music that plays now stays. It does not change in a battle, when the zone changes, or in the other places where the game changes its music. The music of this page still plays.
-Sound > Music Volume	entry	
-Sound > Sound Effects Volume	entry	
-Sound > Pokémon Cries Volume	entry	
-Sound > Play Cry	entry	
-Sound > Sound Effect	entry	
-Sound > Play Sound Effect	entry	
-Sound > Background Music	entry	
-Sound > Play Music	entry	
-Sound > SD Music	entry	The files of sdmc:/gen6-studio/music/list.txt.
-Sound > Play SD Music	entry	
-Overworld	page	
-Overworld > Location	page	
-Overworld > Location > Fly Spot	entry	
-Overworld > Location > Go To Fly Spot	entry	Goes to the place where Fly lands in the town.
-Overworld > Location > Route	entry	
-Overworld > Location > Go To Route	entry	Goes to the start place of the route. If the map has no such place, use Map, Tile X and Tile Z below.
-Overworld > Location > Map	entry	
-Overworld > Location > Tile X	entry	
-Overworld > Location > Tile Z	entry	
-Overworld > Location > Height	entry	
-Overworld > Location > Use My Place	entry	
-Overworld > Location > Teleport	entry	Goes to the map and to the tile above.
-Overworld > Location > Reload Map	entry	
-Overworld > Location > Map ID	entry	
-Overworld > Location > World X	entry	
-Overworld > Location > World Z	entry	
-Overworld > Location > World Height	entry	The position of the player in world units. A block has 720 x 720 units.
-Overworld > Weather	page	
-Overworld > Weather > Weather	entry	
-Overworld > Weather > Current Weather	entry	
-Overworld > Weather > Keep Weather Indoors	entry	
-Overworld > Weather > Ignore Zone Weather	entry	
-Overworld > Weather > Changing Weather	entry	
-Overworld > Time of Day	page	
-Overworld > Time of Day > Override Time	entry	
-Overworld > Time of Day > Hour	entry	
-Overworld > Time of Day > Minute	entry	
-Overworld > Time of Day > Morning (7:00)	entry	
-Overworld > Time of Day > Day (12:00)	entry	
-Overworld > Time of Day > Evening (18:00)	entry	
-Overworld > Time of Day > Night (22:00)	entry	
-Overworld > Time of Day > Midnight (0:00)	entry	
-Overworld > Camera	page	
-Overworld > Camera > Free Camera	entry	
-Overworld > Camera > State	entry	
-Overworld > Camera > Free Pos X (Left/Right)	entry	
-Overworld > Camera > Free Pos Y (Up/Down)	entry	
-Overworld > Camera > Free Pos Z (Forward/Back)	entry	
-Overworld > Camera > Free Yaw (Turn)	entry	
-Overworld > Camera > Free Pitch (Look)	entry	
-Overworld > Camera > Distance	entry	
-Overworld > Camera > Height	entry	
-Overworld > Camera > Shoulder Offset	entry	
-Overworld > Camera > Eye Height	entry	
-Overworld > Camera > Eye Offset	entry	
-Overworld > Camera > Orbit Radius	entry	
-Overworld > Camera > Orbit Height	entry	
-Overworld > Camera > Orbit Rotation Speed	entry	
-Overworld > Field Moves	page	
-Overworld > Field Moves > Fly	entry	
-Overworld > Field Moves > Cut	entry	
-Overworld > Field Moves > Rock Smash	entry	
-Overworld > Field Moves > Strength	entry	
-Overworld > Field Moves > Surf	entry	
-Overworld > Field Moves > Dive	entry	
-Overworld > Field Moves > Waterfall	entry	
-Overworld > Field Moves > Flash	entry	
-Overworld > Field Moves > Teleport	entry	
-Overworld > Field Moves > Dig	entry	
-Overworld > Field Moves > Sweet Scent	entry	
-Overworld > Field Moves > Secret Power	entry	
-Overworld > Encounters	page	
-Overworld > Encounters > Contact Encounters	entry	
-Overworld > Encounters > Walk Count	entry	
-Overworld > Encounters > Encounter Rate	entry	
-Overworld > Encounters > Fishing Chain	entry	
-Overworld > Berry Trees	page	
-Overworld > Berry Trees > Tree	entry	
-Overworld > Berry Trees > State	entry	
-Overworld > Berry Trees > Berry ID	entry	
-Overworld > Berry Trees > Count	entry	
-Overworld > Berry Trees > Elapsed Minutes	entry	
-Overworld > Berry Trees > Moisture Minutes	entry	
-Overworld > Berry Trees > Use Default Berry	entry	
-Overworld > Berry Trees > Map ID	entry	
-Overworld > Berry Trees > Tile X	entry	
-Overworld > Berry Trees > Tile Z	entry	
-Overworld > Berry Trees > Height	entry	
-Overworld > Applications	page	
-Overworld > Applications > PC	entry	
-Overworld > Applications > Team Place	entry	The Pokémon of the team that the entries below use.
-Overworld > Applications > Move Reminder	entry	
-Overworld > Applications > Move Deleter	entry	
-Overworld > Applications > Rename Pokémon	entry	Opens the nickname screen of the Pokémon.
-Overworld > Applications > Egg Hatching	entry	The Pokémon must be an Egg.
-Overworld > Applications > Wonder Trade	entry	
-Overworld > Applications > Shop	entry	
-Overworld > Applications > Buy	entry	
-Overworld > Applications > Sell	entry	
-Overworld > Applications > Pokémon Catch	entry	
-Overworld > Applications > Hall Of Fame	entry	
-Battle	page	
-Battle > Settings	page	
-Battle > Settings > Rewards	page	
-Battle > Settings > Rewards > Experience	entry	
-Battle > Settings > Rewards > Catch Rate	entry	
-Battle > Settings > Rewards > Money	entry	
-Battle > Settings > Challenge	page	
-Battle > Settings > Challenge > Same Catch Rate For Every Ball	entry	
-Battle > Settings > Challenge > Team Faints Together	entry	
-Battle > Settings > Display	page	
-Battle > Settings > Display > Type Helper	entry	
-Battle > Settings > Display > HP Bar Gradient	entry	
-Battle > Settings > Display > No Shader	entry	
-Battle > Settings > Display > Real Pokémon Sizes	entry	
-Battle > Settings > Animations	page	
-Battle > Settings > Animations > Short Trainer Intro	entry	
-Battle > Settings > Animations > Mega Evolution Animation	entry	
-Battle > Settings > Animations > Encounter Animation Length	entry	
-Battle > Settings > Animations > Fixed Camera	entry	
-Battle > Settings > Animations > Show Enemy POV	entry	
-Battle > Settings > Animations > No Trainer Animation	entry	
-Battle > Settings > Animations > No Poke Ball Animation	entry	
-Battle > Settings > Animations > Show Fade In	entry	
-Battle > Settings > Animations > No Shiny Animation	entry	
-Battle > Settings > Animations > Show Shiny Effect	entry	
-Battle > Settings > Trainer Models	page	
-Battle > Settings > Trainer Models > XY Trainer Models	entry	On: the trainers that have a model of Pokémon X and Y (see trainers.txt) show it in the battle. Applies at the next battle.
-Battle > Settings > Trainer Models > Player 3D Model In Battle	entry	The model of your trainer in a battle: it throws the Poke Ball. The models of X and Y need the files of gen6-studio/trainer/xy_model. Applies at the next battle.
-Battle > Settings > Trainer Models > Player Picture	page	
-Battle > Settings > Trainer Models > Player Picture > Use A Picture	entry	On: the player shows the 2D picture of a class, like a trainer with a 2D picture, and no 3D model. The introduction needs the files of gen6-studio/trainer/xy_sequence. Applies at the next battle.
-Battle > Settings > Trainer Models > Player Picture > Class	entry	
-Battle > Settings > Trainer Models > Player Picture > The names are missing: copy the folder gen6-studio/plugin/names.	entry	
-Battle > Settings > Game Rules	page	
-Battle > Settings > Game Rules > Dynamax	entry	A Dynamax button in the move choice: the first Pokémon of the player grows for three turns.
-Battle > Settings > Game Rules > No Items	entry	
-Battle > Settings > Game Rules > Run From Trainers	entry	
-Battle > Settings > Game Rules > Always Run From Wild	entry	
-Battle > Settings > Game Rules > Level Cap For Each Badge	entry	
-Battle > Settings > Game Rules > One Catch For Each Map	entry	
-Battle > Settings > Game Rules > Fainted Pokémon Leave	entry	
-Battle > Settings > Game Rules > Wild Levels Follow Party	entry	
-Battle > Settings > Game Rules > No Mega Evolution Limit	entry	
-Battle > Settings > Game Rules > Several Megas In A Turn	entry	
-Battle > Trainer Battle	page	
-Battle > Trainer Battle > Trainer	entry	The number of the trainer: the Trainer page of Gen6 Studio gives the number of each trainer.
-Battle > Trainer Battle > Format	entry	
-Battle > Trainer Battle > Start The Battle	entry	Closes the menu and starts the battle now. Use it in the overworld.
-Battle > Static Encounters	page	
-Battle > Static Encounters > Encounter	entry	
-Battle > Static Encounters > Start The Battle	entry	Starts the battle of this encounter now. Use it in the overworld.
-Battle > Static Encounters > Form	entry	
-Battle > Static Encounters > Level	entry	
-Battle > Static Encounters > Shiny	entry	
-Battle > Static Encounters > Gender	entry	
-Battle > Static Encounters > Ability	entry	
-Battle > Static Encounters > Kind	entry	Legendary: a special message and one battle only. Again: the Pokémon stays after the battle.
-Battle > Static Encounters > Background	entry	
-Battle > Static Encounters > Ground	entry	
-Battle > Static Encounters > Encounter Animation	entry	
-Battle > Static Encounters > The names are missing: install the pack of the backgrounds of X and Y.	entry	
-Battle > Live Battle	page	
-Battle > Live Battle > Battle ID	entry	
-Battle > Live Battle > Team	entry	
-Battle > Live Battle > Slot	entry	
-Battle > Live Battle > Pokémon Data	page	
-Battle > Live Battle > Pokémon Data > There is no Pokémon in this slot.	entry	
-Battle > Live Battle > Pokémon Data > Form	entry	
-Battle > Live Battle > Pokémon Data > Level	entry	
-Battle > Live Battle > Pokémon Data > Gender	entry	
-Battle > Live Battle > Pokémon Data > Friendship	entry	
-Battle > Live Battle > Pokémon Data > Experience	entry	
-Battle > Live Battle > Pokémon Data > Weight	entry	The weight in tenths of a kilogram: 60 is 6.0 kg.
-Battle > Live Battle > Pokémon Data > HP	entry	
-Battle > Live Battle > Pokémon Data > Max HP	entry	
-Battle > Live Battle > Pokémon Data > Attack	entry	
-Battle > Live Battle > Pokémon Data > Defense	entry	
-Battle > Live Battle > Pokémon Data > Sp. Atk	entry	
-Battle > Live Battle > Pokémon Data > Sp. Def	entry	
-Battle > Live Battle > Pokémon Data > Speed	entry	
-Battle > Live Battle > Pokémon Data > Attack Stage	entry	
-Battle > Live Battle > Pokémon Data > Defense Stage	entry	
-Battle > Live Battle > Pokémon Data > Sp. Atk Stage	entry	
-Battle > Live Battle > Pokémon Data > Sp. Def Stage	entry	
-Battle > Live Battle > Pokémon Data > Speed Stage	entry	
-Battle > Live Battle > Pokémon Data > Accuracy Stage	entry	
-Battle > Live Battle > Pokémon Data > Evasion Stage	entry	
-Battle > Live Battle > Pokémon Data > PP 1	entry	
-Battle > Live Battle > Pokémon Data > PP 2	entry	
-Battle > Live Battle > Pokémon Data > PP 3	entry	
-Battle > Live Battle > Pokémon Data > PP 4	entry	
-Battle > Live Battle > Pokémon Data > Type 1	entry	
-Battle > Live Battle > Pokémon Data > Type 2	entry	
-Battle > Live Battle > Pokémon Data > Type 3	entry	The third type comes from a move, for example Forest's Curse.
-Battle > Live Battle > Pokémon Data > EV HP	entry	
-Battle > Live Battle > Pokémon Data > EV Attack	entry	
-Battle > Live Battle > Pokémon Data > EV Defense	entry	
-Battle > Live Battle > Pokémon Data > EV Sp. Atk	entry	
-Battle > Live Battle > Pokémon Data > EV Sp. Def	entry	
-Battle > Live Battle > Pokémon Data > EV Speed	entry	
-Battle > Live Battle > Pokémon Data > EV Total	entry	
-Battle > Live Battle > Pokémon Model	page	
-Battle > Live Battle > Pokémon Model > Position X	entry	
-Battle > Live Battle > Pokémon Model > Position Y	entry	
-Battle > Live Battle > Pokémon Model > Position Z	entry	
-Battle > Live Battle > Pokémon Model > Rotation X	entry	In radians. One step is 4 degrees.
-Battle > Live Battle > Pokémon Model > Rotation Y	entry	In radians. One step is 4 degrees.
-Battle > Live Battle > Pokémon Model > Rotation Z	entry	In radians. One step is 4 degrees.
-Battle > Live Battle > Pokémon Model > Scale X	entry	
-Battle > Live Battle > Pokémon Model > Scale Y	entry	
-Battle > Live Battle > Pokémon Model > Scale Z	entry	
-Battle > Live Battle > There is no Pokémon in this slot.	entry	
-Battle > Live Battle > Camera	page	
-Battle > Live Battle > Camera > Target Pokémon Slot	entry	
-Battle > Live Battle > Camera > Free Camera	entry	
-Battle > Live Battle > Camera > State	entry	
-Battle > Live Battle > Camera > Free Pos X (Left/Right)	entry	
-Battle > Live Battle > Camera > Free Pos Y (Up/Down)	entry	
-Battle > Live Battle > Camera > Free Pos Z (Forward/Back)	entry	
-Battle > Live Battle > Camera > Free Yaw (Turn)	entry	
-Battle > Live Battle > Camera > Free Pitch (Look)	entry	
-Battle > Live Battle > Camera > Distance	entry	
-Battle > Live Battle > Camera > Height	entry	
-Battle > Live Battle > Camera > Shoulder Offset	entry	
-Battle > Live Battle > Camera > Eye Height	entry	
-Battle > Live Battle > Camera > Eye Offset	entry	
-Battle > Live Battle > Camera > Orbit Radius	entry	
-Battle > Live Battle > Camera > Orbit Height	entry	
-Battle > Live Battle > Camera > Orbit Rotation Speed	entry	
-Graphics	page	
-Graphics > Filters	page	
-Graphics > Filters > Pokémon	entry	In battle and in the menus.
-Graphics > Filters > Trainers	entry	In battle. The filters with a shine or edges only change the colors here.
-Graphics > Filters > Environment	entry	In battle: the ground, the sky and the platforms. The filters with a shine or edges only change the colors here.
-Graphics > Filters > Map	entry	In the overworld: the map and the buildings. The filters with a shine or edges only change the colors here.
-Graphics > Filters > Characters	entry	In the overworld: the player and the characters. The filters with a shine or edges only change the colors here.
-Graphics > Outlines	page	
-Graphics > Outlines > No Outlines	entry	
-Graphics > Outlines > Outline Scale	entry	The width of the outlines in battle. 0: the width of the game. The overworld keeps its width.
-Graphics > Outlines > Use Outline Color	entry	
-Graphics > Outlines > Outline Color	page	
-Graphics > Outlines > Outline Color > Red	entry	
-Graphics > Outlines > Outline Color > Green	entry	
-Graphics > Outlines > Outline Color > Blue	entry	
-Graphics > Outlines > Outline Color > Alpha	entry	
-Graphics > Ambient Light	page	
-Graphics > Ambient Light > Use Ambient Light	entry	
-Graphics > Ambient Light > Ambient Light Color	page	
-Graphics > Ambient Light > Ambient Light Color > Red	entry	
-Graphics > Ambient Light > Ambient Light Color > Green	entry	
-Graphics > Ambient Light > Ambient Light Color > Blue	entry	
-Graphics > Ambient Light > Ambient Light Color > Alpha	entry	
-Graphics > Diffuse Light	page	
-Graphics > Diffuse Light > Use Diffuse Light	entry	
-Graphics > Diffuse Light > Diffuse Light Color	page	
-Graphics > Diffuse Light > Diffuse Light Color > Red	entry	
-Graphics > Diffuse Light > Diffuse Light Color > Green	entry	
-Graphics > Diffuse Light > Diffuse Light Color > Blue	entry	
-Graphics > Diffuse Light > Diffuse Light Color > Alpha	entry	
-Graphics > Screenshot	page	
-Graphics > Screenshot > Hide The Game Menus	entry	
-Graphics > Screenshot > Hide The Overlays	entry	
-Graphics > Screenshot > Freeze The Game	entry	
-Graphics > Screenshot > Start The Screenshot Mode	entry	Closes the menu. Use the free camera or walk mode (L + R) as usual. The menu button stops the mode and opens the menu again.
-Graphics > Screenshot > Start With The Free Camera	entry	The same, and the free camera starts at once. The Start button leaves the camera, and the mode goes on.
+Look	page	
+Look > Filters	page	
+Look > Filters > Pokémon	entry	In battle and in the menus.
+Look > Filters > Trainers	entry	In battle. The filters with a shine or edges only change the colors here.
+Look > Filters > Environment	entry	In battle: the ground, the sky and the platforms. The filters with a shine or edges only change the colors here.
+Look > Filters > Map	entry	In the overworld: the map and the buildings. The filters with a shine or edges only change the colors here.
+Look > Filters > Characters	entry	In the overworld: the player and the characters. The filters with a shine or edges only change the colors here.
+Look > Outlines	page	
+Look > Outlines > Outline Width	entry	1: the width of the game. 0: no outline.
+Look > Outlines > Outline Color	entry	Black: the color of the game.
+Look > Ambient Light	page	
+Look > Ambient Light > Freeze Ambient Light	entry	Keeps the color below. Off: the color of the game.
+Look > Ambient Light > Ambient Light Color	entry	
+Look > Diffuse Light	page	
+Look > Diffuse Light > Freeze Diffuse Light	entry	Keeps the color below. Off: the color of the game.
+Look > Diffuse Light > Diffuse Light Color	entry	
+Look > Screenshot	page	
+Look > Screenshot > Hide The Game Menus	entry	
+Look > Screenshot > Hide The Overlays	entry	
+Look > Screenshot > Freeze The Game	entry	
+Look > Screenshot > Start The Screenshot Mode	entry	Closes the menu. Use the free camera or walk mode (L + R) as usual. The menu button stops the mode and opens the menu again.
+Look > Screenshot > Start With The Free Camera	entry	The same, and the free camera starts at once. The Start button leaves the camera, and the mode goes on.
+Look > Sound	page	
+Look > Sound > Lock Music	entry	On: the music that plays now stays. It does not change in a battle, when the zone changes, or in the other places where the game changes its music. The music of this page still plays.
+Look > Sound > Music Volume	entry	
+Look > Sound > Sound Effects Volume	entry	
+Look > Sound > No Music From The SD Card	entry	
+Look > Sound > Pokémon Cries Volume	entry	
+Look > Sound > Pokémon Cry	entry	
+Look > Sound > Play Cry	entry	
+Look > Sound > Sound Effect	entry	
+Look > Sound > Play Sound Effect	entry	
+Look > Sound > Background Music	entry	
+Look > Sound > Play Music	entry	
+Look > Sound > SD Music	entry	The files of sdmc:/gen6-studio/music/list.txt.
+Look > Sound > Play SD Music	entry	
 Save Data	page	
 Save Data > Bag	page	
 Save Data > Bag > Bag Items	page	
 Save Data > Bag > Bag Items > Pocket	entry	
 Save Data > Bag > Bag Items > Slot	entry	
+Save Data > Bag > Bag Items > Item	entry	
 Save Data > Bag > Bag Items > Quantity	entry	
 Save Data > Bag > Pocket Order	page	
 Save Data > Bag > Pocket Order > Position	entry	
 Save Data > Bag > Pocket Order > Pocket	entry	
 Save Data > Bag > Registered Items	page	
 Save Data > Bag > Registered Items > Shortcut	entry	
+Save Data > Bag > Registered Items > Registered Item	entry	
 Save Data > Bag > Last Used Items	page	
 Save Data > Bag > Last Used Items > History	entry	
+Save Data > Bag > Last Used Items > Last Item Used	entry	
 Save Data > Bag > Repel	page	
+Save Data > Bag > Repel > Repel	entry	
 Save Data > Bag > Repel > Steps Left	entry	
 Save Data > Trainer	page	
 Save Data > Trainer > Trainer Card	page	
@@ -674,6 +794,7 @@ Save Data > Trainer > Overworld Menu > Visible	entry
 Save Data > Trainer > Overworld Menu > Position	entry	
 Save Data > Progress	page	
 Save Data > Progress > Pokedex	page	
+Save Data > Progress > Pokedex > Species	entry	
 Save Data > Progress > Pokedex > Caught	entry	
 Save Data > Progress > Pokedex > Times Encountered	entry	
 Save Data > Progress > Pokedex > Male	entry	
@@ -828,7 +949,6 @@ Save Data > PSS > PSS Acquaintances > Internet Disabled	entry
 Save Data > PSS > PSS Acquaintances > Friend Registration Closed	entry	
 Save Data > PSS > PSS Acquaintances > StreetPass Disabled	entry	
 Save Data > Slots	page	
-Save Data > Box Banks	page	
 Plugin	page	
 Plugin > Menu Settings	page	
 Plugin > Menu Settings > Look	page	
@@ -871,5 +991,5 @@ Plugin > Log > Read Again	entry
 Plugin > Log > The log is empty.	entry	
 Plugin > Utils	page	
 Plugin > Utils > Search	entry	
-Plugin > Utils > Reset Everything	entry	Removes every file of Gen6 Studio on the SD card, takes every feature back to the game, and takes the menu settings, the shortcuts and the editors back to their first state. The logs stay. The save slots go too.
-# unlisted: Accuracy|Alpha|Alpha Test|Ambient Color|Anchor Map|Animation|Apply Grafts (Reload Map)|Apply Model|Attack|Attack EV Change|Attacking Type|Base Friendship|Base PP|Battle Function|Birth Day|Birth Month|Blocks Trainers|Blue|Bones|Bottom Color|Bottom Left Color|Bottom Right Color|Bottom Video|Boxes Metadata|Burrowed Entry|Cameras Refused|Can Learn It|Catch Rate|Category|Chance (%)|Chance 1 (%)|Chance 2 (%)|Chance 3 (%)|Change Shiny Chance|Changed|Character|Character ID|Character Logging|Clear Models|Clear Tile Edits|Console Region|Copy Pokémon|Critical Hit Stage|Culling|Cure All Status Conditions|Damage Category|Decoration|Decoration Spots|Decorations|Defending Type|Defense|Defense EV Change|Diagnostics|Diffuse Color|Distance|Drain (%)|Duration|EV Yield Attack|EV Yield Defense|EV Yield HP|EV Yield Sp. Atk|EV Yield Sp. Def|EV Yield Speed|Enabled|Exp. Yield|Eye Height|Eye Offset|Fill In Perspective|Flags|Flinch Chance (%)|Fling Effect|Fling Power|Footprints|Form|Form Count|FormId|Frames With A Camera|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Friendship Change (High)|Friendship Change (Low)|Friendship Change (Medium)|Fusion|Game Time|Game Version|Gender|Gender Ratio|Graft Logging|Grafted Map|Green|HP|HP EV Change|HP Restored|Hall of Fame|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokémon In Party|Has Promotion Video|Has Shout-Out Message|Hatch Time|Height|Hidden By Flag|Hidden Item|Hidden Items|Hide All Parts|Hide Characters|Hide Hidden Items|Hide Signs|Hide Trainer Sight|Hide Triggers|Hide Walls, Water, Wild Pokémon|Hide Warps|Hitbox Depth|Hitbox Width|Hold Effect|Hold Effect Power|Icon (OR / AS)|Icon (X / Y)|Ignore Tile Edits|Initially Placed|Interaction|Internet Disabled|Is Applied|Is Mirage Spot|Is Visible|Item|Item Type|Kind|Lands On Map|Layout ID|Leaving Map|Legend|Live Movement Code|Load|Load The Map Again|Local Friend Code|Log|Map ID|Marks Of The Last Frame|Max Hit Count|Max Turns|Meets Trade Conditions|Min Hit Count|Min Turns|Model|More Bones|More Brothers|More Children|Move|Move Parameter 1|Move Parameter 2|Move Parameter 3|Move U|Move V|Movement Code|Multiplier|Name|Natural Gift Power|New Game|No 2D layout on the screen.|No 3D model yet.|No Delay|No Grafts|No Placement Found|No Shadow|No texture to paint on this material.|Offset X (blocks)|Offset Z (blocks)|On-Screen Info|Opacity (%)|Open The Table|Orbit Height|Orbit Radius|Orbit Rotation Speed|Outline|Overworld Function|PP Restored|Paste Pokémon|Photo Sharing Disabled|Place In Front Of Player|Plain Tiles|Play Animation|Player|Player Gender|Pluck Effect|Pokémon Cry Volume|Position X|Position Y|Position Z|Power|Price|Principal ID|Priority|Prop|Props|Radius (tiles)|Random Hidden Item|Random Hidden Items|Recoil (%)|Red|Reflection|Refresh Team|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Remove All|Remove The Changes Of This Model|Remove The Changes Of This Screen|Reset This Bone|Reset This Item|Reset This Pane|Respawn Rate|Rotate|Rotate X|Rotate Y|Rotate Z|Rotation X|Rotation Y|Rotation Z|Save|Save All The Changes|Save Tile Edits|Save To The SD Card|Saved Changes|Scale|Scale U|Scale V|Scale X|Scale Y|Scale Z|Scene Draws Seen|Screen Pivot|Script|Script Numbers|Select The Player|Set All To 1 HP|Shadow|Shift (blocks)|Shiny|Shiny Chance (%)|Shoulder Offset|Shout-out Message|Show All Parts|Side|Sight Depth|Sight Width|Skip Intro|Skip Title Screen|Skip To Frame|Sort Number|Sound Effect|Sp. Atk|Sp. Atk EV Change|Sp. Def|Sp. Def EV Change|Spawn 1st Pokémon|Spawn Model|Spawn Pokémon|Species|Speed|Speed EV Change|Stages 1|Stages 2|Stages 3|Start Facing|Start Height (-32768: default)|Start Tile X|Start Tile X (-1: default)|Start Tile Z|Start Tile Z (-1: default)|Start Zone|Stat 1|Stat 2|Stat 3|State|Status Condition|StreetPass Disabled|Strips Of The Last Frame|TM / HM|TMs & HMs|Target|Text|The 2D layouts need the data of Alpha Sapphire.|The skeleton editor needs the data of Alpha Sapphire.|There is no character on this map.|There is no prop on this map.|This is the root of the layout.|This model has no bones.|This model is not on the screen any more.|This pane is not on the screen any more.|Through Side|Tile Editor|Tile X|Tile Z|Top Cameras Found|Top Color|Top Left Color|Top Right Color|Top Video|Translate X|Translate Y|Translate Z|Type|Type 1|Type 2|UID|Uniform Scale|Use|Use On A Pokémon|Use Outfit|Utils|Visible|Weight|Width|World Layout|World Overlay
+Plugin > Utils > Reset Everything	entry	Removes every file of Gen6 Studio on the SD card, takes every feature back to the game, and takes the menu settings and the shortcuts back to their first state. The logs stay. The save slots go too.
+# unlisted: Alpha|Apply Model|Birth Day|Birth Month|Blue|Boxes Metadata|Change Shiny Chance|Console Region|Copy Pokémon|Cure All Status Conditions|Diagnostics|Distance|Encounter Rate|Eye Height|Eye Offset|Fishing Chain|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Fusion|Game Time|Game Version|Gender|Green|Hall of Fame|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokémon In Party|Has Promotion Video|Has Shout-Out Message|Height|Icon (OR / AS)|Icon (X / Y)|Internet Disabled|Load|Local Friend Code|Log|Meets Trade Conditions|Model|Name|No Contact Encounters|On-Screen Info|Orbit Height|Orbit Radius|Orbit Rotation Speed|Paste Pokémon|Photo Sharing Disabled|Principal ID|Red|Refresh Team|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Save|Set All To 1 HP|Shiny Chance (%)|Shoulder Offset|Shout-out Message|State|StreetPass Disabled|Use Outfit|Utils|Walk Count

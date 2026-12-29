@@ -20,7 +20,6 @@
 
 mod run;
 
-use gen6_core::SD_FOLDER_NAME;
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget, Module, Session};
 
@@ -207,7 +206,7 @@ impl Home {
 
             let sd_path = session.sd.as_ref().map(|s| s.root().to_string_lossy().to_string());
             let sd_error = self.sd.error.clone();
-            if folder_row(ui, "SD card folder", &format!("C:\\...\\sdmc\\{SD_FOLDER_NAME}"), "Folder of the SD card", &mut self.sd, state_of(&sd_error, &sd_path)) {
+            if folder_row(ui, "SD card folder", "C:\\...\\sdmc", "The SD card: its root, or the folder sdmc of the emulator", &mut self.sd, state_of(&sd_error, &sd_path)) {
                 self.sd.error = session.set_sd(&self.sd.text).err();
             }
             ui.add_space(10.0);
@@ -248,9 +247,9 @@ const STEPS: [(&str, &[&str]); 5] = [
     (
         "Choose the SD card folder",
         &[
-            "This is the folder where Gen6 Studio writes your changes. The game reads them from the same place.",
-            "In Azahar: menu File, then \"Open Azahar Folder\", then sdmc, then make a folder with the name gen6-studio.",
-            "On a 3DS: the folder gen6-studio at the root of the SD card.",
+            "Gen6 Studio writes your changes on the SD card, and the game reads them there. It makes its own folder gen6-studio.",
+            "In Azahar: menu File, then \"Open Azahar Folder\", then choose the folder sdmc.",
+            "On a 3DS: choose the SD card itself (its root).",
         ],
     ),
     (

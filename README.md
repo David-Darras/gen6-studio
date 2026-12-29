@@ -62,8 +62,8 @@ The **Home** page shows a **Getting started** list. Follow it:
 1. **Dump the romfs** of the base game (version 1.0), **before** you install the update.
    In Azahar: right click the game, then **Dump RomFS**.
 2. **Install the update** (X and Y: 1.5, Omega Ruby and Alpha Sapphire: 1.4), then dump it the same way.
-3. **SD card folder:** make a folder named `gen6-studio` in the SD card (in Azahar:
-   **File > Open Azahar Folder**, then `sdmc`), and select it.
+3. **SD card folder:** select the SD card (in Azahar: **File > Open Azahar Folder**, then `sdmc`;
+   on a 3DS: the root of the card). Gen6 Studio makes its folder `gen6-studio` in it.
 4. **Install the plugin:** see the [plugin guide](https://github.com/David-Darras/gen6-studio-plugin#install-windows-step-by-step).
    Studio does not work in the game without it.
 
@@ -99,7 +99,7 @@ I do the code reviews, and I test the changes in the game. I can debug and rever
 
 One crate for each page in `module/`, plus the shared crates `core` (file formats), `ui` (widgets),
 `species_base`, `stage` and `pack`. To add a page: copy a small crate such as `module/nature`, implement
-`gen6_ui::Module`, and add it to `app/src/main.rs`. See [the rules of the interface](docs/ux-rules.md).
+`gen6_ui::Module`, and add it to `app/src/main.rs`.
 
 ```
 cargo test --workspace
@@ -107,7 +107,6 @@ cargo test --workspace
 
 To start a tool of a module: `cargo run -p gen6-pack --bin <name>`.
 Variables: `GEN6_WORKSPACE`, `GEN6_BACKEND` (`vulkan`, `dx12`, `gl`), `GEN6_PAGE`, `GEN6_DUMP` (dump for the tests).
-More: [where the files are](docs/storage.md), [species packs](docs/species-packs.md), [script API](docs/script-api.md).
 
 ## Legal and license
 

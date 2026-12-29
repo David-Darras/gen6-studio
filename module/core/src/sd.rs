@@ -236,6 +236,23 @@ fn is_game_folder(name: &str) -> bool {
     name.len() == 16 && crate::game::Game::from_title_id(name).is_some()
 }
 
+/// The folder of Gen6 Studio on the SD card that the user chose. `path` is the SD card (its root, or the folder `sdmc` of an emulator): the
+/// folder of the studio is made in it, so the user never has to make it. A path that is that folder already, or the folder of a game in
+/// it, stays as it is. A path that cannot be used stays too: [`SdCard::open`] says why.
+pub(crate) fn folder_of_the_studio(path: &str) -> Result<String, String> {
+    let path = path.trim().trim_matches('"');
+    let given = Path::new(path);
+    let name = |path: &Path| path.file_name().and_then(|name| name.to_str()).map(str::to_string);
+    let is_studio = |path: &Path| name(path).is_some_and(|name| name.eq_ignore_ascii_case(SD_FOLDER_NAME));
+    let is_in_it = name(given).is_some_and(|name| is_game_folder(&name)) && given.parent().is_some_and(is_studio);
+    if path.is_empty() || !given.is_dir() || is_studio(given) || is_in_it {
+        return Ok(path.to_string());
+    }
+    let inner = given.join(SD_FOLDER_NAME);
+    std::fs::create_dir_all(&inner).map_err(|e| format!("Cannot make {}: {e}", inner.display()))?;
+    Ok(inner.to_string_lossy().into_owned())
+}
+
 /// The files of the studio.
 ///
 /// The studio keeps all its files in a folder of the computer (the workspace, see [`set_workspace`]). The folder of the SD card, in the
@@ -1051,6 +1068,22 @@ mod test {
         assert!(sd.plugin_folder().join("menu.ini").exists(), "the files of the plugin stay");
         assert!(sd.root().is_dir() && work.is_dir(), "the folders stay");
         assert!(erase_count() > before, "the counter moved (another test may erase at the same time)");
+    }
+
+    #[test]
+    fn the_folder_of_the_studio_is_made_on_the_card() {
+        let card = folder("root_of_card");
+        fs::create_dir_all(&card).unwrap();
+        let inner = card.join(SD_FOLDER_NAME);
+        let given = folder_of_the_studio(&card.to_string_lossy()).unwrap();
+        assert!(inner.is_dir() && std::path::Path::new(&given) == inner);
+        // The folder itself, and the folder of a game in it, stay as they are.
+        assert_eq!(folder_of_the_studio(&given).unwrap(), given);
+        let game = inner.join(Game::AlphaSapphire.title_id());
+        fs::create_dir_all(&game).unwrap();
+        assert_eq!(folder_of_the_studio(&game.to_string_lossy()).unwrap(), game.to_string_lossy());
+        assert!(!inner.join(SD_FOLDER_NAME).exists() && !game.join(SD_FOLDER_NAME).exists());
+        assert_eq!(folder_of_the_studio("C:/this/folder/does/not/exist").unwrap(), "C:/this/folder/does/not/exist");
     }
 
     #[test]

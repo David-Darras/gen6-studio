@@ -25,8 +25,6 @@
 //! - [`skeleton`]: the joints that the game gets,
 //! - [`geometry`]: the weights, the tangents and the draws,
 //! - [`pica`]: the lists of GPU commands.
-//!
-//! The state of the work and the plan are in `docs/model-import.md`.
 
 pub mod animate;
 pub mod bch;

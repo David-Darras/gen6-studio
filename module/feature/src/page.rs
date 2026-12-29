@@ -15,7 +15,7 @@
 
 //! The page: a tab for each kind of settings, and a widget for each setting.
 
-use crate::list::{self, Choices, Kind, Setting, Value, NEW_GAME, OVERWORLD, OVERWORLD_PARTS, PATH, SETTINGS, TABS, TITLE_KEYS};
+use crate::list::{self, Choices, Kind, Setting, Value, GAMEPLAY, NEW_GAME_PART, PARTS, PATH, SETTINGS, TABS, TITLE_KEYS};
 use crate::new_game::{self, StartMap};
 use gen6_character::names;
 use gen6_ui::picker::{picker, Group};
@@ -32,7 +32,7 @@ pub struct FeaturePage {
     choices: Choices,
     saved: Choices,
     tab: usize,
-    /// The part of the tab Overworld that shows.
+    /// The part of the open tab that shows.
     part: usize,
     status: Option<(bool, String)>,
     reset_open: bool,
@@ -41,7 +41,7 @@ pub struct FeaturePage {
     history: History<Choices>,
     /// The dump of the game, to build the menu of the Dynamax button.
     dump: Option<Dump>,
-    /// The maps of the game, for the tab New game: read when the tab shows, for one dump.
+    /// The maps of the game, for the part New game: read when it shows, for one dump.
     maps: Option<(PathBuf, Vec<StartMap>)>,
 }
 
@@ -304,7 +304,7 @@ impl FeaturePage {
 
     /// The cards of the open tab: one for each group of settings.
     fn settings(&mut self, ui: &mut egui::Ui) {
-        let in_part = |group: &str| self.tab != OVERWORLD || OVERWORLD_PARTS[self.part].1.contains(&group);
+        let in_part = |group: &str| PARTS[self.tab].get(self.part).is_none_or(|(_, groups)| groups.contains(&group));
         let shown: Vec<&Setting> = SETTINGS.iter().filter(|setting| setting.tab == self.tab && in_part(setting.group)).collect();
         let maps = self.maps.as_ref().map_or(&[][..], |(_, maps)| maps);
         setting_cards(ui, &shown, &mut self.choices, maps);
@@ -420,7 +420,7 @@ impl Module for FeaturePage {
             self.card = now;
             self.load(sd.as_ref());
         }
-        if self.tab == NEW_GAME {
+        if self.tab == GAMEPLAY && self.part == NEW_GAME_PART {
             if let Some(dump) = &self.dump {
                 if self.maps.as_ref().map(|(root, _)| root.as_path()) != Some(dump.root()) {
                     self.maps = Some((dump.root().to_path_buf(), new_game::read_maps(dump, sd.as_ref())));
@@ -429,11 +429,13 @@ impl Module for FeaturePage {
         }
         self.top_bar(ui, sd.as_ref());
         ui.add_space(8.0);
-        widget::tabs(ui, "features", &TABS, &mut self.tab);
+        if widget::tabs(ui, "features", &TABS, &mut self.tab) {
+            self.part = 0;
+        }
         ui.add_space(6.0);
-        if self.tab == OVERWORLD {
-            let names = OVERWORLD_PARTS.map(|(name, _)| name);
-            widget::tabs(ui, "features_overworld", &names, &mut self.part);
+        if !PARTS[self.tab].is_empty() {
+            let names: Vec<&str> = PARTS[self.tab].iter().map(|(name, _)| *name).collect();
+            widget::tabs(ui, "features_part", &names, &mut self.part);
             ui.add_space(6.0);
         }
         egui::ScrollArea::vertical().id_salt(("features_scroll", self.tab, self.part)).auto_shrink([false, false]).show(ui, |ui| self.settings(ui));
@@ -509,7 +511,7 @@ mod test {
         let Ok(root) = std::env::var("GEN6_DUMP") else { return };
         let (sd, folder) = card("facing");
         let mut session = Session { dump: Some(Dump::open(&root).unwrap()), sd: Some(sd), focus_page: true, ..Session::default() };
-        let mut page = FeaturePage { tab: NEW_GAME, ..FeaturePage::default() };
+        let mut page = FeaturePage { tab: GAMEPLAY, part: NEW_GAME_PART, ..FeaturePage::default() };
         let ctx = egui::Context::default();
         let mut frame = |page: &mut FeaturePage, key: Option<egui::Key>| {
             for key in [key, None] {
@@ -542,7 +544,7 @@ mod test {
     fn the_ride_turns_the_flight_off() {
         let (sd, folder) = card("mounts");
         let mut session = Session { sd: Some(sd), focus_page: true, ..Session::default() };
-        let mut page = FeaturePage { tab: OVERWORLD, part: 1, ..FeaturePage::default() };
+        let mut page = FeaturePage { tab: list::PLAYER, part: 2, ..FeaturePage::default() };
         let ctx = egui::Context::default();
         let mut frame = |page: &mut FeaturePage, key: Option<egui::Key>| {
             for key in [key, None] {
@@ -594,10 +596,14 @@ mod test {
         frame(&mut page, key(egui::Key::ArrowRight));
         frame(&mut page, key(egui::Key::ArrowLeft));
         assert_eq!(page.tab, 0, "the arrows open the tabs");
-        // The first setting of the tab Graphics is a check box.
+        page.tab = list::PLUGIN;
+        frame(&mut page, Default::default());
+        ctx.data_mut(|d| d.insert_temp(egui::Id::new("gen6_active_widget"), widget::tab_id("features", list::PLUGIN)));
+        frame(&mut page, Default::default());
+        // The first setting of the tab Plugin is a check box.
         frame(&mut page, key(egui::Key::ArrowDown));
         frame(&mut page, key(egui::Key::Space));
-        assert_eq!(page.choices.get("graphics.use_ambient_light"), Some(&Value::Switch(true)), "{:?}", page.choices);
+        assert_eq!(page.choices.get("system.performance"), Some(&Value::Switch(true)), "{:?}", page.choices);
         frame(&mut page, gen6_ui::history::test_keys(egui::Key::Z));
         assert!(page.choices.is_empty(), "undone: {:?}", page.choices);
         let _ = std::fs::remove_dir_all(&folder);

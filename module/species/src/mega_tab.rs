@@ -15,7 +15,7 @@
 
 //! The Mega tab: the forms of a species that a Pokémon changes into in a battle, like a Mega Evolution, and what the Pokémon needs for it.
 //!
-//! The condition is kept in the form (`mega` of the form in its pack, see `docs/species-packs.md`). It is one of four: no condition, a held
+//! The condition is kept in the form (`mega` of the form in its pack). It is one of four: no condition, a held
 //! item, a known move or an ability. The tab shows the forms that the packs add to the species, with the condition of each one, and makes new
 //! Mega forms. The base-game Mega Evolutions (archive 193 of the romfs, or the SD card override) can also be viewed and modified.
 

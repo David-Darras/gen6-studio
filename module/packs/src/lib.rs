@@ -15,7 +15,7 @@
 
 //! The Packs page: the species packs that are installed, and the buttons to install and remove them.
 //!
-//! A pack holds species, forms and their 3D models (see `docs/species-packs.md`). The page installs a pack with one click:
+//! A pack holds species, forms and their 3D models. The page installs a pack with one click:
 //! it gives numbers to the species, writes the table that the plugin reads, keeps a copy of the pack, and writes the models
 //! of all the packs where the plugin reads them. Writing the models takes some seconds, so the work runs in a thread.
 

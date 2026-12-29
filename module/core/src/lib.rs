@@ -149,9 +149,10 @@ impl Session {
         Ok(())
     }
 
-    /// Takes a folder as the SD card, and keeps it for the next run.
+    /// Takes a folder as the SD card (its root, or the folder `sdmc` of an emulator), makes the folder of the studio in it, and keeps it
+    /// for the next run.
     pub fn set_sd(&mut self, path: &str) -> Result<(), String> {
-        let sd = SdCard::open(path)?;
+        let sd = SdCard::open(&sd::folder_of_the_studio(path)?)?;
         self.sd = Some(sd);
         self.save();
         Ok(())

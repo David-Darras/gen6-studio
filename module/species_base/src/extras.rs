@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The species and the forms that the packs add (see `docs/species-packs.md`): the pages show them like the species of the game.
+//! The species and the forms that the packs add: the pages show them like the species of the game.
 //!
 //! Studio writes `species/table.bin` when a pack is installed. This module reads it and gives, for a species number, its name,
 //! its data, its forms, its moves and its evolutions. The species of the packs have the numbers 724 and more (the numbers 722

@@ -16,8 +16,7 @@
 //! Species packs: the species, the forms and the models that the game does not have, in files that users install with the
 //! studio and share with each other.
 //!
-//! The studio owns the data. The plugin only reads `species/table.bin` (see [`table`]). The design is in
-//! `docs/species-packs.md`.
+//! The studio owns the data. The plugin only reads `species/table.bin` (see [`table`]).
 //!
 //! - [`pack`]: the format of a pack (a `.gen6pack` ZIP file) and its checks.
 //! - [`library`]: the installed packs, the registry of numbers, and the files written on the SD card.
