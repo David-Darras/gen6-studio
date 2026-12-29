@@ -35,6 +35,7 @@ use crate::transfer::{self, Target};
 /// The parts of a tileset pack, and the part of a block pack that lists the props.
 const PROP_PICTURES: usize = 1;
 const CAMERA_PART: usize = 3;
+const WILD_PART: usize = 3;
 const PROPS_PART: usize = 3;
 
 /// The files of the other pair of games, in the folder of their RomFS.
@@ -286,6 +287,17 @@ fn middle(heights: &mut [f32]) -> Option<f32> {
     heights.get(heights.len() / 2).copied()
 }
 
+/// Gives the file of a new map its wild Pokémon, in place of the ones of the map that it is a copy of.
+fn set_wild(sd: &str, map: usize, table: &[u8]) -> Result<(), String> {
+    let folder = crate::plugin_dir::maps(sd, "zone");
+    let path = folder.join(format!("{map}.bin"));
+    let raw = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pack = gen6_core::bundle::replace_part_with(&plain(&raw)?, WILD_PART, table, 4)?;
+    let bytes = if raw.first() == Some(&0x11) { gen6_core::lz::compress_lz11(&pack) } else { pack };
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::edit::write_index(&folder, map, bytes.len())
+}
+
 /// Makes a new map in an empty place of a world from a map of the other pair of games.
 pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, String> {
     let target_x_y = Game::current().is_x_y();
@@ -301,6 +313,8 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     let [maps, tilesets, lands, matrices] = source.archives();
     let (maps, tilesets, lands, matrices) = (source.files(maps)?, source.files(tilesets)?, source.files(lands)?, source.files(matrices)?);
     let (tileset, matrix) = SourceGame::settings(&maps, map).ok_or("The source has no such map.")?;
+    // The wild Pokémon of the map, in the form of the open game.
+    let wild = SourceGame::file(&maps, map).ok().and_then(|pack| parts(&pack).ok()?.get(WILD_PART).map(|part| crate::wild::convert(part, target_x_y))).unwrap_or_default();
     let from = events::parse_matrix(matrices.first_file(matrix).ok_or("The source has no matrix for this map.")?)?;
     let cells = SourceGame::cells(&from, map);
     let places = crate::viewer::place_blocks(&cells, place.cell, layout.width, layout.height, &layout.ids)?;
@@ -503,11 +517,13 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     }
     events::write_matrix_override(arc, sd, place.matrix, &layout)?;
     events::write_zone_pack(arc, sd, zone, place.world_map, place.world_map, &MapEvents::default())?;
+    set_wild(sd, zone, &wild)?;
     if !place.name.is_empty() {
         events::set_place_name(arc, sd, zone, place.name)?;
     }
     events::write_zone_table(arc, sd, zone)?;
 
+    let wild_text = if wild.is_empty() { "" } else { " It has the wild Pokémon of the source." };
     let size = tileset_bytes.as_ref().map_or(0, Vec::len);
     let mut warning = String::new();
     if !target_x_y && size > 860_000 {
@@ -517,7 +533,7 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
         warning.push_str(&format!(" The props of this world take {} KB: the game may not have enough memory.", models_size / 1024));
     }
     let message = format!(
-        "The map {zone} is made with {} blocks, {props_made} props, {added} pictures and {camera} camera zones. It has no character and no warp.{warning} Start the game again.",
+        "The map {zone} is made with {} blocks, {props_made} props, {added} pictures and {camera} camera zones.{wild_text} It has no character and no warp.{warning} Start the game again.",
         numbers.len()
     );
     Ok(Imported { map: zone, blocks: numbers, layout, message })

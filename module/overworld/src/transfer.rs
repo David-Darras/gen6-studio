@@ -35,6 +35,15 @@ const PICTURE_ANIMATIONS: usize = 2;
 const CAMERA_ZONES: usize = 3;
 const PICTURES: usize = 11;
 
+/// Writes the tiles of a grid in the form of the target. The grid is the two sizes of the block (4 bytes), then 4 bytes for
+/// each tile.
+fn convert_tiles(grid: &mut [u8], target: Target) {
+    for tile in grid.get_mut(4..).unwrap_or_default().chunks_exact_mut(4) {
+        let new = crate::tile::convert(u32::from_le_bytes([tile[0], tile[1], tile[2], tile[3]]), target == Target::Xy);
+        tile.copy_from_slice(&new.to_le_bytes());
+    }
+}
+
 /// The pair of games that gets the files.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -86,7 +95,10 @@ pub fn block(source: &[u8], template: &[u8], target: Target) -> Result<Vec<u8>, 
         return Err("This is not a block of a map.".into());
     }
     let mut pack = plain(template)?;
-    for index in [ATTRIBUTES, COLLISION, HEIGHTS] {
+    let mut grid = parts[ATTRIBUTES].to_vec();
+    convert_tiles(&mut grid, target);
+    put(&mut pack, ATTRIBUTES, grid)?;
+    for index in [COLLISION, HEIGHTS] {
         put(&mut pack, index, parts[index].to_vec())?;
     }
     for index in [MODEL, GRASS] {
