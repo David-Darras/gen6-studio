@@ -30,7 +30,7 @@ use crate::data::SpeciesData;
 use crate::learnset_csv;
 use crate::machines::{machine_name, moves as machine_moves, tutor_moves, BP_TUTORS, MACHINES};
 use crate::move_names::MOVE;
-use gen6_core::learnset::{self, EggMoves, LevelUp, LevelUpMove, MAX_LEVEL_UP_MOVES};
+use gen6_core::learnset::{self, EggMoves, LevelUp, LevelUpMove, GAME_LEVEL_UP_MOVES, MAX_LEVEL_UP_MOVES};
 use gen6_core::moves::{Category, MoveTable};
 use gen6_core::{Dump, Garc, SdCard};
 use gen6_ui::theme::color;
@@ -1086,6 +1086,9 @@ impl Learnset {
                 self.needs_sort = false;
             }
             ui.label(widget::hint(&format!("{} of {MAX_LEVEL_UP_MOVES} moves", self.level_up.moves.len())));
+            if self.level_up.moves.len() > GAME_LEVEL_UP_MOVES {
+                ui.label(widget::hint(&format!("More than {GAME_LEVEL_UP_MOVES} moves need the plugin.")));
+            }
         });
         ui.add_space(8.0);
         self.header(ui, "Level");

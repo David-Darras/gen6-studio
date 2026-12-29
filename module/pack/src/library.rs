@@ -1247,7 +1247,7 @@ impl Library {
         Ok(table)
     }
 
-    /// The file of the moves of the forms: `SFMV`, the number of forms, then for each of them its species, its number and
+    /// The file of the moves of the forms: `SFM2`, the number of forms, then for each of them its species, its number and
     /// `table::MAX_MOVES` moves with their levels, like a species of the table.
     pub fn form_moves(&self) -> Vec<u8> {
         let mut entries = Vec::new();
@@ -1267,7 +1267,7 @@ impl Library {
             }
             count += 1;
         }
-        let mut out = b"SFMV".to_vec();
+        let mut out = b"SFM2".to_vec();
         out.extend_from_slice(&count.to_le_bytes());
         out.extend_from_slice(&entries);
         out

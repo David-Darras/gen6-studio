@@ -33,7 +33,7 @@ pub const MODEL_FILES: usize = 8;
 pub const DATA_SIZE: usize = 0x50;
 
 /// The most moves that a species of a pack learns by level. The plugin keeps this number of places.
-pub const MAX_MOVES: usize = 24;
+pub const MAX_MOVES: usize = 64;
 
 /// The most evolutions of a species.
 pub const MAX_EVOLUTIONS: usize = 4;

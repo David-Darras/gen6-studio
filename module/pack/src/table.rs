@@ -16,14 +16,14 @@
 //! `species/table.bin`: the file that the plugin reads to add species and forms to the game.
 //!
 //! ```text
-//! Header, 16 bytes:   "SSPT", version u32 (2), species count u16, form count u16, 4 bytes of zero
-//! Species, 256 bytes each, in the order of their numbers (the first one is the number FIRST_SPECIES):
+//! Header, 16 bytes:   "SSPT", version u32 (3), species count u16, form count u16, 4 bytes of zero
+//! Species, 416 bytes each, in the order of their numbers (the first one is the number FIRST_SPECIES):
 //!    0  u16  number of the species          2  u16  model form
 //!    4  24 x u16  name, UTF-16, zero at the end
 //!   52  80 bytes  data of the species
-//!  132  24 x {u16 move, u8 level, u8 0}      learnset by level, the list ends with the move 0
-//!  228  4 x {u8 method, u8 0, u16 argument, u16 species}   evolutions, the list ends with the species 0
-//!  252  4 bytes of zero
+//!  132  64 x {u16 move, u8 level, u8 0}      learnset by level, the list ends with the move 0
+//!  388  4 x {u8 method, u8 0, u16 argument, u16 species}   evolutions, the list ends with the species 0
+//!  412  4 bytes of zero
 //! Forms, 88 bytes each, in the order that the plugin adds them:
 //!    0  u16 species   2  u16 form   4  u16 model form   6  80 bytes data   86  u16 condition or gender (3 high bits: kind, 5 females, 6 males)
 //! ```
@@ -33,9 +33,11 @@
 use crate::pack::{DATA_SIZE, MAX_EVOLUTIONS, MAX_MOVES, MAX_NAME};
 
 pub const SIGNATURE: &[u8; 4] = b"SSPT";
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 pub const HEADER_SIZE: usize = 16;
-pub const SPECIES_SIZE: usize = 256;
+pub const SPECIES_SIZE: usize = 416;
+/// Where the evolutions of a species start, after its moves.
+const EVOLUTIONS_AT: usize = 132 + 4 * MAX_MOVES;
 pub const FORM_SIZE: usize = 88;
 
 /// The number of the first species that a pack adds: after the 721 species of the game and the 3 places that the game keeps.
@@ -230,7 +232,7 @@ impl Table {
             let at = HEADER_SIZE + place * SPECIES_SIZE;
             let units: Vec<u16> = (0..24).map(|k| u16_at(at + 4 + k * 2)).take_while(|&unit| unit != 0).collect();
             let moves = (0..MAX_MOVES).map(|k| (u16_at(at + 132 + k * 4), bytes[at + 134 + k * 4])).take_while(|(id, _)| *id != 0).collect();
-            let evolutions = (0..MAX_EVOLUTIONS).map(|k| (bytes[at + 228 + k * 6], u16_at(at + 230 + k * 6), u16_at(at + 232 + k * 6))).take_while(|(_, _, target)| *target != 0).collect();
+            let evolutions = (0..MAX_EVOLUTIONS).map(|k| (bytes[at + EVOLUTIONS_AT + k * 6], u16_at(at + EVOLUTIONS_AT + 2 + k * 6), u16_at(at + EVOLUTIONS_AT + 4 + k * 6))).take_while(|(_, _, target)| *target != 0).collect();
             table.species.push(SpeciesRecord {
                 id: u16_at(at),
                 model_form: u16_at(at + 2),

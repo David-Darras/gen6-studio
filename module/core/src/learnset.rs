@@ -18,7 +18,7 @@
 //! **Level-up moves** are in the archive 191, one file for each species and form, in the same order as the
 //! species data (the form 1 of a species is where its data says, after all the species). A file is a list of
 //! pairs of little-endian `u16`, the move then the level, and ends with the pair `0xFFFF, 0xFFFF`.
-//! The game keeps at most [`MAX_LEVEL_UP_MOVES`] pairs.
+//! The game keeps 25 pairs; the plugin raises this to [`MAX_LEVEL_UP_MOVES`], so a longer file needs the plugin.
 //!
 //! **Egg moves** are in the archive 190, one file for each species (the forms use the file of their species).
 //! A file is a little-endian `u16` count followed by that many `u16` move numbers. A species without egg moves
@@ -30,8 +30,11 @@ pub const LEVEL_UP_ARCHIVE: usize = 191;
 /// The number of the archive that has the egg moves.
 pub const EGG_ARCHIVE: usize = 190;
 
-/// The most moves that a species can learn by leveling up. This is the only place that says it.
-pub const MAX_LEVEL_UP_MOVES: usize = 26;
+/// The most moves that a species can learn by leveling up, with the plugin. This is the only place that says it.
+pub const MAX_LEVEL_UP_MOVES: usize = 64;
+
+/// The most moves that the game reads without the plugin.
+pub const GAME_LEVEL_UP_MOVES: usize = 25;
 
 /// The end of a file of level-up moves.
 const END: u16 = 0xFFFF;

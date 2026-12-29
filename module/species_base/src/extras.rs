@@ -55,6 +55,9 @@ pub fn pack_form_moves(species: usize, form: usize) -> Option<Vec<(u16, u8)>> {
     let file = FORM_MOVES.read().ok()?;
     let size = 4 + 4 * gen6_pack::pack::MAX_MOVES;
     let number = |at: &[u8]| u16::from_le_bytes([at[0], at[1]]);
+    if !file.starts_with(b"SFM2") {
+        return None;
+    }
     let entry = file.get(8..)?.chunks_exact(size).find(|e| usize::from(number(e)) == species && usize::from(number(&e[2..])) == form)?;
     Some(entry[4..].chunks_exact(4).map(|m| (number(m), m[2])).take_while(|(id, _)| *id != 0).collect())
 }
