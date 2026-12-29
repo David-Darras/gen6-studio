@@ -1233,8 +1233,8 @@ impl Viewer {
         }
         self.ev.neigh_key = Some(key);
         let Some(state) = frame.wgpu_render_state() else { return };
-        let mut shifted: Vec<(usize, Mesh)> = Vec::new();
-        let mut textures: HashMap<String, Texture> = HashMap::new();
+        // The meshes of the blocks around, for each tileset: each map is drawn with its own pictures.
+        let mut shifted: std::collections::BTreeMap<Option<usize>, Vec<(usize, Mesh)>> = Default::default();
         if self.draws_around() {
             if let Some(at) = self.ev.at().cloned() {
                 let wanted = self.world_cells();
@@ -1260,13 +1260,14 @@ impl Viewer {
                     self.ev.neigh_key = None;
                     self.status = format!("Opening the blocks of the world ({missing} to go)...");
                 }
-                // The pictures are the ones of the tileset of the map.
-                if let Some(tileset) = events::map_tileset(&self.arc_dir, at.map) {
-                    textures = crate::data::tileset_textures(&self.arc_dir, tileset).unwrap_or_default();
-                }
+                let mut tilesets: HashMap<usize, Option<usize>> = HashMap::new();
                 for &(id, dx, dz) in &wanted {
                     let editor = if id == current { Some(&self.editor) } else { self.world.get(&id) };
                     let Some(editor) = editor else { continue };
+                    let cell = ((at.column as i32 + dx) as usize, (at.row as i32 + dz) as usize);
+                    let map = self.ev.matrix.as_ref().and_then(|matrix| map_of_cell(matrix, cell.0, cell.1)).unwrap_or(at.map);
+                    let tileset = *tilesets.entry(map).or_insert_with(|| events::map_tileset(&self.arc_dir, map));
+                    let shifted = shifted.entry(tileset).or_default();
                     for (_, mesh) in editor.meshes() {
                         let mut m = mesh.clone();
                         for p in m.positions.iter_mut() {
@@ -1279,9 +1280,10 @@ impl Viewer {
             }
         }
         {
+            let groups: Vec<(Vec<(usize, Mesh)>, HashMap<String, Texture>)> = shifted.into_iter().map(|(tileset, meshes)| (meshes, tileset.and_then(|tileset| crate::data::tileset_textures(&self.arc_dir, tileset).ok()).unwrap_or_default())).collect();
             let mut renderer = state.renderer.write();
             let Some(gpu) = renderer.callback_resources.get_mut::<super::Gpus>().and_then(|all| all.0.get_mut(&self.key)) else { return };
-            gpu.neighbours = make_gpu_meshes(&state.device, &state.queue, &gpu.picture_layout, &shifted, &textures);
+            gpu.neighbours = groups.iter().flat_map(|(meshes, textures)| make_gpu_meshes(&state.device, &state.queue, &gpu.picture_layout, meshes, textures)).collect();
         }
         // The marks of the objects of the blocks around come with the blocks.
         self.refresh_events(frame);

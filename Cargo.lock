@@ -1553,6 +1553,7 @@ dependencies = [
  "bytemuck",
  "eframe",
  "gen6-core",
+ "gen6-music",
  "gen6-species-base",
  "gen6-ui",
  "glam",

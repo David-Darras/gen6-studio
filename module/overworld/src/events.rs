@@ -79,7 +79,7 @@ pub struct Warp {
     pub exit: u16,
     pub facing: u8,
     pub kind: u8,
-    /// The middle of the place, in units (a tile is 18 units).
+    /// The middle of the first tile of the place, the one of the smallest column and row, in units (a tile is 18 units).
     pub x: i16,
     pub y: i16,
     pub z: i16,

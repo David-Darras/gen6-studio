@@ -529,6 +529,8 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     }
     events::write_matrix_override(arc, sd, place.matrix, &layout)?;
     events::write_zone_pack(arc, sd, zone, place.world_map, place.world_map, &MapEvents::default())?;
+    // X and Y do not have the musics of the other pair: the one of the source map comes with it.
+    let music = if target_x_y { bring_music(source, &maps, map, sd, zone)? } else { None };
     set_wild(sd, zone, &wild)?;
     if !place.name.is_empty() {
         events::set_place_name(arc, sd, zone, place.name)?;
@@ -547,11 +549,33 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     if models_size > props::MODELS_MAX {
         warning.push_str(&format!(" The props of this world take {} KB: the game may not have enough memory.", models_size / 1024));
     }
+    let music_text = music.map_or_else(String::new, |name| format!(" It has the music {name}."));
     let message = format!(
-        "The map {zone} is made with {} blocks, {props_made} props, {added} pictures and {camera} camera zones.{wild_text} It has no character and no warp.{warning} Start the game again.",
+        "The map {zone} is made with {} blocks, {props_made} props, {added} pictures and {camera} camera zones.{wild_text}{music_text} It has no character and no warp.{warning} Start the game again.",
         numbers.len()
     );
     Ok(Imported { map: zone, blocks: numbers, layout, message })
+}
+
+/// The place of the music in the settings of a map (the first part of its file).
+const MUSIC_AT: std::ops::Range<usize> = 8..12;
+
+/// Copies the music of the map `map` of the source to the SD card and gives it to the new map `zone`. The result is its name.
+fn bring_music(source: &SourceGame, maps: &gen6_core::Garc, map: usize, sd: &str, zone: usize) -> Result<Option<String>, String> {
+    let settings = parts(&SourceGame::file(maps, map)?)?.first().and_then(|part| part.get(MUSIC_AT).map(<[u8]>::to_vec));
+    let Some(music) = settings.and_then(|bytes| bytes.try_into().ok()).map(u32::from_le_bytes) else { return Ok(None) };
+    let card = gen6_core::SdCard::open(sd)?;
+    let Some((value, name)) = gen6_music::custom::copy_from_game(&card, &source.folder.join("sound"), music)? else { return Ok(None) };
+    let path = crate::plugin_dir::maps(sd, "zone").join(format!("{zone}.bin"));
+    let file = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pack = plain(&file)?;
+    let mut first = parts(&pack)?.first().ok_or("The new map has no settings.")?.to_vec();
+    first.get_mut(MUSIC_AT).ok_or("The new map has no settings.")?.copy_from_slice(&value.to_le_bytes());
+    let pack = gen6_core::bundle::replace_part_with(&pack, 0, &first, 4)?;
+    let bytes = if file.first() == Some(&0x11) { gen6_core::lz::compress_lz11(&pack) } else { pack };
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::edit::write_index(&crate::plugin_dir::maps(sd, "zone"), zone, bytes.len())?;
+    Ok(Some(name))
 }
 
 #[cfg(test)]

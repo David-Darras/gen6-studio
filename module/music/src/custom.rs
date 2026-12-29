@@ -71,6 +71,27 @@ fn save(sd: &SdCard, musics: &[Custom]) -> Result<(), String> {
     crate::page::put_file(&names_path(sd), (!musics.is_empty()).then_some(text.as_bytes()))
 }
 
+/// Copies a music of Omega Ruby or Alpha Sapphire as a music of the user, for a map of X or Y. `sound` is the folder
+/// `sound` of the files of that game, and `music` the value of the music in the settings of one of its maps. The result
+/// is the value for the settings of the new map, and the name; `None` when the value is not a music with a file.
+/// A music that was already copied is not copied again.
+pub fn copy_from_game(sd: &SdCard, sound: &std::path::Path, music: u32) -> Result<Option<(u32, String)>, String> {
+    let Some(&(index, _)) = crate::ids::STREAMS.iter().find(|&&(_, id)| id == music && id >> 16 == crate::ids::GROUP_MUSIC) else { return Ok(None) };
+    let path = sound.join("sango_sound.bcsar");
+    let archive = crate::bcsar::Archive::parse(&std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)?;
+    let Some(crate::bcsar::Place::External(file_name)) = archive.sounds.get(usize::from(index)).map(|sound| sound.place.clone()) else { return Ok(None) };
+    let base = crate::names::MUSIC_NAMES.get((music & 0xFFFF) as usize).filter(|name| !name.is_empty()).copied().unwrap_or("Music");
+    let name = clean(&format!("{base} (ORAS)"));
+    if let Some(known) = list(sd).into_iter().find(|c| c.name == name && sd.bgm_folder().join(file(c.number)).is_file()) {
+        return Ok(Some((id(known.number), name)));
+    }
+    let path = sound.join(file_name);
+    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let number = free_number(sd);
+    add(sd, number, &name, &bytes)?;
+    Ok(Some((id(number), name)))
+}
+
 /// A name that fits in a line of the list.
 fn clean(name: &str) -> String {
     name.chars().filter(|c| !c.is_control() && *c != ',').take(40).collect::<String>().trim().to_string()
