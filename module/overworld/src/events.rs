@@ -21,9 +21,8 @@
 //! order, and each kind has its own size. A tile is 18 units wide, and the
 //! tiles are counted from the corner of the map.
 //!
-//! The plugin reads the file `map_events.txt` of the SD card. A line starts
-//! with the number of the map. `S=`, `T=`, `W=` and `C=` change a record of the
-//! game, `S+`, `T+`, `W+` and `C+` add one.
+//! The plugin reads the changes of the characters and the decorations in the file
+//! `overworld/events.bin` of the SD card (see [`ChangeRecord`]).
 
 mod check;
 pub use check::{check_maps, MapProblem};
@@ -1059,7 +1058,7 @@ fn restore_game_events(arc_dir: &str, sd_dir: &str, map: usize) -> Result<bool, 
 }
 
 /// Gives the map its events of the game again: in the file of the map on the
-/// SD card, and the lines of the map leave `map_events.txt`.
+/// SD card, and the records of the map leave `overworld/events.bin`.
 pub fn reset_map(arc_dir: &str, sd_dir: &str, map: usize) -> Result<String, String> {
     // The file of a map that the tool made is the whole map (the game has only an empty one for it): it stays.
     if made_maps().contains(&map) {
@@ -1070,24 +1069,19 @@ pub fn reset_map(arc_dir: &str, sd_dir: &str, map: usize) -> Result<String, Stri
         done.push("the events of the file of the map");
     }
     let path = file_path(sd_dir);
-    if let Ok(old) = std::fs::read_to_string(&path) {
-        let empty = MapEvents::default();
-        let text = merge_file(&old, map, &empty, &empty);
-        if text.lines().any(|l| !l.starts_with('#')) {
-            gen6_core::write_whole(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
-        } else {
-            let _ = std::fs::remove_file(&path);
-        }
-        if old.lines().filter_map(parse_line).any(|l| l.map == map) {
-            done.push("the lines of map_events.txt");
+    if let Ok(old) = std::fs::read(&path) {
+        if read_records(&old).iter().any(|record| usize::from(record.map) == map) {
+            let empty = MapEvents::default();
+            put_records(&path, merge_file(&old, map, &empty, &empty))?;
+            done.push("its records of overworld/events.bin");
         }
     }
     Ok(if done.is_empty() { "there was nothing to remove".to_string() } else { format!("removed {}", done.join(" and ")) })
 }
 
-/// True when the file of the plugin (`map_events.txt`) has a line for the map.
-pub fn map_has_lines(sd_dir: &str, map: usize) -> bool {
-    std::fs::read_to_string(file_path(sd_dir)).map(|text| text.lines().filter_map(parse_line).any(|l| l.map == map)).unwrap_or(false)
+/// True when `overworld/events.bin` has a record for the map.
+pub fn map_has_records(sd_dir: &str, map: usize) -> bool {
+    std::fs::read(file_path(sd_dir)).is_ok_and(|bytes| read_records(&bytes).iter().any(|record| usize::from(record.map) == map))
 }
 
 /// Gives the file of a map on the SD card its signs, its triggers and its warps of the game again (see [`restore_game_events`]).
@@ -1099,57 +1093,95 @@ pub fn remove_map_events(arc_dir: &str, sd_dir: &str, map: usize) -> Result<(), 
     restore_game_events(arc_dir, sd_dir, map).map(|_| ())
 }
 
-/// Writes the lines of the characters of a map in the file of the plugin: `C=` for a character of
-/// the game that changed, `C+` for a new one. The plugin puts them on the map when it loads it, with
-/// their models. The lines of the other maps stay; the file goes away when it has no line left.
-pub fn write_character_lines(sd_dir: &str, map: usize, base: &MapEvents, now: &MapEvents) -> Result<(), String> {
+/// Writes the records of the characters of a map in `overworld/events.bin`: a change for a character of
+/// the game, a new record for a new one. The plugin puts them on the map when it loads it, with
+/// their models. The records of the other maps stay; the file goes away when it has no record left.
+pub fn write_character_records(sd_dir: &str, map: usize, base: &MapEvents, now: &MapEvents) -> Result<(), String> {
     let path = file_path(sd_dir);
-    let old = std::fs::read_to_string(&path).unwrap_or_default();
-    // Only the characters make lines (the file of the map has the rest).
+    let old = std::fs::read(&path).unwrap_or_default();
+    // Only the characters make records (the file of the map has the rest).
     let mut same_but_characters = base.clone();
     same_but_characters.signs = now.signs.clone();
     same_but_characters.triggers = now.triggers.clone();
     same_but_characters.warps = now.warps.clone();
     same_but_characters.decorations = Vec::new();
-    let text = merge_file(&old, map, &same_but_characters, now);
-    let has_lines = text.lines().any(|l| !l.trim().is_empty() && !l.starts_with('#'));
-    if has_lines {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    put_records(&path, merge_file(&old, map, &same_but_characters, now))
+}
+
+/// Writes the file, or removes it when there is nothing to write.
+fn put_records(path: &std::path::Path, bytes: Vec<u8>) -> Result<(), String> {
+    let fail = |e: std::io::Error| format!("{}: {e}", path.display());
+    if bytes.is_empty() {
+        return if path.exists() { std::fs::remove_file(path).map_err(fail) } else { Ok(()) };
+    }
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder).map_err(fail)?;
+    }
+    gen6_core::write_whole(path, bytes).map_err(fail)
+}
+
+/// The first bytes of `overworld/events.bin`, then the version of the format.
+const SIGNATURE: &[u8; 4] = b"MEVT";
+const VERSION: u16 = 1;
+/// The sizes of the header (signature, version, number of records) and of a record.
+const HEADER_SIZE: usize = 8;
+const RECORD_SIZE: usize = 72;
+
+/// One change of a map: 72 bytes, little-endian. The map (2 bytes), the kind (`S` sign, `T` trigger, `W` warp, `C` character,
+/// `D` decoration), 1 for a new event, the number of the event (2 bytes), 2 bytes that are not used, then 16 numbers of 4 bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChangeRecord {
+    pub map: u16,
+    pub kind: u8,
+    pub add: bool,
+    pub index: u16,
+    pub fields: [i32; 16],
+}
+
+/// The records of a file. A file of another format has none.
+pub fn read_records(bytes: &[u8]) -> Vec<ChangeRecord> {
+    if bytes.len() < HEADER_SIZE || &bytes[..4] != SIGNATURE || u16::from_le_bytes([bytes[4], bytes[5]]) != VERSION {
+        return Vec::new();
+    }
+    let count = u16::from_le_bytes([bytes[6], bytes[7]]) as usize;
+    let half = |r: &[u8], at: usize| u16::from_le_bytes([r[at], r[at + 1]]);
+    bytes[HEADER_SIZE..]
+        .chunks_exact(RECORD_SIZE)
+        .take(count)
+        .map(|r| ChangeRecord {
+            map: half(r, 0),
+            kind: r[2],
+            add: r[3] != 0,
+            index: half(r, 4),
+            fields: std::array::from_fn(|i| i32::from_le_bytes([r[8 + 4 * i], r[9 + 4 * i], r[10 + 4 * i], r[11 + 4 * i]])),
+        })
+        .collect()
+}
+
+/// The bytes of a file with these records: nothing without a record.
+fn write_records(records: &[ChangeRecord]) -> Vec<u8> {
+    if records.is_empty() {
+        return Vec::new();
+    }
+    let mut bytes = Vec::with_capacity(HEADER_SIZE + records.len() * RECORD_SIZE);
+    bytes.extend_from_slice(SIGNATURE);
+    bytes.extend_from_slice(&VERSION.to_le_bytes());
+    bytes.extend_from_slice(&(records.len() as u16).to_le_bytes());
+    for record in records {
+        bytes.extend_from_slice(&record.map.to_le_bytes());
+        bytes.push(record.kind);
+        bytes.push(u8::from(record.add));
+        bytes.extend_from_slice(&record.index.to_le_bytes());
+        bytes.extend_from_slice(&[0, 0]);
+        for field in record.fields {
+            bytes.extend_from_slice(&field.to_le_bytes());
         }
-        gen6_core::write_whole(&path, text).map_err(|e| format!("{}: {e}", path.display()))
-    } else if path.exists() {
-        std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))
-    } else {
-        Ok(())
     }
+    bytes
 }
 
-/// The words of a line of the file, from its number of map.
-struct Line {
-    map: usize,
-    kind: char,
-    add: bool,
-    index: usize,
-    fields: Vec<i64>,
-}
-
-fn parse_line(line: &str) -> Option<Line> {
-    let mut words = line.split_whitespace();
-    let map = words.next()?.parse().ok()?;
-    let tag = words.next()?;
-    let mut chars = tag.chars();
-    let (kind, mode) = (chars.next()?, chars.next()?);
-    if !matches!(kind, 'S' | 'T' | 'W' | 'C' | 'D') || !matches!(mode, '+' | '=') {
-        return None;
-    }
-    let index = words.next()?.parse().ok()?;
-    let fields: Vec<i64> = words.filter_map(|w| w.parse().ok()).collect();
-    Some(Line { map, kind, add: mode == '+', index, fields })
-}
-
-fn sign_from(f: &[i64]) -> Option<Sign> {
-    (f.len() >= 8).then(|| Sign {
+fn sign_from(f: &[i32; 16]) -> Sign {
+    Sign {
         raw: Vec::new(),
         x: f[0] as i16,
         z: f[1] as i16,
@@ -1159,11 +1191,11 @@ fn sign_from(f: &[i64]) -> Option<Sign> {
         id: f[5] as u16,
         facing: f[6] as u8,
         kind: f[7] as u16,
-    })
+    }
 }
 
-fn trigger_from(f: &[i64]) -> Option<Trigger> {
-    (f.len() >= 9).then(|| Trigger {
+fn trigger_from(f: &[i32; 16]) -> Trigger {
+    Trigger {
         raw: Vec::new(),
         x: f[0] as u16,
         z: f[1] as u16,
@@ -1174,11 +1206,11 @@ fn trigger_from(f: &[i64]) -> Option<Trigger> {
         work_id: f[6] as u16,
         param: f[7] as u16,
         check_kind: f[8] as u16,
-    })
+    }
 }
 
-fn warp_from(f: &[i64]) -> Option<Warp> {
-    (f.len() >= 9).then(|| Warp {
+fn warp_from(f: &[i32; 16]) -> Warp {
+    Warp {
         raw: Vec::new(),
         x: f[0] as i16,
         y: f[1] as i16,
@@ -1189,13 +1221,10 @@ fn warp_from(f: &[i64]) -> Option<Warp> {
         exit: f[6] as u16,
         facing: f[7] as u8,
         kind: f[8] as u8,
-    })
+    }
 }
 
-fn apply_character(c: &mut Character, f: &[i64]) -> bool {
-    if f.len() < 16 {
-        return false;
-    }
+fn apply_character(c: &mut Character, f: &[i32; 16]) {
     c.x = f[0] as u16;
     c.z = f[1] as u16;
     c.height = f[2] as f32;
@@ -1207,7 +1236,6 @@ fn apply_character(c: &mut Character, f: &[i64]) -> bool {
     c.hide_flag = f[10] as u16;
     c.model = f[11] as u16;
     c.trigger = [f[12] as i16, f[13] as i16, f[14] as i16, f[15] as i16];
-    true
 }
 
 /// A character that does not come from the game: the same fields as a record
@@ -1235,157 +1263,110 @@ pub fn new_character(map: u16, local_id: u16, x: u16, z: u16, height: f32) -> Ch
     }
 }
 
-/// Applies the lines of the file that are for a map to its events.
-pub fn apply_file(map: usize, events: &mut MapEvents, text: &str) {
+/// Applies the records of the file that are for a map to its events.
+pub fn apply_file(map: usize, events: &mut MapEvents, bytes: &[u8]) {
     let shipped = (events.signs.len(), events.triggers.len(), events.warps.len(), events.characters.len());
-    for line in text.lines().filter_map(parse_line).filter(|l| l.map == map) {
-        match (line.kind, line.add) {
-            ('S', false) if line.index < shipped.0 => {
-                if let Some(mut s) = sign_from(&line.fields) {
-                    // The bytes of the record that the file does not give stay.
-                    s.raw = events.signs[line.index].raw.clone();
-                    events.signs[line.index] = s;
-                }
+    for record in read_records(bytes).iter().filter(|record| usize::from(record.map) == map) {
+        let (index, f) = (usize::from(record.index), &record.fields);
+        match (record.kind, record.add) {
+            (b'S', false) if index < shipped.0 => {
+                // The bytes of the record of the game that the file does not give stay.
+                let raw = std::mem::take(&mut events.signs[index].raw);
+                events.signs[index] = Sign { raw, ..sign_from(f) };
             }
-            ('S', true) => {
-                if let Some(s) = sign_from(&line.fields) {
-                    events.signs.push(s);
-                }
+            (b'S', true) => events.signs.push(sign_from(f)),
+            (b'T', false) if index < shipped.1 => {
+                let raw = std::mem::take(&mut events.triggers[index].raw);
+                events.triggers[index] = Trigger { raw, ..trigger_from(f) };
             }
-            ('T', false) if line.index < shipped.1 => {
-                if let Some(mut t) = trigger_from(&line.fields) {
-                    t.raw = events.triggers[line.index].raw.clone();
-                    events.triggers[line.index] = t;
-                }
+            (b'T', true) => events.triggers.push(trigger_from(f)),
+            (b'W', false) if index < shipped.2 => {
+                let raw = std::mem::take(&mut events.warps[index].raw);
+                events.warps[index] = Warp { raw, ..warp_from(f) };
             }
-            ('T', true) => {
-                if let Some(t) = trigger_from(&line.fields) {
-                    events.triggers.push(t);
-                }
-            }
-            ('W', false) if line.index < shipped.2 => {
-                if let Some(mut w) = warp_from(&line.fields) {
-                    w.raw = events.warps[line.index].raw.clone();
-                    events.warps[line.index] = w;
-                }
-            }
-            ('W', true) => {
-                if let Some(w) = warp_from(&line.fields) {
-                    events.warps.push(w);
-                }
-            }
-            ('C', false) if line.index < shipped.3 => {
-                apply_character(&mut events.characters[line.index], &line.fields);
-            }
-            ('C', true) => {
+            (b'W', true) => events.warps.push(warp_from(f)),
+            (b'C', false) if index < shipped.3 => apply_character(&mut events.characters[index], f),
+            (b'C', true) => {
                 let mut c = new_character(map as u16, events.characters.len() as u16, 0, 0, 0.0);
-                if apply_character(&mut c, &line.fields) {
-                    events.characters.push(c);
-                }
+                apply_character(&mut c, f);
+                events.characters.push(c);
             }
-            ('D', true) if line.fields.len() >= 5 => {
-                events.decorations.push(Decoration {
-                    x: line.fields[0] as u16,
-                    z: line.fields[1] as u16,
-                    height: line.fields[2] as f32,
-                    facing: line.fields[3] as u8,
-                    id: line.fields[4] as u16,
-                });
-            }
+            (b'D', true) => events.decorations.push(Decoration { x: f[0] as u16, z: f[1] as u16, height: f[2] as f32, facing: f[3] as u8, id: f[4] as u16 }),
             _ => {}
         }
     }
 }
 
-fn decoration_line(map: usize, index: usize, d: &Decoration) -> String {
-    format!("{map} D+ {index} {} {} {} {} {}", d.x, d.z, d.height as i32, d.facing, d.id)
+/// The 16 numbers of a record: `values`, then zeros.
+fn fields(values: &[i32]) -> [i32; 16] {
+    std::array::from_fn(|i| values.get(i).copied().unwrap_or(0))
 }
 
-fn sign_line(map: usize, add: bool, index: usize, s: &Sign) -> String {
-    format!("{map} S{} {index} {} {} {} {} {} {} {} {}", if add { '+' } else { '=' }, s.x, s.z, s.width, s.depth, s.height, s.id, s.facing, s.kind)
+fn sign_fields(s: &Sign) -> [i32; 16] {
+    fields(&[s.x.into(), s.z.into(), s.width.into(), s.depth.into(), s.height, s.id.into(), s.facing.into(), s.kind.into()])
 }
 
-fn trigger_line(map: usize, add: bool, index: usize, t: &Trigger) -> String {
-    format!(
-        "{map} T{} {index} {} {} {} {} {} {} {} {} {}",
-        if add { '+' } else { '=' }, t.x, t.z, t.width, t.depth, t.height, t.id, t.work_id, t.param, t.check_kind
-    )
+fn trigger_fields(t: &Trigger) -> [i32; 16] {
+    fields(&[t.x.into(), t.z.into(), t.width.into(), t.depth.into(), t.height.into(), t.id.into(), t.work_id.into(), t.param.into(), t.check_kind.into()])
 }
 
-fn warp_line(map: usize, add: bool, index: usize, w: &Warp) -> String {
-    format!(
-        "{map} W{} {index} {} {} {} {} {} {} {} {} {}",
-        if add { '+' } else { '=' }, w.x, w.y, w.z, w.width, w.depth, w.map, w.exit, w.facing, w.kind
-    )
+fn warp_fields(w: &Warp) -> [i32; 16] {
+    fields(&[w.x.into(), w.y.into(), w.z.into(), w.width.into(), w.depth.into(), w.map.into(), w.exit.into(), w.facing.into(), w.kind.into()])
 }
 
-fn character_line(map: usize, add: bool, index: usize, c: &Character) -> String {
-    format!(
-        "{map} C{} {index} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
-        if add { '+' } else { '=' },
-        c.x, c.z, c.height as i32, c.facing, c.script, c.movement, c.interaction, c.param[0], c.param[1], c.param[2],
-        c.hide_flag, c.model, c.trigger[0], c.trigger[1], c.trigger[2], c.trigger[3]
-    )
+fn character_fields(c: &Character) -> [i32; 16] {
+    let [a, b, d] = c.param.map(i32::from);
+    let [e, f, g, h] = c.trigger.map(i32::from);
+    fields(&[c.x.into(), c.z.into(), c.height as i32, c.facing.into(), c.script.into(), c.movement.into(), c.interaction.into(), a, b, d, c.hide_flag.into(), c.model.into(), e, f, g, h])
 }
 
-/// The text of the file with the changes of a map: the lines of the other
-/// maps stay, and the lines of this map are written again from the
-/// difference between the events of the game (`base`) and the events now.
-pub fn merge_file(old: &str, map: usize, base: &MapEvents, now: &MapEvents) -> String {
-    let mut out = String::from("# Gen6 map events. map S+|S=|T+|T=|W+|W=|C=|D+ index fields.\n");
-    for line in old.lines() {
-        if line.trim().is_empty() || line.starts_with('#') {
-            continue;
-        }
-        // The lines of this map are written again below; the other lines stay.
-        if parse_line(line).map_or(true, |l| l.map != map) {
-            out.push_str(line);
-            out.push('\n');
-        }
-    }
-    let mut lines: Vec<String> = Vec::new();
+fn decoration_fields(d: &Decoration) -> [i32; 16] {
+    fields(&[d.x.into(), d.z.into(), d.height as i32, d.facing.into(), d.id.into()])
+}
+
+/// The file with the changes of a map: the records of the other maps stay, and the records of this map are written again from
+/// the difference between the events of the game (`base`) and the events now. Nothing when no record is left.
+pub fn merge_file(old: &[u8], map: usize, base: &MapEvents, now: &MapEvents) -> Vec<u8> {
+    let mut records = read_records(old);
+    records.retain(|record| usize::from(record.map) != map);
+    let mut push = |kind: u8, add: bool, index: usize, fields: [i32; 16]| records.push(ChangeRecord { map: map as u16, kind, add, index: index as u16, fields });
     for (i, s) in now.signs.iter().enumerate() {
         if i >= base.signs.len() {
-            lines.push(sign_line(map, true, i - base.signs.len(), s));
+            push(b'S', true, i - base.signs.len(), sign_fields(s));
         } else if *s != base.signs[i] {
-            lines.push(sign_line(map, false, i, s));
+            push(b'S', false, i, sign_fields(s));
         }
     }
     for (i, t) in now.triggers.iter().enumerate() {
         if i >= base.triggers.len() {
-            lines.push(trigger_line(map, true, i - base.triggers.len(), t));
+            push(b'T', true, i - base.triggers.len(), trigger_fields(t));
         } else if *t != base.triggers[i] {
-            lines.push(trigger_line(map, false, i, t));
+            push(b'T', false, i, trigger_fields(t));
         }
     }
     for (i, w) in now.warps.iter().enumerate() {
         if i >= base.warps.len() {
-            lines.push(warp_line(map, true, i - base.warps.len(), w));
+            push(b'W', true, i - base.warps.len(), warp_fields(w));
         } else if *w != base.warps[i] {
-            lines.push(warp_line(map, false, i, w));
+            push(b'W', false, i, warp_fields(w));
         }
     }
     for (i, c) in now.characters.iter().enumerate() {
         if i >= base.characters.len() {
-            lines.push(character_line(map, true, i - base.characters.len(), c));
+            push(b'C', true, i - base.characters.len(), character_fields(c));
         } else if *c != base.characters[i] {
-            lines.push(character_line(map, false, i, c));
+            push(b'C', false, i, character_fields(c));
         }
     }
     for (i, d) in now.decorations.iter().enumerate() {
-        lines.push(decoration_line(map, i, d));
+        push(b'D', true, i, decoration_fields(d));
     }
-    for l in lines {
-        out.push_str(&l);
-        out.push('\n');
-    }
-    out
+    write_records(&records)
 }
 
-/// The place of the file in the folder of the SD card.
+/// The place of the file: `events.bin` in the folder of the maps.
 pub fn file_path(sd_dir: &str) -> PathBuf {
-    // The folder that was chosen for the plugin, else the folder that was given.
-    crate::plugin_dir::get(&PathBuf::from(sd_dir)).join("map_events.txt")
+    crate::plugin_dir::maps(sd_dir, "events.bin")
 }
 
 /// The place in a block (units, from the middle of the block) of a tile of the
@@ -1522,18 +1503,37 @@ mod decoration_test {
         let mut now = MapEvents::default();
         now.decorations.push(Decoration { x: 12, z: 30, height: 74.0, facing: 1, id: 3 });
         now.decorations.push(Decoration { x: 5, z: 6, height: 0.0, facing: 2, id: 100 });
-        let text = merge_file("", 9, &base, &now);
-        assert!(text.contains("9 D+ 0 12 30 74 1 3\n") && text.contains("9 D+ 1 5 6 0 2 100\n"), "{text}");
+        let bytes = merge_file(&[], 9, &base, &now);
+        // The plugin reads this layout: 8 bytes, then 72 for each record.
+        assert_eq!((&bytes[..8], bytes.len()), (&b"MEVT\x01\x00\x02\x00"[..], 8 + 2 * 72));
+        assert_eq!(&bytes[8..20], &[9, 0, b'D', 1, 0, 0, 0, 0, 12, 0, 0, 0]);
         let mut back = MapEvents::default();
-        apply_file(9, &mut back, &text);
+        apply_file(9, &mut back, &bytes);
         assert_eq!(back.decorations, now.decorations);
-        // The lines of another map do not come in.
+        // The records of another map do not come in, and stay when this map changes.
         let mut other = MapEvents::default();
-        apply_file(10, &mut other, &text);
+        apply_file(10, &mut other, &bytes);
         assert!(other.decorations.is_empty());
+        assert_eq!(read_records(&merge_file(&bytes, 10, &base, &now)).len(), 4);
+        assert!(merge_file(&bytes, 9, &base, &base).is_empty(), "no record, no file");
         // The turn swaps the tiles: a desk of 3 by 1 faces the side with 1 by 3.
         let desk = Decoration { x: 0, z: 0, height: 0.0, facing: 2, id: 2 };
         assert_eq!(desk.size(), (1, 3));
         assert_eq!(crate::decoration::NAMES.len(), crate::decoration::SIZES.len());
+    }
+
+    #[test]
+    fn each_kind_of_event_keeps_its_values() {
+        let base = MapEvents::default();
+        let mut now = MapEvents::default();
+        now.signs.push(Sign { raw: Vec::new(), x: -2, z: 3, width: 1, depth: 2, height: -90000, id: 65535, facing: 4, kind: 1 });
+        now.triggers.push(Trigger { raw: Vec::new(), x: 1, z: 2, width: 3, depth: 4, height: -5, id: 6, work_id: 7, param: 8, check_kind: 9 });
+        now.warps.push(Warp { raw: Vec::new(), x: -1, y: 2, z: 3, width: 4, depth: 5, map: 6, exit: 7, facing: 8, kind: 9 });
+        let mut character = new_character(3, 0, 10, 11, 12.0);
+        (character.script, character.param, character.trigger) = (32100, [1, 2, 3], [-1, -2, 3, 4]);
+        now.characters.push(character);
+        let mut back = MapEvents::default();
+        apply_file(3, &mut back, &merge_file(&[], 3, &base, &now));
+        assert!(back == now);
     }
 }

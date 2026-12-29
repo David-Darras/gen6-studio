@@ -267,13 +267,13 @@ impl Viewer {
     }
 
     /// The events of a map as the game has them, and as the file of the tool
-    /// and the lines of map_events.txt change them.
+    /// and the records of overworld/events.bin change them.
     fn load_events(&self, map: usize) -> Result<(MapEvents, MapEvents), String> {
         let base = events::read_map_events(&self.arc_dir, map)?;
         // The file of the map that the tool wrote, else the game.
         let mut now = events::read_map_override(&self.export_dir, map).unwrap_or_else(|| base.clone());
-        if let Ok(text) = std::fs::read_to_string(events::file_path(&self.export_dir)) {
-            events::apply_file(map, &mut now, &text);
+        if let Ok(bytes) = std::fs::read(events::file_path(&self.export_dir)) {
+            events::apply_file(map, &mut now, &bytes);
         }
         Ok((base, now))
     }
@@ -1557,8 +1557,8 @@ impl Viewer {
     }
 
     /// Writes the pack of each map that changed on the SD card (a map that
-    /// is as in the game again loses its file). The lines of these maps leave
-    /// `map_events.txt`: the packs have the changes now.
+    /// is as in the game again loses its file). The characters and the decorations
+    /// go in `overworld/events.bin`.
     pub(super) fn events_save(&mut self) {
         self.events_save_with(true);
     }
@@ -1572,7 +1572,7 @@ impl Viewer {
             let pair = if zi == self.ev.map { Some((&self.ev.base, &self.ev.now)) } else { self.ev.others.get(zi).and_then(|o| o.as_ref()).map(|(b, n)| (b, n)) };
             let Some((base, now)) = pair else { continue };
             // The signs, the triggers and the warps are in the file of the map (zone/<map>.bin). The
-            // characters go through the file of the plugin (map_events.txt): the plugin puts them on
+            // characters go through overworld/events.bin: the plugin puts them on
             // the map with their models, which the file of the map alone does not do.
             let mut for_file = now.clone();
             for_file.characters = base.characters.clone();
@@ -1580,7 +1580,7 @@ impl Viewer {
             let file_changed = for_file != *base;
             let characters_changed = now.characters != base.characters || now.decorations != base.decorations;
             let had_file = events::read_map_override(&self.export_dir, map).is_some();
-            if !file_changed && !characters_changed && !had_file && !events::map_has_lines(&self.export_dir, map) {
+            if !file_changed && !characters_changed && !had_file && !events::map_has_records(&self.export_dir, map) {
                 continue;
             }
             let mut result: Result<(), String> = Ok(());
@@ -1591,7 +1591,7 @@ impl Viewer {
                 result = events::remove_map_events(&self.arc_dir, &self.export_dir, map);
             }
             if result.is_ok() {
-                result = events::write_character_lines(&self.export_dir, map, base, now);
+                result = events::write_character_records(&self.export_dir, map, base, now);
             }
             match result {
                 Ok(()) => done.push(map.to_string()),

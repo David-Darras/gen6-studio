@@ -16,6 +16,9 @@
 use std::path::{Component, Path, PathBuf};
 use crate::game::Game;
 
+mod versions;
+pub use versions::{Restored, Saves, Version};
+
 /// The name of the folder that Gen6 Studio uses inside the folder `sdmc` of the emulator.
 pub const SD_FOLDER_NAME: &str = "gen6-studio";
 
@@ -102,7 +105,7 @@ const PUBLISHED: &[&str] = &[
 
 /// The files that stay on the SD card only: the 3D models of the packs (some hundreds of megabytes, made again from the packs) and the maps of
 /// the World page (the editor of the maps writes them there).
-const CARD_ONLY: [&str; 5] = ["species/model/", "overworld/", "music/", "save/", "plugin/"];
+const CARD_ONLY: [&str; 6] = ["species/model/", "overworld/", "music/", "save/", "saves/", "plugin/"];
 
 /// The folder of the files of the plugin (the settings of its menu, what its editors write, its logs) in the folder of the studio of the SD
 /// card. The studio does not read, move or remove them.
@@ -141,7 +144,8 @@ pub fn default_workspace() -> Option<PathBuf> {
     Some(base.join("Gen6Studio").join("workspace"))
 }
 
-/// How many times the files of the studio were all erased in this session: the pages that keep a copy of them read them again when it changes.
+/// How many times the files of the studio were all erased or restored in this session: the pages that keep a copy of them read them again
+/// when it changes.
 static ERASED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 /// How many times the files of the studio changed in this session. See [`change_count`].
@@ -157,7 +161,7 @@ fn count_change() {
     CHANGES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
 }
 
-/// How many times [`SdCard::erase_everything`] ran.
+/// How many times [`SdCard::erase_everything`] or [`SdCard::restore_version`] replaced the files.
 pub fn erase_count() -> u32 {
     ERASED.load(std::sync::atomic::Ordering::Relaxed)
 }
@@ -1153,6 +1157,19 @@ mod test {
         assert!(card.join("gen6-studio/plugin/menu.ini").exists(), "the files of the plugin stay");
         assert!(sd.root().is_dir() && work.is_dir(), "the folders stay");
         assert!(erase_count() > before, "the counter moved (another test may erase at the same time)");
+    }
+
+    #[test]
+    fn the_save_slots_of_the_plugin_stay_on_the_card() {
+        let card = folder("slots").join("sdmc");
+        fs::create_dir_all(&card).unwrap();
+        let work = folder("slots_work");
+        let sd = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
+        fs::create_dir_all(sd.root().join("saves/0")).unwrap();
+        fs::write(sd.root().join("saves/0/main"), b"slot").unwrap();
+        let again = SdCard::open_with(&card.to_string_lossy(), Some(work.clone())).unwrap();
+        assert_eq!(fs::read(again.root().join("saves/0/main")).unwrap(), b"slot");
+        assert!(again.read("saves/0/main").is_none(), "not copied to the computer");
     }
 
     #[test]

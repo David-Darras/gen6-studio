@@ -58,4 +58,5 @@ gen6-title.workspace = true
 gen6-menu.workspace = true
 gen6-save.workspace = true
 gen6-feature.workspace = true
+gen6-versions.workspace = true
 image = { version = "0.25", default-features = false, features = ["png"] }

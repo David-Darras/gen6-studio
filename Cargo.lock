@@ -1825,6 +1825,7 @@ dependencies = [
  "gen6-training-battle",
  "gen6-type",
  "gen6-ui",
+ "gen6-versions",
  "gen6-weather",
  "gen6-zone",
  "image",
@@ -1898,6 +1899,14 @@ dependencies = [
  "gen6-core",
  "image",
  "rfd",
+]
+
+[[package]]
+name = "gen6-versions"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
 ]
 
 [[package]]

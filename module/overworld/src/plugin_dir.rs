@@ -13,27 +13,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The folder where the plugin reads its text files (the events and the scripts).
-//!
-//! The blocks, the maps and the tilesets that the tool writes are always in `gen6`. The text
-//! files also go there, unless the user chooses another folder in the settings.
+//! The folder of the files of the maps that the tool writes and the plugin reads: `overworld` in the folder of the game.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-
-static FOLDER: Mutex<Option<PathBuf>> = Mutex::new(None);
-
-/// Says which folder the plugin reads its text files in.
-pub fn set(folder: &Path) {
-    if let Ok(mut slot) = FOLDER.lock() {
-        *slot = Some(folder.to_path_buf());
-    }
-}
-
-/// The folder of the text files: the one that was chosen, else `default`.
-pub fn get(default: &Path) -> PathBuf {
-    FOLDER.lock().ok().and_then(|slot| slot.clone()).unwrap_or_else(|| default.to_path_buf())
-}
 
 static MAPS: Mutex<Option<PathBuf>> = Mutex::new(None);
 

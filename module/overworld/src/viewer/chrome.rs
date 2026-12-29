@@ -461,7 +461,7 @@ impl Viewer {
             Confirm::RotateRight | Confirm::RotateLeft | Confirm::CutOutside => return None,
             Confirm::ResetMap => (
                 "Reset the map to the game?",
-                "The events of this map (file and lines of map_events.txt) go back to the game, and so do the blocks where the map has events: the objects that you moved or added there are lost.",
+                "The events of this map go back to the game, and so do the blocks where the map has events: the objects that you moved or added there are lost.",
                 "Reset the map",
             ),
             Confirm::ResetEvents => (

@@ -78,7 +78,7 @@ pub use dump::Dump;
 pub use garc::Garc;
 pub use dump::archive_path;
 pub use setting::{remembered_dark, remembered_page, save_dark, save_page};
-pub use sd::{change_count, default_workspace, erase_count, set_workspace, write_whole, Erased, SdCard, PLUGIN_FOLDER, SD_FOLDER_NAME};
+pub use sd::{change_count, default_workspace, erase_count, set_workspace, write_whole, Erased, Restored, Saves, SdCard, Version, PLUGIN_FOLDER, SD_FOLDER_NAME};
 
 /// The name of the application.
 pub const NAME: &str = "Gen6 Studio";

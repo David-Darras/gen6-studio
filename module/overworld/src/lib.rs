@@ -192,27 +192,7 @@ fn open(state: &eframe::egui_wgpu::RenderState, root: &Path, gen6: &Path, maps: 
     let mut editor = editor::Editor::new(&arc, block)?;
     editor.set_tileset(scene.tileset);
     let viewer = viewer::Viewer::new(state, gen6, scene.textures, editor, format!("Block {block}"), arc)?;
-    // The plugin reads the text files of the events (map_events.txt) in its own folder of the SD card, `plugin` in the folder of the studio:
-    // the lines of the characters go there, not in the old folder `gen6`.
-    if let Some(studio) = maps.parent() {
-        let plugin = studio.join("plugin");
-        move_old_events(gen6, &plugin);
-        plugin_dir::set(&plugin);
-    }
     Ok(viewer)
-}
-
-/// The file of the events that the older versions wrote in `gen6` goes to the folder of the plugin, when the plugin has no file yet.
-fn move_old_events(gen6: &Path, plugin: &Path) {
-    let (old, new) = (gen6.join("map_events.txt"), plugin.join("map_events.txt"));
-    if old.is_file() && !new.exists() {
-        let _ = std::fs::create_dir_all(plugin);
-        if std::fs::rename(&old, &new).is_err() {
-            if std::fs::copy(&old, &new).is_ok() {
-                let _ = std::fs::remove_file(&old);
-            }
-        }
-    }
 }
 
 impl Module for Overworld {

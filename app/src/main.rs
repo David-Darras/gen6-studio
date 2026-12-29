@@ -192,6 +192,7 @@ impl App {
             ("", Box::new(gen6_home::Home::default())),
             // Tools. The save of the player is used all the time: it comes first.
             ("Tools", Box::new(gen6_save::SavePage::default())),
+            ("Tools", Box::new(gen6_versions::VersionsPage::default())),
             ("Tools", Box::new(gen6_feature::FeaturePage::default())),
             ("Tools", Box::new(gen6_menu::MenuPage::default())),
             ("Tools", Box::new(gen6_check::ChangesPage::default())),
@@ -252,17 +253,18 @@ impl App {
         Self::layout().into_iter().map(|(_, page)| page).collect()
     }
 
-    /// After "Start from zero": the pages keep a copy of the files in memory, so they are made again (Home stays, it shows the result).
+    /// After "Start from zero" or the restore of a version: the pages keep a copy of the files in memory, so they are made again (Home
+    /// and Versions stay, they show the result).
     fn forget_erased_files(&mut self) {
         static SEEN: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let count = gen6_core::erase_count();
         if SEEN.swap(count, std::sync::atomic::Ordering::Relaxed) == count {
             return;
         }
-        let mut fresh = Self::pages().into_iter();
-        let _ = fresh.next();
-        for (old, new) in self.modules.iter_mut().skip(1).zip(fresh) {
-            *old = new;
+        for (old, new) in self.modules.iter_mut().zip(Self::pages()) {
+            if !matches!(old.title(), "Home" | "Versions") {
+                *old = new;
+            }
         }
         self.warmed = 0;
     }

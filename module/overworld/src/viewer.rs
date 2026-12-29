@@ -29,7 +29,6 @@ use crate::bch::{Look, Mix, Mesh, Texture};
 use crate::data::picture_of;
 use crate::editor::{Editor, Instance};
 use crate::events::{self, MapEvents};
-use crate::plugin_dir;
 
 /// The size of a tile of the game, in units.
 const TILE: f32 = 18.0;
@@ -1206,7 +1205,6 @@ pub struct Viewer {
     /// the events and the blocked tiles at the place where it was taken are not its own.
     placing_imported: bool,
     /// The folder where the plugin reads its text files, as a text for the panel.
-    plugin_folder_text: String,
     /// The place (column, row) of the new map in the grid of the world.
     newmap_cell: (usize, usize),
     /// The new map uses the block that is open (the same ground, shared), not its own copy.
@@ -1523,8 +1521,6 @@ impl Viewer {
         }
         let target = if low.x <= high.x { (low + high) * 0.5 } else { Vec3::ZERO };
         let early_dir = gen6_dir.to_string_lossy().to_string();
-        let plugin_folder = std::path::PathBuf::from(&early_dir);
-        plugin_dir::set(&plugin_folder);
         events::set_sd_dir(&early_dir);
         let default_dir = early_dir.clone();
         Ok(Viewer {
@@ -1573,7 +1569,6 @@ impl Viewer {
             map_tools: false,
             marks_changed: false,
             matrix_dirty: false,
-            plugin_folder_text: plugin_folder.to_string_lossy().to_string(),
             newmap_cell: (0, 0),
             newmap_share: false,
             newmap_one_block: false,

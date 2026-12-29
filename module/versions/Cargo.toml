@@ -1,0 +1,10 @@
+[package]
+name = "gen6-versions"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Versions page of Gen6 Studio: keeps numbered versions of the files of the studio, to go back to one."
+
+[dependencies]
+gen6-core.workspace = true
+gen6-ui.workspace = true
