@@ -13,11 +13,12 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The button "Update": gets the latest version of Gen6 Studio and of the plugin with git, builds the studio again, starts the
-//! new one and closes this one. The plugin is built later, by the button "Run".
+//! The button "Update": starts the newest Gen6 Studio and closes this one. A published program (built by GitHub for a tag)
+//! downloads the newest release. A program built from the sources gets them with git and builds again. The sources of the
+//! plugin, when there are some, are updated with git in both cases.
 //!
-//! Windows does not let a program that runs be replaced, but it lets it be renamed: the two files of the running program that
-//! cargo writes are renamed before the build, and get their names back if the build fails.
+//! Windows does not let a program that runs be replaced, but it lets it be renamed: the files of the running program are
+//! renamed before the new ones are written, and get their names back if it fails.
 
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget};
@@ -173,9 +174,69 @@ fn remove_old(files: &[PathBuf]) {
     }
 }
 
+/// The name of the release of a published program. None: it was built from the sources.
+const RELEASE: Option<&str> = option_env!("GEN6_RELEASE");
+/// The newest release of the studio, for GitHub.
+const LATEST_RELEASE: &str = "https://api.github.com/repos/David-Darras/gen6-studio/releases/latest";
+/// The files of the releases, and their first bytes.
+const PROGRAM: (&str, &[u8]) = if cfg!(windows) { ("gen6-studio-windows.exe", b"MZ") } else { ("gen6-studio-linux", b"\x7fELF") };
+
 /// The folder of the sources of the studio, as it was at the build.
-pub(crate) fn studio_folder() -> Option<&'static Path> {
+fn sources_folder() -> Option<&'static Path> {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
+}
+
+/// The folder next to which the plugin goes: the sources of the studio, or the published program itself.
+pub(crate) fn studio_folder() -> Option<PathBuf> {
+    match RELEASE {
+        Some(_) => std::env::current_exe().ok(),
+        None => sources_folder().map(Path::to_path_buf),
+    }
+}
+
+/// Downloads a file. It takes the place of `to` only when it is whole and starts with `start`.
+pub(crate) fn download(address: &str, to: &Path, start: &[u8]) -> Result<(), String> {
+    let folder = to.parent().ok_or("The file has no folder.")?;
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let part = to.with_extension("part");
+    let mut curl = quiet("curl");
+    curl.args(["--fail", "--location", "--silent", "--show-error", "--connect-timeout", "30", "--output"]).arg(&part).arg(address);
+    let got = output_of(curl, folder).map_err(|why| format!("Not downloaded ({address}): {why}"));
+    let checked = got.and_then(|_| {
+        let bytes = std::fs::read(&part).map_err(|e| e.to_string())?;
+        bytes.starts_with(start).then_some(()).ok_or_else(|| format!("The downloaded file is not right: {address}"))
+    });
+    let result = checked.and_then(|()| std::fs::rename(&part, to).map_err(|e| format!("{}: {e}", to.display())));
+    let _ = std::fs::remove_file(&part);
+    result
+}
+
+/// The name of the newest release, from the answer of GitHub.
+fn release_name(answer: &str) -> Option<&str> {
+    let rest = answer.split_once("\"tag_name\"")?.1;
+    rest.split('"').nth(1)
+}
+
+/// Replaces a published program with the newest one. Gives its file, or nothing when it is the newest already.
+fn download_release(name: &str) -> Result<Option<PathBuf>, String> {
+    let answer = gen6_core::online::page(LATEST_RELEASE)?;
+    let newest = release_name(&answer).ok_or("GitHub did not give the name of the newest release.")?;
+    if newest == name {
+        return Ok(None);
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let new = exe.with_extension("new");
+    let address = format!("https://github.com/David-Darras/gen6-studio/releases/download/{newest}/{}", PROGRAM.0);
+    download(&address, &new, PROGRAM.1)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(|e| e.to_string())?;
+    remove_old(std::slice::from_ref(&exe));
+    let moved = move_aside(std::slice::from_ref(&exe))?;
+    if let Err(e) = std::fs::rename(&new, &exe) {
+        put_back(&moved);
+        return Err(format!("{}: {e}", exe.display()));
+    }
+    Ok(Some(exe))
 }
 
 /// Builds the program that runs again, with the same profile. Gives its file.
@@ -219,7 +280,15 @@ fn run(shared: &Shared, plugin: Option<PathBuf>, repaint: &dyn Fn()) -> Result<b
     });
 
     step("Getting Gen6 Studio...");
-    let studio = studio_folder().ok_or("The folder of the sources is not known.")?;
+    if let Some(name) = RELEASE {
+        let Some(exe) = download_release(name).map_err(|why| format!("Gen6 Studio: not updated. {why}"))? else {
+            note("Gen6 Studio: already the latest version.".to_string());
+            return Ok(false);
+        };
+        step("Starting the new version...");
+        return start(&exe, exe.parent().unwrap_or(Path::new("."))).map(|()| true);
+    }
+    let studio = sources_folder().ok_or("The folder of the sources is not known.")?;
     let changed = pull(studio).map_err(|why| format!("Gen6 Studio: not updated. {why}"))?;
     let pending = studio.join("target").join(PENDING);
     if !changed && !pending.exists() {
@@ -233,8 +302,11 @@ fn run(shared: &Shared, plugin: Option<PathBuf>, repaint: &dyn Fn()) -> Result<b
     let _ = std::fs::remove_file(&pending);
 
     step("Starting the new version...");
-    quiet(&exe).current_dir(studio).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|e| format!("The new version did not start: {e}"))?;
-    Ok(true)
+    start(&exe, studio).map(|()| true)
+}
+
+fn start(exe: &Path, folder: &Path) -> Result<(), String> {
+    quiet(exe).current_dir(folder).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map(|_| ()).map_err(|e| format!("The new version did not start: {e}"))
 }
 
 #[derive(Default)]
@@ -247,7 +319,7 @@ impl Update {
     pub(crate) fn button(&mut self, ui: &mut egui::Ui, plugin: impl FnOnce() -> Option<PathBuf>) {
         let working = matches!(lock(&self.shared).phase, Phase::Working(_));
         let (response, clicked) = widget::button_response(ui, "Update", None);
-        response.on_hover_text("Gets the latest version of Gen6 Studio and of the plugin with git. When Gen6 Studio changed, it is built again, the new one starts and this one closes.");
+        response.on_hover_text("Gets the latest version of Gen6 Studio (and of the sources of the plugin, when you have them). When Gen6 Studio changed, the new one starts and this one closes.");
         if clicked && !working {
             *lock(&self.shared) = Progress { phase: Phase::Working("Starting..."), notes: Vec::new() };
             let (shared, plugin, ctx) = (self.shared.clone(), plugin(), ui.ctx().clone());
@@ -315,6 +387,23 @@ mod test {
         assert!(pull(&copy).is_err());
         assert_eq!(std::fs::read_to_string(copy.join("file")).unwrap(), "mine");
         assert!(pull(&root).unwrap_err().contains("git clone"));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_download_replaces_a_file_only_when_it_is_right() {
+        let root = folder("download");
+        std::fs::write(root.join("source"), "3GX$ new").unwrap();
+        let address = format!("file:///{}", root.join("source").to_string_lossy().replace('\\', "/").trim_start_matches('/'));
+        let to = root.join("card").join("plugin.3gx");
+        download(&address, &to, b"3GX$").unwrap();
+        assert_eq!(std::fs::read(&to).unwrap(), b"3GX$ new");
+        std::fs::write(root.join("source"), "<html>").unwrap();
+        assert!(download(&address, &to, b"3GX$").is_err());
+        assert!(download(&format!("{address}_no"), &to, b"3GX$").is_err());
+        assert_eq!(std::fs::read(&to).unwrap(), b"3GX$ new");
+        assert!(!to.with_extension("part").exists());
+        assert_eq!(release_name(r#"{"url":"x","tag_name": "v1.2.0","name":"y"}"#), Some("v1.2.0"));
         let _ = std::fs::remove_dir_all(&root);
     }
 

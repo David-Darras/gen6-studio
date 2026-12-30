@@ -356,6 +356,7 @@ const STEPS: [(&str, &[&str]); 5] = [
         "Install the plugin",
         &[
             "The plugin is the file with the end .3gx. It makes the game read your changes.",
+            "With Azahar, the button Run downloads and installs it: there is nothing to do here. Else, follow the lines below.",
             "Put it in the folder luma/plugins/<number of the game> of the SD card (or of the emulator): 0004000000055D00 for X, 0004000000055E00 for Y, 000400000011C400 for Omega Ruby, 000400000011C500 for Alpha Sapphire.",
             "On a 3DS: press L + Down + Select in the game, open \"Plugin loader\", and switch it on.",
         ],

@@ -13,9 +13,10 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The card "Run": builds the plugin and starts the game in the emulator.
+//! The card "Run": puts the plugin on the card and starts the game in the emulator.
 //!
-//! The build is the one of the plugin, in the shell of devkitPro (the shell of the system on Linux): `make -j8 run-overlay GAME=...`,
+//! By default it downloads the plugin that GitHub built for the newest release. A coder can build it from its sources instead:
+//! the build is the one of the plugin, in the shell of devkitPro (the shell of the system on Linux): `make -j8 run-overlay GAME=...`,
 //! with the game of the dump that is open in the studio. The studio gives to make the SD card folder, so the user writes no file
 //! `config.mk`. It gives `EMULATOR=true`, checks that the plugin file is new on the card, then starts the emulator itself.
 
@@ -50,6 +51,8 @@ fn make_command(game: Game) -> String {
 pub(crate) const PLUGIN_REPOSITORY: &str = "https://github.com/David-Darras/gen6-studio-plugin.git";
 /// The name of the plugin file on the card, the same as in the Makefile.
 const PLUGIN_FILE: &str = "gen6_studio_plugin.3gx";
+/// The published plugin of the newest release, without the name of the game.
+const RELEASED_PLUGIN: &str = "https://github.com/David-Darras/gen6-studio-plugin/releases/latest/download/gen6_studio_plugin_";
 /// The width of the label of a row.
 const LABEL_WIDTH: f32 = 120.0;
 /// The width of the card of the build.
@@ -116,19 +119,29 @@ fn loader_is_off(options: &str) -> bool {
     options.lines().any(|line| line.trim() == "plugin_loader=false")
 }
 
+/// Where the plugin of a run comes from.
+enum Source {
+    /// The sources, built with devkitPro.
+    Build {
+        shell: PathBuf,
+        plugin: PathBuf,
+        devkitpro: PathBuf,
+        /// Words after the command of make (the tests give another folder for the plugin file).
+        more: String,
+    },
+    /// A published file, at this address.
+    Download(String),
+}
+
 /// What one run does.
 struct Job {
-    shell: PathBuf,
-    plugin: PathBuf,
-    /// The game that the plugin is built for.
+    source: Source,
+    /// The game of the plugin.
     target: Game,
-    devkitpro: PathBuf,
     /// The SD card of the emulator.
     sdmc: PathBuf,
-    /// The plugin file that the build must write.
+    /// The plugin file that the run must write.
     installed: PathBuf,
-    /// Words after the command of make (the tests give another folder for the plugin file).
-    more: String,
     emulator: String,
     game: String,
 }
@@ -182,25 +195,39 @@ fn quiet(program: &Path) -> Command {
     command
 }
 
+/// Puts the plugin of the job on the card.
+fn install(shared: &Shared, job: &Job, repaint: &dyn Fn()) -> Result<(), String> {
+    match &job.source {
+        Source::Build { shell, plugin, devkitpro, more } => build(shared, job, (shell, plugin, devkitpro, more), repaint),
+        Source::Download(address) => {
+            lock(shared).lines.push(format!("Downloading {address}"));
+            repaint();
+            update::download(address, &job.installed, b"3GX$")?;
+            lock(shared).lines.push(format!("Installed: {}", job.installed.display()));
+            Ok(())
+        }
+    }
+}
+
 /// Runs make; each line of its output goes to the progress.
-fn build(shared: &Shared, job: &Job, repaint: &dyn Fn()) -> Result<(), String> {
+fn build(shared: &Shared, job: &Job, (shell, plugin, devkitpro, more): (&Path, &Path, &Path, &str), repaint: &dyn Fn()) -> Result<(), String> {
     let quoted = |path: &Path| path.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
     // The login shell of devkitPro sets these variables. The shell of Linux does not always have them.
     let setup = if cfg!(windows) {
         String::new()
     } else {
-        format!("export DEVKITPRO='{0}' DEVKITARM='{0}/devkitARM' PATH='{0}/tools/bin':\"$PATH\"; ", quoted(&job.devkitpro))
+        format!("export DEVKITPRO='{0}' DEVKITARM='{0}/devkitARM' PATH='{0}/tools/bin':\"$PATH\"; ", quoted(devkitpro))
     };
-    let script = format!("exec 2>&1; {setup}cd '{}' && {} SDMC='{}' EMULATOR=true{}", quoted(&job.plugin), make_command(job.target), quoted(&job.sdmc), job.more);
+    let script = format!("exec 2>&1; {setup}cd '{}' && {} SDMC='{}' EMULATOR=true{}", quoted(plugin), make_command(job.target), quoted(&job.sdmc), more);
     let started = SystemTime::now();
-    let mut make = quiet(&job.shell)
+    let mut make = quiet(shell)
         .args(["-lc", &script])
         .env("MSYSTEM", "MSYS")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("{}: {e}", job.shell.display()))?;
+        .map_err(|e| format!("{}: {e}", shell.display()))?;
     if let Some(output) = make.stdout.take() {
         let mut output = BufReader::new(output);
         let mut bytes = Vec::new();
@@ -253,7 +280,7 @@ fn start(shared: &Shared, job: Job, repaint: impl Fn() + Send + 'static) -> Opti
     }
     let shared = shared.clone();
     Some(std::thread::spawn(move || {
-        let result = build(&shared, &job, &repaint).and_then(|()| play(&shared, &job));
+        let result = install(&shared, &job, &repaint).and_then(|()| play(&shared, &job));
         lock(&shared).phase = match result {
             Ok(()) => Phase::Started,
             Err(message) => Phase::Failed(message),
@@ -268,6 +295,8 @@ pub struct Run {
     devkitpro: Field,
     emulator: Field,
     rom: Field,
+    /// true: build the plugin from its sources.
+    build: bool,
     /// Whether git is there, once asked.
     git: Option<bool>,
     /// The game whose values the fields took.
@@ -385,7 +414,7 @@ fn checked_row(ui: &mut egui::Ui, row: Row, field: &mut Field) -> Option<PathBuf
 
 /// Where the plugin is downloaded: next to the sources of the studio.
 fn plugin_folder() -> Option<PathBuf> {
-    update::studio_folder().and_then(Path::parent).map(|folder| folder.join("gen6-studio-plugin"))
+    update::studio_folder().as_deref().and_then(Path::parent).map(|folder| folder.join("gen6-studio-plugin"))
 }
 
 /// Starts the download of the plugin next to the sources of the studio.
@@ -415,6 +444,7 @@ impl Run {
     /// The first values: the settings, then an old file `config.mk`, then the usual places.
     fn fill(&mut self, open: Option<Game>) {
         let settings = setting::read();
+        self.build = settings.build_plugin;
         let next_to_studio = plugin_folder();
         let plugin = settings.plugin.filter(|folder| check_plugin(Path::new(folder)).is_ok());
         let plugin = plugin.or_else(|| next_to_studio.filter(|folder| check_plugin(folder).is_ok()).map(|folder| folder.to_string_lossy().to_string()));
@@ -444,6 +474,9 @@ impl Run {
 
     /// What the setup can do without the user: the folder to download the plugin to, and the devkitPro that lacks a tool.
     pub(crate) fn automatic(&self) -> (Option<PathBuf>, Option<PathBuf>) {
+        if !self.build {
+            return (None, None);
+        }
         let plugin = check_plugin(Path::new(self.plugin.text.trim())).is_err().then(plugin_folder).flatten().filter(|folder| !folder.exists());
         let devkitpro = PathBuf::from(self.devkitpro.text.trim());
         let lacks = cfg!(windows) && shell_of(&devkitpro).is_file() && check_devkitpro(&devkitpro).is_err();
@@ -458,14 +491,18 @@ impl Run {
         };
         let need = |ok: bool| if ok { Ok(()) } else { Err(String::new()) };
         let path = |field: &Field| PathBuf::from(field.text.trim().trim_matches('"'));
-        vec![
+        let mut steps = vec![
             step("Romfs dump of the game", need(dump), "Dump it (see the guide), then give it in the first field.", None),
             step("SD card of the emulator", studio_root.map_or(Err(String::new()), |root| card_of(root).map(|_| ())), "Give the folder sdmc of Azahar in the first card.", None),
             step("Plugin", check_plugin(&path(&self.plugin)), "Press Set up everything again.", None),
             step("devkitPro", check_devkitpro(&path(&self.devkitpro)), "Install it with \"3DS Development\", keep its folder, then press Set up everything again.", Some(("Download devkitPro", "https://github.com/devkitPro/installer/releases"))),
             step("Azahar", check_emulator(&path(&self.emulator)), "Install it, then give its program in the card Run.", Some(("Download Azahar", "https://azahar-emu.org"))),
             step("Game file", check_rom(&path(&self.rom)), "Give your game in the card Run.", None),
-        ]
+        ];
+        if !self.build {
+            steps.retain(|step| !["Plugin", "devkitPro"].contains(&step.title));
+        }
+        steps
     }
 
     /// `open` is the game of the dump that the studio has, if it has one.
@@ -493,11 +530,20 @@ impl Run {
         widget::card(ui, |ui| {
             ui.set_width(CARD_WIDTH.min(ui.available_width()));
             ui.label(widget::title("Run"));
-            let plugin = checked_row(ui, Row { title: "Plugin folder", hint: "C:\\...\\gen6-studio-plugin", picker: "Folder of the Gen6 plugin", file: false, check: check_plugin, keep: |s, path| s.plugin = Some(path) }, &mut self.plugin);
-            if plugin.is_none() {
-                self.get_plugin(ui);
+            if widget::checkbox(ui, &mut self.build, "Build the plugin from its sources (for coders)").changed() {
+                let mut settings = setting::read();
+                settings.build_plugin = self.build;
+                setting::write(&settings);
             }
-            let devkitpro = checked_row(ui, Row { title: "devkitPro folder", hint: "C:/devkitPro", picker: "Folder of devkitPro", file: false, check: check_devkitpro, keep: |s, path| s.devkitpro = Some(path) }, &mut self.devkitpro);
+            let mut tools = None;
+            if self.build {
+                let plugin = checked_row(ui, Row { title: "Plugin folder", hint: "C:\\...\\gen6-studio-plugin", picker: "Folder of the Gen6 plugin", file: false, check: check_plugin, keep: |s, path| s.plugin = Some(path) }, &mut self.plugin);
+                if plugin.is_none() {
+                    self.get_plugin(ui);
+                }
+                let devkitpro = checked_row(ui, Row { title: "devkitPro folder", hint: "C:/devkitPro", picker: "Folder of devkitPro", file: false, check: check_devkitpro, keep: |s, path| s.devkitpro = Some(path) }, &mut self.devkitpro);
+                tools = plugin.zip(devkitpro);
+            }
             let emulator = checked_row(ui, Row { title: "Azahar program", hint: "azahar.exe", picker: "The program of Azahar", file: true, check: check_emulator, keep: |s, path| s.emulator = Some(path) }, &mut self.emulator);
             let rom = checked_row(ui, Row { title: "Game file", hint: "game.3ds or game.cci", picker: "The game that Azahar starts", file: true, check: check_rom, keep: |s, path| s.rom = Some(path) }, &mut self.rom);
             let sdmc = studio_root.map(card_of);
@@ -519,7 +565,8 @@ impl Run {
             };
             let building = phase == Phase::Building;
             let sdmc = sdmc.and_then(Result::ok);
-            let ready = plugin.zip(devkitpro).zip(emulator.zip(rom)).zip(open.zip(sdmc));
+            let source_ready = !self.build || tools.is_some();
+            let ready = emulator.zip(rom).zip(open.zip(sdmc)).filter(|_| source_ready);
             match open {
                 Some(game) => ui.label(widget::hint(&format!("{}: the game of the dump.", game.name()))),
                 None => ui.label(widget::hint("Open a romfs dump and give the SD card folder first.")),
@@ -529,7 +576,7 @@ impl Run {
                     .add_enabled_ui(ready.is_some() && !building, |ui| {
                         let text = egui::RichText::new("▶ Run").color(color::WHITE).strong();
                         let (button, clicked) = widget::button_response(ui, text, Some(color::ACCENT));
-                        button.on_hover_text("Builds the plugin, then starts the emulator with the game of the dump. The paths are in config.mk of the plugin. The emulator that this button started closes first.");
+                        button.on_hover_text("Puts the plugin on the SD card, then starts the emulator with the game. The emulator that this button started closes first.");
                         clicked
                     })
                     .inner;
@@ -537,15 +584,19 @@ impl Run {
                     Phase::Idle => {}
                     Phase::Building => {
                         ui.spinner();
-                        ui.label("Building...");
+                        ui.label("Working...");
                     }
                     Phase::Started if game_runs => widget::badge(ui, "Game running", color::GREEN),
                     Phase::Started => widget::badge(ui, "Built", color::GREEN),
                     Phase::Failed(_) => widget::badge(ui, "Failed", color::ROSE),
                 }
-                if let (true, Some((((plugin, devkitpro), (emulator, rom)), (target, sdmc)))) = (clicked, ready) {
+                if let (true, Some(((emulator, rom), (target, sdmc)))) = (clicked, ready) {
                     let installed = sdmc.join("luma/plugins").join(target.title_id()).join(PLUGIN_FILE);
-                    let job = Job { shell: shell_of(&devkitpro), plugin, target, devkitpro, sdmc, installed, more: String::new(), emulator: emulator.to_string_lossy().to_string(), game: rom.to_string_lossy().to_string() };
+                    let source = match tools {
+                        Some((plugin, devkitpro)) => Source::Build { shell: shell_of(&devkitpro), plugin, devkitpro, more: String::new() },
+                        None => Source::Download(format!("{RELEASED_PLUGIN}{}.3gx", names_of(target).0)),
+                    };
+                    let job = Job { source, target, sdmc, installed, emulator: emulator.to_string_lossy().to_string(), game: rom.to_string_lossy().to_string() };
                     let ctx = ui.ctx().clone();
                     start(&self.shared, job, move || ctx.request_repaint());
                 }
@@ -662,7 +713,8 @@ mod test {
         let shell = shell_of(&devkitpro);
         let more = format!(" DEST='{}'", folder.to_string_lossy().replace('\\', "/"));
         let (sdmc, installed) = (folder.clone(), folder.join(PLUGIN_FILE));
-        let job = Job { shell: shell.clone(), plugin: plugin.into(), target: Game::X, devkitpro, sdmc, installed, more, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
+        let source = Source::Build { shell: shell.clone(), plugin: plugin.into(), devkitpro, more };
+        let job = Job { source, target: Game::X, sdmc, installed, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
         let shared = Shared::default();
         start(&shared, job, || {}).unwrap().join().unwrap();
         let progress = lock(&shared);

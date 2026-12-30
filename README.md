@@ -21,7 +21,14 @@
 Gen6 Studio never changes the files of the game. It reads your **dump** of the game and writes your changes
 on the **SD card**. The [Gen6 plugin](https://github.com/David-Darras/gen6-studio-plugin), in the game, reads them.
 
-## Install (Windows, step by step)
+## Download
+
+Get the program of your system from the [latest release](https://github.com/David-Darras/gen6-studio/releases/latest):
+`gen6-studio-windows.exe` or `gen6-studio-linux` (on Linux, allow it to run: `chmod +x gen6-studio-linux`).
+Put it in its own folder and start it. There is nothing else to install: press **Update** on the Home page to get the next
+versions. Then go to [First start](#3-first-start).
+
+## Build from the sources (for coders, Windows, step by step)
 
 Use the normal Windows terminal for these steps (open the Start menu, type `PowerShell`).
 **Do not** use the MSYS2 window of devkitPro.
@@ -69,17 +76,14 @@ The **Home** page shows a **Getting started** list. Follow it:
 
 ### Optional: the Run button
 
-The **Run** button of the Home page builds the plugin, puts it on the SD card and starts the game. It works on Windows and on Linux.
-The card asks for four things and says what is wrong with each one:
+The **Run** button of the Home page puts the plugin on the SD card and starts the game. It works on Windows and on Linux.
+It asks for the program of Azahar and for your game file, and says what is wrong with each one. It downloads the plugin of the
+game by itself: there is nothing to build and no file to edit.
 
-- the plugin: press **Download the plugin** (it needs git);
-- devkitPro, with 3gxtool (see the plugin guide);
-- the program of Azahar;
-- the game file.
+**Set up everything**, next to the name of the program, does what it can by itself and lists what is left for you.
 
-**Set up everything**, next to the name of the program, does what it can by itself (git, the plugin, the tools of devkitPro) and lists what is left for you.
-
-There is no file to edit. You do not need this button to use Studio.
+To build the plugin from its sources, tick **Build the plugin from its sources**. The card then asks for the plugin folder
+(press **Download the plugin**, it needs git) and for devkitPro with 3gxtool (see the plugin guide). You do not need this button to use Studio.
 
 ## Problems
 

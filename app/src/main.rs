@@ -919,7 +919,7 @@ fn run() -> eframe::Result<()> {
     if let Some(folder) = workspace {
         gen6_core::set_workspace(folder);
     }
-    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([720.0, 480.0]).with_title(format!("{} v{} - Created By ZettaD", gen6_core::NAME, env!("CARGO_PKG_VERSION")));
+    let mut viewport = egui::ViewportBuilder::default().with_inner_size([1280.0, 800.0]).with_min_inner_size([720.0, 480.0]).with_title(format!("{} v{} - Created By ZettaD", gen6_core::NAME, gen6_core::VERSION));
     if let Some(icon) = window_icon() {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }

@@ -34,6 +34,8 @@ pub struct Settings {
     pub emulator: Option<String>,
     /// The game file that the emulator starts (one for each game).
     pub rom: Option<String>,
+    /// true: the button Run builds the plugin from its sources. false: it downloads the published one.
+    pub build_plugin: bool,
     /// The save file of the game (`main`), which the page Save edits.
     pub save: Option<String>,
     /// The title of the page that was open at the last run.
@@ -97,6 +99,7 @@ pub fn parse(text: &str, game: Game) -> Settings {
             "rom" => settings.rom = Some(value.to_string()),
             "page" => settings.page = Some(value.to_string()),
             "dark" => settings.dark = value == "1",
+            "build_plugin" => settings.build_plugin = value == "1",
             "deepl" => settings.deepl = Some(value.to_string()),
             _ => {}
         }
@@ -133,6 +136,9 @@ pub fn format(settings: &Settings, game: Game) -> String {
     }
     if let Some(page) = &settings.page {
         text.push_str(&format!("page={page}\n"));
+    }
+    if settings.build_plugin {
+        text.push_str("build_plugin=1\n");
     }
     if settings.dark {
         text.push_str("dark=1\n");
@@ -212,7 +218,7 @@ mod test {
 
     #[test]
     fn the_settings_are_read_back() {
-        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), emulator: Some("C:/Azahar/azahar.exe".into()), rom: Some("C:/game.cci".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
+        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), emulator: Some("C:/Azahar/azahar.exe".into()), rom: Some("C:/game.cci".into()), build_plugin: true, save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
         assert_eq!(parse(&format(&settings, Game::X), Game::X), settings);
     }
 

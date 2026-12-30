@@ -84,8 +84,21 @@ pub use sd::{change_count, content_removed, default_workspace, erase_count, remo
 /// The name of the application.
 pub const NAME: &str = "Gen6 Studio";
 
-/// The version of the application.
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// The version of the application: for a published program, the tag of its release; else the one of the sources.
+pub const VERSION: &str = match option_env!("GEN6_RELEASE") {
+    Some(tag) => without_v(tag),
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+/// A tag without its first "v": the pages write it themselves.
+const fn without_v(tag: &str) -> &str {
+    if let [b'v', rest @ ..] = tag.as_bytes() {
+        if let Ok(number) = std::str::from_utf8(rest) {
+            return number;
+        }
+    }
+    tag
+}
 
 /// The only game that Gen6 Studio supports.
 pub const GAME: &str = "Pokemon Alpha Sapphire";
@@ -195,6 +208,12 @@ impl Session {
 
 #[cfg(test)]
 mod test {
+    #[test]
+    fn the_version_of_a_tag_has_no_v() {
+        assert_eq!(super::without_v("v0.2.0"), "0.2.0");
+        assert_eq!(super::without_v("0.2.0"), "0.2.0");
+    }
+
     use super::*;
 
     #[test]
