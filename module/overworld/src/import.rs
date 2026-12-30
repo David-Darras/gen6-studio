@@ -37,6 +37,8 @@ const PROP_PICTURES: usize = 1;
 const CAMERA_PART: usize = 3;
 const WILD_PART: usize = 3;
 const PROPS_PART: usize = 3;
+/// The part of a block that starts with its row and its column in the world.
+const PLACE_PART: usize = 4;
 
 /// The files of the other pair of games, in the folder of their RomFS.
 pub struct SourceGame {
@@ -227,6 +229,26 @@ fn pictures_of(block: &[u8], names: &mut BTreeSet<String>) -> Result<(), String>
     Ok(())
 }
 
+/// Adds all the names that the models of a bundle write. A material names pictures that the list of the meshes does not
+/// give, such as the one of the shadows: the other names find no picture, so they do no harm.
+fn names_in_models(bundle: &[u8], names: &mut BTreeSet<String>) {
+    let Ok(parts) = parts(bundle) else { return };
+    for part in parts.iter().filter(|part| part.starts_with(b"BCH\0")) {
+        let word = |at: usize| part.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+        let text = part.get(word(12)..word(16)).unwrap_or_default();
+        names.extend(text.split(|&byte| byte == 0).filter(|name| !name.is_empty()).map(|name| String::from_utf8_lossy(name).into_owned()));
+    }
+}
+
+/// Writes in a block its place in the world. The game keeps four blocks at most and takes one out by this place: with the
+/// place that the block had in another world, it takes none out, and it stops on the fifth.
+fn set_place(block: &mut [u8], column: usize, row: usize) -> Result<(), String> {
+    let &(start, end) = gen6_core::bundle::ranges(block)?.get(PLACE_PART).ok_or("A block has no place in a world.")?;
+    let place = block.get_mut(start..end).and_then(|part| part.get_mut(..2)).ok_or("A block has no place in a world.")?;
+    place.copy_from_slice(&[u8::try_from(row).map_err(|e| e.to_string())?, u8::try_from(column).map_err(|e| e.to_string())?]);
+    Ok(())
+}
+
 /// Puts `part` in place of a part of `pack`.
 fn put(pack: &mut Vec<u8>, index: usize, mut part: Vec<u8>) -> Result<(), String> {
     part.resize(part.len().next_multiple_of(gen6_core::bundle::ALIGNMENT), 0);
@@ -276,6 +298,24 @@ fn merge_pictures(source: &[u8], world: &[u8], needed: BTreeSet<String>, target:
     Ok(Merged { pictures: convert(&bigger, target)?, added: added.len(), renamed })
 }
 
+/// Gives the part `to` of `pack` the pictures of `needed` that it does not have, from the part `from` of the source. A
+/// model can name a picture, such as the one of the shadows, that the tileset of the source keeps in the other part only:
+/// without it the game cannot make the model, and it stops on a black screen.
+fn borrow_pictures(pack: &mut Vec<u8>, source_parts: &[&[u8]], from: usize, to: usize, needed: &BTreeSet<String>, version: u8) -> Result<usize, String> {
+    let world = parts(pack)?.get(to).ok_or("The tileset of the world has no pictures.")?.to_vec();
+    let there: BTreeSet<String> = crate::bch_edit::texture_names(&world)?.into_iter().collect();
+    let missing: BTreeSet<String> = needed.difference(&there).cloned().collect();
+    if missing.is_empty() {
+        return Ok(0);
+    }
+    let source = source_parts.get(from).ok_or("The tileset of the source has no pictures.")?;
+    let merged = merge_pictures(source, &world, missing, version)?;
+    if merged.added > 0 {
+        put(pack, to, merged.pictures)?;
+    }
+    Ok(merged.added)
+}
+
 /// Changes the names of the pictures of a model file.
 fn rename_all(data: &mut [u8], renamed: &[(String, String)]) {
     renamed.iter().for_each(|(old, new)| rename(data, old, new));
@@ -297,6 +337,11 @@ fn set_wild(sd: &str, map: usize, table: &[u8]) -> Result<(), String> {
     gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&folder, map, bytes.len())
 }
+
+/// The room that the form of Omega Ruby and Alpha Sapphire takes more than the one of X and Y, for the pictures of the
+/// ground of a world and for the ones of its props.
+const LONGER_GROUND: usize = 0x8000;
+const LONGER_PROPS: usize = 0x2000;
 
 /// Makes a new map in an empty place of a world from a map of the other pair of games.
 pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, String> {
@@ -389,7 +434,7 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     for block in &blocks {
         pictures_of(block, &mut needed)?;
     }
-    let ground = merge_pictures(source_pictures, &world_pictures, needed, version)?;
+    let ground = merge_pictures(source_pictures, &world_pictures, needed.clone(), version)?;
     for block in &mut blocks {
         for (start, end) in gen6_core::bundle::ranges(block)? {
             if block[start..end].starts_with(b"BCH\0") {
@@ -400,6 +445,11 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     let mut added = ground.added;
     if added > 0 {
         put(&mut pack, crate::data::TILESET_PICTURES, ground.pictures)?;
+    }
+    let mut named = needed;
+    blocks.iter().for_each(|block| names_in_models(block, &mut named));
+    for from in [crate::data::TILESET_PICTURES, PROP_PICTURES] {
+        added += borrow_pictures(&mut pack, &source_parts, from, crate::data::TILESET_PICTURES, &named, version)?;
     }
     // X and Y have a limited room for these pictures: the ones that the worlds do not have become smaller when it is full.
     let mut smaller = 0;
@@ -433,10 +483,15 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     if !kinds.is_empty() {
         let source_pictures = source_parts.get(PROP_PICTURES).ok_or("The tileset of the source has no pictures of props.")?;
         let world_pictures = parts(&pack)?.get(PROP_PICTURES).ok_or("The tileset of the world has no pictures of props.")?.to_vec();
-        let merged = merge_pictures(source_pictures, &world_pictures, needed, version)?;
+        let merged = merge_pictures(source_pictures, &world_pictures, needed.clone(), version)?;
         added += merged.added;
         if merged.added > 0 {
             put(&mut pack, PROP_PICTURES, merged.pictures)?;
+        }
+        let mut named = needed;
+        packs.values().for_each(|file| names_in_models(file, &mut named));
+        for from in [PROP_PICTURES, crate::data::TILESET_PICTURES] {
+            added += borrow_pictures(&mut pack, &source_parts, from, PROP_PICTURES, &named, version)?;
         }
         let folder = crate::plugin_dir::maps(sd, "prop");
         for (&kind, file) in &packs {
@@ -497,6 +552,21 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
         }
         put(&mut pack, CAMERA_PART, part)?;
     }
+    // Omega Ruby and Alpha Sapphire have a limited room too, for the pictures of the ground and for the ones of the props.
+    // The pictures are made smaller in the form of X and Y.
+    if !target_x_y && added > 0 {
+        let game = crate::data::tileset_pack(arc, world_tileset)?.0;
+        for (index, limit) in [(crate::data::TILESET_PICTURES, crate::pictures::LIMIT_ORAS - LONGER_GROUND), (PROP_PICTURES, crate::pictures::LIMIT_ORAS_PROPS - LONGER_PROPS)] {
+            let now = parts(&pack)?.get(index).ok_or("The tileset of the world has no pictures.")?.to_vec();
+            if now.len() <= limit {
+                continue;
+            }
+            let game_pictures = parts(&game)?.get(index).ok_or("The tileset of the world has no pictures.")?.to_vec();
+            let (fitted, count) = crate::pictures::fit(&convert(&now, XY)?, &convert(&game_pictures, XY)?, limit)?;
+            put(&mut pack, index, convert(&fitted, ORAS)?)?;
+            smaller += count;
+        }
+    }
     let tileset_bytes = (added > 0 || camera > 0 || !kinds.is_empty()).then(|| if compressed { gen6_core::lz::compress_lz11(&pack) } else { pack });
 
     // Everything is ready: the files are written.
@@ -508,6 +578,10 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
         crate::edit::write_index(&folder, number, bytes.len())
     };
     let compress = template.first() == Some(&0x11);
+    for (block, &source) in blocks.iter_mut().zip(&sources) {
+        let &(column, row, _) = places.iter().find(|place| place.2 == source).ok_or("A block is missing.")?;
+        set_place(block, column, row)?;
+    }
     for (block, &number) in blocks.into_iter().zip(&numbers) {
         let bytes = if compress { gen6_core::lz::compress_lz11(&block) } else { block };
         write("land", number, &bytes)?;
@@ -529,16 +603,26 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     }
     events::write_matrix_override(arc, sd, place.matrix, &layout)?;
     events::write_zone_pack(arc, sd, zone, place.world_map, place.world_map, &MapEvents::default())?;
-    // X and Y do not have the musics of the other pair: the one of the source map comes with it.
-    let music = if target_x_y { bring_music(source, &maps, map, sd, zone)? } else { None };
+    // A game does not have the musics of the other pair: the one of the source map comes with it.
+    let music = bring_music(source, &maps, map, arc, sd, zone)?;
     set_wild(sd, zone, &wild)?;
     if !place.name.is_empty() {
         events::set_place_name(arc, sd, zone, place.name)?;
     }
-    if target_x_y {
-        bring_background(&maps, map, sd, zone)?;
-        crate::battle_background::bring(Path::new(arc), &source.folder, sd, zone)?;
+    // The sceneries of the battles: the one of the map first, then the ones of the tiles of its blocks.
+    let mut sceneries = Vec::new();
+    sceneries.extend(bring_background(&maps, map, sd, zone, target_x_y)?);
+    let mut tiles = BTreeSet::new();
+    for &block in &sources {
+        let file = SourceGame::file(&lands, usize::from(block))?;
+        let grid = parts(&file)?.first().and_then(|grid| grid.get(4..)).unwrap_or_default().to_vec();
+        for tile in grid.chunks_exact(4) {
+            tiles.extend(crate::tile::scenery_of_tile(u32::from_le_bytes([tile[0], tile[1], tile[2], tile[3]]), source.is_x_y));
+        }
     }
+    sceneries.extend(tiles.into_iter().map(|(scenery, kind)| (scenery, crate::tile::tile_scenery(scenery, kind, target_x_y))).filter(|pair| pair.1 != 0));
+    // The pictures of the backgrounds need the modules of the two games: without them, the map keeps the ones of the game.
+    let pictures = crate::battle_background::bring(Path::new(arc), &source.folder, target_x_y, sd, zone, &sceneries);
     events::write_zone_table(arc, sd, zone)?;
 
     let wild_text = if wild.is_empty() { "" } else { " It has the wild Pokémon of the source." };
@@ -553,6 +637,9 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     if models_size > props::MODELS_MAX {
         warning.push_str(&format!(" The props of this world take {} KB: the game may not have enough memory.", models_size / 1024));
     }
+    if let Err(error) = &pictures {
+        warning.push_str(&format!(" The pictures of its battles did not come: {error}"));
+    }
     let music_text = music.map_or_else(String::new, |name| format!(" It has the music {name}."));
     let message = format!(
         "The map {zone} is made with {} blocks, {props_made} props, {added} pictures and {camera} camera zones.{wild_text}{music_text} It has no character and no warp.{warning} Start the game again.",
@@ -565,11 +652,11 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
 const MUSIC_AT: std::ops::Range<usize> = 8..12;
 
 /// Copies the music of the map `map` of the source to the SD card and gives it to the new map `zone`. The result is its name.
-fn bring_music(source: &SourceGame, maps: &gen6_core::Garc, map: usize, sd: &str, zone: usize) -> Result<Option<String>, String> {
+fn bring_music(source: &SourceGame, maps: &gen6_core::Garc, map: usize, arc: &str, sd: &str, zone: usize) -> Result<Option<String>, String> {
     let settings = parts(&SourceGame::file(maps, map)?)?.first().and_then(|part| part.get(MUSIC_AT).map(<[u8]>::to_vec));
     let Some(music) = settings.and_then(|bytes| bytes.try_into().ok()).map(u32::from_le_bytes) else { return Ok(None) };
     let card = gen6_core::SdCard::open(sd)?;
-    let Some((value, name)) = gen6_music::custom::copy_from_game(&card, &source.folder.join("sound"), music)? else { return Ok(None) };
+    let Some((value, name)) = gen6_music::custom::copy_from_game(&card, &source.folder.join("sound"), &Path::new(arc).join("sound"), music)? else { return Ok(None) };
     let path = crate::plugin_dir::maps(sd, "zone").join(format!("{zone}.bin"));
     let file = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let pack = plain(&file)?;
@@ -587,12 +674,15 @@ const BACKGROUND_AT: std::ops::Range<usize> = 30..32;
 const BACKGROUND_SHIFT: u32 = 7;
 const BACKGROUND_MASK: u16 = 127;
 
-/// Gives the new map `zone` the battle background of the map `map` of the source.
-fn bring_background(maps: &gen6_core::Garc, map: usize, sd: &str, zone: usize) -> Result<(), String> {
+/// Gives the new map `zone` the battle background of the map `map` of the source. The result is the scenery of the source and
+/// the one of the new map.
+fn bring_background(maps: &gen6_core::Garc, map: usize, sd: &str, zone: usize, target_x_y: bool) -> Result<Option<(u32, u32)>, String> {
     let settings = SourceGame::file(maps, map)?;
-    let Some(value) = parts(&settings)?.first().and_then(|part| part.get(BACKGROUND_AT)).map(|b| u16::from_le_bytes([b[0], b[1]])) else { return Ok(()) };
-    // A background that X and Y do not have is grass.
-    let background = crate::tile::scenery_of_x_y(u32::from((value >> BACKGROUND_SHIFT) & BACKGROUND_MASK)).unwrap_or(1) as u16;
+    let Some(value) = parts(&settings)?.first().and_then(|part| part.get(BACKGROUND_AT)).map(|b| u16::from_le_bytes([b[0], b[1]])) else { return Ok(None) };
+    // A background that the open game does not have is grass: its pictures still come from the source.
+    let of_source = u32::from((value >> BACKGROUND_SHIFT) & BACKGROUND_MASK);
+    let found = if target_x_y { crate::tile::scenery_of_x_y(of_source) } else { crate::tile::scenery_of_oras(of_source) };
+    let background = found.unwrap_or(1) as u16;
     let path = crate::plugin_dir::maps(sd, "zone").join(format!("{zone}.bin"));
     let file = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     let pack = plain(&file)?;
@@ -603,7 +693,8 @@ fn bring_background(maps: &gen6_core::Garc, map: usize, sd: &str, zone: usize) -
     let pack = gen6_core::bundle::replace_part_with(&pack, 0, &first, 4)?;
     let bytes = if file.first() == Some(&0x11) { gen6_core::lz::compress_lz11(&pack) } else { pack };
     gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
-    crate::edit::write_index(&crate::plugin_dir::maps(sd, "zone"), zone, bytes.len())
+    crate::edit::write_index(&crate::plugin_dir::maps(sd, "zone"), zone, bytes.len())?;
+    Ok(Some((of_source, u32::from(background))))
 }
 
 #[cfg(test)]

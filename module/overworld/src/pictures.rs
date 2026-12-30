@@ -13,13 +13,16 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! Keeps the pictures of the ground of a world in the room that X and Y have for them. With more, the whole screen is
-//! damaged in the game.
+//! Keeps the pictures of a world in the room that a game has for them. With more, the screen or the pictures are damaged in
+//! the game, or it stops.
 
 use crate::bch_edit::{add_textures, read_textures, texture_names, TextureBlob};
 
 /// The size of the pictures of the ground of the largest tileset of X and Y.
 pub const LIMIT_X_Y: usize = 1_519_872;
+/// The room of Omega Ruby and Alpha Sapphire for the pictures of the ground, and for the ones of the props.
+pub const LIMIT_ORAS: usize = 0x15E000;
+pub const LIMIT_ORAS_PROPS: usize = 0x32000;
 /// The two compressed formats that can be made smaller.
 const ETC1: u32 = 0xC;
 const ETC1_A4: u32 = 0xD;

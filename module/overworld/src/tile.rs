@@ -71,7 +71,7 @@ pub fn scenery_of_x_y(scenery: u32) -> Option<u32> {
 }
 
 /// The opposite of [`scenery_of_x_y`]. The grass of the routes of X and Y (42) is grass.
-fn scenery_of_oras(scenery: u32) -> Option<u32> {
+pub fn scenery_of_oras(scenery: u32) -> Option<u32> {
     match scenery {
         42 => Some(1),
         _ => (1..=23).find(|&oras| scenery_of_x_y(oras) == Some(scenery)),
@@ -80,12 +80,19 @@ fn scenery_of_oras(scenery: u32) -> Option<u32> {
 
 /// The scenery of a tile in the form of the target. 0 is the scenery of the map. Water of a kind that the target does not
 /// have takes the sea.
-fn tile_scenery(scenery: u32, kind: u32, to_x_y: bool) -> u32 {
+pub fn tile_scenery(scenery: u32, kind: u32, to_x_y: bool) -> u32 {
     if scenery == 0 {
         return 0;
     }
     let (found, sea) = if to_x_y { (scenery_of_x_y(scenery), 15) } else { (scenery_of_oras(scenery), 13) };
     found.unwrap_or(if kind == WATER { sea } else { 0 })
+}
+
+/// The scenery and the kind of the ground of a tile of X and Y (`x_y`) or of the other pair, when it has a scenery.
+pub fn scenery_of_tile(tile: u32, x_y: bool) -> Option<(u32, u32)> {
+    let layout = if x_y { XY } else { ORAS };
+    let scenery = read(tile, layout.scenery);
+    (tile != NO_TILE && scenery != 0).then(|| (scenery, read(tile, layout.kind)))
 }
 
 fn read(tile: u32, (first, length): (u32, u32)) -> u32 {

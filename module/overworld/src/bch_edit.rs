@@ -729,6 +729,11 @@ pub fn read_textures(part: &[u8], wanted: &[String]) -> Result<Vec<TextureBlob>,
         if !wanted.contains(&name) || found.iter().any(|t: &TextureBlob| t.name == name) {
             continue;
         }
+        // A cube of pictures (the reflections) has the list of the first unit only, with its six faces. It is not copied: the
+        // models take the one of the same name that the world has.
+        if b.content_word(desc + 12) == 0 {
+            continue;
+        }
         let mut commands = Vec::new();
         for k in 0..3 {
             if b.content_word(desc + 8 * k + 4) != form.words {

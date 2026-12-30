@@ -71,25 +71,49 @@ fn save(sd: &SdCard, musics: &[Custom]) -> Result<(), String> {
     crate::page::put_file(&names_path(sd), (!musics.is_empty()).then_some(text.as_bytes()))
 }
 
-/// Copies a music of Omega Ruby or Alpha Sapphire as a music of the user, for a map of X or Y. `sound` is the folder
-/// `sound` of the files of that game, and `music` the value of the music in the settings of one of its maps. The result
-/// is the value for the settings of the new map, and the name; `None` when the value is not a music with a file.
-/// A music that was already copied is not copied again.
-pub fn copy_from_game(sd: &SdCard, sound: &std::path::Path, music: u32) -> Result<Option<(u32, String)>, String> {
-    let Some(&(index, _)) = crate::ids::STREAMS.iter().find(|&&(_, id)| id == music && id >> 16 == crate::ids::GROUP_MUSIC) else { return Ok(None) };
-    let path = sound.join("sango_sound.bcsar");
-    let archive = crate::bcsar::Archive::parse(&std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?)?;
-    let Some(crate::bcsar::Place::External(file_name)) = archive.sounds.get(usize::from(index)).map(|sound| sound.place.clone()) else { return Ok(None) };
-    let base = crate::names::MUSIC_NAMES.get((music & 0xFFFF) as usize).filter(|name| !name.is_empty()).copied().unwrap_or("Music");
-    let name = clean(&format!("{base} (ORAS)"));
+/// Copies a music of the other pair of games as a music of the user, for a map of the open game. `sound` is the folder
+/// `sound` of the files of the game of the music, `open` the one of the open game, and `music` the value of the music in the
+/// settings of a map. The result is the value for the settings of the new map, and the name; `None` when the value is not a
+/// music with a file. A music that was already copied is not copied again.
+///
+/// A music of Omega Ruby and Alpha Sapphire is a stream that X and Y play as it is. A music of X and Y is an AAC file: it
+/// becomes a stream of Omega Ruby and Alpha Sapphire.
+pub fn copy_from_game(sd: &SdCard, sound: &std::path::Path, open: &std::path::Path, music: u32) -> Result<Option<(u32, String)>, String> {
+    let from_x_y = sound.join("xy_sound.bcsar").is_file();
+    let (streams, archive_file): (&[(u16, u32)], _) =
+        if from_x_y { (&crate::ids::STREAMS_X_Y, "xy_sound.bcsar") } else { (&crate::ids::STREAMS, "sango_sound.bcsar") };
+    let Some(&(index, _)) = streams.iter().find(|&&(_, id)| id == music && id >> 16 == crate::ids::GROUP_MUSIC) else { return Ok(None) };
+    let read = |path: std::path::PathBuf| std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()));
+    let archive = crate::bcsar::Archive::parse(&read(sound.join(archive_file))?)?;
+    let Some(found) = archive.sounds.get(usize::from(index)) else { return Ok(None) };
+    let crate::bcsar::Place::External(file_name) = found.place.clone() else { return Ok(None) };
+    let name = if from_x_y {
+        clean(&format!("{} (XY)", crate::xy::music_name(&found.name)))
+    } else {
+        let base = crate::names::MUSIC_NAMES.get((music & 0xFFFF) as usize).filter(|name| !name.is_empty()).copied().unwrap_or("Music");
+        clean(&format!("{base} (ORAS)"))
+    };
     if let Some(known) = list(sd).into_iter().find(|c| c.name == name && sd.bgm_folder().join(file(c.number)).is_file()) {
         return Ok(Some((id(known.number), name)));
     }
-    let path = sound.join(file_name);
-    let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut bytes = read(sound.join(&file_name))?;
+    if let Some(stem) = file_name.strip_suffix(".aac") {
+        // Omega Ruby and Alpha Sapphire already have some musics of X and Y.
+        let same = open.join(format!("{stem}.dspadpcm.bcstm"));
+        bytes = if same.is_file() { read(same)? } else { stream_of(&bytes, found.loop_frames, &read(open.join(TEMPLATE))?)? };
+    }
     let number = free_number(sd);
     add(sd, number, &name, &bytes)?;
     Ok(Some((id(number), name)))
+}
+
+/// A music of X and Y as a stream with the layout of `template`.
+fn stream_of(aac: &[u8], loop_frames: Option<(u32, u32)>, template: &[u8]) -> Result<Vec<u8>, String> {
+    let music = crate::xy::read_music(aac, loop_frames)?;
+    let rate = music.rate.max(1);
+    let shaped = crate::wav::resample(&crate::bcstm::with_channels(&music, crate::bcstm::channel_count(template)?), crate::xy::RATE);
+    let loop_start = music.loop_start.map(|start| (start as u64 * u64::from(crate::xy::RATE) / u64::from(rate)) as u32);
+    crate::bcstm::encode(template, &crate::bcstm::Music { loop_start, ..shaped })
 }
 
 /// A name that fits in a line of the list.
