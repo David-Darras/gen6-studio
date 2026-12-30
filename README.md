@@ -53,7 +53,7 @@ cargo run --release
 The first time takes several minutes. Then the window opens.
 Next time, open a terminal, go into the folder (`cd gen6-studio`) and type `cargo run --release`.
 
-To update to the latest version, type `git pull` in the folder, then start it again.
+To update to the latest version, press **Update** on the Home page: it gets the new version of Gen6 Studio and of the plugin with git, builds Gen6 Studio and starts it again. The first time, type `git pull` in the folder to get this button.
 
 ### 3. First start
 

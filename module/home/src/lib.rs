@@ -17,10 +17,11 @@
 //!
 //! The page fits one screen. In a wide window, the folders and the save file are in the left column, and the games, the share card and
 //! the guide are in the right one. The card "Run", with the two folders of the build, is under both. A path is used when the user
-//! presses Enter in its field, or picks it with Browse. The button "Start from zero" is next to the name of the program.
+//! presses Enter in its field, or picks it with Browse. The buttons "Update" and "Start from zero" are next to the name of the program.
 
 mod run;
 mod share;
+mod update;
 
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget, Module, Session};
@@ -52,6 +53,7 @@ pub struct Home {
     save: Field,
     run: run::Run,
     share: share::Share,
+    update_app: update::Update,
     /// The dump whose folders the fields show: another one fills them again.
     filled: Option<Option<std::path::PathBuf>>,
     /// Why a game of the list did not open.
@@ -168,10 +170,12 @@ impl Home {
         let sd = session.sd.clone();
         ui.horizontal(|ui| {
             ui.heading(gen6_core::NAME);
+            self.update_app.button(ui, || gen6_core::setting::read().plugin.map(Into::into));
             if let (Some(sd), false) = (&sd, self.asking) {
                 self.zero(ui, sd);
             }
         });
+        self.update_app.status(ui);
         if let (Some(sd), true) = (&sd, self.asking) {
             self.zero(ui, sd);
         }
