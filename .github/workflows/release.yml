@@ -5,10 +5,14 @@
 #   git push origin v1.0.0
 #
 # The names of the files are part of the button "Update": do not change them.
+#
+# A push on main builds too, and publishes nothing: it fills the cache of the libraries, which the build of a tag reads
+# (GitHub does not let a tag read the cache of another tag).
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
 
 jobs:
@@ -35,7 +39,10 @@ jobs:
 
       - name: Install the libraries of Linux
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libgtk-3-dev libxkbcommon-dev libwayland-dev pkg-config
+
+      # Keeps the compiled libraries for the next run.
+      - uses: Swatinem/rust-cache@v2
 
       # The options go to the program only (cargo rustc): the libraries of the build tools are not programs with a window.
       - name: Build
@@ -60,6 +67,7 @@ jobs:
 
   publish:
     needs: build
+    if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     permissions:
       contents: write

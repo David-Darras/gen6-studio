@@ -153,7 +153,8 @@ pub fn apply_mode(ctx: &egui::Context) {
     v.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, color::ACCENT);
     v.widgets.active.weak_bg_fill = color::ACCENT;
     v.widgets.active.bg_fill = color::ACCENT;
-    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, color::WHITE);
+    // egui draws a bold text without a color of its own with this color: white would hide it in the light mode.
+    v.widgets.active.fg_stroke = Stroke::new(1.0_f32, color::text());
     ctx.set_visuals(v);
 }
 
@@ -175,6 +176,7 @@ mod tests {
                 assert_eq!(style.visuals.dark_mode, dark, "dark: {dark}, system: {system:?}");
                 assert_eq!(style.visuals.override_text_color, Some(color::text()), "dark: {dark}, system: {system:?}");
                 assert_eq!(style.visuals.panel_fill, color::bg(), "dark: {dark}, system: {system:?}");
+                assert_eq!(style.visuals.strong_text_color(), color::text(), "a bold text shows on the background, dark: {dark}");
                 assert_eq!(style.spacing, egui::Style::default().spacing);
                 assert_eq!(style.text_styles, egui::Style::default().text_styles);
             });
