@@ -396,7 +396,7 @@ pub fn game_map_names() -> &'static [&'static str] {
 const MAP_NAMES_XY: &[&str] = &[
     "Vaniville Town",
     "Vaniville Town Player House 1 F",
-    "Inside Of Truck",
+    "Vaniville Town Player House 2 F",
     "Vaniville Town Player House 2 F Male",
     "Vaniville Town Rival House 1 F",
     "Vaniville Town Rival House 2 F",
