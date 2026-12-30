@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-use eframe::egui::{self, Color32, FontId, Rounding, Stroke, TextStyle};
+use eframe::egui::{self, Color32, Rounding, Stroke};
 
 /// The colors of the application. The light mode has a white background, the dark mode a dark blue one. Both have the same indigo.
 /// The colors that change with the mode are functions; the others are constants.
@@ -120,8 +120,11 @@ pub fn apply(ctx: &egui::Context) {
     apply_mode(ctx);
 }
 
-/// Gives the window the colors of the current mode (see `color::set_dark`). Only the colors change: the sizes are the same in both modes.
+/// Gives the window the colors of the current mode (see `color::set_dark`). Only the colors change: the sizes of the texts and the spaces are the ones of egui.
 pub fn apply_mode(ctx: &egui::Context) {
+    // egui has one style for each theme and, by default, follows the theme of the system, which it only knows at the first frame.
+    // The theme is fixed to the mode of the application first: the colors below go to the style that is shown.
+    ctx.set_theme(if color::is_dark() { egui::Theme::Dark } else { egui::Theme::Light });
     let mut v = if color::is_dark() { egui::Visuals::dark() } else { egui::Visuals::light() };
     v.panel_fill = color::bg();
     v.window_fill = color::bg();
@@ -152,26 +155,30 @@ pub fn apply_mode(ctx: &egui::Context) {
     v.widgets.active.bg_fill = color::ACCENT;
     v.widgets.active.fg_stroke = Stroke::new(1.0_f32, color::WHITE);
     ctx.set_visuals(v);
+}
 
-    let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = egui::vec2(7.0, 4.0);
-    style.spacing.button_padding = egui::vec2(9.0, 2.0);
-    style.spacing.interact_size.y = 24.0;
-    style.spacing.window_margin = egui::Margin::same(10.0);
-    style.spacing.menu_margin = egui::Margin::same(6.0);
-    style.spacing.scroll.bar_width = 8.0;
-    style.text_styles.insert(TextStyle::Heading, FontId::proportional(19.0));
-    style.text_styles.insert(TextStyle::Body, FontId::proportional(13.5));
-    style.text_styles.insert(TextStyle::Button, FontId::proportional(13.5));
-    style.text_styles.insert(TextStyle::Small, FontId::proportional(11.5));
-    style.text_styles.insert(TextStyle::Monospace, FontId::monospace(12.5));
-    ctx.set_style(style);
-    // The fields and the menus have an outline, so the user sees that they can be edited (the window may use the light or the dark theme of
-    // egui: both get it).
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        ctx.style_mut_of(theme, |style| {
-            style.visuals.widgets.inactive.bg_stroke = Stroke::new(1.0_f32, color::field_border());
-            style.visuals.widgets.hovered.bg_stroke = Stroke::new(1.0_f32, color::ACCENT);
-        });
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first frame of the application: the colors are given before the window knows the theme of the system, which arrives
+    /// with the first input. The window must have the colors of the mode of the application, not of the system, and the sizes of egui.
+    #[test]
+    fn first_frame_has_the_colors_of_the_mode() {
+        for (dark, system) in [(true, egui::Theme::Light), (false, egui::Theme::Dark), (true, egui::Theme::Dark), (false, egui::Theme::Light)] {
+            color::set_dark(dark);
+            let ctx = egui::Context::default();
+            apply_mode(&ctx);
+            let input = egui::RawInput { system_theme: Some(system), ..Default::default() };
+            let _ = ctx.run(input, |ctx| {
+                let style = ctx.style();
+                assert_eq!(style.visuals.dark_mode, dark, "dark: {dark}, system: {system:?}");
+                assert_eq!(style.visuals.override_text_color, Some(color::text()), "dark: {dark}, system: {system:?}");
+                assert_eq!(style.visuals.panel_fill, color::bg(), "dark: {dark}, system: {system:?}");
+                assert_eq!(style.spacing, egui::Style::default().spacing);
+                assert_eq!(style.text_styles, egui::Style::default().text_styles);
+            });
+        }
+        color::set_dark(false);
     }
 }

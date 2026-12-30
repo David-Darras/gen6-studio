@@ -15,8 +15,9 @@
 
 //! The start page: the user gives the folders that Gen6 Studio needs, and runs the game.
 //!
-//! The two folders of the studio and the save file are in one card, and the card "Run" under it has the two folders of the build. A
-//! path is used when the user presses Enter in its field, or picks it with Browse. The button "Start from zero" is at the top, under the name of the game.
+//! The page fits one screen. In a wide window, the folders and the save file are in the left column, and the games, the share card and
+//! the guide are in the right one. The card "Run", with the two folders of the build, is under both. A path is used when the user
+//! presses Enter in its field, or picks it with Browse. The button "Start from zero" is next to the name of the program.
 
 mod run;
 mod share;
@@ -80,9 +81,16 @@ fn folder_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, field: &
 fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick, field: &mut Field, state: State) -> bool {
     let mut apply = false;
     ui.push_id(title, |ui| {
-        ui.label(widget::title(title));
         ui.horizontal(|ui| {
-            let edit = ui.add(egui::TextEdit::singleline(&mut field.text).desired_width(ui.available_width() - 110.0).hint_text(hint));
+            ui.label(widget::title(title));
+            match state {
+                State::Refused(_) => widget::badge(ui, "Not usable", color::ROSE),
+                State::Found => widget::badge(ui, "Ready", color::GREEN),
+                State::Empty => widget::badge(ui, "Missing", color::amber()),
+            }
+        });
+        ui.horizontal(|ui| {
+            let edit = ui.add(egui::TextEdit::singleline(&mut field.text).desired_width(ui.available_width() - if pick == Pick::FolderOrGame { 200.0 } else { 100.0 }).hint_text(hint));
             if edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                 apply = true;
             }
@@ -102,19 +110,15 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
                 }
             }
         });
-        match state {
-            State::Refused(message) => {
-                ui.horizontal(|ui| {
-                    widget::badge(ui, "Not usable", color::ROSE);
-                    ui.label(widget::hint(message));
-                });
-            }
-            State::Found => widget::badge(ui, "Ready", color::GREEN),
-            State::Empty => widget::badge(ui, "Missing", color::amber()),
+        if let State::Refused(message) = state {
+            ui.label(widget::hint(message));
         }
     });
     apply
 }
+
+/// The width of the page from which it has two columns.
+const TWO_COLUMNS: f32 = 1000.0;
 
 /// The state of a folder from the last error and the folder that the session has.
 fn state_of<'a>(error: &'a Option<String>, path: &Option<String>) -> State<'a> {
@@ -161,13 +165,44 @@ impl Home {
                 self.save.text = save.to_string_lossy().to_string();
             }
         }
-        ui.heading(gen6_core::NAME);
-        ui.add_space(8.0);
-        if let Some(sd) = session.sd.clone() {
-            self.zero(ui, &sd);
-            ui.add_space(8.0);
+        let sd = session.sd.clone();
+        ui.horizontal(|ui| {
+            ui.heading(gen6_core::NAME);
+            if let (Some(sd), false) = (&sd, self.asking) {
+                self.zero(ui, sd);
+            }
+        });
+        if let (Some(sd), true) = (&sd, self.asking) {
+            self.zero(ui, sd);
         }
+        if let Some((ok, message)) = &self.erased {
+            ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
+        }
+        ui.add_space(8.0);
 
+        if ui.available_width() >= TWO_COLUMNS {
+            let width = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    self.folders(ui, session);
+                });
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    self.side(ui, session);
+                });
+            });
+        } else {
+            self.folders(ui, session);
+            ui.add_space(8.0);
+            self.side(ui, session);
+        }
+        ui.add_space(8.0);
+        self.run.card(ui, session.dump.as_ref().map(|dump| dump.game()));
+    }
+
+    /// The game of the dump, the games that were opened, the share card and the guide.
+    fn side(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         widget::card(ui, |ui| {
             ui.set_width(680.0_f32.min(ui.available_width()));
             ui.horizontal(|ui| {
@@ -181,8 +216,9 @@ impl Home {
                         ui.label(widget::title("Pokemon X, Y, Omega Ruby and Alpha Sapphire"));
                     }
                 }
-            });
-            ui.label(widget::hint("The studio finds the game from the dump. Dump the romfs of the base game (version 1.0), then install the update (X and Y: 1.5, Omega Ruby and Alpha Sapphire: 1.4)."));
+            })
+            .response
+            .on_hover_text("The studio finds the game from the dump. Dump the romfs of the base game (version 1.0), then install the update (X and Y: 1.5, Omega Ruby and Alpha Sapphire: 1.4).");
         });
         ui.add_space(8.0);
         self.games(ui, session);
@@ -190,8 +226,10 @@ impl Home {
             self.share.card(ui, sd);
         }
         self.guide(ui, session);
-        ui.add_space(8.0);
+    }
 
+    /// The card of the dump, the update, the SD card and the save file.
+    fn folders(&mut self, ui: &mut egui::Ui, session: &mut Session) {
         widget::card(ui, |ui| {
             ui.set_width(680.0_f32.min(ui.available_width()));
 
@@ -208,10 +246,11 @@ impl Home {
 
             let update_path = session.dump.as_ref().and_then(|dump| dump.update()).map(|update| update.to_string_lossy().to_string());
             let update_error = self.update.error.clone();
-            if path_row(ui, "Romfs dump or game file of the update, version 1.4 or 1.5 (read only)", "C:\\...\\0004000E0011C500 or C:\\...\\update.cia", "Folder of the romfs dump of the update, or decrypted update file", Pick::FolderOrGame, &mut self.update, state_of(&update_error, &update_path)) {
+            let row = ui.scope(|ui| path_row(ui, "Romfs dump or game file of the update, version 1.4 or 1.5 (read only)", "C:\\...\\0004000E0011C500 or C:\\...\\update.cia", "Folder of the romfs dump of the update, or decrypted update file", Pick::FolderOrGame, &mut self.update, state_of(&update_error, &update_path)));
+            row.response.on_hover_text("The update has newer archives (texts among them): Gen6 Studio reads them over the dump of the game. It finds this folder alone when it is next to the dump of the game, or the file 0004000E....cia when it is next to the game file. A decrypted .cci, .3ds or .cia is unpacked once into a cache folder of Gen6 Studio.");
+            if row.inner {
                 self.update.error = session.set_update(&self.update.text).err();
             }
-            ui.label(widget::hint("The update has newer archives (texts among them): Gen6 Studio reads them over the dump of the game. It finds this folder alone when it is next to the dump of the game, or the file 0004000E....cia when it is next to the game file. A decrypted .cci, .3ds or .cia is unpacked once into a cache folder of Gen6 Studio."));
             ui.add_space(10.0);
 
             let sd_path = session.sd.as_ref().map(|s| s.root().to_string_lossy().to_string());
@@ -228,8 +267,6 @@ impl Home {
                 self.save.error = session.set_save_file(&self.save.text).err();
             }
         });
-        ui.add_space(12.0);
-        self.run.card(ui, session.dump.as_ref().map(|dump| dump.game()));
     }
 }
 
@@ -249,7 +286,7 @@ const STEPS: [(&str, &[&str]); 5] = [
             "The romfs is the folder with all the data of the game. Gen6 Studio reads it and never changes it.",
             "In Azahar: right click the game in the list, then \"Dump RomFS\".",
             "On a 3DS: open GodMode9 (hold START when you switch on the console), mount the base game (not the update), and copy its RomFS folder to the SD card, then to the computer.",
-            "Then give this folder in the card below, \"Romfs dump\".",
+            "Then give this folder in the first field of the page, \"Romfs dump\".",
             "After the dump, install the update (in Azahar: the .cia file of the update). The game must run as version 1.4.",
             "Dump the update too. In Azahar: \"Dump RomFS\" again, after the update is installed: it writes the folder 0004000E0011C500 next to the first one. On a 3DS: mount the update in GodMode9 and copy its RomFS folder.",
         ],
@@ -290,21 +327,24 @@ impl Home {
             .default_open(missing)
             .show(ui, |ui| {
                 ui.set_width(680.0_f32.min(ui.available_width()));
+                // Only the step to do now starts open, so that the guide stays short.
+                let next = (1..STEPS.len()).find(|&index| !done[index]);
                 for (index, (title, lines)) in STEPS.iter().enumerate() {
-                    ui.horizontal(|ui| {
-                        ui.label(widget::title(&format!("{}. {title}", index + 1)));
-                        if index == 0 || index == 3 {
-                            widget::badge(ui, "Check yourself", color::amber());
-                        } else if done[index] {
-                            widget::badge(ui, "Done", color::GREEN);
-                        } else {
-                            widget::badge(ui, "To do", color::amber());
-                        }
-                    });
-                    for line in lines.iter() {
-                        ui.label(widget::hint(line));
-                    }
-                    ui.add_space(6.0);
+                    let state = if index == 0 || index == 3 {
+                        "check yourself"
+                    } else if done[index] {
+                        "done"
+                    } else {
+                        "to do"
+                    };
+                    egui::CollapsingHeader::new(format!("{}. {title} ({state})", index + 1))
+                        .id_salt(("home_step", index))
+                        .default_open(next == Some(index))
+                        .show(ui, |ui| {
+                            for line in lines.iter() {
+                                ui.label(widget::hint(line));
+                            }
+                        });
                 }
             });
     }
@@ -320,7 +360,7 @@ impl Home {
         let open = session.dump.as_ref().map(|dump| dump.game());
         widget::card(ui, |ui| {
             ui.set_width(680.0_f32.min(ui.available_width()));
-            ui.label(widget::title("Your games"));
+            ui.label(widget::title("Your games")).on_hover_text("To add a game, give its dump in the first field of the page.");
             for (game, path) in &games {
                 ui.push_id(game.title_id(), |ui| {
                     ui.horizontal(|ui| {
@@ -343,7 +383,6 @@ impl Home {
             if let Some(why) = &self.game_error {
                 ui.label(egui::RichText::new(why).color(color::ROSE));
             }
-            ui.label(widget::hint("To add a game, give its dump below."));
         });
         ui.add_space(8.0);
     }
@@ -390,16 +429,34 @@ impl Home {
                 });
             });
         }
-        if let Some((ok, message)) = &self.erased {
-            ui.add_space(4.0);
-            ui.label(egui::RichText::new(message).color(if *ok { color::GREEN } else { color::ROSE }));
-        }
     }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+
+    /// The page fits the room that it has on the screen of a full window, at the first start and then.
+    #[test]
+    fn home_fits_one_screen() {
+        for mut session in [Session::default(), Session::restore()] {
+            let mut home = Home::default();
+            let ctx = egui::Context::default();
+            gen6_ui::theme::apply(&ctx);
+            let size = egui::vec2(1326.0, 785.0);
+            let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)), ..Default::default() };
+            let mut used = egui::Vec2::ZERO;
+            for _ in 0..4 {
+                let _ = ctx.run(input.clone(), |ctx| {
+                    egui::CentralPanel::default().frame(egui::Frame::none()).show(ctx, |ui| {
+                        home.content(ui, &mut session);
+                        used = ui.min_rect().size();
+                    });
+                });
+            }
+            assert!(used.x <= size.x && used.y <= size.y, "Home takes {used:?} of {size:?}");
+        }
+    }
 
     #[test]
     fn home_renders_and_registers_buttons() {
