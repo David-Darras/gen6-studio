@@ -47,8 +47,46 @@ const ONLY_ORAS: &[u32] = &[
 /// The ash grass, which X and Y show as the green grass.
 const ASH_GRASS: u32 = 0x1F;
 const GREEN_GRASS: u32 = 0x20;
+const WATER: u32 = 0x3D;
 /// The value of a tile that has no data.
 const NO_TILE: u32 = u32::MAX;
+
+/// The scenery of a battle of X and Y for one of Omega Ruby and Alpha Sapphire, when X and Y have it. A map and a tile use
+/// the same numbers. The first five are the same (grass, factory, cave, forest, shore), then X and Y have more kinds between
+/// them: snow before the mountain, one before the palace, one before the cave of ice.
+pub fn scenery_of_x_y(scenery: u32) -> Option<u32> {
+    match scenery {
+        1..=5 => Some(scenery),
+        // Mountain, room, city, town.
+        6..=9 => Some(scenery + 1),
+        // Palace, link battle, water, sea.
+        10..=13 => Some(scenery + 2),
+        // The cave of ice, the cave of mirrors.
+        14 => Some(17),
+        15 => Some(20),
+        // The gyms.
+        16..=23 => Some(scenery + 8),
+        _ => None,
+    }
+}
+
+/// The opposite of [`scenery_of_x_y`]. The grass of the routes of X and Y (42) is grass.
+fn scenery_of_oras(scenery: u32) -> Option<u32> {
+    match scenery {
+        42 => Some(1),
+        _ => (1..=23).find(|&oras| scenery_of_x_y(oras) == Some(scenery)),
+    }
+}
+
+/// The scenery of a tile in the form of the target. 0 is the scenery of the map. Water of a kind that the target does not
+/// have takes the sea.
+fn tile_scenery(scenery: u32, kind: u32, to_x_y: bool) -> u32 {
+    if scenery == 0 {
+        return 0;
+    }
+    let (found, sea) = if to_x_y { (scenery_of_x_y(scenery), 15) } else { (scenery_of_oras(scenery), 13) };
+    found.unwrap_or(if kind == WATER { sea } else { 0 })
+}
 
 fn read(tile: u32, (first, length): (u32, u32)) -> u32 {
     (tile >> first) & ((1 << length) - 1)
@@ -78,12 +116,20 @@ pub fn convert(tile: u32, to_x_y: bool) -> u32 {
             _ => u32::from(flags & NO_ENTRY != 0),
         };
     }
-    field(flags, to.flags) | field(read(tile, from.steps), to.steps) | field(read(tile, from.scenery), to.scenery) | field(kind, to.kind)
+    let scenery = tile_scenery(read(tile, from.scenery), kind, to_x_y);
+    field(flags, to.flags) | field(read(tile, from.steps), to.steps) | field(scenery, to.scenery) | field(kind, to.kind)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_water_of_a_battle_keeps_its_scenery() {
+        // Water with the scenery of a pond: 12 in Omega Ruby and Alpha Sapphire, 14 in X and Y.
+        let (oras, xy) = (0x3D00_0000 | 12 << 17, 0x3D00_0000 | 14 << 16);
+        assert_eq!((convert(oras, true), convert(xy, false)), (xy, oras));
+    }
 
     #[test]
     fn each_field_goes_to_its_place() {

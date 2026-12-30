@@ -535,6 +535,10 @@ pub fn run(source: &SourceGame, map: usize, place: &Place) -> Result<Imported, S
     if !place.name.is_empty() {
         events::set_place_name(arc, sd, zone, place.name)?;
     }
+    if target_x_y {
+        bring_background(&maps, map, sd, zone)?;
+        crate::battle_background::bring(Path::new(arc), &source.folder, sd, zone)?;
+    }
     events::write_zone_table(arc, sd, zone)?;
 
     let wild_text = if wild.is_empty() { "" } else { " It has the wild Pokémon of the source." };
@@ -576,6 +580,30 @@ fn bring_music(source: &SourceGame, maps: &gen6_core::Garc, map: usize, sd: &str
     gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
     crate::edit::write_index(&crate::plugin_dir::maps(sd, "zone"), zone, bytes.len())?;
     Ok(Some(name))
+}
+
+/// The background of the battles in the settings of a map: 7 bits of the word at this place.
+const BACKGROUND_AT: std::ops::Range<usize> = 30..32;
+const BACKGROUND_SHIFT: u32 = 7;
+const BACKGROUND_MASK: u16 = 127;
+
+/// Gives the new map `zone` the battle background of the map `map` of the source.
+fn bring_background(maps: &gen6_core::Garc, map: usize, sd: &str, zone: usize) -> Result<(), String> {
+    let settings = SourceGame::file(maps, map)?;
+    let Some(value) = parts(&settings)?.first().and_then(|part| part.get(BACKGROUND_AT)).map(|b| u16::from_le_bytes([b[0], b[1]])) else { return Ok(()) };
+    // A background that X and Y do not have is grass.
+    let background = crate::tile::scenery_of_x_y(u32::from((value >> BACKGROUND_SHIFT) & BACKGROUND_MASK)).unwrap_or(1) as u16;
+    let path = crate::plugin_dir::maps(sd, "zone").join(format!("{zone}.bin"));
+    let file = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let pack = plain(&file)?;
+    let mut first = parts(&pack)?.first().ok_or("The new map has no settings.")?.to_vec();
+    let place = first.get_mut(BACKGROUND_AT).ok_or("The new map has no settings.")?;
+    let now = u16::from_le_bytes([place[0], place[1]]);
+    place.copy_from_slice(&((now & !(BACKGROUND_MASK << BACKGROUND_SHIFT)) | (background << BACKGROUND_SHIFT)).to_le_bytes());
+    let pack = gen6_core::bundle::replace_part_with(&pack, 0, &first, 4)?;
+    let bytes = if file.first() == Some(&0x11) { gen6_core::lz::compress_lz11(&pack) } else { pack };
+    gen6_core::write_whole(&path, &bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    crate::edit::write_index(&crate::plugin_dir::maps(sd, "zone"), zone, bytes.len())
 }
 
 #[cfg(test)]

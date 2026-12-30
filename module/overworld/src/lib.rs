@@ -16,6 +16,7 @@
 //! The World page of Gen6 Studio: the editor of the blocks, the tiles, the events and the models of the maps.
 #![allow(dead_code)]
 
+mod battle_background;
 mod bch;
 mod bch_edit;
 mod camera_zones;
