@@ -30,6 +30,10 @@ pub struct Settings {
     pub plugin: Option<String>,
     /// The folder of devkitPro, which has the shell of the build.
     pub devkitpro: Option<String>,
+    /// The program of the emulator, which the button Run starts.
+    pub emulator: Option<String>,
+    /// The game file that the emulator starts (one for each game).
+    pub rom: Option<String>,
     /// The save file of the game (`main`), which the page Save edits.
     pub save: Option<String>,
     /// The title of the page that was open at the last run.
@@ -65,7 +69,7 @@ fn file() -> Option<PathBuf> {
 }
 
 /// The keys that each game has for itself: the file keeps them as `key.<title id>`.
-const GAME_KEYS: [&str; 2] = ["update", "save"];
+const GAME_KEYS: [&str; 3] = ["update", "save", "rom"];
 
 /// Reads the settings of a game from their text: one `key=value` on each line.
 pub fn parse(text: &str, game: Game) -> Settings {
@@ -89,6 +93,8 @@ pub fn parse(text: &str, game: Game) -> Settings {
             "plugin" => settings.plugin = Some(value.to_string()),
             "devkitpro" => settings.devkitpro = Some(value.to_string()),
             "save" => settings.save = Some(value.to_string()),
+            "emulator" => settings.emulator = Some(value.to_string()),
+            "rom" => settings.rom = Some(value.to_string()),
             "page" => settings.page = Some(value.to_string()),
             "dark" => settings.dark = value == "1",
             "deepl" => settings.deepl = Some(value.to_string()),
@@ -115,6 +121,12 @@ pub fn format(settings: &Settings, game: Game) -> String {
     }
     if let Some(devkitpro) = &settings.devkitpro {
         text.push_str(&format!("devkitpro={devkitpro}\n"));
+    }
+    if let Some(emulator) = &settings.emulator {
+        text.push_str(&format!("emulator={emulator}\n"));
+    }
+    if let Some(rom) = &settings.rom {
+        text.push_str(&format!("rom.{}={rom}\n", game.title_id()));
     }
     if let Some(save) = &settings.save {
         text.push_str(&format!("save.{}={save}\n", game.title_id()));
@@ -200,7 +212,7 @@ mod test {
 
     #[test]
     fn the_settings_are_read_back() {
-        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
+        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), emulator: Some("C:/Azahar/azahar.exe".into()), rom: Some("C:/game.cci".into()), save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
         assert_eq!(parse(&format(&settings, Game::X), Game::X), settings);
     }
 

@@ -15,16 +15,18 @@
 
 //! The card "Run": builds the plugin and starts the game in the emulator.
 //!
-//! The build is the one of the plugin, in the shell of devkitPro: `make -j8 run-overlay GAME=...`, with the game of the dump that is
-//! open in the studio. It builds the overlay and copies it to the SD card of the emulator. The studio starts the emulator itself, with the paths of the file `config.mk` of the plugin, so that
-//! it knows when the build ends: it gives `EMULATOR=true` to make, which then starts nothing.
+//! The build is the one of the plugin, in the shell of devkitPro (the shell of the system on Linux): `make -j8 run-overlay GAME=...`,
+//! with the game of the dump that is open in the studio. The studio gives to make the SD card folder, so the user writes no file
+//! `config.mk`. It gives `EMULATOR=true`, checks that the plugin file is new on the card, then starts the emulator itself.
 
-use crate::{folder_row, Field, State};
+use crate::setup::Step;
+use crate::{update, Field, State};
 use gen6_core::game::Game;
 use gen6_core::setting;
 use gen6_ui::theme::color;
 use gen6_ui::{egui, widget};
 use std::collections::HashMap;
+use std::time::{Duration, SystemTime};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -44,8 +46,12 @@ fn names_of(game: Game) -> (&'static str, &'static str) {
 fn make_command(game: Game) -> String {
     format!("make -j8 run-overlay GAME={}", names_of(game).0)
 }
-/// The folder where the installer of devkitPro puts it.
-const USUAL_DEVKITPRO: &str = "C:/devkitPro";
+/// The sources of the plugin.
+pub(crate) const PLUGIN_REPOSITORY: &str = "https://github.com/David-Darras/gen6-studio-plugin.git";
+/// The name of the plugin file on the card, the same as in the Makefile.
+const PLUGIN_FILE: &str = "gen6_studio_plugin.3gx";
+/// The width of the label of a row.
+const LABEL_WIDTH: f32 = 120.0;
 /// The width of the card of the build.
 const CARD_WIDTH: f32 = 680.0;
 /// The room that the output needs to be next to the card of the build.
@@ -54,49 +60,60 @@ const OUTPUT_MIN_WIDTH: f32 = 320.0;
 const OUTPUT_HEIGHT: f32 = 280.0;
 /// The height of the card of the output around its lines: its margins and its title.
 const OUTPUT_AROUND: f32 = 40.0;
-/// The shell of devkitPro, from its folder.
-const SHELL: &str = "msys2/usr/bin/bash.exe";
 /// The number of lines of the output that stay.
 const KEPT_LINES: usize = 600;
 
-/// The paths of the file `config.mk` that the run needs.
-#[derive(Debug, PartialEq, Eq)]
-struct Config {
-    emulator: String,
-    /// The lines that can give a game file, by their names.
-    games: HashMap<String, String>,
-}
-
-impl Config {
-    /// The game file of a game. As in the Makefile, the line `GAME_PATH` comes before the line of the game.
-    fn game_file(&self, game: Game) -> Result<String, String> {
-        let name = names_of(game).1;
-        self.games.get("GAME_PATH").or_else(|| self.games.get(name)).cloned().ok_or_else(|| format!("The file config.mk of the plugin has no {name} (the game file of {}).", game.name()))
+/// Where devkitPro usually is.
+fn usual_devkitpro() -> String {
+    if cfg!(windows) {
+        "C:/devkitPro".to_string()
+    } else {
+        std::env::var("DEVKITPRO").unwrap_or_else(|_| "/opt/devkitpro".to_string())
     }
 }
 
-/// Reads the file `config.mk`: lines `NAME := value`, a value can be between quotes.
-fn parse_config(text: &str) -> Result<Config, String> {
-    let mut values: HashMap<&str, &str> = HashMap::new();
-    for line in text.lines().map(str::trim).filter(|line| !line.starts_with('#')) {
-        if let Some((name, value)) = line.split_once('=') {
-            values.insert(name.trim_end_matches([':', '?']).trim(), value.trim().trim_matches('"'));
-        }
+/// The shell that runs make.
+pub(crate) fn shell_of(devkitpro: &Path) -> PathBuf {
+    if cfg!(windows) {
+        devkitpro.join("msys2/usr/bin/bash.exe")
+    } else {
+        PathBuf::from("/bin/bash")
     }
-    let value = |name: &str| values.get(name).copied().filter(|value| !value.is_empty());
-    let missing = |name: &str| format!("The file config.mk of the plugin has no {name}.");
-    if value("SDMC").or_else(|| value("DEST")).is_none() {
-        return Err(missing("SDMC (the SD card folder of the emulator)"));
-    }
-    Ok(Config {
-        emulator: value("EMULATOR").ok_or_else(|| missing("EMULATOR"))?.to_string(),
-        games: values.iter().filter(|(name, value)| name.ends_with("GAME_PATH") && !value.is_empty()).map(|(name, value)| (name.to_string(), value.to_string())).collect(),
-    })
 }
 
-fn read_config(plugin: &Path) -> Result<Config, String> {
-    let text = std::fs::read_to_string(plugin.join("config.mk")).map_err(|_| "The plugin has no file config.mk: copy config.mk.example to config.mk and give your paths in it.".to_string())?;
-    parse_config(&text)
+/// The lines `NAME := value` of a file `config.mk` that the user wrote before the studio did this: they fill the empty fields.
+fn parse_config(text: &str) -> HashMap<String, String> {
+    let lines = text.lines().map(str::trim).filter(|line| !line.starts_with('#'));
+    lines
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| (name.trim_end_matches([':', '?']).trim().to_string(), value.trim().trim_matches('"').to_string()))
+        .filter(|(_, value)| !value.is_empty())
+        .collect()
+}
+
+/// The folder `sdmc` (or the root of the card) from the folder of the studio for a game.
+fn card_of(studio_root: &Path) -> Result<PathBuf, String> {
+    let card = studio_root.parent().filter(|folder| folder.file_name().is_some_and(|name| name == "gen6-studio")).and_then(Path::parent);
+    let card = card.ok_or("The SD card folder is not the one of a console: give the folder sdmc of Azahar in the first card.")?;
+    if card.join("Nintendo 3DS").is_dir() {
+        Ok(card.to_path_buf())
+    } else {
+        Err(format!("{} has no folder \"Nintendo 3DS\": it is not the SD card of the emulator. Give the folder sdmc of Azahar (menu File, \"Open Azahar Folder\").", card.display()))
+    }
+}
+
+/// The file of the options of Azahar.
+fn azahar_options() -> Option<PathBuf> {
+    if cfg!(windows) {
+        std::env::var_os("APPDATA").map(|folder| Path::new(&folder).join("Azahar/config/qt-config.ini"))
+    } else {
+        std::env::var_os("HOME").map(|folder| Path::new(&folder).join(".config/azahar-emu/qt-config.ini"))
+    }
+}
+
+/// true when the options of Azahar switch the plugins off.
+fn loader_is_off(options: &str) -> bool {
+    options.lines().any(|line| line.trim() == "plugin_loader=false")
 }
 
 /// What one run does.
@@ -105,6 +122,11 @@ struct Job {
     plugin: PathBuf,
     /// The game that the plugin is built for.
     target: Game,
+    devkitpro: PathBuf,
+    /// The SD card of the emulator.
+    sdmc: PathBuf,
+    /// The plugin file that the build must write.
+    installed: PathBuf,
     /// Words after the command of make (the tests give another folder for the plugin file).
     more: String,
     emulator: String,
@@ -162,8 +184,15 @@ fn quiet(program: &Path) -> Command {
 
 /// Runs make; each line of its output goes to the progress.
 fn build(shared: &Shared, job: &Job, repaint: &dyn Fn()) -> Result<(), String> {
-    let folder = job.plugin.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
-    let script = format!("exec 2>&1; cd '{folder}' && {} EMULATOR=true{}", make_command(job.target), job.more);
+    let quoted = |path: &Path| path.to_string_lossy().replace('\\', "/").replace('\'', "'\\''");
+    // The login shell of devkitPro sets these variables. The shell of Linux does not always have them.
+    let setup = if cfg!(windows) {
+        String::new()
+    } else {
+        format!("export DEVKITPRO='{0}' DEVKITARM='{0}/devkitARM' PATH='{0}/tools/bin':\"$PATH\"; ", quoted(&job.devkitpro))
+    };
+    let script = format!("exec 2>&1; {setup}cd '{}' && {} SDMC='{}' EMULATOR=true{}", quoted(&job.plugin), make_command(job.target), quoted(&job.sdmc), job.more);
+    let started = SystemTime::now();
     let mut make = quiet(&job.shell)
         .args(["-lc", &script])
         .env("MSYSTEM", "MSYS")
@@ -186,10 +215,15 @@ fn build(shared: &Shared, job: &Job, repaint: &dyn Fn()) -> Result<(), String> {
         }
     }
     let status = make.wait().map_err(|e| e.to_string())?;
-    if status.success() {
+    if !status.success() {
+        return Err("The build failed: the output says why.".to_string());
+    }
+    // The game must not start with an old plugin. A card keeps the time with a step of two seconds.
+    let written = std::fs::metadata(&job.installed).and_then(|file| file.modified());
+    if written.is_ok_and(|time| time + Duration::from_secs(2) >= started) {
         Ok(())
     } else {
-        Err("The build failed: the output says why.".to_string())
+        Err(format!("The build did not write a new plugin file: {}", job.installed.display()))
     }
 }
 
@@ -232,83 +266,251 @@ fn start(shared: &Shared, job: Job, repaint: impl Fn() + Send + 'static) -> Opti
 pub struct Run {
     plugin: Field,
     devkitpro: Field,
-    /// True once the fields took the folders of the settings.
-    filled: bool,
+    emulator: Field,
+    rom: Field,
+    /// Whether git is there, once asked.
+    git: Option<bool>,
+    /// The game whose values the fields took.
+    filled: Option<Option<Game>>,
     shared: Shared,
 }
 
 /// Why a folder cannot be the one of the plugin.
 fn check_plugin(folder: &Path) -> Result<(), String> {
-    if !folder.join("Makefile").is_file() || !folder.join("overlay").is_dir() {
-        return Err("This folder is not the Gen6 plugin (the folder with the Makefile and the folder overlay).".into());
-    }
-    read_config(folder).map(|_| ())
-}
-
-/// Why a folder cannot be the one of devkitPro.
-fn check_devkitpro(folder: &Path) -> Result<(), String> {
-    if folder.join(SHELL).is_file() {
+    if folder.join("Makefile").is_file() && folder.join("overlay").is_dir() {
         Ok(())
     } else {
-        Err(format!("This folder has no {SHELL}. Give the folder of devkitPro."))
+        Err("This folder is not the Gen6 plugin. Press \"Download the plugin\".".into())
     }
 }
 
-/// Draws one folder of the card and checks it. A folder that the user gives is kept for the next run.
-fn checked_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, field: &mut Field, check: fn(&Path) -> Result<(), String>, keep: fn(&mut setting::Settings, String)) -> Option<PathBuf> {
-    let text = field.text.trim().trim_matches('"').to_string();
-    let folder = (!text.is_empty()).then(|| PathBuf::from(&text));
-    let error = folder.as_deref().and_then(|folder| check(folder).err());
-    let state = match (&error, &folder) {
+/// Why a folder cannot be the one of devkitPro: the first tool that is not there.
+fn check_devkitpro(folder: &Path) -> Result<(), String> {
+    let exe = std::env::consts::EXE_SUFFIX;
+    if !shell_of(folder).is_file() {
+        return Err("This folder is not devkitPro. Install it (the folder is usually C:/devkitPro).".into());
+    }
+    if !folder.join(format!("devkitARM/bin/arm-none-eabi-g++{exe}")).is_file() || !folder.join("libctru").is_dir() {
+        return Err("devkitPro has no 3DS tools: install the group \"3ds-dev\".".into());
+    }
+    let mut places = vec![folder.join("tools/bin"), folder.join("msys2/usr/bin")];
+    if !cfg!(windows) {
+        places.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    }
+    if !places.iter().any(|place| place.join(format!("3gxtool{exe}")).is_file()) {
+        return Err("3gxtool is not installed: see step 3 and 4 of the guide of the plugin, \"Install the tools\".".into());
+    }
+    Ok(())
+}
+
+/// Why a file cannot be the emulator.
+fn check_emulator(file: &Path) -> Result<(), String> {
+    let name = file.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let program = !cfg!(windows) || name.ends_with(".exe");
+    if file.is_file() && program && name.contains("azahar") {
+        Ok(())
+    } else {
+        Err("This is not the program of Azahar (azahar.exe, or the Azahar AppImage on Linux).".into())
+    }
+}
+
+/// Why a file cannot be the game.
+fn check_rom(file: &Path) -> Result<(), String> {
+    let extension = file.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if file.is_file() && ["3ds", "cci", "cxi", "cia"].contains(&extension.as_str()) {
+        Ok(())
+    } else {
+        Err("This is not a game file (.3ds, .cci, .cxi or .cia).".into())
+    }
+}
+
+/// What one row of the card asks for.
+struct Row {
+    title: &'static str,
+    hint: &'static str,
+    picker: &'static str,
+    /// true: a file. false: a folder.
+    file: bool,
+    check: fn(&Path) -> Result<(), String>,
+    keep: fn(&mut setting::Settings, String),
+}
+
+/// Draws one row of the card on one line, and checks it. A path that the user gives is kept for the next run.
+fn checked_row(ui: &mut egui::Ui, row: Row, field: &mut Field) -> Option<PathBuf> {
+    let clean = |text: &str| text.trim().trim_matches('"').to_string();
+    let given = clean(&field.text);
+    let path = (!given.is_empty()).then(|| PathBuf::from(&given));
+    let error = path.as_deref().and_then(|path| (row.check)(path).err());
+    let state = match (&error, &path) {
         (Some(message), _) => State::Refused(message),
         (None, Some(_)) => State::Found,
         (None, None) => State::Empty,
     };
-    if folder_row(ui, title, hint, picker, field, state) {
-        let given = field.text.trim().trim_matches('"').to_string();
-        if check(Path::new(&given)).is_ok() {
+    let mut apply = false;
+    ui.push_id(row.title, |ui| {
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(LABEL_WIDTH, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_min_width(LABEL_WIDTH);
+                ui.label(row.title);
+            });
+            let edit = ui.add(egui::TextEdit::singleline(&mut field.text).desired_width(ui.available_width() - 180.0).hint_text(row.hint));
+            apply = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+            if widget::button(ui, "Browse...") {
+                let dialog = gen6_ui::dialog::FileDialog::new().set_title(row.picker);
+                if let Some(chosen) = if row.file { dialog.pick_file() } else { dialog.pick_folder() } {
+                    field.text = chosen.to_string_lossy().to_string();
+                    apply = true;
+                }
+            }
+            match state {
+                State::Refused(_) => widget::badge(ui, "Not usable", color::ROSE),
+                State::Found => widget::badge(ui, "Ready", color::GREEN),
+                State::Empty => widget::badge(ui, "Missing", color::amber()),
+            }
+        });
+        if let State::Refused(message) = state {
+            ui.label(widget::hint(message));
+        }
+    });
+    if apply {
+        let given = clean(&field.text);
+        if (row.check)(Path::new(&given)).is_ok() {
             let mut settings = setting::read();
-            keep(&mut settings, given);
+            (row.keep)(&mut settings, given);
             setting::write(&settings);
         }
     }
-    folder.filter(|_| error.is_none())
+    path.filter(|_| error.is_none())
+}
+
+/// Where the plugin is downloaded: next to the sources of the studio.
+fn plugin_folder() -> Option<PathBuf> {
+    update::studio_folder().and_then(Path::parent).map(|folder| folder.join("gen6-studio-plugin"))
+}
+
+/// Starts the download of the plugin next to the sources of the studio.
+fn download(shared: &Shared, folder: PathBuf, repaint: impl Fn() + Send + 'static) {
+    {
+        let mut progress = lock(shared);
+        progress.phase = Phase::Building;
+        progress.lines = vec![format!("Downloading the plugin to {}...", folder.display())];
+    }
+    let shared = shared.clone();
+    std::thread::spawn(move || {
+        let result = update::git(folder.parent().unwrap_or(&folder), &["clone", PLUGIN_REPOSITORY, &folder.to_string_lossy()]);
+        let mut progress = lock(&shared);
+        progress.phase = match result {
+            Ok(_) => Phase::Idle,
+            Err(message) => Phase::Failed(message),
+        };
+        if progress.phase == Phase::Idle {
+            progress.lines.push("The plugin is downloaded.".to_string());
+        }
+        drop(progress);
+        repaint();
+    });
 }
 
 impl Run {
+    /// The first values: the settings, then an old file `config.mk`, then the usual places.
+    fn fill(&mut self, open: Option<Game>) {
+        let settings = setting::read();
+        let next_to_studio = plugin_folder();
+        let plugin = settings.plugin.filter(|folder| check_plugin(Path::new(folder)).is_ok());
+        let plugin = plugin.or_else(|| next_to_studio.filter(|folder| check_plugin(folder).is_ok()).map(|folder| folder.to_string_lossy().to_string()));
+        self.plugin.text = plugin.unwrap_or_default();
+        let config = std::fs::read_to_string(Path::new(&self.plugin.text).join("config.mk")).map(|text| parse_config(&text)).unwrap_or_default();
+        let usual = usual_devkitpro();
+        let usual = shell_of(Path::new(&usual)).is_file().then_some(usual);
+        self.devkitpro.text = settings.devkitpro.or(usual).unwrap_or_default();
+        let usual = if cfg!(windows) { "C:/Program Files/Azahar/azahar.exe" } else { "/usr/bin/azahar" };
+        let usual = Path::new(usual).is_file().then(|| usual.to_string());
+        self.emulator.text = settings.emulator.or_else(|| config.get("EMULATOR").cloned()).or(usual).unwrap_or_default();
+        let from_config = open.and_then(|game| config.get("GAME_PATH").or_else(|| config.get(names_of(game).1)).cloned());
+        let from_dump = settings.dump.filter(|dump| check_rom(Path::new(dump)).is_ok());
+        self.rom.text = settings.rom.or(from_config).or(from_dump).unwrap_or_default();
+    }
+
+    /// Fills the fields now, not at the next frame.
+    pub(crate) fn fill_now(&mut self, open: Option<Game>) {
+        self.filled = Some(open);
+        self.fill(open);
+    }
+
+    /// Reads the settings again at the next frame.
+    pub(crate) fn refill(&mut self) {
+        self.filled = None;
+    }
+
+    /// What the setup can do without the user: the folder to download the plugin to, and the devkitPro that lacks a tool.
+    pub(crate) fn automatic(&self) -> (Option<PathBuf>, Option<PathBuf>) {
+        let plugin = check_plugin(Path::new(self.plugin.text.trim())).is_err().then(plugin_folder).flatten().filter(|folder| !folder.exists());
+        let devkitpro = PathBuf::from(self.devkitpro.text.trim());
+        let lacks = cfg!(windows) && shell_of(&devkitpro).is_file() && check_devkitpro(&devkitpro).is_err();
+        (plugin, lacks.then_some(devkitpro))
+    }
+
+    /// The steps of the setup, as they are now.
+    pub(crate) fn steps(&self, dump: bool, studio_root: Option<&Path>) -> Vec<Step> {
+        let step = |title, check: Result<(), String>, how: &str, link| {
+            let how = check.as_ref().err().map(|why| format!("{why} {how}")).unwrap_or_default();
+            Step { title, done: check.is_ok(), how, link }
+        };
+        let need = |ok: bool| if ok { Ok(()) } else { Err(String::new()) };
+        let path = |field: &Field| PathBuf::from(field.text.trim().trim_matches('"'));
+        vec![
+            step("Romfs dump of the game", need(dump), "Dump it (see the guide), then give it in the first field.", None),
+            step("SD card of the emulator", studio_root.map_or(Err(String::new()), |root| card_of(root).map(|_| ())), "Give the folder sdmc of Azahar in the first card.", None),
+            step("Plugin", check_plugin(&path(&self.plugin)), "Press Set up everything again.", None),
+            step("devkitPro", check_devkitpro(&path(&self.devkitpro)), "Install it with \"3DS Development\", keep its folder, then press Set up everything again.", Some(("Download devkitPro", "https://github.com/devkitPro/installer/releases"))),
+            step("Azahar", check_emulator(&path(&self.emulator)), "Install it, then give its program in the card Run.", Some(("Download Azahar", "https://azahar-emu.org"))),
+            step("Game file", check_rom(&path(&self.rom)), "Give your game in the card Run.", None),
+        ]
+    }
+
     /// `open` is the game of the dump that the studio has, if it has one.
-    pub fn card(&mut self, ui: &mut egui::Ui, open: Option<Game>) {
-        if !self.filled {
-            self.filled = true;
-            let settings = setting::read();
-            self.plugin.text = settings.plugin.unwrap_or_default();
-            let usual = Path::new(USUAL_DEVKITPRO).join(SHELL).is_file().then(|| USUAL_DEVKITPRO.to_string());
-            self.devkitpro.text = settings.devkitpro.or(usual).unwrap_or_default();
+    pub fn card(&mut self, ui: &mut egui::Ui, open: Option<Game>, studio_root: Option<&Path>) {
+        if self.filled != Some(open) {
+            self.filled = Some(open);
+            self.fill(open);
         }
         // The output is next to the card of the build, or under it in a narrow window.
         if ui.available_width() >= CARD_WIDTH + OUTPUT_MIN_WIDTH {
             ui.horizontal_top(|ui| {
-                let height = ui.vertical(|ui| self.build_card(ui, open)).response.rect.height();
+                let height = ui.vertical(|ui| self.build_card(ui, open, studio_root)).response.rect.height();
                 // As high as the card of the build.
                 ui.vertical(|ui| self.output(ui, height - OUTPUT_AROUND));
             });
         } else {
-            self.build_card(ui, open);
+            self.build_card(ui, open, studio_root);
             ui.add_space(8.0);
             self.output(ui, OUTPUT_HEIGHT);
         }
     }
 
     /// The folders of the build and the button Run.
-    fn build_card(&mut self, ui: &mut egui::Ui, open: Option<Game>) {
+    fn build_card(&mut self, ui: &mut egui::Ui, open: Option<Game>, studio_root: Option<&Path>) {
         widget::card(ui, |ui| {
             ui.set_width(CARD_WIDTH.min(ui.available_width()));
             ui.label(widget::title("Run"));
-            ui.add_space(6.0);
-            let plugin = checked_row(ui, "Plugin folder", "C:\\...\\gen6_studio_plugin", "Folder of the Gen6 plugin", &mut self.plugin, check_plugin, |s, folder| s.plugin = Some(folder));
-            ui.add_space(6.0);
-            let devkitpro = checked_row(ui, "devkitPro folder", USUAL_DEVKITPRO, "Folder of devkitPro", &mut self.devkitpro, check_devkitpro, |s, folder| s.devkitpro = Some(folder));
-            ui.add_space(10.0);
+            let plugin = checked_row(ui, Row { title: "Plugin folder", hint: "C:\\...\\gen6-studio-plugin", picker: "Folder of the Gen6 plugin", file: false, check: check_plugin, keep: |s, path| s.plugin = Some(path) }, &mut self.plugin);
+            if plugin.is_none() {
+                self.get_plugin(ui);
+            }
+            let devkitpro = checked_row(ui, Row { title: "devkitPro folder", hint: "C:/devkitPro", picker: "Folder of devkitPro", file: false, check: check_devkitpro, keep: |s, path| s.devkitpro = Some(path) }, &mut self.devkitpro);
+            let emulator = checked_row(ui, Row { title: "Azahar program", hint: "azahar.exe", picker: "The program of Azahar", file: true, check: check_emulator, keep: |s, path| s.emulator = Some(path) }, &mut self.emulator);
+            let rom = checked_row(ui, Row { title: "Game file", hint: "game.3ds or game.cci", picker: "The game that Azahar starts", file: true, check: check_rom, keep: |s, path| s.rom = Some(path) }, &mut self.rom);
+            let sdmc = studio_root.map(card_of);
+            if let Some(Err(why)) = &sdmc {
+                ui.label(egui::RichText::new(why).color(color::ROSE));
+            }
+            if sdmc.is_none() {
+                ui.label(egui::RichText::new("Give the SD card folder in the first card.").color(color::amber()));
+            }
+            if azahar_options().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|options| loader_is_off(&options)) {
+                ui.label(egui::RichText::new("The plugin loader of Azahar is off: switch it on in Emulation, Configure, System.").color(color::amber()));
+            }
+            ui.add_space(4.0);
 
             let (phase, game_runs) = {
                 let mut progress = lock(&self.shared);
@@ -316,10 +518,11 @@ impl Run {
                 (progress.phase.clone(), runs)
             };
             let building = phase == Phase::Building;
-            let ready = plugin.zip(devkitpro).zip(open);
+            let sdmc = sdmc.and_then(Result::ok);
+            let ready = plugin.zip(devkitpro).zip(emulator.zip(rom)).zip(open.zip(sdmc));
             match open {
-                Some(game) => ui.label(widget::hint(&format!("{}: the game of the dump. {}", game.name(), make_command(game)))),
-                None => ui.label(widget::hint("Open a romfs dump first: the studio builds the plugin for its game.")),
+                Some(game) => ui.label(widget::hint(&format!("{}: the game of the dump.", game.name()))),
+                None => ui.label(widget::hint("Open a romfs dump and give the SD card folder first.")),
             };
             ui.horizontal(|ui| {
                 let clicked = ui
@@ -340,19 +543,47 @@ impl Run {
                     Phase::Started => widget::badge(ui, "Built", color::GREEN),
                     Phase::Failed(_) => widget::badge(ui, "Failed", color::ROSE),
                 }
-                if let (true, Some(((plugin, devkitpro), target))) = (clicked, ready) {
-                    match read_config(&plugin).and_then(|config| Ok((config.game_file(target)?, config.emulator))) {
-                        Ok((game, emulator)) => {
-                            let job = Job { shell: devkitpro.join(SHELL), plugin, target, more: String::new(), emulator, game };
-                            let ctx = ui.ctx().clone();
-                            start(&self.shared, job, move || ctx.request_repaint());
-                        }
-                        Err(message) => lock(&self.shared).phase = Phase::Failed(message),
-                    }
+                if let (true, Some((((plugin, devkitpro), (emulator, rom)), (target, sdmc)))) = (clicked, ready) {
+                    let installed = sdmc.join("luma/plugins").join(target.title_id()).join(PLUGIN_FILE);
+                    let job = Job { shell: shell_of(&devkitpro), plugin, target, devkitpro, sdmc, installed, more: String::new(), emulator: emulator.to_string_lossy().to_string(), game: rom.to_string_lossy().to_string() };
+                    let ctx = ui.ctx().clone();
+                    start(&self.shared, job, move || ctx.request_repaint());
                 }
             });
             if let Phase::Failed(message) = &phase {
                 ui.label(egui::RichText::new(message).color(color::ROSE));
+            }
+        });
+    }
+
+    /// The button that downloads the plugin, or the one that installs git first.
+    fn get_plugin(&mut self, ui: &mut egui::Ui) {
+        let Some(folder) = plugin_folder() else { return };
+        let git = *self.git.get_or_insert_with(update::has_git);
+        ui.horizontal(|ui| {
+            if !git {
+                ui.label(egui::RichText::new("git is not installed.").color(color::ROSE));
+                if cfg!(windows) && widget::button(ui, "Install git") {
+                    // The installation is long: the window does not wait for it.
+                    std::thread::spawn(update::install_git);
+                }
+                if !cfg!(windows) {
+                    ui.label(widget::hint("Install it with the package manager (for example: sudo apt install git)."));
+                }
+                if widget::button(ui, "Check again") {
+                    self.git = None;
+                }
+            } else if check_plugin(&folder).is_ok() {
+                if widget::button(ui, "Use the downloaded plugin") {
+                    self.plugin.text = folder.to_string_lossy().to_string();
+                }
+            } else if widget::button(ui, "Download the plugin") && lock(&self.shared).phase != Phase::Building {
+                let ctx = ui.ctx().clone();
+                self.plugin.text = folder.to_string_lossy().to_string();
+                let mut settings = setting::read();
+                settings.plugin = Some(self.plugin.text.clone());
+                setting::write(&settings);
+                download(&self.shared, folder.clone(), move || ctx.request_repaint());
             }
         });
     }
@@ -383,14 +614,30 @@ mod test {
     use super::*;
 
     #[test]
-    fn the_paths_of_the_config_file_are_read() {
-        let text = "# EMULATOR := no\n\n# GAME := XY\nSDMC     := C:/Azahar/sdmc\nEMULATOR := \"C:/Program Files/Azahar/azahar.exe\"\nORAS_GAME_PATH := \"C:/cia/gen6.3ds\"\nXY_GAME_PATH := \"C:/cia/kujira.cci\"\n";
-        let config = parse_config(text).unwrap();
-        assert_eq!(config.emulator, "C:/Program Files/Azahar/azahar.exe");
-        assert_eq!(config.game_file(Game::AlphaSapphire).unwrap(), "C:/cia/gen6.3ds");
-        assert_eq!(config.game_file(Game::X).unwrap(), "C:/cia/kujira.cci");
-        assert!(config.game_file(Game::Y).unwrap_err().contains("Y_GAME_PATH"));
-        assert!(parse_config("EMULATOR := b\nORAS_GAME_PATH := c\n").unwrap_err().contains("SDMC"));
+    fn the_paths_of_an_old_config_file_are_read() {
+        let config = parse_config("# EMULATOR := no\n\nEMULATOR := \"C:/Program Files/Azahar/azahar.exe\"\nXY_GAME_PATH := \"C:/cia/kujira.cci\"\n");
+        assert_eq!(config["EMULATOR"], "C:/Program Files/Azahar/azahar.exe");
+        assert_eq!(config[names_of(Game::X).1], "C:/cia/kujira.cci");
+    }
+
+    #[test]
+    fn the_wrong_files_are_refused() {
+        let folder = std::env::temp_dir().join(format!("gen6_checks_{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("sdmc/gen6-studio/000400000011C500")).unwrap();
+        let program = folder.join(format!("azahar{}", std::env::consts::EXE_SUFFIX));
+        let (game, other) = (folder.join("game.cci"), folder.join("notes.txt"));
+        for file in [&program, &game, &other] {
+            std::fs::write(file, "x").unwrap();
+        }
+        assert!(check_emulator(&program).is_ok() && check_emulator(&other).is_err() && check_emulator(&game).is_err());
+        assert!(check_rom(&game).is_ok() && check_rom(&other).is_err());
+        assert!(check_devkitpro(&folder).is_err() && check_plugin(&folder).is_err());
+        let studio = folder.join("sdmc/gen6-studio/000400000011C500");
+        assert!(card_of(&studio).unwrap_err().contains("Nintendo 3DS"));
+        std::fs::create_dir_all(folder.join("sdmc/Nintendo 3DS")).unwrap();
+        assert_eq!(card_of(&studio), Ok(folder.join("sdmc")));
+        assert!(loader_is_off("plugin_loader=false\n") && !loader_is_off("plugin_loader=true\nplugin_loader\\default=false\n"));
+        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
@@ -410,9 +657,12 @@ mod test {
     fn the_plugin_is_built() {
         let Ok(plugin) = std::env::var("GEN6_PLUGIN") else { return };
         let folder = std::env::temp_dir().join(format!("gen6_run_{}", std::process::id()));
-        let shell = Path::new(USUAL_DEVKITPRO).join(SHELL);
+        let devkitpro = PathBuf::from(usual_devkitpro());
+        assert_eq!(check_devkitpro(&devkitpro), Ok(()));
+        let shell = shell_of(&devkitpro);
         let more = format!(" DEST='{}'", folder.to_string_lossy().replace('\\', "/"));
-        let job = Job { shell: shell.clone(), plugin: plugin.into(), target: Game::X, more, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
+        let (sdmc, installed) = (folder.clone(), folder.join(PLUGIN_FILE));
+        let job = Job { shell: shell.clone(), plugin: plugin.into(), target: Game::X, devkitpro, sdmc, installed, more, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
         let shared = Shared::default();
         start(&shared, job, || {}).unwrap().join().unwrap();
         let progress = lock(&shared);

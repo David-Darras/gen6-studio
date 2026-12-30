@@ -17,9 +17,10 @@
 //!
 //! The page fits one screen. In a wide window, the folders and the save file are in the left column, and the games, the share card and
 //! the guide are in the right one. The card "Run", with the two folders of the build, is under both. A path is used when the user
-//! presses Enter in its field, or picks it with Browse. The buttons "Update" and "Start from zero" are next to the name of the program.
+//! presses Enter in its field, or picks it with Browse. The buttons "Set up everything", "Update" and "Start from zero" are next to the name of the program.
 
 mod run;
+mod setup;
 mod share;
 mod update;
 
@@ -54,6 +55,7 @@ pub struct Home {
     run: run::Run,
     share: share::Share,
     update_app: update::Update,
+    setup: setup::Setup,
     /// The dump whose folders the fields show: another one fills them again.
     filled: Option<Option<std::path::PathBuf>>,
     /// Why a game of the list did not open.
@@ -119,6 +121,16 @@ fn path_row(ui: &mut egui::Ui, title: &str, hint: &str, picker: &str, pick: Pick
     apply
 }
 
+/// The SD card folder of Azahar at its usual place, when it is there.
+fn usual_sdmc() -> Option<std::path::PathBuf> {
+    let folder = if cfg!(windows) {
+        std::path::Path::new(&std::env::var_os("APPDATA")?).join("Azahar/sdmc")
+    } else {
+        std::path::Path::new(&std::env::var_os("HOME")?).join(".local/share/azahar-emu/sdmc")
+    };
+    folder.is_dir().then_some(folder)
+}
+
 /// The width of the page from which it has two columns.
 const TWO_COLUMNS: f32 = 1000.0;
 
@@ -170,12 +182,20 @@ impl Home {
         let sd = session.sd.clone();
         ui.horizontal(|ui| {
             ui.heading(gen6_core::NAME);
+            let (response, clicked) = widget::button_response(ui, egui::RichText::new("Set up everything").color(color::WHITE), Some(color::ACCENT));
+            response.on_hover_text("Makes the button Run ready: installs git, downloads the plugin, installs the missing tools of devkitPro (it adds the source of 3gxtool to its package manager), and lists what only you can do.");
+            if clicked {
+                self.set_up(ui.ctx(), session);
+            }
             self.update_app.button(ui, || gen6_core::setting::read().plugin.map(Into::into));
             if let (Some(sd), false) = (&sd, self.asking) {
                 self.zero(ui, sd);
             }
         });
         self.update_app.status(ui);
+        if self.setup.take_end() {
+            self.run.refill();
+        }
         if let (Some(sd), true) = (&sd, self.asking) {
             self.zero(ui, sd);
         }
@@ -202,7 +222,8 @@ impl Home {
             self.side(ui, session);
         }
         ui.add_space(8.0);
-        self.run.card(ui, session.dump.as_ref().map(|dump| dump.game()));
+        let studio_root = session.sd.as_ref().map(|sd| sd.root());
+        self.run.card(ui, session.dump.as_ref().map(|dump| dump.game()), studio_root.as_deref());
     }
 
     /// The game of the dump, the games that were opened, the share card and the guide.
@@ -229,7 +250,27 @@ impl Home {
         if let (Some(_), Some(sd)) = (&session.dump, &session.sd) {
             self.share.card(ui, sd);
         }
-        self.guide(ui, session);
+        // The list of the setup takes the place of the guide: the page stays on one screen.
+        if self.setup.open {
+            let studio_root = session.sd.as_ref().map(|sd| sd.root());
+            let steps = self.run.steps(session.dump.is_some(), studio_root.as_deref());
+            self.setup.card(ui, &steps);
+        } else {
+            self.guide(ui, session);
+        }
+    }
+
+    /// The button "Set up everything".
+    fn set_up(&mut self, ctx: &egui::Context, session: &mut Session) {
+        if session.sd.is_none() {
+            if let Some(folder) = usual_sdmc() {
+                self.sd.text = folder.to_string_lossy().to_string();
+                self.sd.error = session.set_sd(&self.sd.text).err();
+            }
+        }
+        self.run.fill_now(session.dump.as_ref().map(|dump| dump.game()));
+        let (plugin, devkitpro) = self.run.automatic();
+        self.setup.start(ctx, plugin, devkitpro);
     }
 
     /// The card of the dump, the update, the SD card and the save file.
@@ -261,6 +302,14 @@ impl Home {
             let sd_error = self.sd.error.clone();
             if folder_row(ui, "SD card folder", "C:\\...\\sdmc", "The SD card: its root, or the folder sdmc of the emulator", &mut self.sd, state_of(&sd_error, &sd_path)) {
                 self.sd.error = session.set_sd(&self.sd.text).err();
+            }
+            if session.sd.is_none() {
+                if let Some(folder) = usual_sdmc() {
+                    if widget::button(ui, "Use the SD card of Azahar") {
+                        self.sd.text = folder.to_string_lossy().to_string();
+                        self.sd.error = session.set_sd(&self.sd.text).err();
+                    }
+                }
             }
             ui.add_space(10.0);
 
@@ -443,8 +492,9 @@ mod test {
     /// The page fits the room that it has on the screen of a full window, at the first start and then.
     #[test]
     fn home_fits_one_screen() {
-        for mut session in [Session::default(), Session::restore()] {
+        for (mut session, setting_up) in [(Session::default(), false), (Session::restore(), false), (Session::default(), true)] {
             let mut home = Home::default();
+            home.setup.open = setting_up;
             let ctx = egui::Context::default();
             gen6_ui::theme::apply(&ctx);
             let size = egui::vec2(1326.0, 785.0);

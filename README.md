@@ -69,9 +69,17 @@ The **Home** page shows a **Getting started** list. Follow it:
 
 ### Optional: the Run button
 
-The **Run** button of the Home page builds the plugin and starts the game. It works for Alpha Sapphire only.
-It needs the plugin folder, devkitPro and 3gxtool (see the plugin guide), and a file `config.mk`
-(copy `config.mk.example` and write your paths in it). You do not need this button to use Studio.
+The **Run** button of the Home page builds the plugin, puts it on the SD card and starts the game. It works on Windows and on Linux.
+The card asks for four things and says what is wrong with each one:
+
+- the plugin: press **Download the plugin** (it needs git);
+- devkitPro, with 3gxtool (see the plugin guide);
+- the program of Azahar;
+- the game file.
+
+**Set up everything**, next to the name of the program, does what it can by itself (git, the plugin, the tools of devkitPro) and lists what is left for you.
+
+There is no file to edit. You do not need this button to use Studio.
 
 ## Problems
 

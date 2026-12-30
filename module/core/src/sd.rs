@@ -311,7 +311,9 @@ impl SdCard {
         if !given.exists() {
             return Err("This folder does not exist.".into());
         }
-        let root = if given.file_name().is_some_and(|name| name.eq_ignore_ascii_case("sdmc")) {
+        // The root of a card of a console has the folder "Nintendo 3DS": the plugin reads the folder of the studio in it.
+        let is_card = given.file_name().is_some_and(|name| name.eq_ignore_ascii_case("sdmc")) || given.join("Nintendo 3DS").is_dir();
+        let root = if is_card {
             let inner = given.join(SD_FOLDER_NAME);
             std::fs::create_dir_all(&inner).map_err(|e| format!("Cannot make {}: {e}", inner.display()))?;
             inner
@@ -810,6 +812,15 @@ impl SdCard {
 
 #[cfg(test)]
 mod test {
+    #[test]
+    fn a_card_given_by_its_root_gets_the_folder_of_the_studio() {
+        let folder = std::env::temp_dir().join(format!("gen6_card_root_{}", std::process::id()));
+        std::fs::create_dir_all(folder.join("Nintendo 3DS")).unwrap();
+        let card = super::SdCard::open_with(&folder.to_string_lossy(), None).unwrap();
+        assert_eq!(card.root().parent(), Some(folder.join("gen6-studio").as_path()));
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
     /// With `GEN6_PLUGIN` set to the folder of the plugin: every file that the plugin reads in the folder of the studio is published, or
     /// stays on the card on purpose. A file that the studio writes but that is not published never reaches the SD card.
     #[test]

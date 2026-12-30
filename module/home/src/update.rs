@@ -57,7 +57,7 @@ fn lock(shared: &Shared) -> MutexGuard<'_, Progress> {
 }
 
 /// A program without a window of its own on Windows.
-fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
+pub(crate) fn quiet(program: impl AsRef<std::ffi::OsStr>) -> Command {
     #[allow(unused_mut)]
     let mut command = Command::new(program);
     #[cfg(windows)]
@@ -74,7 +74,7 @@ fn last_lines(text: &[u8]) -> String {
 }
 
 /// Runs a program in a folder. Gives what it wrote, or the end of its error.
-fn output_of(mut command: Command, folder: &Path) -> Result<String, String> {
+pub(crate) fn output_of(mut command: Command, folder: &Path) -> Result<String, String> {
     let program = command.get_program().to_string_lossy().to_string();
     let output = command.current_dir(folder).output().map_err(|e| format!("{program} did not start: {e}"))?;
     if output.status.success() {
@@ -84,8 +84,29 @@ fn output_of(mut command: Command, folder: &Path) -> Result<String, String> {
     }
 }
 
-fn git(folder: &Path, arguments: &[&str]) -> Result<String, String> {
-    let mut command = quiet("git");
+/// The program git. Windows does not give it to a program that was open before its installation: its usual place is tried too.
+fn git_program() -> PathBuf {
+    let usual = Path::new("C:/Program Files/Git/cmd/git.exe");
+    if cfg!(windows) && quiet("git").arg("--version").output().is_err() && usual.is_file() {
+        usual.to_path_buf()
+    } else {
+        PathBuf::from("git")
+    }
+}
+
+/// true when git is installed.
+pub(crate) fn has_git() -> bool {
+    quiet(git_program()).arg("--version").output().is_ok_and(|output| output.status.success())
+}
+
+/// Installs git with winget (Windows), in a window where the user sees it and answers its questions. Returns when it ended.
+pub(crate) fn install_git() -> Result<(), String> {
+    let ended = quiet("cmd").args(["/C", "start", "Install git", "/WAIT", "winget", "install", "--id", "Git.Git", "-e", "--source", "winget"]).status();
+    ended.map(|_| ()).map_err(|e| format!("winget did not start: {e}. Download git from https://git-scm.com/downloads"))
+}
+
+pub(crate) fn git(folder: &Path, arguments: &[&str]) -> Result<String, String> {
+    let mut command = quiet(git_program());
     // Git never waits for a name or a password: nothing could give them.
     command.args(arguments).env("GIT_TERMINAL_PROMPT", "0");
     output_of(command, folder)
@@ -153,7 +174,7 @@ fn remove_old(files: &[PathBuf]) {
 }
 
 /// The folder of the sources of the studio, as it was at the build.
-fn studio_folder() -> Option<&'static Path> {
+pub(crate) fn studio_folder() -> Option<&'static Path> {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2)
 }
 
