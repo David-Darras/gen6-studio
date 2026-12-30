@@ -14,6 +14,8 @@ on:
 jobs:
   build:
     strategy:
+      # A failure on one system does not stop the other one: both results show.
+      fail-fast: false
       matrix:
         include:
           # No console window behind the program.
@@ -35,12 +37,16 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev pkg-config
 
+      # The options go to the program only (cargo rustc): the libraries of the build tools are not programs with a window.
       - name: Build
+        shell: bash
         env:
           # The program keeps the name of its release: the button "Update" compares it with the newest one.
           GEN6_RELEASE: ${{ github.ref_name }}
-          RUSTFLAGS: ${{ matrix.flags }}
-        run: cargo build --release -p gen6-studio
+          # Git Bash must not take "/SUBSYSTEM" for a folder.
+          MSYS_NO_PATHCONV: "1"
+          MSYS2_ARG_CONV_EXCL: "*"
+        run: cargo rustc --release -p gen6-studio --bin gen6-studio -- ${{ matrix.flags }}
 
       - name: Keep the program
         shell: bash
