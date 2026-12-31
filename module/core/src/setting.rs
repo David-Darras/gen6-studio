@@ -32,6 +32,8 @@ pub struct Settings {
     pub devkitpro: Option<String>,
     /// The program of the emulator, which the button Run starts.
     pub emulator: Option<String>,
+    /// The address `ip:port` of the FTP server of a console: the button Run sends to it instead of starting the emulator.
+    pub console_ftp: Option<String>,
     /// The game file that the emulator starts (one for each game).
     pub rom: Option<String>,
     /// true: the button Run builds the plugin from its sources. false: it downloads the published one.
@@ -96,6 +98,7 @@ pub fn parse(text: &str, game: Game) -> Settings {
             "devkitpro" => settings.devkitpro = Some(value.to_string()),
             "save" => settings.save = Some(value.to_string()),
             "emulator" => settings.emulator = Some(value.to_string()),
+            "console_ftp" => settings.console_ftp = Some(value.to_string()),
             "rom" => settings.rom = Some(value.to_string()),
             "page" => settings.page = Some(value.to_string()),
             "dark" => settings.dark = value == "1",
@@ -127,6 +130,9 @@ pub fn format(settings: &Settings, game: Game) -> String {
     }
     if let Some(emulator) = &settings.emulator {
         text.push_str(&format!("emulator={emulator}\n"));
+    }
+    if let Some(address) = &settings.console_ftp {
+        text.push_str(&format!("console_ftp={address}\n"));
     }
     if let Some(rom) = &settings.rom {
         text.push_str(&format!("rom.{}={rom}\n", game.title_id()));
@@ -218,7 +224,7 @@ mod test {
 
     #[test]
     fn the_settings_are_read_back() {
-        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), emulator: Some("C:/Azahar/azahar.exe".into()), rom: Some("C:/game.cci".into()), build_plugin: true, save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
+        let settings = Settings { dump: Some("C:/game/romfs".into()), update: Some("D:/update/romfs".into()), sd: Some("C:/emu/sdmc/gen6-studio".into()), plugin: Some("C:/work/gen6_studio_plugin".into()), devkitpro: Some("C:/devkitPro".into()), console_ftp: Some("192.168.1.94:5000".into()), emulator: Some("C:/Azahar/azahar.exe".into()), rom: Some("C:/game.cci".into()), build_plugin: true, save: Some("C:/emu/title/data/00000001/main".into()), page: None, dark: true, deepl: Some("key:fx".into()) };
         assert_eq!(parse(&format(&settings, Game::X), Game::X), settings);
     }
 

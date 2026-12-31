@@ -19,6 +19,7 @@
 //! the guide are in the right one. The card "Run", with the two folders of the build, is under both. A path is used when the user
 //! presses Enter in its field, or picks it with Browse. The buttons "Set up everything", "Update" and "Start from zero" are next to the name of the program.
 
+mod ftp;
 mod run;
 mod setup;
 mod share;
@@ -222,6 +223,15 @@ impl Home {
             self.side(ui, session);
         }
         ui.add_space(8.0);
+        // A console that gets the files by FTP needs no SD card: a folder of the studio takes its place.
+        if self.run.console().is_some() && session.sd.is_none() {
+            if let Some(folder) = gen6_core::setting::own_folder().map(|folder| folder.join("console").join("sdmc")) {
+                if std::fs::create_dir_all(&folder).is_ok() {
+                    self.sd.text = folder.to_string_lossy().to_string();
+                    self.sd.error = session.set_sd(&self.sd.text).err();
+                }
+            }
+        }
         let studio_root = session.sd.as_ref().map(|sd| sd.root());
         self.run.card(ui, session.dump.as_ref().map(|dump| dump.game()), studio_root.as_deref());
     }

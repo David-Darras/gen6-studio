@@ -13,7 +13,8 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-//! The card "Run": puts the plugin on the card and starts the game in the emulator.
+//! The card "Run": puts the plugin on the card and starts the game in the emulator. With the address of the FTP server of a
+//! console, it sends the plugin and the files of the studio to the console instead.
 //!
 //! By default it downloads the plugin that GitHub built for the newest release. A coder can build it from its sources instead:
 //! the build is the one of the plugin, in the shell of devkitPro (the shell of the system on Linux): `make -j8 run-overlay GAME=...`,
@@ -21,7 +22,7 @@
 //! `config.mk`. It gives `EMULATOR=true`, checks that the plugin file is new on the card, then starts the emulator itself.
 
 use crate::setup::Step;
-use crate::{update, Field, State};
+use crate::{ftp, update, Field, State};
 use gen6_core::game::Game;
 use gen6_core::setting;
 use gen6_ui::theme::color;
@@ -144,6 +145,32 @@ struct Job {
     installed: PathBuf,
     emulator: String,
     game: String,
+    /// The console that gets the files by FTP. None: the emulator starts.
+    console: Option<Console>,
+}
+
+/// What a send to a console needs.
+struct Console {
+    address: String,
+    /// The folder of the studio for the game, and the romfs of the mod.
+    studio: PathBuf,
+    romfs: PathBuf,
+    /// The list of what this console got.
+    sent: PathBuf,
+    /// Every file goes again.
+    all: bool,
+}
+
+/// The plugin file and the files of the studio go to the console.
+fn send(shared: &Shared, job: &Job, console: &Console, repaint: &dyn Fn()) -> Result<(), String> {
+    let title_id = job.target.title_id();
+    let files = ftp::files_of(&console.studio, &console.romfs, title_id);
+    let plugin = format!("luma/plugins/{title_id}/{PLUGIN_FILE}");
+    let say = |line: String| {
+        lock(shared).lines.push(line);
+        repaint();
+    };
+    ftp::send(&console.address, (&job.installed, &plugin), &files, &console.sent, console.all, &say)
 }
 
 /// Where the last run is.
@@ -281,7 +308,10 @@ fn start(shared: &Shared, job: Job, repaint: impl Fn() + Send + 'static) -> Opti
     }
     let shared = shared.clone();
     Some(std::thread::spawn(move || {
-        let result = install(&shared, &job, &repaint).and_then(|()| play(&shared, &job));
+        let result = install(&shared, &job, &repaint).and_then(|()| match &job.console {
+            Some(console) => send(&shared, &job, console, &repaint),
+            None => play(&shared, &job),
+        });
         lock(&shared).phase = match result {
             Ok(()) => Phase::Started,
             Err(message) => Phase::Failed(message),
@@ -296,6 +326,10 @@ pub struct Run {
     devkitpro: Field,
     emulator: Field,
     rom: Field,
+    /// The address of the FTP server of the console.
+    ftp: Field,
+    /// The next send has every file.
+    send_all: bool,
     /// true: build the plugin from its sources.
     build: bool,
     /// Whether git is there, once asked.
@@ -418,6 +452,11 @@ fn plugin_folder() -> Option<PathBuf> {
     update::studio_folder().as_deref().and_then(Path::parent).map(|folder| folder.join("gen6-studio-plugin"))
 }
 
+/// The folder of this computer where the plugin of a console waits, with the lists of what the consoles got.
+fn staging_folder() -> Option<PathBuf> {
+    setting::own_folder().map(|folder| folder.join("console"))
+}
+
 /// Starts the download of the plugin next to the sources of the studio.
 fn download(shared: &Shared, folder: PathBuf, repaint: impl Fn() + Send + 'static) {
     {
@@ -451,6 +490,7 @@ impl Run {
         let plugin = plugin.or_else(|| next_to_studio.filter(|folder| check_plugin(folder).is_ok()).map(|folder| folder.to_string_lossy().to_string()));
         self.plugin.text = plugin.unwrap_or_default();
         let config = std::fs::read_to_string(Path::new(&self.plugin.text).join("config.mk")).map(|text| parse_config(&text)).unwrap_or_default();
+        self.ftp.text = settings.console_ftp.unwrap_or_default();
         let usual = usual_devkitpro();
         let usual = shell_of(Path::new(&usual)).is_file().then_some(usual);
         self.devkitpro.text = settings.devkitpro.or(usual).unwrap_or_default();
@@ -460,6 +500,11 @@ impl Run {
         let from_config = open.and_then(|game| config.get("GAME_PATH").or_else(|| config.get(names_of(game).1)).cloned());
         let from_dump = settings.dump.filter(|dump| check_rom(Path::new(dump)).is_ok());
         self.rom.text = settings.rom.or(from_config).or(from_dump).unwrap_or_default();
+    }
+
+    /// The address of the console, when the user gave one that is right.
+    pub(crate) fn console(&self) -> Option<String> {
+        ftp::address(&self.ftp.text).ok()
     }
 
     /// Fills the fields now, not at the next frame.
@@ -500,6 +545,9 @@ impl Run {
             step("Azahar", check_emulator(&path(&self.emulator)), "Install it, then give its program in the card Run.", Some(("Download Azahar", "https://azahar-emu.org"))),
             step("Game file", check_rom(&path(&self.rom)), "Give your game in the card Run.", None),
         ];
+        if self.console().is_some() {
+            steps.retain(|step| !["SD card of the emulator", "Azahar", "Game file"].contains(&step.title));
+        }
         if !self.build {
             steps.retain(|step| !["Plugin", "devkitPro"].contains(&step.title));
         }
@@ -545,17 +593,28 @@ impl Run {
                 let devkitpro = checked_row(ui, Row { title: "devkitPro folder", hint: "C:/devkitPro", picker: "Folder of devkitPro", file: false, check: check_devkitpro, keep: |s, path| s.devkitpro = Some(path) }, &mut self.devkitpro);
                 tools = plugin.zip(devkitpro);
             }
-            let emulator = checked_row(ui, Row { title: "Azahar program", hint: "azahar.exe", picker: "The program of Azahar", file: true, check: check_emulator, keep: |s, path| s.emulator = Some(path) }, &mut self.emulator);
-            let rom = checked_row(ui, Row { title: "Game file", hint: "game.3ds or game.cci", picker: "The game that Azahar starts", file: true, check: check_rom, keep: |s, path| s.rom = Some(path) }, &mut self.rom);
-            let sdmc = studio_root.map(card_of);
-            if let Some(Err(why)) = &sdmc {
-                ui.label(egui::RichText::new(why).color(color::ROSE));
+            self.ftp_row(ui);
+            let console = self.console();
+            if console.is_some() {
+                ui.label(widget::hint("Run sends the files to this console. Start its FTP server first (ftpd), with the game closed."));
+                widget::checkbox(ui, &mut self.send_all, "Send all the files again (another SD card, or a console that lost them)");
             }
-            if sdmc.is_none() {
-                ui.label(egui::RichText::new("Give the SD card folder in the first card.").color(color::amber()));
-            }
-            if azahar_options().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|options| loader_is_off(&options)) {
-                ui.label(egui::RichText::new("The plugin loader of Azahar is off: switch it on in Emulation, Configure, System.").color(color::amber()));
+            let mut emulator = None;
+            let mut rom = None;
+            let mut sdmc = None;
+            if console.is_none() {
+                emulator = checked_row(ui, Row { title: "Azahar program", hint: "azahar.exe", picker: "The program of Azahar", file: true, check: check_emulator, keep: |s, path| s.emulator = Some(path) }, &mut self.emulator);
+                rom = checked_row(ui, Row { title: "Game file", hint: "game.3ds or game.cci", picker: "The game that Azahar starts", file: true, check: check_rom, keep: |s, path| s.rom = Some(path) }, &mut self.rom);
+                sdmc = studio_root.map(card_of);
+                if let Some(Err(why)) = &sdmc {
+                    ui.label(egui::RichText::new(why).color(color::ROSE));
+                }
+                if sdmc.is_none() {
+                    ui.label(egui::RichText::new("Give the SD card folder in the first card.").color(color::amber()));
+                }
+                if azahar_options().and_then(|file| std::fs::read_to_string(file).ok()).is_some_and(|options| loader_is_off(&options)) {
+                    ui.label(egui::RichText::new("The plugin loader of Azahar is off: switch it on in Emulation, Configure, System.").color(color::amber()));
+                }
             }
             ui.add_space(4.0);
 
@@ -567,7 +626,23 @@ impl Run {
             let building = phase == Phase::Building;
             let sdmc = sdmc.and_then(Result::ok);
             let source_ready = !self.build || tools.is_some();
-            let ready = emulator.zip(rom).zip(open.zip(sdmc)).filter(|_| source_ready);
+            // For a console, the plugin goes first to a folder of this computer, then to the console.
+            let ready = match &console {
+                Some(address) => open.zip(studio_root).zip(staging_folder()).map(|((game, studio), staging)| {
+                    let console = Console {
+                        address: address.clone(),
+                        studio: studio.to_path_buf(),
+                        romfs: gen6_core::mods::romfs_folder(studio, game),
+                        sent: staging.join(format!("sent_{}_{}.txt", address.replace(':', "_"), game.title_id())),
+                        all: self.send_all,
+                    };
+                    (game, staging, String::new(), String::new(), Some(console))
+                }),
+                None => emulator.zip(rom).zip(open.zip(sdmc)).map(|((emulator, rom), (game, sdmc))| {
+                    (game, sdmc, emulator.to_string_lossy().to_string(), rom.to_string_lossy().to_string(), None)
+                }),
+            };
+            let ready = ready.filter(|_| source_ready);
             match open {
                 Some(game) => ui.label(widget::hint(&format!("{}: the game of the dump.", game.name()))),
                 None => ui.label(widget::hint("Open a romfs dump and give the SD card folder first.")),
@@ -577,7 +652,11 @@ impl Run {
                     .add_enabled_ui(ready.is_some() && !building, |ui| {
                         let text = egui::RichText::new("▶ Run").color(color::WHITE).strong();
                         let (button, clicked) = widget::button_response(ui, text, Some(color::ACCENT));
-                        button.on_hover_text("Puts the plugin on the SD card, then starts the emulator with the game. The emulator that this button started closes first.");
+                        button.on_hover_text(if console.is_some() {
+                            "Sends the plugin and the files of the studio to the console by FTP."
+                        } else {
+                            "Puts the plugin on the SD card, then starts the emulator with the game. The emulator that this button started closes first."
+                        });
                         clicked
                     })
                     .inner;
@@ -588,16 +667,18 @@ impl Run {
                         ui.label("Working...");
                     }
                     Phase::Started if game_runs => widget::badge(ui, "Game running", color::GREEN),
+                    Phase::Started if console.is_some() => widget::badge(ui, "Sent", color::GREEN),
                     Phase::Started => widget::badge(ui, "Built", color::GREEN),
                     Phase::Failed(_) => widget::badge(ui, "Failed", color::ROSE),
                 }
-                if let (true, Some(((emulator, rom), (target, sdmc)))) = (clicked, ready) {
+                if let (true, Some((target, sdmc, emulator, game, console))) = (clicked, ready) {
+                    self.send_all = false;
                     let installed = sdmc.join("luma/plugins").join(target.title_id()).join(PLUGIN_FILE);
                     let source = match tools {
                         Some((plugin, devkitpro)) => Source::Build { shell: shell_of(&devkitpro), plugin, devkitpro, more: String::new() },
                         None => Source::Download(format!("{RELEASED_PLUGIN}{}.3gx", names_of(target).0)),
                     };
-                    let job = Job { source, target, sdmc, installed, emulator: emulator.to_string_lossy().to_string(), game: rom.to_string_lossy().to_string() };
+                    let job = Job { source, target, sdmc, installed, emulator, game, console };
                     let ctx = ui.ctx().clone();
                     start(&self.shared, job, move || ctx.request_repaint());
                 }
@@ -606,6 +687,29 @@ impl Run {
                 ui.label(egui::RichText::new(message).color(color::ROSE));
             }
         });
+    }
+
+    /// The address of the console. An empty field: Run uses the emulator.
+    fn ftp_row(&mut self, ui: &mut egui::Ui) {
+        let error = (!self.ftp.text.trim().is_empty()).then(|| ftp::address(&self.ftp.text).err()).flatten();
+        ui.horizontal(|ui| {
+            ui.allocate_ui_with_layout(egui::vec2(LABEL_WIDTH, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.set_min_width(LABEL_WIDTH);
+                ui.label("Console FTP");
+            });
+            let edit = ui.add(egui::TextEdit::singleline(&mut self.ftp.text).desired_width(ui.available_width() - 180.0).hint_text("192.168.1.94:5000, or empty for Azahar"));
+            if edit.changed() {
+                let mut settings = setting::read();
+                settings.console_ftp = ftp::address(&self.ftp.text).ok();
+                setting::write(&settings);
+            }
+            if self.console().is_some() {
+                widget::badge(ui, "Ready", color::GREEN);
+            }
+        });
+        if let Some(message) = error {
+            ui.label(widget::hint(&message));
+        }
     }
 
     /// The button that downloads the plugin, or the one that installs git first.
@@ -715,7 +819,7 @@ mod test {
         let more = format!(" DEST='{}'", folder.to_string_lossy().replace('\\', "/"));
         let (sdmc, installed) = (folder.clone(), folder.join(PLUGIN_FILE));
         let source = Source::Build { shell: shell.clone(), plugin: plugin.into(), devkitpro, more };
-        let job = Job { source, target: Game::X, sdmc, installed, emulator: shell.to_string_lossy().to_string(), game: "--version".into() };
+        let job = Job { source, target: Game::X, sdmc, installed, emulator: shell.to_string_lossy().to_string(), game: "--version".into(), console: None };
         let shared = Shared::default();
         start(&shared, job, || {}).unwrap().join().unwrap();
         let progress = lock(&shared);
