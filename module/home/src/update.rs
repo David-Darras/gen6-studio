@@ -217,6 +217,23 @@ fn release_name(answer: &str) -> Option<&str> {
     rest.split('"').nth(1)
 }
 
+/// The newest release, when it is not the one of this program. `answer` is the one of GitHub. A program built from the sources has
+/// no release, and an answer that does not come blocks nothing.
+fn newer_than(current: Option<&str>, answer: impl FnOnce() -> Result<String, String>) -> Option<String> {
+    let current = current?;
+    let answer = answer().ok()?;
+    release_name(&answer).filter(|newest| *newest != current).map(str::to_string)
+}
+
+/// Fails when this published studio is old. The plugin that "Run" downloads is the newest one: an old studio can write files that
+/// this plugin does not read.
+pub(crate) fn check_up_to_date() -> Result<(), String> {
+    match newer_than(RELEASE, || gen6_core::online::page(LATEST_RELEASE)) {
+        None => Ok(()),
+        Some(newest) => Err(format!("Gen6 Studio {newest} is out. Click Update first: the newest plugin needs the newest studio.")),
+    }
+}
+
 /// Replaces a published program with the newest one. Gives its file, or nothing when it is the newest already.
 fn download_release(name: &str) -> Result<Option<PathBuf>, String> {
     let answer = gen6_core::online::page(LATEST_RELEASE)?;
@@ -431,5 +448,17 @@ mod test {
         remove_old(&files);
         assert!(moved.iter().all(|(_, aside)| !aside.exists()) && exe.is_file() && inner.is_file());
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn only_an_old_published_studio_is_stopped() {
+        let answer = || Ok(r#"{"tag_name": "v0.2.0"}"#.to_string());
+        assert_eq!(newer_than(Some("v0.1.2"), answer), Some("v0.2.0".to_string()));
+        assert_eq!(newer_than(Some("v0.2.0"), answer), None);
+        // Built from the sources: GitHub is not asked.
+        assert_eq!(newer_than(None, || panic!("asked")), None);
+        // No connection, or an answer without a release: nothing is blocked.
+        assert_eq!(newer_than(Some("v0.1.2"), || Err("offline".to_string())), None);
+        assert_eq!(newer_than(Some("v0.1.2"), || Ok("{}".to_string())), None);
     }
 }

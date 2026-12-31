@@ -200,6 +200,7 @@ fn install(shared: &Shared, job: &Job, repaint: &dyn Fn()) -> Result<(), String>
     match &job.source {
         Source::Build { shell, plugin, devkitpro, more } => build(shared, job, (shell, plugin, devkitpro, more), repaint),
         Source::Download(address) => {
+            update::check_up_to_date()?;
             lock(shared).lines.push(format!("Downloading {address}"));
             repaint();
             update::download(address, &job.installed, b"3GX$")?;
