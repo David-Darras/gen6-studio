@@ -1,4 +1,4 @@
-# Publishes Gen6 Studio for Windows and Linux when you push a tag (for example v1.0.0). Its users need no Rust and no git.
+# Publishes Gen6 Studio for Windows and Linux, and its Blender add-on, when you push a tag (for example v1.0.0). Its users need no Rust and no git.
 # The button "Update" of a published program downloads the newest release.
 #
 #   git tag v1.0.0
@@ -73,11 +73,19 @@ jobs:
       contents: write
 
     steps:
+      # Before the download: the checkout empties the folder.
+      - name: Get the source code
+        uses: actions/checkout@v5
+
       - name: Get the programs
         uses: actions/download-artifact@v7
         with:
           path: out
           merge-multiple: true
+
+      # The zip holds the folder of the add-on: Blender installs it as it is.
+      - name: Pack the Blender add-on
+        run: cd tools/blender && zip -r "$GITHUB_WORKSPACE/out/gen6_fakemon.zip" gen6_fakemon
 
       - name: Publish
         env:
