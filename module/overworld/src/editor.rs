@@ -1731,6 +1731,64 @@ impl Editor {
         self.portable_of_catalog(&found[index].1, index).ok()
     }
 
+    /// The tall grass of one tile of this block whose vertices point in `place` (column, row, end column, end row, in
+    /// eighths of the picture): the tile that most tiles look like. With `with`, only a tile that also has vertices
+    /// that point there.
+    pub fn grass_of(&self, place: [u32; 4], with: Option<[u32; 4]>) -> Option<Portable> {
+        let [left, top, right, bottom] = place.map(|n| n as f32 / 8.0);
+        let mut wanted: std::collections::HashSet<(i32, i32)> = Default::default();
+        type Tile = std::collections::BTreeMap<usize, Vec<usize>>;
+        let mut tiles: std::collections::BTreeMap<(i32, i32), (usize, Tile)> = Default::default();
+        for (index, (part, mesh)) in self.original.meshes.iter().enumerate() {
+            if *part != GRASS_PART || !is_grass_material(&mesh.material) {
+                continue;
+            }
+            for triangle in mesh.indices.chunks_exact(3) {
+                let mean = |values: [f32; 3]| (values[0] + values[1] + values[2]) / 3.0;
+                let corner = |i: usize| triangle[i] as usize;
+                let uv = [0, 1].map(|a| mean([0, 1, 2].map(|i| mesh.uvs.get(corner(i)).map_or(0.0, |uv| uv[a]))));
+                if uv[0] < left || uv[0] > right || uv[1] < top || uv[1] > bottom {
+                    continue;
+                }
+                let middle = [0, 2].map(|a| mean([0, 1, 2].map(|i| mesh.positions[corner(i)][a])));
+                let cell = (((middle[0] + 360.0) / 18.0).floor() as i32, ((middle[1] + 360.0) / 18.0).floor() as i32);
+                if with.is_some_and(|[l, t, r, b]| uv[0] >= l as f32 / 8.0 && uv[0] <= r as f32 / 8.0 && uv[1] >= t as f32 / 8.0 && uv[1] <= b as f32 / 8.0) {
+                    wanted.insert(cell);
+                }
+                let tile = tiles.entry(cell).or_default();
+                tile.0 += 1;
+                tile.1.entry(index).or_default().extend(triangle.iter().map(|&v| v as usize));
+            }
+        }
+        if with.is_some() {
+            tiles.retain(|cell, _| wanted.contains(cell));
+        }
+        let mut counts: std::collections::HashMap<usize, usize> = Default::default();
+        // A blade of the long grass goes over the edge of its tile: many tiles only have a few triangles of their
+        // neighbours. Only the tiles that are at least half full are counted.
+        let most = tiles.values().map(|tile| tile.0).max()?;
+        for (count, _) in tiles.values().filter(|tile| tile.0 * 2 >= most) {
+            *counts.entry(*count).or_default() += 1;
+        }
+        let best = counts.into_iter().max_by_key(|&(count, times)| (times, count))?.0;
+        let (&(column, row), (_, meshes)) = tiles.iter().find(|(_, tile)| tile.0 == best)?;
+        let (mut low, mut high) = (f32::MAX, f32::MIN);
+        for (&mesh, vertices) in meshes {
+            for &v in vertices {
+                let y = self.original.meshes[mesh].1.positions[v][1];
+                (low, high) = (low.min(y), high.max(y));
+            }
+        }
+        let groups: Vec<(usize, Vec<usize>)> = meshes.iter().map(|(&mesh, vertices)| (mesh, vertices.iter().copied().collect::<std::collections::BTreeSet<_>>().into_iter().collect())).collect();
+        let corner = [-360.0 + 18.0 * column as f32, -360.0 + 18.0 * row as f32];
+        self.original.portable((crate::edit::NO_ORIGIN, 0), &groups, [corner[0], low, corner[1]], [corner[0] + 18.0, high, corner[1] + 18.0]).ok()
+    }
+
+    /// The name of the picture of the tall grass of this block. None when the block has no mesh for tall grass.
+    pub fn grass_picture(&self) -> Option<String> {
+        self.original.meshes.iter().find(|(part, mesh)| *part == GRASS_PART && is_grass_material(&mesh.material)).map(|(_, mesh)| crate::data::picture_of(mesh).to_string())
+    }
+
     /// Says whether this block can take `count` copies of a tile: the tiles must go in meshes
     /// that the block has, and that can hold all of them (else each tile would need its own mesh).
     pub fn fill_check(&self, object: &Portable, count: usize) -> Result<(), String> {
@@ -2167,6 +2225,10 @@ impl Editor {
     }
 
     /// Tells the editor which tileset pack the block uses.
+    pub fn tileset(&self) -> Option<usize> {
+        self.tileset
+    }
+
     pub fn set_tileset(&mut self, tileset: Option<usize>) {
         self.tileset = tileset;
     }

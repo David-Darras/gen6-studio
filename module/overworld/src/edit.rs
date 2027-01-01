@@ -91,6 +91,11 @@ fn values_of(layout: &str) -> Option<Vec<(Value, usize, usize)>> {
     Some(found)
 }
 
+/// Where the place in the picture starts in a vertex of a layout.
+pub(crate) fn picture_offset(layout: &str) -> Option<usize> {
+    values_of(layout)?.into_iter().find(|value| value.0 == Value::Picture).map(|value| value.1)
+}
+
 /// The piece with its vertices made as `layout` says, so that a mesh made this way can take it: the values that both
 /// have are copied; a vertex that gets a normal looks up, one that gets a color is white.
 fn reshape(piece: &PortablePart, layout: &str) -> Option<PortablePart> {

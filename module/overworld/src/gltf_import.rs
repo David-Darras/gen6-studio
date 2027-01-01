@@ -139,6 +139,104 @@ fn visit(file: &File, node: usize, parent: Mat4, depth: usize, out: &mut Vec<Pla
     Ok(())
 }
 
+/// The triangles of a .glb file, and its first picture.
+#[derive(Default)]
+pub struct Triangles {
+    /// Three corners for each triangle: the place, and the place in the picture.
+    pub corners: Vec<([f32; 3], [f32; 2])>,
+    /// The bytes of the first picture of the file (a PNG).
+    pub picture: Option<Vec<u8>>,
+}
+
+/// The numbers of an accessor: `width` for each item. Whole numbers that are marked as normalized become 0 to 1.
+fn numbers(file: &File, accessor: usize, width: usize) -> Result<Vec<f32>, String> {
+    let bad = || "A list of values does not hold together.".to_string();
+    let accessor = list(&file.json, "accessors").get(accessor).ok_or_else(bad)?;
+    let kind = accessor.get("componentType").and_then(Value::as_u64).ok_or_else(bad)?;
+    let size = match kind {
+        5121 => 1,
+        5123 => 2,
+        5125 | FLOAT => 4,
+        _ => return Err("A list of values has a type that is not read.".into()),
+    };
+    let scale = match (accessor.get("normalized").and_then(Value::as_bool), kind) {
+        (Some(true), 5121) => 1.0 / 255.0,
+        (Some(true), 5123) => 1.0 / 65535.0,
+        _ => 1.0,
+    };
+    let count = accessor.get("count").and_then(Value::as_u64).ok_or_else(bad)? as usize;
+    let view = list(&file.json, "bufferViews").get(accessor.get("bufferView").and_then(Value::as_u64).ok_or_else(bad)? as usize).ok_or_else(bad)?;
+    let start = view.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize + accessor.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let stride = view.get("byteStride").and_then(Value::as_u64).unwrap_or((size * width) as u64) as usize;
+    if count > 1 << 20 {
+        return Err("The file has too many values.".into());
+    }
+    let mut out = Vec::with_capacity(count * width);
+    for i in 0..count {
+        for k in 0..width {
+            let bytes = file.data.get(start + i * stride + k * size..).and_then(|b| b.get(..size)).ok_or_else(bad)?;
+            out.push(match kind {
+                FLOAT => f32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+                5125 => u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as f32,
+                5123 => f32::from(u16::from_le_bytes([bytes[0], bytes[1]])) * scale,
+                _ => f32::from(bytes[0]) * scale,
+            });
+        }
+    }
+    Ok(out)
+}
+
+fn gather(file: &File, node: usize, parent: Mat4, depth: usize, out: &mut Triangles) -> Result<(), String> {
+    let Some(value) = list(&file.json, "nodes").get(node) else { return Ok(()) };
+    if depth > 64 {
+        return Err("The nodes of the file are too deep.".into());
+    }
+    let world = parent * local_matrix(value);
+    if let Some(mesh) = value.get("mesh").and_then(Value::as_u64).and_then(|m| list(&file.json, "meshes").get(m as usize)) {
+        for primitive in mesh.get("primitives").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+            let attribute = |name: &str| primitive.get("attributes").and_then(|a| a.get(name)).and_then(Value::as_u64).map(|n| n as usize);
+            let (Some(position), Some(uv)) = (attribute("POSITION"), attribute("TEXCOORD_0")) else { return Err("A mesh has no places in the picture (UV).".into()) };
+            let (places, uvs) = (positions(file, position)?, numbers(file, uv, 2)?);
+            let indices: Vec<usize> = match primitive.get("indices").and_then(Value::as_u64) {
+                Some(accessor) => numbers(file, accessor as usize, 1)?.into_iter().map(|n| n as usize).collect(),
+                None => (0..places.len()).collect(),
+            };
+            for &i in &indices[..indices.len() / 3 * 3] {
+                let (Some(&place), Some(uv)) = (places.get(i), uvs.get(2 * i..2 * i + 2)) else { return Err("A mesh does not hold together.".into()) };
+                out.corners.push((world.transform_point3(Vec3::from(place)).to_array(), [uv[0], uv[1]]));
+            }
+            if out.corners.len() > 100_000 {
+                return Err("The model has too many triangles.".into());
+            }
+        }
+    }
+    for child in value.get("children").and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+        if let Some(child) = child.as_u64() {
+            gather(file, child as usize, world, depth + 1, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// All the triangles of a .glb file, where they are in its world.
+pub fn read_triangles(bytes: &[u8]) -> Result<Triangles, String> {
+    let file = split(bytes)?;
+    let scene = file.json.get("scene").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let mut out = Triangles::default();
+    for node in list(&file.json, "scenes").get(scene).and_then(|s| s.get("nodes")).and_then(Value::as_array).map(Vec::as_slice).unwrap_or(&[]) {
+        if let Some(node) = node.as_u64() {
+            gather(&file, node as usize, Mat4::IDENTITY, 0, &mut out)?;
+        }
+    }
+    let view = list(&file.json, "images").first().and_then(|i| i.get("bufferView")).and_then(Value::as_u64);
+    out.picture = view.and_then(|view| list(&file.json, "bufferViews").get(view as usize)).and_then(|view| {
+        let start = view.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
+        let length = view.get("byteLength").and_then(Value::as_u64)? as usize;
+        file.data.get(start..start.checked_add(length)?).map(<[u8]>::to_vec)
+    });
+    Ok(out)
+}
+
 /// The objects of a .glb file, with the place that each one has now.
 pub fn read_objects(bytes: &[u8]) -> Result<Vec<Placed>, String> {
     let file = split(bytes)?;

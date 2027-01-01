@@ -210,7 +210,7 @@ pub struct Bch<'a> {
 }
 
 /// The registers of a list of commands of the graphics chip.
-fn registers(words: &[u32]) -> HashMap<u16, u32> {
+pub(crate) fn registers(words: &[u32]) -> HashMap<u16, u32> {
     gen6_core::pica::registers(words).into_iter().map(|(register, (value, _))| (register, value)).collect()
 }
 

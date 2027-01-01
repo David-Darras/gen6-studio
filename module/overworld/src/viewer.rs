@@ -266,6 +266,7 @@ mod plan;
 mod events_view;
 mod import_panel;
 mod gizmo;
+mod grass;
 mod modes;
 mod cover;
 mod playback;
@@ -1328,6 +1329,11 @@ pub struct Viewer {
     height_dirty: bool,
     /// The tall grass tool: Some(true) puts grass, Some(false) takes it away.
     grass_tool: Option<bool>,
+    /// The sort of grass that the brush puts, and the model that the user imported.
+    grass_sort: crate::grass::Sort,
+    grass_custom: Option<crate::edit::Portable>,
+    /// The picture of the chosen grass, with the sort and the grass picture that it shows.
+    grass_preview: Option<((crate::grass::Sort, String), Option<egui::TextureHandle>)>,
     /// The piece of tall grass that the tool puts on one tile.
     grass: Option<crate::edit::Portable>,
 }
@@ -1638,6 +1644,9 @@ impl Viewer {
             world: HashMap::new(),
             neigh_heights: HashMap::new(),
             grass_tool: None,
+            grass_sort: Default::default(),
+            grass_custom: None,
+            grass_preview: None,
             height_tool: None,
             height_step: 2.0,
             height_dirty: false,
@@ -3665,13 +3674,13 @@ impl Viewer {
         self.refresh(frame);
     }
 
-    /// The piece of tall grass for one tile: from this block, else from the
-    /// first block of the game that has some.
+    /// The piece of tall grass for one tile, of the sort that is chosen.
     fn grass_sample(&mut self) -> Option<crate::edit::Portable> {
         if self.grass.is_none() {
-            self.grass = self.editor.grass_sample().or_else(|| self.world.values().find_map(|e| e.grass_sample())).or_else(|| {
-                (0..120).find_map(|id| Editor::new(&self.arc_dir, id).ok().and_then(|e| e.grass_sample()))
-            });
+            self.grass = match self.grass_sort {
+                crate::grass::Sort::Custom => self.grass_custom.clone(),
+                sort => crate::grass::sample(&self.arc_dir, sort).ok(),
+            };
         }
         self.grass.clone()
     }
@@ -3739,8 +3748,9 @@ impl Viewer {
                 Ok(_) => {
                     done += 1;
                     let value = if add {
-                        let common = self.editor.tiles.iter().copied().filter(|&v| is_grass(v)).max_by_key(|&v| self.editor.tiles.iter().filter(|&&w| w == v).count());
-                        common.unwrap_or((32 << 24) | (self.plain_value() & 0x00FF_FFFF))
+                        let ground = self.grass_sort.ground();
+                        let common = self.editor.tiles.iter().copied().filter(|&v| v >> 24 == ground).max_by_key(|&v| self.editor.tiles.iter().filter(|&&w| w == v).count());
+                        common.unwrap_or((ground << 24) | (self.plain_value() & 0x00FF_FFFF))
                     } else {
                         self.plain_value()
                     };

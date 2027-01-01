@@ -24,7 +24,8 @@ use crate::catalog::PreviewPart;
 /// square picture of `size` pixels. The background is transparent.
 pub fn render(parts: &[PreviewPart], textures: &HashMap<String, Texture>, size: usize) -> Vec<u8> {
     let mut image = vec![0u8; size * size * 4];
-    let mut depth = vec![f32::MAX; size * size];
+    // The nearest surface of each pixel: the larger, the nearer to the camera.
+    let mut depth = vec![f32::MIN; size * size];
 
     // The turn of the camera: 35 degrees around the vertical, 28 degrees down.
     let (sy, cy) = 35f32.to_radians().sin_cos();
@@ -88,7 +89,7 @@ pub fn render(parts: &[PreviewPart], textures: &HashMap<String, Texture>, size: 
                     }
                     let z = w0 * a[2] + w1 * b[2] + w2 * c[2];
                     let at = y * size + x;
-                    if z >= depth[at] {
+                    if z <= depth[at] {
                         continue;
                     }
                     let u = w0 * uv_a[0] + w1 * uv_b[0] + w2 * uv_c[0];

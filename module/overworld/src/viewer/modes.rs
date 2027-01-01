@@ -72,7 +72,7 @@ pub(super) struct Side {
 }
 
 /// A button of a row of choices: filled when it is the chosen one.
-fn choice(ui: &mut egui::Ui, name: &str, tip: &str, on: bool) -> bool {
+pub(super) fn choice(ui: &mut egui::Ui, name: &str, tip: &str, on: bool) -> bool {
     let text = egui::RichText::new(name);
     let (text, fill) = if on { (text.color(egui::Color32::WHITE), Some(color::ACCENT)) } else { (text, None) };
     let (response, clicked) = widget::button_response(ui, text, fill);
@@ -401,6 +401,7 @@ impl Viewer {
                         What::Stairs => {
                             widget::help(ui, "Click a tile next to a cliff of one level. Click it again to take the stairs away.");
                         }
+                        What::TallGrass => self.grass_ui(ui, &mut side.redraw),
                         What::Ground => side.redraw |= self.ground_values_ui(ui),
                         What::Height => {
                             ui.horizontal(|ui| {

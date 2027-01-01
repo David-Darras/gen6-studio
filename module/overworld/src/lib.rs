@@ -30,6 +30,7 @@ mod decoration;
 mod events;
 mod garc;
 mod gltf_export;
+mod grass;
 mod gltf_import;
 mod icon;
 mod import;
