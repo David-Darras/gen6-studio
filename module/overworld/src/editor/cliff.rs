@@ -7,7 +7,7 @@ use super::{Cluster, Editor, Instance, GRASS_PART};
 use crate::edit::{Portable, NO_ORIGIN};
 
 /// True for a surface of a path of X and Y. It is ground, although its small meshes are cut into objects.
-fn is_path_x_y(material: &str) -> bool {
+pub(super) fn is_path_x_y(material: &str) -> bool {
     gen6_core::game::Game::current().is_x_y() && material.contains("_michi")
 }
 
@@ -17,9 +17,9 @@ const WALL_MARKS: usize = 10;
 /// The block where the wall of Omega Ruby and Alpha Sapphire is taken.
 const DONOR_BLOCK: usize = 2;
 /// A block of X and Y that has the rock of the cliffs.
-const DONOR_BLOCK_X_Y: usize = 34;
+const DONOR_BLOCK_X_Y: usize = 4;
 /// The material of X and Y that the tool copies under a name of its own.
-const DONOR_MATERIAL_X_Y: &str = "cliff01";
+const DONOR_MATERIAL_X_Y: &str = "iwa01";
 /// The material of the walls.
 fn material() -> &'static str {
     if gen6_core::game::Game::current().is_x_y() {
@@ -31,10 +31,17 @@ fn material() -> &'static str {
 /// The picture of the walls.
 pub fn wall_picture() -> &'static str {
     if gen6_core::game::Game::current().is_x_y() {
-        "cliff01"
+        "iwa01"
     } else {
         "gake_01_01"
     }
+}
+/// The grass that hangs from the top of a wall of X and Y: its material, the one that it copies and its picture.
+const FRINGE_X_Y: (&str, &str) = ("gen6_fringe", "iwa00");
+
+/// The second picture of the walls, which X and Y have for the grass that hangs from their top.
+pub fn fringe_picture() -> Option<&'static str> {
+    gen6_core::game::Game::current().is_x_y().then_some(FRINGE_X_Y.1)
 }
 /// The height of one level, in game units: one tile.
 pub const LEVEL: f32 = 18.0;
@@ -110,8 +117,8 @@ pub fn wall_piece(arc_dir: &str) -> Result<Portable, String> {
     Ok(piece)
 }
 
-/// The wall of X and Y: a slope of rock and its top edge, with the upper part of the picture of their cliffs (a quarter of
-/// its height and of its width for a tile).
+/// The wall of X and Y: a slope of rock, its top edge and the grass that hangs over it, as their cliffs have them. In the
+/// picture, the rock is in the upper half and the fringe of grass under it; a tile takes a quarter of its width.
 /// The height and depth of the edge between the two faces of a wall of X and Y.
 const LIP_X_Y: (f32, f32) = (LEVEL - 2.0, 1.5);
 
@@ -128,8 +135,16 @@ fn wall_piece_x_y(arc_dir: &str) -> Result<Portable, String> {
     let face = |(low, low_z, low_v): (f32, f32, f32), (high, high_z, high_v): (f32, f32, f32)| {
         [([-9.0, low, low_z], [0.0, low_v]), ([9.0, low, low_z], [0.25, low_v]), ([-9.0, high, high_z], [0.0, high_v]), ([9.0, high, high_z], [0.25, high_v])]
     };
-    let lip = (LIP_X_Y.0, LIP_X_Y.1, 0.97);
-    let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &[face((0.0, foot, 0.75), lip), face(lip, (LEVEL, 0.0, 1.0))])?;
+    let lip = (LIP_X_Y.0, LIP_X_Y.1, 0.445);
+    let mut piece = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, DONOR_MATERIAL_X_Y, material(), &[face((0.0, foot, 0.22), lip), face(lip, (LEVEL, 0.0, 0.47))])?;
+    // The tips of the grass hang down, a little in front of the rock. Its picture is half as wide as the one of the rock.
+    let fringe = [([-9.0, LEVEL - 6.5, 5.5], [0.0, 0.515]), ([9.0, LEVEL - 6.5, 5.5], [0.5, 0.515]), ([-9.0, LEVEL + 0.1, 0.3], [0.0, 0.61]), ([9.0, LEVEL + 0.1, 0.3], [0.5, 0.61])];
+    let fringe = super::flat::piece(arc_dir, DONOR_BLOCK_X_Y, FRINGE_X_Y.1, FRINGE_X_Y.0, &[fringe])?;
+    for a in 0..3 {
+        piece.low[a] = piece.low[a].min(fringe.low[a]);
+        piece.high[a] = piece.high[a].max(fringe.high[a]);
+    }
+    piece.parts.extend(fringe.parts);
     piece.origin = wall_mark([0, 0]);
     Ok(piece)
 }
@@ -174,7 +189,9 @@ fn mitred(straight: &Portable, ends: [i32; 2]) -> Portable {
 /// True when a group of vertices of a mesh is one wall of one tile and one level.
 pub(super) fn is_wall(material: &str, (low, high): ([f32; 3], [f32; 3])) -> bool {
     let (x, z) = (high[0] - low[0], high[2] - low[2]);
-    material == self::material() && (17.0..46.0).contains(&x.max(z)) && (10.0..16.0).contains(&x.min(z)) && (high[1] - low[1] - LEVEL).abs() < 1.0
+    let sized = |depth: std::ops::Range<f32>, height: f32| (17.0..46.0).contains(&x.max(z)) && depth.contains(&x.min(z)) && (high[1] - low[1] - height).abs() < 1.0;
+    // A saved wall of X and Y is two groups: the rock and the grass that hangs on it.
+    material == self::material() && sized(10.0..16.0, LEVEL) || material == FRINGE_X_Y.0 && sized(4.0..7.0, 6.6)
 }
 
 /// True when an object is flat and its surface, seen from above, is the one of a whole tile at least.
@@ -332,6 +349,8 @@ impl Editor {
             })
             .collect();
         let stairs: Vec<bool> = (0..self.clusters.len()).map(|c| self.cluster_is_stair(c)).collect();
+        // The floors and the water are not things that stand on one tile.
+        let layers: Vec<bool> = (0..self.clusters.len()).map(|c| self.cluster_is_soft(c)).collect();
         let paths: Vec<bool> = self.clusters.iter().map(|c| c.parts.iter().any(|&(mesh, _)| is_path_x_y(&self.original.meshes[mesh].1.material))).collect();
         let grassy: Vec<bool> = self.clusters.iter().map(|c| c.parts.iter().any(|&(mesh, _)| self.original.meshes[mesh].0 == GRASS_PART)).collect();
         self.change(|v| {
@@ -340,7 +359,7 @@ impl Editor {
                 let tile = |v: f32| ((v + 360.0) / 18.0).floor();
                 let (column, row) = (tile(x + i.offset[0]), tile(z + i.offset[2]));
                 let cell = (column.max(0.0) as usize, row.max(0.0) as usize);
-                if !wall && !stairs[i.cluster] && !grassy[i.cluster] && !paths[i.cluster] && column >= 0.0 && row >= 0.0 && cells.contains(&cell) {
+                if !wall && !layers[i.cluster] && !stairs[i.cluster] && !grassy[i.cluster] && !paths[i.cluster] && column >= 0.0 && row >= 0.0 && cells.contains(&cell) {
                     i.offset[1] += (level - before[cell.1 * width + cell.0]) as f32 * LEVEL;
                 }
             }

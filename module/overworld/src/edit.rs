@@ -98,7 +98,7 @@ pub(crate) fn picture_offset(layout: &str) -> Option<usize> {
 
 /// The piece with its vertices made as `layout` says, so that a mesh made this way can take it: the values that both
 /// have are copied; a vertex that gets a normal looks up, one that gets a color is white.
-fn reshape(piece: &PortablePart, layout: &str) -> Option<PortablePart> {
+pub(crate) fn reshape(piece: &PortablePart, layout: &str) -> Option<PortablePart> {
     let (from, to) = (values_of(&piece.layout)?, values_of(layout)?);
     let stride = to.iter().map(|v| v.2).sum::<usize>();
     let mut vertices = Vec::with_capacity(piece.vertices.len() / piece.stride.max(1) * stride);

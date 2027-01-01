@@ -17,13 +17,11 @@ pub(super) type Corner = ([f32; 3], [f32; 2]);
 pub(super) fn piece(arc_dir: &str, block: usize, material: &str, name: &str, faces: &[[Corner; 4]]) -> Result<Portable, String> {
     let donor = Editor::new_from_game(arc_dir, block)?;
     let missing = || format!("the material {material} is not in the block {block} of the game");
-    let (index, (_, mesh)) = donor
-        .original
-        .meshes
-        .iter()
-        .enumerate()
-        .find(|(_, (_, m))| m.material == material && m.places.layout == LAYOUT && !m.uv_offsets.is_empty())
-        .ok_or_else(missing)?;
+    // A mesh of this form if the block has one: else its vertices are made again in this form.
+    let usable = |m: &crate::bch::Mesh| m.material == material && !m.uv_offsets.is_empty();
+    let meshes = &donor.original.meshes;
+    let index = meshes.iter().position(|(_, m)| usable(m) && m.places.layout == LAYOUT).or_else(|| meshes.iter().position(|(_, m)| usable(m))).ok_or_else(missing)?;
+    let mesh = &meshes[index].1;
     // The brightest vertex: the color of a vertex darkens the picture.
     let light = |k: &usize| mesh.colors.get(*k).map_or(0, |c| c[..3].iter().map(|&v| u32::from(v)).sum::<u32>());
     let k = (0..mesh.positions.len()).max_by_key(light).ok_or_else(missing)?;
@@ -59,6 +57,9 @@ pub(super) fn piece(arc_dir: &str, block: usize, material: &str, name: &str, fac
     part.material = name.to_string();
     part.vertices = vertices;
     part.indices = indices;
+    if part.layout != LAYOUT {
+        *part = crate::edit::reshape(part, LAYOUT).ok_or_else(|| format!("the vertices of {name} cannot be made as the ones of a ground"))?;
+    }
     (piece.low, piece.high) = (low, high);
     Ok(piece)
 }

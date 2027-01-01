@@ -27,10 +27,12 @@ mod cliff;
 mod floor;
 mod soft;
 mod stairs;
+mod water;
 pub use floor::{floors, Edge};
+pub use water::{water_piece, water_pictures, water_value};
 pub use soft::{soft_piece, soft_picture};
 pub use stairs::{stair_piece, stair_picture};
-pub use cliff::{wall_piece, wall_picture};
+pub use cliff::{fringe_picture, wall_piece, wall_picture};
 pub use border::{border_piece, border_picture, BORDER_MAP};
 
 mod patch;
@@ -271,6 +273,7 @@ impl Editor {
         // The soft path that was saved is one object that the tool draws again.
         let soft = soft::take_saved(&mut original)?;
         let floors = floor::take_saved(&mut original)?;
+        let pond = water::take_saved(&mut original)?;
         // Find the groups of the meshes of objects.
         struct Group {
             mesh: usize,
@@ -423,7 +426,7 @@ impl Editor {
         let attributes = original.attributes()?;
         let original_props = original.props();
         let native = clusters.len();
-        for saved in soft.into_iter().chain(floors) {
+        for saved in soft.into_iter().chain(floors).chain(pond) {
             instances.push(Instance { cluster: clusters.len(), offset: [0.0; 3], yaw: 0.0, scale: ONE, copy: true, deleted: false, only: None, replaces: None });
             clusters.push(Cluster { parts: Vec::new(), low: saved.low, high: saved.high, foreign: Some(saved) });
         }
@@ -1043,7 +1046,8 @@ impl Editor {
                 }
             }
         }
-        if flatten || !lifts.is_empty() || self.has_walls() {
+        let ponds = self.water_tiles();
+        if flatten || !lifts.is_empty() || self.has_walls() || !ponds.is_empty() {
             // The game walks on the collision model: it follows the ground that was changed.
             let mut triangles: Vec<[[f32; 3]; 3]> = Vec::new();
             for (mesh, (part, m)) in block.meshes.iter().enumerate() {
@@ -1077,6 +1081,16 @@ impl Editor {
                     !(x >= x0 && x < x0 + 18.0 && z >= z0 && z < z0 + 18.0)
                 });
                 triangles.extend(stair.ground());
+            }
+            // One surfs on the water: it is walked on at the height of its surface, not of its bed.
+            triangles.retain(|t| {
+                let tile = |a: usize| ((t[0][a] + t[1][a] + t[2][a]) / 3.0 + 360.0).div_euclid(18.0) as usize;
+                !ponds.contains_key(&(tile(0), tile(2)))
+            });
+            for (&(column, row), &y) in &ponds {
+                let (x, z) = (-360.0 + 18.0 * column as f32, -360.0 + 18.0 * row as f32);
+                triangles.push([[x, y, z], [x, y, z + 18.0], [x + 18.0, y, z]]);
+                triangles.push([[x + 18.0, y, z], [x, y, z + 18.0], [x + 18.0, y, z + 18.0]]);
             }
             block.set_collision(&triangles)?;
         }

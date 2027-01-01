@@ -195,9 +195,9 @@ fn layer(like: &PortablePart, tiles: &HashSet<(usize, usize)>, grid: (usize, usi
 }
 
 impl Editor {
-    /// True for the object of the soft path or of a floor: it is not picked nor marked as an object.
+    /// True for the object of the soft path, of a floor or of the water: it is not picked nor marked as an object.
     pub fn cluster_is_soft(&self, cluster: usize) -> bool {
-        self.cluster_is_floor(cluster) || self.cluster_is_dirt(cluster)
+        self.cluster_is_floor(cluster) || self.cluster_is_water(cluster) || self.cluster_is_dirt(cluster)
     }
 
     fn cluster_is_dirt(&self, cluster: usize) -> bool {

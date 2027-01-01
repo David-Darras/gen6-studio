@@ -13,6 +13,7 @@ use crate::edit::Portable;
 pub(super) const TALL_GRASS: &str = "tall grass";
 pub(super) const SOFT_PATH: &str = "soft dirt path";
 pub(super) const FLOOR: &str = "floor";
+pub(super) const WATER: &str = "water";
 
 pub(super) const BRUSHES: [&str; 7] = ["Pencil", "Rectangle", "Fill", "Eraser", "Pick", "Cliff", "Stairs"];
 /// The highest level of the cliffs.
@@ -58,6 +59,8 @@ pub(super) struct DrawState {
     pub(super) floor: usize,
     pub(super) edge: crate::editor::Edge,
     pub(super) floor_preview: Option<(usize, Option<egui::TextureHandle>)>,
+    /// The water of the game and the value of its tiles, once they were taken.
+    pub(super) water: Option<(Portable, u32)>,
     /// The dirt of the soft path, once it was taken from the game.
     soft: Option<Portable>,
     /// The strip of the border, once it was taken from the game.
@@ -316,6 +319,10 @@ impl Viewer {
             }
         };
         self.provide_picture(crate::editor::wall_picture())?;
+        if let Some(picture) = crate::editor::fringe_picture() {
+            self.take_picture(picture)?;
+            self.provide_picture(picture)?;
+        }
         Ok(wall)
     }
 
@@ -389,6 +396,54 @@ impl Viewer {
         self.provide_picture(crate::editor::border_picture())
     }
 
+    /// Takes the water of the ponds from the game, with its pictures and the value of its tiles.
+    pub(super) fn water_piece(&mut self) -> Result<(Portable, u32), String> {
+        if self.draw.water.is_none() {
+            self.draw.water = Some((crate::editor::water_piece(&self.arc_dir)?, crate::editor::water_value(&self.arc_dir)?));
+        }
+        for picture in crate::editor::water_pictures() {
+            self.take_picture(picture)?;
+        }
+        self.draw.water.clone().ok_or_else(|| "no water".into())
+    }
+
+    /// Makes ponds of the cells.
+    fn draw_water(&mut self, cells: &[(usize, usize)]) -> Result<String, String> {
+        let (water, value) = self.water_piece()?;
+        let wall = self.cliff_wall()?;
+        for picture in crate::editor::water_pictures() {
+            self.provide_picture(picture)?;
+        }
+        let dirt = if self.editor.floor_tiles().is_empty() { None } else { Some(self.soft_piece()?) };
+        let grid = self.editor.grid();
+        let heights = self.draw_heights().to_vec();
+        let corner = |x: f32, z: f32| heights.get((z as usize).min(grid.1) * (grid.0 + 1) + (x as usize).min(grid.0)).copied().unwrap_or(0.0);
+        let plain = self.plain_value();
+        let old = self.editor.water_tiles();
+        let new: HashSet<(usize, usize)> = cells.iter().copied().filter(|c| !old.contains_key(c)).collect();
+        let mut count = old.len();
+        self.editor.grouped(|editor| {
+            // What stands on the tiles goes: objects, floors and tall grass.
+            editor.erase_tiles(&new)?;
+            if let Some(dirt) = &dirt {
+                editor.erase_floor(dirt, &new, corner)?;
+            }
+            for &(column, row) in &new {
+                if (31..=37).contains(&(editor.tiles[row * grid.0 + column] >> 24)) {
+                    editor.stamp_grass(None, column, row, corner(column as f32, row as f32))?;
+                    editor.paint(column, row, 1, plain);
+                }
+            }
+            count = editor.paint_water(&wall, &water, cells, value)?;
+            Ok(())
+        })?;
+        // The ground moved.
+        self.draw.heights = None;
+        let left = cells.len() - cells.iter().filter(|c| self.editor.water_tiles().contains_key(c)).count();
+        let why = if left > 0 { format!(" {left} tiles stay dry: draw on grass, not on a path.") } else { String::new() };
+        Ok(format!("{count} tiles of water. One crosses them with Surf.{why}"))
+    }
+
     /// Takes a picture of the game to show it, whatever tileset has it.
     pub(super) fn take_picture(&mut self, name: &str) -> Result<(), String> {
         if !self.textures.contains_key(name) {
@@ -452,8 +507,11 @@ impl Viewer {
             let path: Vec<bool> = editor.tile_looks().iter().map(|l| l == look).collect();
             editor.redraw_borders(strip, &path, &around, corner).map(|_| ())
         };
+        let wet = self.draw.object.as_ref().is_some_and(|o| o.1 == WATER);
         let result: Result<String, String> = if self.draw.brush == Brush::Cliff {
             self.draw_cliff(cells)
+        } else if wet && self.draw.brush != Brush::Eraser {
+            self.draw_water(cells)
         } else if let Some((dirt, _)) = self.draw.object.clone().filter(|o| o.1 == FLOOR && self.draw.brush != Brush::Eraser) {
             let floor = &crate::editor::floors()[self.draw.floor.min(crate::editor::floors().len() - 1)];
             let edge = self.draw.edge;
@@ -500,6 +558,18 @@ impl Viewer {
             let mut erased = 0;
             let plain = self.plain_value();
             // The soft path loses the erased tiles.
+            let pond = self.editor.water_tiles();
+            let filled = if wanted.iter().any(|c| pond.contains_key(c)) {
+                match self.water_piece().and_then(|water| self.cliff_wall().map(|wall| (water.0, wall))) {
+                    Ok(found) => Some(found),
+                    Err(message) => {
+                        self.status = format!("Cannot take the water away: {message}");
+                        return;
+                    }
+                }
+            } else {
+                None
+            };
             let before = self.editor.soft_tiles();
             let left: HashSet<(usize, usize)> = before.difference(&wanted).copied().collect();
             let soft = if left.len() < before.len() { self.soft_piece().ok() } else { None };
@@ -507,7 +577,15 @@ impl Viewer {
             let dirt = if floored { self.soft_piece().ok() } else { None };
             self.editor
                 .grouped(|editor| {
-                    erased = editor.erase_tiles(&wanted)?;
+                    // The ponds are filled first: their tiles keep the ground that comes back.
+                    let mut dry = wanted.clone();
+                    let mut filled_count = 0;
+                    if let Some((water, wall)) = &filled {
+                        let gone = editor.erase_water(wall, water, &wanted, plain)?;
+                        filled_count = gone.len();
+                        dry.retain(|c| !gone.contains(c));
+                    }
+                    erased = editor.erase_tiles(&dry)? + filled_count;
                     if let Some(piece) = &soft {
                         editor.set_soft_path(piece, &left, corner)?;
                         erased += before.len() - left.len();
@@ -526,6 +604,7 @@ impl Viewer {
                     borders(editor, &path_look)
                 })
                 .map(|()| format!("{erased} things erased."))
+                .inspect(|_| self.draw.heights = None)
         } else if let Some((object, name)) = self.draw.object.clone().filter(|o| o.1 != TALL_GRASS) {
             let size = footprint(&object);
             let places: Vec<[f32; 3]> = copies(cells, size)
