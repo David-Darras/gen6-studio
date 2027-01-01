@@ -2301,10 +2301,11 @@ fn character_fields(ui: &mut egui::Ui, ch: &mut Character) -> bool {
     c |= number(ui, "Tile X", &mut ch.x);
     c |= number(ui, "Tile Z", &mut ch.z);
     c |= number(ui, "Height", &mut ch.height);
-    c |= number(ui, "Area Tile X", &mut ch.trigger[0]);
-    c |= number(ui, "Area Tile Z", &mut ch.trigger[1]);
-    c |= number(ui, "Area width", &mut ch.trigger[2]);
-    c |= number(ui, "Area depth", &mut ch.trigger[3]);
+    c |= number(ui, "Walk range offset X", &mut ch.trigger[0]);
+    c |= number(ui, "Walk range offset Z", &mut ch.trigger[1]);
+    c |= number(ui, "Walk range width", &mut ch.trigger[2]);
+    c |= number(ui, "Walk range depth", &mut ch.trigger[3]);
+    ui.label(gen6_ui::widget::hint("The tiles that a walking character does not leave, counted from its own tile. Offset -1 and width 3: one tile to the left and one to the right. Width 1: it stays on its column. -1 as width or depth: no limit."));
     c
 }
 

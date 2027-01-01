@@ -108,11 +108,7 @@ impl Viewer {
         if choice(ui, "Build", "Add new things to the map with a brush (B)", self.build.is_some() && !self.map_tools) {
             cmd.build = Some(Some(self.last_what));
         }
-        if choice(ui, "+ Map", "Add a map: click an empty cell of the grid of the world, then import or copy a map", false) && !self.map_tools {
-            self.map_tools = true;
-            cmd.refresh = true;
-        }
-        if choice(ui, "Map tools", "The open block, the grid of the world, the versions", self.map_tools) {
+        if choice(ui, "Map tools", "The grid of the world (add a map in an empty cell), the open block, the versions", self.map_tools) {
             self.map_tools = !self.map_tools;
             cmd.refresh = true;
         }

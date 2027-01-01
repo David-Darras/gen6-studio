@@ -30,9 +30,7 @@ pub enum Tool {
     Ground,
 }
 
-/// A number that can be typed, dragged, or changed with two small arrows (up
-/// and down). Shift makes the arrows go by ten. `customize` changes how the
-/// number is written. Returns true when the number changed.
+/// A number that can be typed or dragged. `customize` changes how the number is written. Returns true when the number changed.
 pub fn spin_with<N: egui::emath::Numeric>(
     ui: &mut egui::Ui,
     value: &mut N,
@@ -40,35 +38,10 @@ pub fn spin_with<N: egui::emath::Numeric>(
     max: f64,
     customize: impl for<'b> FnOnce(egui::DragValue<'b>) -> egui::DragValue<'b>,
 ) -> bool {
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        changed |= ui.add(customize(egui::DragValue::new(&mut *value).range(min..=max))).changed();
-        let mut delta = 0.0;
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            ui.spacing_mut().button_padding = egui::vec2(3.0, 0.0);
-            let arrow = |text: &str| egui::Button::new(egui::RichText::new(text).size(8.0)).min_size(egui::vec2(16.0, 10.0));
-            let step = if ui.input(|i| i.modifiers.shift) { 10.0 } else { 1.0 };
-            if ui.add(arrow("\u{25B2}")).on_hover_text("More (Shift: by ten)").clicked() {
-                delta = step;
-            }
-            if ui.add(arrow("\u{25BC}")).on_hover_text("Less (Shift: by ten)").clicked() {
-                delta = -step;
-            }
-        });
-        if delta != 0.0 {
-            let next = (value.to_f64() + delta).clamp(min, max);
-            if next != value.to_f64() {
-                *value = N::from_f64(next);
-                changed = true;
-            }
-        }
-    });
-    changed
+    ui.add(customize(egui::DragValue::new(value).range(min..=max))).changed()
 }
 
-/// A number with its two arrows (see `spin_with`), over all the values of its type.
+/// A number (see `spin_with`), over all the values of its type.
 pub fn spin<N: egui::emath::Numeric>(ui: &mut egui::Ui, value: &mut N) -> bool {
     spin_with(ui, value, N::MIN.to_f64(), N::MAX.to_f64(), |d| d)
 }

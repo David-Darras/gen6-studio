@@ -1496,16 +1496,15 @@ mod map_after_the_game_test {
         assert_eq!(new_map_numbers(sd_text)[0], first_new_map());
         write_zone_pack(&dir, sd_text, first_new_map(), 6, 6, &MapEvents::default()).unwrap();
         write_zone_table(&dir, sd_text, first_new_map()).unwrap();
-        // The card puts the files of Omega Ruby and Alpha Sapphire in the folder of the game. It does not move them for X and Y.
-        let files = if is_x_y() { sd.clone() } else { sd.join(gen6_core::game::Game::current().title_id()) };
-        let table = std::fs::read(files.join(format!("zone/{table_file}.bin"))).unwrap();
+        let zone = crate::plugin_dir::maps(sd_text, "zone");
+        let table = std::fs::read(zone.join(format!("{table_file}.bin"))).unwrap();
         assert_eq!(table.len(), MAP_LIMIT * 56);
-        let pack = unpack(&std::fs::read(files.join(format!("zone/{}.bin", first_new_map()))).unwrap()).unwrap();
+        let pack = unpack(&std::fs::read(zone.join(format!("{}.bin", first_new_map()))).unwrap()).unwrap();
         let (_, parts) = gen6_core::bundle::split(&pack).unwrap();
         assert_eq!(&table[first_new_map() * 56..first_new_map() * 56 + 56], &parts[0][..56]);
         // The map before it is the one of the game.
-        assert_eq!(new_map_numbers(files.to_str().unwrap())[0], first_new_map() + 1);
-        let index = std::fs::read(files.join("zone/index.bin")).unwrap();
+        assert_eq!(new_map_numbers(sd_text)[0], first_new_map() + 1);
+        let index = std::fs::read(zone.join("index.bin")).unwrap();
         assert!(gen6_core::file_lists::parse_index(&index).unwrap().contains(&(table_file, (MAP_LIMIT * 56) as u32)));
         std::fs::remove_dir_all(sd).unwrap();
     }
