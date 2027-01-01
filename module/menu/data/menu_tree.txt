@@ -1,11 +1,11 @@
 # Gen6 menu tree: way, kind (page or entry), description. Written by tools/gen_menu_tree.py from the source code.
 Gameplay	page	
-Gameplay > Speed And Skips	page	
-Gameplay > Speed And Skips > Game Speed	entry	
-Gameplay > Speed And Skips > Frame Rate	entry	
-Gameplay > Speed And Skips > Skip Key Presses	entry	
-Gameplay > Speed And Skips > Skip Cutscenes	entry	
-Gameplay > Speed And Skips > Free Keyboard	entry	L and R turn the pages of all the characters in the keyboard of the game, and it takes every word. It applies the next time the keyboard opens.
+Gameplay > Speed	page	
+Gameplay > Speed > Game Speed	entry	
+Gameplay > Speed > Frame Rate	entry	
+Gameplay > Speed > Skip Key Presses	entry	
+Gameplay > Speed > Skip Cutscenes	entry	
+Gameplay > Speed > Free Keyboard	entry	L and R turn the pages of all the characters in the keyboard of the game, and it takes every word. It applies the next time the keyboard opens.
 Gameplay > Title Screen	page	
 Gameplay > Title Screen > Skip Title Screen	entry	The game loads the save without the title screen and the title menu. Restart the game to apply it.
 Gameplay > Title Screen > No Delay	entry	The title screen of the game is the one with the videos 3 and 86, and the cry of Kyogre.
@@ -59,7 +59,6 @@ Player > Character > Play Motion	entry	Closes the menu and plays the motion on t
 Player > Character > Effect	entry	
 Player > Character > Play Effect	entry	Closes the menu and plays the effect on the player. The effects of the moves last about 1.5 seconds.
 Player > Character > Model	entry	
-Player > Character > Use Outfit	entry	
 Player > Character > Apply Model	entry	Loads the map again. Every character with the same model code changes.
 Player > Flight	page	
 Player > Flight > Fly On A Pokémon	entry	L + R: take off or land. R up, L down.
@@ -141,6 +140,7 @@ World > Encounters > 3D Tall Grass Settings > Distance	entry
 World > Encounters > 3D Tall Grass Settings > Density (%)	entry	
 World > Encounters > 3D Tall Grass Settings > Wild Battles In The Grass	entry	
 World > Encounters > 3D Tall Grass Settings > Chance Of A Battle (%)	entry	
+World > Encounters > Vivillon Pattern	entry	The pattern of the wild Scatterbug, Spewpa and Vivillon. The save does not change.
 World > Encounters > Pokémon In The Overworld	entry	Shows Pokémon of the grass table of the zone near you. Touch one to start the battle. It goes away when you win or catch it, and stays when you run away. Needs a zone with wild Pokémon in the grass.
 World > Encounters > Number Of Pokémon	entry	From 1 to 6 Pokémon at the same time.
 World > Encounters > Seconds Before A Pokémon Leaves	entry	A Pokémon leaves after about this time, and a new one comes.
@@ -209,7 +209,6 @@ World > Applications > Sell	entry
 World > Applications > Pokémon Catch	entry	
 World > Applications > Hall Of Fame	entry	
 World > Friend Safari	page	
-World > Friend Safari > Vivillon Pattern	entry	The pattern of the wild Scatterbug, Spewpa and Vivillon. The game keeps it in the save. The Poke Ball pattern comes from events only.
 World > Friend Safari > Add Test Friend	entry	On: the safari list has one made-up friend. Open the list again after a change.
 World > Friend Safari > Safari Type	entry	
 World > Friend Safari > Pokemon 1	entry	
@@ -254,7 +253,7 @@ Battle > Settings > Animations > Show Fade In	entry
 Battle > Settings > Animations > No Shiny Animation	entry	
 Battle > Settings > Animations > Show Shiny Effect	entry	
 Battle > Settings > Trainer Models	page	
-Battle > Settings > Trainer Models > XY Trainer Models	entry	On: the trainers that have a model of Pokémon X and Y (see trainers.txt) show it in the battle. Applies at the next battle.
+Battle > Settings > Trainer Models > Custom Trainer Models	entry	On: a trainer with another 3D model (see trainers.txt) shows it in the battle, when it throws the Poke Ball or Mega Evolves. Applies at the next battle.
 Battle > Settings > Trainer Models > Player 3D Model In Battle	entry	The model of your trainer in a battle: it throws the Poke Ball. The models of X and Y need the files of gen6-studio/trainer/xy_model. Applies at the next battle.
 Battle > Settings > Trainer Models > Player Picture	page	
 Battle > Settings > Trainer Models > Player Picture > Use A Picture	entry	On: the player shows the 2D picture of a class, like a trainer with a 2D picture, and no 3D model. The introduction needs the files of gen6-studio/trainer/xy_sequence. Applies at the next battle.
@@ -992,4 +991,4 @@ Plugin > Log > The log is empty.	entry
 Plugin > Utils	page	
 Plugin > Utils > Search	entry	
 Plugin > Utils > Reset Everything	entry	Removes every file of Gen6 Studio on the SD card, takes every feature back to the game, and takes the menu settings and the shortcuts back to their first state. The logs stay. The save slots go too.
-# unlisted: Alpha|Apply Model|Birth Day|Birth Month|Blue|Boxes Metadata|Change Shiny Chance|Console Region|Copy Pokémon|Cure All Status Conditions|Diagnostics|Distance|Encounter Rate|Eye Height|Eye Offset|Fishing Chain|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Fusion|Game Time|Game Version|Gender|Green|Hall of Fame|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokémon In Party|Has Promotion Video|Has Shout-Out Message|Height|Icon (OR / AS)|Icon (X / Y)|Internet Disabled|Load|Local Friend Code|Log|Meets Trade Conditions|Model|Name|No Contact Encounters|On-Screen Info|Orbit Height|Orbit Radius|Orbit Rotation Speed|Paste Pokémon|Photo Sharing Disabled|Principal ID|Red|Refresh Team|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Save|Set All To 1 HP|Shiny Chance (%)|Shoulder Offset|Shout-out Message|State|StreetPass Disabled|Use Outfit|Utils|Walk Count
+# unlisted: Alpha|Apply Model|Birth Day|Birth Month|Blue|Boxes Metadata|Change Shiny Chance|Console Region|Copy Pokémon|Cure All Status Conditions|Diagnostics|Distance|Encounter Rate|Eye Height|Eye Offset|Fishing Chain|Free Camera|Free Pitch (Look)|Free Pos X (Left/Right)|Free Pos Y (Up/Down)|Free Pos Z (Forward/Back)|Free Yaw (Turn)|Friend Registration Closed|Fusion|Game Time|Game Version|Gender|Green|Hall of Fame|Has Accepted EULA|Has Hall Of Fame Completed|Has Pokémon In Party|Has Promotion Video|Has Shout-Out Message|Height|Icon (OR / AS)|Icon (X / Y)|Internet Disabled|Load|Local Friend Code|Log|Meets Trade Conditions|Model|Name|No Contact Encounters|On-Screen Info|Orbit Height|Orbit Radius|Orbit Rotation Speed|Paste Pokémon|Photo Sharing Disabled|Principal ID|Red|Refresh Team|Region|Rejects Acquaintance Requests|Rejects Friend Requests|Rejects Lower Version Battles|Rejects Lower Version PR Videos|Rejects Passerby Requests|Rejects Promo Video Requests|Rejects Voice Chat|Save|Set All To 1 HP|Shiny Chance (%)|Shoulder Offset|Shout-out Message|State|StreetPass Disabled|Utils|Walk Count

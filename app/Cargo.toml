@@ -26,6 +26,7 @@ gen6-trainer.workspace = true
 gen6-choreography.workspace = true
 gen6-effect.workspace = true
 gen6-weather.workspace = true
+gen6-sky.workspace = true
 gen6-shop.workspace = true
 gen6-machine.workspace = true
 gen6-hidden-item.workspace = true

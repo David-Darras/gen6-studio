@@ -1684,6 +1684,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gen6-sky"
+version = "0.1.0"
+dependencies = [
+ "gen6-core",
+ "gen6-ui",
+ "image",
+ "rfd",
+]
+
+[[package]]
 name = "gen6-soaring"
 version = "0.1.0"
 dependencies = [
@@ -1821,6 +1831,7 @@ dependencies = [
  "gen6-scene",
  "gen6-script",
  "gen6-shop",
+ "gen6-sky",
  "gen6-soaring",
  "gen6-special-motion",
  "gen6-species",

@@ -1,0 +1,12 @@
+[package]
+name = "gen6-sky"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "The Sky page of Gen6 Studio: the pictures of the sky of the world and of the battles."
+
+[dependencies]
+gen6-core.workspace = true
+gen6-ui.workspace = true
+rfd.workspace = true
+image = { version = "0.25", default-features = false, features = ["png"] }

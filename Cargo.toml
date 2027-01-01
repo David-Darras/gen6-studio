@@ -38,6 +38,7 @@ gen6-trainer = { path = "module/trainer" }
 gen6-choreography = { path = "module/choreography" }
 gen6-effect = { path = "module/effect" }
 gen6-weather = { path = "module/weather" }
+gen6-sky = { path = "module/sky" }
 gen6-shop = { path = "module/shop" }
 gen6-machine = { path = "module/machine" }
 gen6-hidden-item = { path = "module/hidden_item" }

@@ -225,6 +225,7 @@ impl App {
             ("Overworld", Box::new(gen6_character::Character::default())),
             ("Overworld", Box::new(gen6_special_motion::SpecialMotionPage::default())),
             ("Overworld", Box::new(gen6_weather::WeatherPage::overworld())),
+            ("Overworld", Box::new(gen6_sky::SkyPage::default())),
             ("Overworld", Box::new(gen6_script::ScriptPage::default())),
             ("Overworld", Box::new(gen6_story::StoryPage::default())),
             ("Overworld", Box::new(gen6_scene::ScenePage::default())),

@@ -2094,7 +2094,7 @@ pub fn color_edit(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, rgb: &mut [u
         changed |= picker.changed();
         let hex = |rgb: &[u8; 3]| format!("#{:02X}{:02X}{:02X}", rgb[0], rgb[1], rgb[2]);
         let mut text: String = ui.data_mut(|d| d.get_temp(text_id)).unwrap_or_else(|| hex(rgb));
-        let response = ui.add(egui::TextEdit::singleline(&mut text).id(id).font(egui::TextStyle::Monospace).char_limit(7).desired_width(70.0));
+        let response = ui.add(egui::TextEdit::singleline(&mut text).id(id).font(egui::TextStyle::Monospace).char_limit(7).desired_width(70.0).min_size(egui::vec2(70.0, 0.0)));
         register_focusable(ui, id, response.rect);
         if response.clicked() || response.has_focus() {
             set_active_id(ui, id);
@@ -2136,3 +2136,4 @@ pub fn color_edit_numbers(ui: &mut egui::Ui, id_salt: impl std::hash::Hash, rgb:
     }
     changed
 }
+

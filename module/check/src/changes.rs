@@ -70,6 +70,7 @@ const AREAS: &[(&str, &str)] = &[
     ("overworld", "World maps"),
     ("zone", "Zones"),
     ("weather", "Weather"),
+    ("sky", "Sky"),
     ("encounter", "Encounters"),
     ("character", "Characters"),
     ("player", "Player"),

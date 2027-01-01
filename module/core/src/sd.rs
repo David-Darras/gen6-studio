@@ -87,6 +87,7 @@ const PUBLISHED: &[&str] = &[
     "soaring/",
     "title/",
     "weather/",
+    "sky/",
     "shop/",
     "machine/",
     "hidden_item/",

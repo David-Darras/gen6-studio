@@ -97,6 +97,8 @@ pub fn folders() -> Vec<(String, usize)> {
         ("battle/camera".to_string(), 3),
         // The weather of the world: one pack for each weather.
         ("weather/world".to_string(), 60),
+        // The sky of the world and of the battles.
+        ("sky".to_string(), 10),
         // The pieces of the battle backgrounds of X and Y: new files of the archive 136 (the pack of X and Y writes them).
         ("battle/xy_background".to_string(), 136),
     ];
