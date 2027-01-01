@@ -24,8 +24,10 @@
 mod border;
 mod flat;
 mod cliff;
+mod floor;
 mod soft;
 mod stairs;
+pub use floor::{floors, Edge};
 pub use soft::{soft_piece, soft_picture};
 pub use stairs::{stair_piece, stair_picture};
 pub use cliff::{wall_piece, wall_picture};
@@ -268,6 +270,7 @@ impl Editor {
     pub fn from_block(mut original: EditableBlock, arc_dir: &str, from_archive: bool) -> Result<Self, String> {
         // The soft path that was saved is one object that the tool draws again.
         let soft = soft::take_saved(&mut original)?;
+        let floors = floor::take_saved(&mut original)?;
         // Find the groups of the meshes of objects.
         struct Group {
             mesh: usize,
@@ -420,9 +423,9 @@ impl Editor {
         let attributes = original.attributes()?;
         let original_props = original.props();
         let native = clusters.len();
-        if let Some(saved) = soft {
+        for saved in soft.into_iter().chain(floors) {
+            instances.push(Instance { cluster: clusters.len(), offset: [0.0; 3], yaw: 0.0, scale: ONE, copy: true, deleted: false, only: None, replaces: None });
             clusters.push(Cluster { parts: Vec::new(), low: saved.low, high: saved.high, foreign: Some(saved) });
-            instances.push(Instance { cluster: native, offset: [0.0; 3], yaw: 0.0, scale: ONE, copy: true, deleted: false, only: None, replaces: None });
         }
         let mut editor = Editor {
             built: original.clone(),
@@ -1311,9 +1314,10 @@ impl Editor {
     /// ground of the block comes back).
     pub fn erase_tiles(&mut self, cells: &std::collections::HashSet<(usize, usize)>) -> Result<usize, String> {
         let middles: Vec<(f32, f32)> = self.clusters.iter().map(|c| ((c.low[0] + c.high[0]) / 2.0, (c.low[2] + c.high[2]) / 2.0)).collect();
+        let layers: Vec<bool> = (0..self.clusters.len()).map(|c| self.cluster_is_soft(c)).collect();
         let mut erased = 0;
         self.change(|v| {
-            for i in v.iter_mut().filter(|i| !i.deleted) {
+            for i in v.iter_mut().filter(|i| !i.deleted && !layers[i.cluster]) {
                 let cell = match i.replaces {
                     Some(cell) => Some(cell),
                     None => {

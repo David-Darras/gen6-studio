@@ -12,6 +12,7 @@ use crate::edit::Portable;
 /// The name of the object that is drawn with the button of the tall grass.
 pub(super) const TALL_GRASS: &str = "tall grass";
 pub(super) const SOFT_PATH: &str = "soft dirt path";
+pub(super) const FLOOR: &str = "floor";
 
 pub(super) const BRUSHES: [&str; 7] = ["Pencil", "Rectangle", "Fill", "Eraser", "Pick", "Cliff", "Stairs"];
 /// The highest level of the cliffs.
@@ -53,6 +54,10 @@ pub(super) struct DrawState {
     pub(super) borders: bool,
     /// What the tiles of the path look like: the last tile that was drawn with a border.
     path_look: String,
+    /// The floor that the brush puts, with its edge, and its picture as the panel shows it.
+    pub(super) floor: usize,
+    pub(super) edge: crate::editor::Edge,
+    pub(super) floor_preview: Option<(usize, Option<egui::TextureHandle>)>,
     /// The dirt of the soft path, once it was taken from the game.
     soft: Option<Portable>,
     /// The strip of the border, once it was taken from the game.
@@ -384,6 +389,17 @@ impl Viewer {
         self.provide_picture(crate::editor::border_picture())
     }
 
+    /// Takes a picture of the game to show it, whatever tileset has it.
+    pub(super) fn take_picture(&mut self, name: &str) -> Result<(), String> {
+        if !self.textures.contains_key(name) {
+            let tileset = crate::data::tileset_with(&self.arc_dir, name).ok_or("the picture is not found in the tilesets of the game")?;
+            if let Some(texture) = crate::data::tileset_textures(&self.arc_dir, tileset)?.remove(name) {
+                self.textures.insert(name.to_string(), texture);
+            }
+        }
+        Ok(())
+    }
+
     /// Gives to the block a picture of the tileset of Oldale Town when its own tileset does not have it.
     fn provide_picture(&mut self, name: &str) -> Result<(), String> {
         let picture = name.to_string();
@@ -438,6 +454,30 @@ impl Viewer {
         };
         let result: Result<String, String> = if self.draw.brush == Brush::Cliff {
             self.draw_cliff(cells)
+        } else if let Some((dirt, _)) = self.draw.object.clone().filter(|o| o.1 == FLOOR && self.draw.brush != Brush::Eraser) {
+            let floor = &crate::editor::floors()[self.draw.floor.min(crate::editor::floors().len() - 1)];
+            let edge = self.draw.edge;
+            let plain = self.plain_value();
+            // The block takes the pictures that its tileset does not have, and the window shows them.
+            let mut pictures = vec![floor.picture];
+            pictures.extend(edge.picture());
+            pictures.extend(self.editor.floor_tiles().iter().flat_map(|(_, f)| f.0.picture()));
+            pictures.into_iter().try_for_each(|picture| self.take_picture(picture).and_then(|()| self.provide_picture(picture))).and_then(|()| {
+                let mut count = 0;
+                self.editor
+                    .grouped(|editor| {
+                        for &(column, row) in cells {
+                            // A floor has no tall grass, nor its encounters.
+                            if (31..=37).contains(&(editor.tiles[row * grid.0 + column] >> 24)) {
+                                editor.stamp_grass(None, column, row, ground(column as i32, row as i32))?;
+                                editor.paint(column, row, 1, plain);
+                            }
+                        }
+                        count = editor.paint_floor(&dirt, floor.picture, edge, cells, corner)?;
+                        Ok(())
+                    })
+                    .map(|()| format!("{} covers {count} tiles.", floor.name))
+            })
         } else if let Some((piece, _)) = self.draw.object.clone().filter(|o| o.1 == SOFT_PATH && self.draw.brush != Brush::Eraser) {
             let mut tiles = self.editor.soft_tiles();
             tiles.extend(cells.iter().copied());
@@ -463,12 +503,17 @@ impl Viewer {
             let before = self.editor.soft_tiles();
             let left: HashSet<(usize, usize)> = before.difference(&wanted).copied().collect();
             let soft = if left.len() < before.len() { self.soft_piece().ok() } else { None };
+            let floored = self.editor.floor_tiles().values().any(|f| !f.1.is_disjoint(&wanted));
+            let dirt = if floored { self.soft_piece().ok() } else { None };
             self.editor
                 .grouped(|editor| {
                     erased = editor.erase_tiles(&wanted)?;
                     if let Some(piece) = &soft {
                         editor.set_soft_path(piece, &left, corner)?;
                         erased += before.len() - left.len();
+                    }
+                    if let Some(dirt) = &dirt {
+                        erased += editor.erase_floor(dirt, &wanted, corner)?;
                     }
                     // The tall grass of the block itself goes away too, with its encounters.
                     for &(column, row) in &wanted {

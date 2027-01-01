@@ -48,16 +48,16 @@ fn donor_block() -> usize {
     }
 }
 /// The group of drawing of what shows the picture behind it: the game draws it after the ground.
-const SEE_THROUGH: usize = 1;
+pub(super) const SEE_THROUGH: usize = 1;
 const SOFT_MARK: (usize, usize) = (NO_ORIGIN, 5);
 /// How a vertex of the layer is made: a position, a place in the picture, a color.
-const LAYOUT: &str = "24:[0, 1, 2]:[11, 7, 13]";
+pub(super) const LAYOUT: &str = "24:[0, 1, 2]:[11, 7, 13]";
 /// The picture repeats every this many tiles.
 const PICTURE_TILES: f32 = 4.0;
 /// How far the layer is above the ground.
 const LIFT: f32 = 0.3;
 /// The side of a piece of the layer, in tiles, when the block has no mesh that takes it whole.
-const PIECE: usize = 7;
+pub(super) const PIECE: usize = 7;
 
 /// The dirt of the game, ready to be the layer: its material gets the name of the layer and mixes with the ground
 /// by its opacity.
@@ -106,7 +106,7 @@ pub(super) fn take_saved(original: &mut EditableBlock) -> Result<Option<Portable
 }
 
 /// A number from 0 to 1 that depends only on the place: the same path always has the same ragged sides.
-fn ragged(x: usize, z: usize, salt: u32) -> f32 {
+pub(super) fn ragged(x: usize, z: usize, salt: u32) -> f32 {
     let mut n = (x as u32).wrapping_mul(0x9E37_79B1) ^ (z as u32).wrapping_mul(0x85EB_CA77) ^ salt;
     n ^= n >> 15;
     n = n.wrapping_mul(0x2C1B_3C6D);
@@ -195,8 +195,12 @@ fn layer(like: &PortablePart, tiles: &HashSet<(usize, usize)>, grid: (usize, usi
 }
 
 impl Editor {
-    /// True for the object of the soft path: it is not picked nor marked as an object.
+    /// True for the object of the soft path or of a floor: it is not picked nor marked as an object.
     pub fn cluster_is_soft(&self, cluster: usize) -> bool {
+        self.cluster_is_floor(cluster) || self.cluster_is_dirt(cluster)
+    }
+
+    fn cluster_is_dirt(&self, cluster: usize) -> bool {
         self.clusters.get(cluster).is_some_and(|c| c.foreign.as_ref().is_some_and(|o| o.origin == SOFT_MARK))
     }
 
@@ -225,7 +229,7 @@ impl Editor {
         // One mesh for all the path when the block has a mesh that can hold it, else several small ones.
         let whole = self.original.meshes.iter().any(|(part, m)| *part == 1 && m.places.layout == LAYOUT && m.places.index_width == 2);
         let parts = layer(like, tiles, self.grid, whole, &ground);
-        let old: Vec<bool> = (0..self.clusters.len()).map(|c| self.cluster_is_soft(c)).collect();
+        let old: Vec<bool> = (0..self.clusters.len()).map(|c| self.cluster_is_dirt(c)).collect();
         let cluster = (!parts.is_empty()).then(|| {
             let object = Portable { origin: SOFT_MARK, low: [0.0; 3], high: [0.0; 3], parts };
             self.clusters.push(Cluster { parts: Vec::new(), low: object.low, high: object.high, foreign: Some(object) });

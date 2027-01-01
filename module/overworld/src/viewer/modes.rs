@@ -6,7 +6,7 @@ use gen6_ui::theme::color;
 use gen6_ui::widget;
 
 use super::chrome::{self, Tool};
-use super::draw::{Brush, ALL_BRUSHES, BRUSHES, MAX_LEVEL, SOFT_PATH, TALL_GRASS};
+use super::draw::{Brush, ALL_BRUSHES, BRUSHES, MAX_LEVEL, FLOOR, SOFT_PATH, TALL_GRASS};
 use super::transform::{Change, Kind, LARGEST, SMALLEST};
 use super::{tile_style, Action, Frame, Viewer, TILE};
 
@@ -17,6 +17,7 @@ pub(super) enum What {
     Objects,
     TallGrass,
     Path,
+    Floor,
     Cliff,
     Stairs,
     Ground,
@@ -24,10 +25,11 @@ pub(super) enum What {
     Events,
 }
 
-const WHAT: [(What, &str, &str); 8] = [
+const WHAT: &[(What, &str, &str)] = &[
     (What::Objects, "Objects", "Trees, fences, houses: the objects of the list below"),
     (What::TallGrass, "Tall grass", "The grass where wild Pokémon appear"),
     (What::Path, "Path", "A path of dirt that melts into the grass"),
+    (What::Floor, "Floor", "Paving, wood, sand and other grounds, with round corners and a border"),
     (What::Cliff, "Cliff", "Raise the ground by levels, with a wall on its sides"),
     (What::Stairs, "Stairs", "Stairs against a cliff of one level"),
     (What::Ground, "Ground type", "What a tile allows: walk, blocked, ledge, water..."),
@@ -48,7 +50,7 @@ impl What {
     fn brushes(self) -> usize {
         match self {
             What::Objects | What::Ground => 5,
-            What::TallGrass | What::Path => 4,
+            What::TallGrass | What::Path | What::Floor => 4,
             What::Height => 2,
             _ => 0,
         }
@@ -140,7 +142,7 @@ impl Viewer {
             self.draw.anchor = None;
             // What the brush draws: the object of another choice does not stay.
             let drawn = self.draw.object.as_ref().map(|o| o.1.as_str());
-            if matches!(what, What::Objects) && matches!(drawn, Some(TALL_GRASS | SOFT_PATH)) {
+            if matches!(what, What::Objects) && matches!(drawn, Some(TALL_GRASS | SOFT_PATH | FLOOR)) {
                 self.draw.object = None;
             }
             match what {
@@ -153,6 +155,13 @@ impl Viewer {
                     Err(message) => {
                         self.draw.object = None;
                         self.status = format!("Cannot draw the path: {message}");
+                    }
+                },
+                What::Floor => match self.soft_piece() {
+                    Ok(piece) => self.draw.object = Some((piece, FLOOR.to_string())),
+                    Err(message) => {
+                        self.draw.object = None;
+                        self.status = format!("Cannot draw floors: {message}");
                     }
                 },
                 _ => {}
@@ -349,8 +358,8 @@ impl Viewer {
         ui.label(egui::RichText::new("What").weak());
         ui.horizontal_wrapped(|ui| {
             for (value, name, tip) in WHAT {
-                if choice(ui, name, tip, value == what) && value != what {
-                    wanted = Some(value);
+                if choice(ui, name, tip, *value == what) && *value != what {
+                    wanted = Some(*value);
                 }
             }
         });
@@ -388,6 +397,7 @@ impl Viewer {
                                 self.draw.plain_asked = true;
                             }
                         }
+                        What::Floor => self.floor_ui(ui),
                         What::Cliff => {
                             ui.horizontal(|ui| {
                                 ui.label("Level").on_hover_text("The height that the drag gives to the ground, in tiles. 0 is the plain ground.");

@@ -266,6 +266,7 @@ mod plan;
 mod events_view;
 mod import_panel;
 mod gizmo;
+mod floor;
 mod grass;
 mod modes;
 mod cover;
